@@ -7,7 +7,7 @@
  * reason — see `CliLocalCommand` in the framework's `cli.ts`.
  *
  * What is provisioned here is only what a reconcile pass cannot: the namespace a declaration lives in,
- * the rights the pass runs under (a pass refuses to write its own grant, @@D-1020), the master key its
+ * the rights the pass runs under (a pass refuses to write identity at all, @@D-1045), the master key its
  * configuration decrypts with, and — once, at a cut-over — the data the first converge must find. The
  * suite's ServiceAccount, its Jobs, its processes and its Ingresses are the operator's, and a tenant
  * that created them by hand would have a deployment nothing reconciles @@D-1021.
@@ -35,9 +35,15 @@ import {
     secretRandom,
     secretSeal,
 } from '@feasibleone/blong-lib/secret';
-import {AUTH_REVIEW_ROLE, SUITE_SERVICE_ACCOUNT} from '../generator.ts';
+import {
+    AUTH_REVIEW_ROLE,
+    SUITE_JOBS_ROLE,
+    SUITE_JOBS_ROLE_RULES,
+    SUITE_SERVICE_ACCOUNT,
+} from '../generator.ts';
 import {
     AUTH_REVIEW_RULES,
+    OPERATOR_GRANT_PROBES,
     OPERATOR_GROUP,
     OPERATOR_NAME,
     OPERATOR_NAMESPACE,
@@ -509,7 +515,11 @@ const namespaceResources = (
     return files;
 };
 
-/** The grants the operator runs under, in this tenant's namespaces: the one part a pass refuses. */
+/**
+ * The grants in this tenant's namespaces: the operator's own rights, and the identity its pods run
+ * under. The one part a pass never writes — a pass that may write a `Role` is a pass that can widen
+ * its own rights, so both sides of that transaction belong to the draft (`@@D-1045`).
+ */
 const grantResources = (
     tenant: string,
     extras: string[],
@@ -521,15 +531,67 @@ const grantResources = (
     ];
     const files: Record<string, string> = {};
     for (const namespace of [tenant, ...extras]) {
-        // The tenant's own pair keeps the plain name — it is the one a reader looks for, and a
-        // suffix would make every folder's first file a special case. The object keeps the
-        // operator's name in every namespace, which is what `isSelfGrant` recognises.
+        // The tenant's own objects keep the plain names — they are the ones a reader looks for, and a
+        // suffix would make every folder's first file a special case. The objects keep their names in
+        // every namespace, which is what lets a workload name one without knowing where it is.
         const folder = namespace === tenant ? 'grants' : join('namespaces', namespace);
+        // The suite's identity, first in the folder: a pod whose ServiceAccount does not exist is
+        // refused before it starts, and a pass writes the Jobs that name it.
+        files[join(folder, 'service-account.yaml')] = [
+            "# The identity the suite's pods run under. Applied here rather than by a pass, which",
+            '# holds no identity verbs at all (`@@D-1045`).',
+            'apiVersion: v1',
+            'kind: ServiceAccount',
+            'metadata:',
+            `  name: ${SUITE_SERVICE_ACCOUNT}`,
+            `  namespace: ${namespace}`,
+            '  labels:',
+            ...labels,
+            '',
+        ].join('\n');
+        files[join(folder, `${SUITE_JOBS_ROLE}-role.yaml`)] = [
+            "# What the suite's pods may do: read the batch objects it owns and the kinds its UI",
+            '# reports on. The rules are the generator\u2019s, so the workload that names the identity and',
+            '# the identity itself cannot disagree.',
+            'apiVersion: rbac.authorization.k8s.io/v1',
+            'kind: Role',
+            'metadata:',
+            `  name: ${SUITE_JOBS_ROLE}`,
+            `  namespace: ${namespace}`,
+            '  labels:',
+            ...labels,
+            'rules:',
+            ...SUITE_JOBS_ROLE_RULES.flatMap(rule => [
+                `  - apiGroups: [${rule.apiGroups.map(group => `'${group}'`).join(', ')}]`,
+                `    resources: [${rule.resources.join(', ')}]`,
+                `    verbs: [${rule.verbs.join(', ')}]`,
+            ]),
+            '',
+        ].join('\n');
+        files[join(folder, `${SUITE_JOBS_ROLE}-rolebinding.yaml`)] = [
+            '# The binding between them. It names a role in its own namespace, so it travels beside',
+            '# it rather than with the cluster-scoped grants.',
+            'apiVersion: rbac.authorization.k8s.io/v1',
+            'kind: RoleBinding',
+            'metadata:',
+            `  name: ${SUITE_JOBS_ROLE}`,
+            `  namespace: ${namespace}`,
+            '  labels:',
+            ...labels,
+            'roleRef:',
+            '  apiGroup: rbac.authorization.k8s.io',
+            '  kind: Role',
+            `  name: ${SUITE_JOBS_ROLE}`,
+            'subjects:',
+            '  - kind: ServiceAccount',
+            `    name: ${SUITE_SERVICE_ACCOUNT}`,
+            `    namespace: ${namespace}`,
+            '',
+        ].join('\n');
         files[join(folder, 'blong-operator-role.yaml')] = [
-            "# The operator's rights in this namespace. A pass refuses to write the objects it runs",
-            "# under (`isSelfGrant` in the realm's `apply.ts`), so they are the tenant's to apply — and",
-            "# the rules are the operator's own, `OPERATOR_NAMESPACED_RULES`, so the file and the verbs",
-            '# cannot disagree.',
+            "# The operator's rights in this namespace — workloads only: identity is the draft's,",
+            '# so a pass can neither grant a right nor escalate one (`@@D-1045`). The rules are the',
+            "# operator's own, `OPERATOR_NAMESPACED_RULES`, so the file and the verbs cannot disagree.",
             'apiVersion: rbac.authorization.k8s.io/v1',
             'kind: Role',
             'metadata:',
@@ -621,9 +683,9 @@ const kustomizationText = (namespace: string, grants: string[], hasDeclaration: 
         '#',
         '#     kubectl kustomize system/provision | kubectl apply -f -',
         '#',
-        "# The namespace, the rights the operator runs under here, the tenant's rc Secret and the",
-        '# declaration — in that order, which is the order `kubectl apply` uses. Everything else a',
-        "# deployment needs is the operator's.",
+        '# The namespace, the identity its pods run under and the rights the operator runs under here,',
+        "# the tenant's rc Secret and the declaration — in that order, which is the order `kubectl",
+        '# apply` uses. Everything else a deployment needs is the operator\u2019s.',
         '#',
         '# Generated: `provision` rewrites this file when the grants change, so a tenant edits the rc',
         '# file rather than this one.',
@@ -1096,28 +1158,46 @@ const verify = (context: ISuiteContext, flags: IProvisionFlags): number => {
     codes.push(
         kubectl(['-n', namespace, 'get', 'secret', MASTER_KEY_SECRET], {dryRun: flags.dryRun}),
     );
-    // The check worth having: the operator's own identity asking for the verb its code uses for the
-    // suite's identity. A `no` here is the first pass failing with `Kubernetes Access Forbidden` —
-    // and every namespace the pass reads is asked about, because a grant in one of them says nothing
-    // about the others, and the namespace a service runs in is the one that gets forgotten.
-    // A check that cannot fail is a message, not a check: each answer is kept and the command exits
-    // with the first one that is not what a pass needs, so a pipeline can rely on it (@@F-868).
+    // The check worth having: the operator's own identity asking for every verb its code uses — not
+    // one sentinel — because a grant is a set, and a rule a release added is what a namespace fails
+    // on. A `no` here is the first pass failing with `Kubernetes Access Forbidden`, and the probes
+    // are the same list the grant is written from, so the two cannot disagree (`@@F-872`).
+    //
+    // One verb per kind is enough: a rule grants a kind a set of verbs or none of them, and every rule
+    // the operator holds writes, so `create` answers for all of them. No escalation verb is asked
+    // about, because none is granted: identity is written here rather than by a pass (`@@D-1045`).
+    //
+    // Every namespace the pass reads is asked about, because a grant in one of them says nothing
+    // about the others, and the namespace a service runs in is the one that gets forgotten. A check
+    // that cannot fail is a message, not a check: each answer is kept and the command exits with the
+    // first one that is not what a pass needs, so a pipeline can rely on it (`@@F-868`).
+    const probes = OPERATOR_GRANT_PROBES;
     for (const granted of namespaces) {
-        say(`  ${operator} in ${granted}:`);
+        say(`  ${operator} and the suite identity in ${granted}:`);
+        // The identity the pass will *name* rather than write: a namespace whose draft was applied
+        // before the identity files existed has a grant that answers yes and workloads that never
+        // start (`serviceaccount "blong" not found`).
         codes.push(
-            kubectl(
-                [
-                    'auth',
-                    'can-i',
-                    `--as=system:serviceaccount:${operatorNamespace}:${operator}`,
-                    'create',
-                    'serviceaccounts',
-                    '-n',
-                    granted,
-                ],
-                {dryRun: flags.dryRun},
-            ),
+            kubectl(['-n', granted, 'get', 'serviceaccount', SUITE_SERVICE_ACCOUNT], {
+                dryRun: flags.dryRun,
+            }),
         );
+        for (const {verb, resource} of probes) {
+            codes.push(
+                kubectl(
+                    [
+                        'auth',
+                        'can-i',
+                        `--as=system:serviceaccount:${operatorNamespace}:${operator}`,
+                        verb,
+                        resource,
+                        '-n',
+                        granted,
+                    ],
+                    {dryRun: flags.dryRun},
+                ),
+            );
+        }
     }
     codes.push(kubectl(['-n', namespace, 'get', 'blongdeployment'], {dryRun: flags.dryRun}));
     const failed = codes.find(code => code !== 0);

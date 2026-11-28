@@ -155,6 +155,15 @@ export interface ITopicOutcome {
     matches: boolean;
     /** How many seed messages this call produced. */
     seeded: number;
+    /**
+     * What the broker said when the create or the look failed.
+     *
+     * Kept because the two ways of being absent are not the same fact: a topic that is genuinely
+     * missing is a declaration to create, while a broker that was never reached is a connection to
+     * fix — and a start that reports the first for the second sends its reader hunting for a topic
+     * that its own configuration had already asked to be created (`@@F-871`).
+     */
+    failure?: string;
     /** Set when another instance owns the topic: the declaration is then that instance's work. */
     skipped?: string;
 }
@@ -237,6 +246,7 @@ export async function topicProvision(
             let created = false;
             let exists = false;
             let partitions = 0;
+            let failure: string | undefined;
             try {
                 if (options.create) {
                     const shape = await topicCreate(clients, connection, {
@@ -255,11 +265,14 @@ export async function topicProvision(
                 }
             } catch (error) {
                 // The broker could not be read or written at all, so the declaration is not
-                // observed present — which is what a `required` one refuses the start over.
+                // observed present — which is what a `required` one refuses the start over. The
+                // reason travels with the outcome, because it is the sentence the start has to
+                // say (`@@F-871`).
+                failure = messageOf(error);
                 options.signal?.frameworkKafkaTopicFailed?.({
                     topic: logical,
                     physical,
-                    error: messageOf(error),
+                    error: failure,
                 });
             }
             const matches = exists && partitions === asked;
@@ -319,6 +332,7 @@ export async function topicProvision(
                 partitions,
                 matches,
                 seeded,
+                ...(failure === undefined ? {} : {failure}),
             });
         }
     } finally {
@@ -341,6 +355,16 @@ export async function topicProvision(
     if (missing.length && options.failOnMissing !== false) {
         const names = [...new Set(missing.map(named))].join(', ');
         const single = missing.length === 1;
+        // A declaration that could not be created or looked at was never observed missing: it is
+        // unproven, and the broker's own words are what the operator needs (`@@F-871`).
+        const reasons = missing
+            .filter(outcome => outcome.failure !== undefined)
+            .map(outcome => `${named(outcome)}: ${outcome.failure}`);
+        if (reasons.length) {
+            throw new Error(
+                `Kafka topic${single ? '' : 's'} could not be provisioned — ${reasons.join('; ')}`,
+            );
+        }
         throw new Error(
             `Kafka topic${single ? '' : 's'} ${names} ${single ? 'is' : 'are'} required and ${single ? 'is' : 'are'} not present`,
         );

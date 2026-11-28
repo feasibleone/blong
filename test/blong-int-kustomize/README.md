@@ -41,6 +41,23 @@ one command:
 node --conditions=development bin/blongIntKustomize.ts cycle run --cluster=dev-cluster
 ```
 
+## What the runbook expects to be there already
+
+A tree names the identity its pods run as and writes none of it: the `blong` `ServiceAccount`, the
+`jobs` `Role` they run under and the binding between them belong to the tenant's draft, which
+`blong-kustomize init` writes and `blong-kustomize provision apply` applies — a pass holds no verb
+for an identity kind, because a pass that may write a `Role` is a pass that can widen its own rights
+(`@@D-1045`). So the tenant half comes first:
+
+```bash
+node realm/blong-kustomize/bin/kustomize.ts init --dir=<suite> --suite=<name> --namespace=<ns> --force
+node realm/blong-kustomize/bin/kustomize.ts provision apply --dir=<suite> --namespace=<ns>
+```
+
+`suite deploy` checks for that `ServiceAccount` before it applies anything and stops with the two
+commands above if it is missing, rather than waiting on pods the API server refuses. The CI job in
+`.github/workflows/kustomize.yaml` is the tenant, and runs exactly those two steps.
+
 ## The assertions
 
 `server/test/test/` runs the runbook's checks as tap steps, so a deployed suite is reported where

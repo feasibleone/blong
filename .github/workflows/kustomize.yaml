@@ -137,6 +137,13 @@ jobs:
         # required variable (`@@D-1023`): without this step the suite's pods would be refused for a
         # missing Secret rather than for anything this job is about.
         #
+        # It also carries the suite's **identity** — the `blong` ServiceAccount, the `jobs` Role its
+        # pods run under and the binding between them — because a pass writes workloads only: a Role a
+        # pass may write is a Role a pass can widen, and holding that verb is what once forced the
+        # operator to be allowed to escalate (`@@D-1045`). So this step is not optional for the suite's
+        # pods: the tree applied below names that ServiceAccount and writes none of it, and
+        # `provision apply` is what writes it, in this namespace and in `blong-services`.
+        #
         # `provision apply` rather than `provision`, because the default form seals the rc — and this
         # job's runbook reads that rc to know where its own login belongs, so a sealed password would
         # be read back as `${decrypt(…)}` and handed to `blong-dev user add` as the literal text.
@@ -254,11 +261,12 @@ jobs:
         # No `CREATE_CLUSTER`: the action above owns the cluster, and a runbook allowed to create one
         # would answer a cluster that failed to come up by building a second beside it (F-446).
         run: node --conditions=development ../../test/blong-int-kustomize/bin/blongIntKustomize.ts suite deploy
-      - name: Assert the operator is granted in every namespace it reads
+      - name: Assert the operator is granted, and the suite identity exists, in every namespace
         # The check `provision verify` exists for, placed where it can run: the operator's own
         # identity asking for a verb its code uses, in the tenant's namespace *and* in the one its
-        # services run in. The install tree — and so the CRD the last check reads — is applied by
-        # the step above, which is why this cannot live in the tenant step.
+        # services run in — and the suite's `ServiceAccount` in each of them, which the tree names and
+        # writes nowhere (`@@D-1045`). The install tree — and so the CRD the last check reads — is
+        # applied by the step above, which is why this cannot live in the tenant step.
         #
         # It runs before anything waits: a grant that is missing is a pass refused on every kind in
         # that namespace, which reads from outside as a CR stuck at Failed with the workloads

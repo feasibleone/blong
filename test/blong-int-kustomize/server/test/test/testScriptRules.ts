@@ -1,6 +1,7 @@
 import {handler, type IAssert} from '@feasibleone/blong';
 import {USAGE, realmCommand} from '../../../bin/blongIntKustomizeCommand.ts';
 import {latestMigrationJob} from '../../../lib/checks.ts';
+import {identityEnsure} from '../../../lib/cluster.ts';
 import {
     artifactSourceError,
     pageAnswer,
@@ -248,6 +249,38 @@ export default handler(({lib: {group}}) => ({
                     } as never),
                     /names no database[\s\S]*database/,
                     'a connection with no database is named, not guessed',
+                );
+            },
+
+            async function aTreeWithNoIdentityInTheNamespaceIsRefused(assert: IAssert) {
+                // The `ServiceAccount` a tree's pods run as is the tenant's, written by the draft
+                // rather than by a pass (`@@D-1045`), so a tree applied against a namespace whose
+                // draft never ran produces pods refused for an identity nobody wrote — and the
+                // runbook waits on them. The step asks first, and its answer names the command.
+                const absent = {
+                    log: () => undefined,
+                    say: () => undefined,
+                    warn: () => undefined,
+                    run: async () => undefined,
+                    capture: async () => '',
+                } as never;
+                await assert.rejects(
+                    identityEnsure({namespace: 'shop'}, absent),
+                    /no ServiceAccount blong[\s\S]*provision apply/,
+                    'the missing identity is named, and so is what writes it',
+                );
+                const lines: string[] = [];
+                await identityEnsure({namespace: 'shop'}, {
+                    log: (message: string) => lines.push(message),
+                    say: () => undefined,
+                    warn: () => undefined,
+                    run: async () => undefined,
+                    capture: async () => 'serviceaccount/blong\n',
+                } as never);
+                assert.equal(
+                    lines.join(''),
+                    'identity: shop/blong',
+                    'and a namespace that has it says so, once',
                 );
             },
 

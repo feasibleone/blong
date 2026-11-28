@@ -205,6 +205,17 @@ The realm contributes what it can from its own layer files, so a tree generated 
   portal's host does in `blong-sport`.
 - **A question channel.** In the cluster that is `blong-chat` and its `chat.prompt.ask`; a
   deployment that points `questionMethod` at nothing will suspend every question after the timeout.
+- **The broker this realm publishes telemetry to.** `agent.kafka.connection['metadata.broker.list']`
+  in the rc file is not optional in a cluster: the adapter's own default is `localhost:9092`, which
+  in a pod is nothing, and every watch the session page opens then logs
+  `Kafka client did not become ready` a few seconds apart while the page shows an empty transcript.
+  The same block names the topic through `agent.telemetry.kafka`, and the topic itself is declared
+  in `meta/kafka/telemetry.yaml`, which the migration Job creates — a tenant that points at a broker
+  without reachable rights there gets a failed migration rather than a running deployment.
+- **`agent.agentDispatch.workerStart` is on unless the tenant turns it off.** The pool ships empty
+  and a test seeds it on demand, so a deployment has nothing for a tick to claim until a ticket is
+  added; a tenant that keeps the `workerStart: false` a cut-over once needed never claims a ticket
+  at all (`T-831` `T-832`).
 
 ### Provisioning a tenant
 
@@ -236,10 +247,11 @@ state:
   rows, the channel memory — is in the database the previous deployment wrote.
   `provision restore --dump=FILE` is optional for exactly that reason: a green-field deployment has
   nothing to copy, and a cut-over copies before it declares anything.
-- **The operator cannot grant itself.** Its rights in this namespace are the one object a pass
-  refuses to write, so they are not in the tree: `init` writes them beside the declaration, from the
-  operator's own rules, and `provision` applies them before it applies anything that needs them
-  @@D-1020.
+- **The operator cannot grant itself, and writes no identity at all.** Neither its own rights in
+  this namespace nor the `blong` ServiceAccount and `jobs` Role the pods run under are in the tree:
+  `init` writes all of them beside the declaration — from the operator's own rules, and from the
+  generator's for the suite — and `provision` applies them before it applies anything that needs
+  them `@@D-1045`.
 - **The rc file is the tenant's answer, and its secrets are sealed.** `system/provision/` is
   generated and not committed — the folder is derived from a deployment, so a clone would carry a
   stale copy of answers it does not hold — and a value in it is ciphertext once `provision` has run

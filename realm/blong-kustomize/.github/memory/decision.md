@@ -209,7 +209,6 @@ active (160)
   identity Service
 - `D-1019` · realm/blong-kustomize — A declaration can be a draft, and its first release is what
   promotes it
-- `D-1020` · realm/blong-kustomize — A pass applies the suite's identity and never its own grant
 - `D-1022` · realm/blong-kustomize — A realm CLI answers what a folder can answer, without loading
   the realm
 - `D-1025` · realm/blong-kustomize — The provision folder is the tenant's, so it is generated and
@@ -223,8 +222,9 @@ active (160)
 - `D-1031` · realm/blong-kustomize — A per-namespace grant sits outside the tenant's kustomization
 - `D-1032` · realm/blong-kustomize — The exit code reads the seam, not a field that looks like a
   verdict
+- `D-1045` · realm/blong-kustomize — The draft writes the suite identity, the pass writes workloads
 
-superseded (15)
+superseded (17)
 
 - `D-374` · realm/blong-kustomize — Whether the kustomize stacks gain blong-login and
   blong-access-mock
@@ -245,6 +245,8 @@ superseded (15)
   intents
 - `D-541` · realm/blong-kustomize — The embedded fill module carries no comments
 - `D-392` · realm/blong-kustomize — The layer profile is removed, not renamed
+- `D-1020` · realm/blong-kustomize — A pass applies the suite's identity and never its own grant
+- `D-1044` · realm/blong-kustomize — escalate goes once the operator that splits its rules is all
 
 <!-- /memory:index -->
 
@@ -2677,24 +2679,6 @@ own release lands, not before: a CR that carries it against an older CRD is refu
 server as an unknown field. That order is exactly what the cut-over the field exists for needs — and
 it is why the live `blong-agent` CR was created without it and left to converge on its release.
 
-### D-1020 — A pass applies the suite's identity and never its own grant
-
-> _2026-11-26 · realm/blong-kustomize · active_
-
-A deployment lost the chicken-and-egg this removes: the operator created a suite's fill and
-migration Jobs and their pods were refused with `serviceaccount "blong" not found`, because the
-ServiceAccount the tree names was a kind the install was meant to apply and nobody had. A pass now
-writes the suite's identity — its ServiceAccount and the Role and RoleBinding its pods run under —
-ordered first in `APPLY_ORDER`, under new verbs in `OPERATOR_NAMESPACED_RULES` for `serviceaccounts`
-and for namespaced `roles` and `rolebindings`. What makes that safe is `isSelfGrant` in `apply.ts`:
-an identity object named after the operator, or one in the operator's own namespace, is skipped by
-name and is never swept for obsolescence, because Kubernetes cannot express "every namespace but
-mine" and a pass that rewrote the pair carrying its rights could widen them. Cluster-scoped RBAC
-stays install-owned — the API refuses it for the operator's ServiceAccount, and it would reach every
-namespace at once. The objects that grant the operator its rights in a tenant left `rbac/` for
-`grants/`, which a tenant applies for itself; `realm/blong-agent/scripts/provision.sh tenant` is
-where, and the README says why only that step is the tenant's.
-
 ### D-1022 — A realm CLI answers what a folder can answer, without loading the realm
 
 > _2026-11-26 · realm/blong-kustomize · active_
@@ -2861,6 +2845,28 @@ applied nothing or failed an object, and `volume-prune` when it answered with a 
 count — a namespace with nothing to retire is a success, an adapter that was not loaded is not. A
 command with no verdict of its own returns undefined so runCli's default stands, which keeps the
 rule per command rather than a guess over every result.
+
+### D-1045 — The draft writes the suite identity, the pass writes workloads
+
+> _2026-11-28 · realm/blong-kustomize · active_
+
+The suite's identity — the `blong` ServiceAccount, the `jobs` Role its pods run under and the
+binding between them — is written by the draft now (`bin/provision.ts`, beside the operator's own
+grants), and a pass writes workloads only. That is what removes the last RBAC verb from the
+operator's grant: `serviceaccounts`, `roles` and `rolebindings` are gone from
+`OPERATOR_NAMESPACED_RULES`, so the API server never asks the escalation question and `escalate` and
+`bind` had to go with them. The verb that made the old arrangement expensive was the escalation
+check itself: the operator applied a Role, the Role's rule was the cross product of three API
+groups, and the pairs it implied (`networking.k8s.io/deployments`) could not be held by any writer,
+so the only way to apply it was to be allowed to grant what one does not hold. The arrangement no
+longer exists rather than being worked around. The cost is one ordering rule, and it is the order
+the draft already had: a pass cannot create a `Namespace`, so every namespace needs a `provision`
+run before it, and the identity travels in that same run; a namespace whose draft predates this
+change has no ServiceAccount and its workload Jobs fail before they start, which `provision verify`
+now catches by asking for `serviceaccount blong` in every namespace it grants. The identity kinds
+also joined `INSTALL_OWNED_KINDS`, which is what keeps the sweep from listing them at all — a
+listing would have found the `ServiceAccount` and the `Role` obsolete, since no tree names them, and
+deleted the identity the pods run under.
 
 ## Superseded
 
@@ -3154,3 +3160,47 @@ and a profile list offering a fifth spelling of one idea is a list nobody keeps 
 superseded: the list settled as four names, with custom being the group profile
 
 Superseded by `D-399`.
+
+### D-1020 — A pass applies the suite's identity and never its own grant
+
+> _2026-11-26 · realm/blong-kustomize · superseded_
+
+A deployment lost the chicken-and-egg this removes: the operator created a suite's fill and
+migration Jobs and their pods were refused with `serviceaccount "blong" not found`, because the
+ServiceAccount the tree names was a kind the install was meant to apply and nobody had. A pass now
+writes the suite's identity — its ServiceAccount and the Role and RoleBinding its pods run under —
+ordered first in `APPLY_ORDER`, under new verbs in `OPERATOR_NAMESPACED_RULES` for `serviceaccounts`
+and for namespaced `roles` and `rolebindings`. What makes that safe is `isSelfGrant` in `apply.ts`:
+an identity object named after the operator, or one in the operator's own namespace, is skipped by
+name and is never swept for obsolescence, because Kubernetes cannot express "every namespace but
+mine" and a pass that rewrote the pair carrying its rights could widen them. Cluster-scoped RBAC
+stays install-owned — the API refuses it for the operator's ServiceAccount, and it would reach every
+namespace at once. The objects that grant the operator its rights in a tenant left `rbac/` for
+`grants/`, which a tenant applies for itself; `realm/blong-agent/scripts/provision.sh tenant` is
+where, and the README says why only that step is the tenant's.
+
+Superseded by `D-1045`.
+
+superseded: the draft writes the suite identity now, so a pass holds no identity verb
+
+### D-1044 — escalate goes once the operator that splits its rules is all
+
+> _2026-11-28 · realm/blong-kustomize · superseded_
+
+The operator needed `escalate` and `bind` on `roles` because the `Role` it writes for a suite
+grouped three API groups in one rule, and an RBAC rule is the cross product of its groups and its
+resources: that rule also claims `networking.k8s.io/deployments`, a name no API serves, so no grant
+the operator could hold ever covers it. `kubectl auth can-i` answers `yes` for the real pairs alone,
+which is what made the two verbs look unnecessary. The tree's `Role` is now written one rule per API
+group and the operator holds the read-only kinds that Role grants (`pods`, `endpoints`,
+`replicasets`), so the grant of an operator built from this code equals what it applies. The two
+verbs stay in the shipped rule set only because the tree is generated by the operator itself
+(`buildKustomizeTree`, reached from `kustomizeSuiteGenerate` and from the reconcile), so an operator
+image from before the split still generates the grouped rule and its `role.apply` is refused until
+that image is replaced — the grants a namespace carries are written by `provision`, never by a pass,
+so the narrowing and the image have to travel together. Drop them in the release that is the only
+one left running.
+
+Superseded by `D-1045`.
+
+superseded: the operator writes no Role, so escalation is never asked

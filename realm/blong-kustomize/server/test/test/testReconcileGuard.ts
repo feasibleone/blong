@@ -4,15 +4,12 @@ import {join} from 'node:path';
 
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
 
-import {collectManifests, isSelfGrant, sweptResourceTypes} from '../../../apply.ts';
+import {collectManifests, sweptResourceTypes} from '../../../apply.ts';
 import {resolveHelp} from '../../../bin/help.ts';
 import {detectSuite, init} from '../../../bin/provision.ts';
 import type {KustomizeTree} from '../../../generator.ts';
-import {
-    crListingScope,
-    draftHold,
-    prunableByObsolescence,
-} from '../../../orchestrator/controller/kustomizeReconcileRun.ts';
+import {OPERATOR_GRANT_PROBES, OPERATOR_NAMESPACED_RULES} from '../../../operator.ts';
+import {crListingScope, draftHold} from '../../../orchestrator/controller/kustomizeReconcileRun.ts';
 
 /** One manifest as the tree holds it, with the two keys a tree needs to be recognised. */
 const object = (kind: string, name: string, namespace?: string): Record<string, unknown> => ({
@@ -28,6 +25,36 @@ const object = (kind: string, name: string, namespace?: string): Record<string, 
 export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
     testReconcileGuard: ({name = 'reconcile guard'}: {name?: string} = {}) =>
         group(name)([
+            async function theCheckAsksAboutEveryVerbTheGrantCarries(assert: IAssert) {
+                // `provision verify` asks the cluster about these with the operator's identity, so a
+                // namespace carrying an older grant answers `no` instead of failing every pass later
+                // (`@@F-872`). A check with a list of its own drifts — the one that did asked only
+                // about `create serviceaccounts` and said `ok` while the grant could not write a
+                // workload.
+                const probed = new Map<string, string[]>();
+                for (const {verb, resource} of OPERATOR_GRANT_PROBES) {
+                    probed.set(resource, [...(probed.get(resource) ?? []), verb]);
+                }
+                const granted = OPERATOR_NAMESPACED_RULES.flatMap(rule => rule.resources);
+                assert.deepEqual(
+                    [...probed.keys()].sort(),
+                    [...new Set(granted)].sort(),
+                    'every resource the grant carries is asked about, and nothing else',
+                );
+                assert.deepEqual(
+                    [...new Set(OPERATOR_GRANT_PROBES.map(probe => probe.verb))],
+                    ['create'],
+                    'every rule writes, so `create` is the verb each is asked about by',
+                );
+                assert.deepEqual(
+                    granted.filter(resource =>
+                        ['serviceaccounts', 'roles', 'rolebindings'].includes(resource),
+                    ),
+                    [],
+                    'and no identity kind is in the grant: the draft writes identity, so a pass can neither grant nor escalate',
+                );
+            },
+
             async function aRegistryPassNeedsASuiteEntry(assert: IAssert, {$meta}: {$meta: IMeta}) {
                 const answer = (await kustomizeReconcileRun(
                     // Everything the run that deployed the realm's own ports gave the pass: a
@@ -94,11 +121,10 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                     'a registry pass has no declaration to hold',
                 );
             },
-            async function identityIsAppliedBeforeTheWorkloadsThatRunUnderIt(assert: IAssert) {
-                // The ordering a deployment lost: the fill and migration Jobs were created and their
-                // pods refused with `serviceaccount "blong" not found`, because the ServiceAccount
-                // their pods name was left to an install nobody ran. Identity is applied first, and
-                // the pass does it rather than a runbook @@D-1020.
+            async function identityIsLeftToTheDraftThatProvisionsIt(assert: IAssert) {
+                // The ordering a deployment lost — the fill and migration Jobs created before the
+                // ServiceAccount their pods name — is the draft’s to get right now: a pass writes
+                // workloads only, so it can neither grant a right nor escalate one `@@D-1045`.
                 const tree: KustomizeTree = new Map([
                     ['deployments/marine.yaml', object('Deployment', 'marine', 'shop')],
                     ['deployer/migrate.yaml', object('Job', 'migrate', 'shop')],
@@ -109,16 +135,19 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                 const {managed, skipped} = collectManifests(tree);
                 assert.deepEqual(
                     managed.map(entry => entry.kind),
-                    ['ServiceAccount', 'Role', 'RoleBinding', 'Job', 'Deployment'],
-                    'the suite’s identity comes first, then the steps and the processes',
+                    ['Job', 'Deployment'],
+                    'a pass applies the steps and the processes, and nothing that grants',
                 );
-                assert.equal(skipped.length, 0, 'and none of it is left to an install');
+                assert.deepEqual(
+                    skipped.map(entry => entry.kind).sort(),
+                    ['Role', 'RoleBinding', 'ServiceAccount'],
+                    'while every identity object is left to the draft',
+                );
             },
             async function aPassNeverWritesItsOwnGrants(assert: IAssert) {
-                // The operator holds the verbs for `roles` and `rolebindings` so it can grant the
-                // suite its own; the one object those verbs could be used to grow is the object that
-                // names the operator, and it is refused by name. A guard stated in RBAC is not
-                // available — Kubernetes cannot say "every namespace but mine" @@D-1020.
+                // The grant that a pass writes is the grant it could widen: the operator holds no verb
+                // for an identity kind at all, so there is nothing to escalate and no object for a
+                // guard to refuse by name `@@D-1045`.
                 const tree: KustomizeTree = new Map([
                     ['grants/blong-operator-role.yaml', object('Role', 'blong-operator', 'shop')],
                     [
@@ -126,41 +155,27 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                         object('RoleBinding', 'blong-operator', 'shop'),
                     ],
                     ['grants/auth-review.yaml', object('ClusterRole', 'auth-review')],
-                    ['rbac/service-account.yaml', object('ServiceAccount', 'blong', 'shop')],
+                    ['deployments/marine.yaml', object('Deployment', 'marine', 'shop')],
                 ]);
                 const {managed, skipped} = collectManifests(tree);
                 assert.deepEqual(
                     managed.map(entry => entry.path),
-                    ['rbac/service-account.yaml'],
-                    'the suite’s identity is applied and the operator’s own is not',
+                    ['deployments/marine.yaml'],
+                    'only the workload is a pass’s to apply',
                 );
                 assert.match(
                     String(
-                        skipped.find(entry => entry.path.includes('blong-operator-role.yaml'))
-                            ?.reason,
+                        skipped.find(entry => entry.path.includes('blong-operator-role'))?.reason,
                     ),
-                    /widen its own rights/,
-                    'and the skip says which grant it refused and why',
+                    /draft provisions/,
+                    'and the skip says who owns the identity instead',
                 );
-                assert.ok(
-                    isSelfGrant(object('Role', 'anything', 'blong-system')),
-                    'an identity object in the operator’s own namespace is refused whatever it is called',
-                );
+                // Pruning is where this matters most: the identity wears the suite’s labels, so a
+                // sweep that listed it would find it obsolete and delete what the pods run under.
                 assert.equal(
-                    isSelfGrant(object('Deployment', 'blong-operator', 'shop')),
+                    sweptResourceTypes().includes('serviceaccounts'),
                     false,
-                    'while a workload that happens to carry the name is the suite’s to run',
-                );
-                // Pruning reads the same guard: these objects wear the suite’s labels, so a sweep that
-                // compared them against the tree would find them obsolete and delete the Role the pass
-                // is running under.
-                const selfGrant = {
-                    ...object('Role', 'blong-operator', 'shop'),
-                } as never;
-                assert.deepEqual(
-                    prunableByObsolescence([selfGrant]),
-                    [],
-                    'and a sweep may never remove one',
+                    'the sweep covers no identity kind',
                 );
             },
             async function theCliAnswersHelpOneLevelAtATime(assert: IAssert) {
@@ -305,8 +320,16 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                         join(dir, 'system', 'provision', 'kustomization.yaml'),
                         'utf8',
                     );
-                    assert.match(kustomization, /name: blong-releaserc-etc/, 'the rc Secret is applied');
-                    assert.match(kustomization, /name: blong-master-key/, 'and the master key with it');
+                    assert.match(
+                        kustomization,
+                        /name: blong-releaserc-etc/,
+                        'the rc Secret is applied',
+                    );
+                    assert.match(
+                        kustomization,
+                        /name: blong-master-key/,
+                        'and the master key with it',
+                    );
                     assert.match(
                         kustomization,
                         /BLONG_MASTER_KEY=\.master_key/,
@@ -319,7 +342,8 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                     );
                     // The file is the value verbatim — a trailing newline would be part of the key.
                     assert.equal(
-                        readFileSync(join(dir, 'system', 'provision', '.master_key'), 'utf8').length,
+                        readFileSync(join(dir, 'system', 'provision', '.master_key'), 'utf8')
+                            .length,
                         64,
                         'the key file is 64 bytes and nothing else',
                     );
@@ -340,9 +364,23 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                             join(dir, 'system', 'provision', 'grants', 'blong-operator-role.yaml'),
                             'utf8',
                         ),
-                        /serviceaccounts/,
+                        /resources: \[services, configmaps, secrets, persistentvolumeclaims\]/,
                         "the grants are the operator's own rules, not a copy of them",
                     );
+                    // The suite's identity is in the folder too, and beside the operator's rights for
+                    // the same reason: a pass that may write a `Role` is a pass that can widen its
+                    // own, so neither side of that transaction is the pass's to apply (`@@D-1045`).
+                    for (const [file, pattern] of [
+                        ['service-account.yaml', /kind: ServiceAccount/],
+                        ['jobs-role.yaml', /kind: Role/],
+                        ['jobs-rolebinding.yaml', /kind: RoleBinding/],
+                    ] as const) {
+                        assert.match(
+                            readFileSync(join(dir, 'system', 'provision', 'grants', file), 'utf8'),
+                            pattern,
+                            `the draft writes ${file}`,
+                        );
+                    }
                     // A tenant whose declaration is made elsewhere asks for the folder without one:
                     // a skeleton beside the real declaration is two of them, and the one that
                     // converged first names an artifact nobody published (D-1030).
@@ -361,15 +399,29 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                             join(bare, 'system', 'provision', 'kustomization.yaml'),
                             'utf8',
                         );
-                        assert.equal(listed.includes('blongdeployment'), false, 'and none is listed');
+                        assert.equal(
+                            listed.includes('blongdeployment'),
+                            false,
+                            'and none is listed',
+                        );
                         // A pass reads more than the namespace the declaration lives in, so the
                         // folder grants more than one: the namespaces its services run in are named
                         // here, because a declaration that would say so is the caller's (T-837).
                         init(
                             {root: bare, name: 'shop', namespace: 'shop', package: false},
-                            {noDeclaration: true, servicesNamespace: ['shop-services'], force: true},
+                            {
+                                noDeclaration: true,
+                                servicesNamespace: ['shop-services'],
+                                force: true,
+                            },
                         );
-                        const services = join(bare, 'system', 'provision', 'namespaces', 'shop-services');
+                        const services = join(
+                            bare,
+                            'system',
+                            'provision',
+                            'namespaces',
+                            'shop-services',
+                        );
                         assert.equal(
                             existsSync(join(services, 'namespace.yaml')),
                             true,
@@ -421,14 +473,19 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                     rmSync(dir, {recursive: true, force: true});
                 }
             },
-            async function theSweepCoversTheSuitesOwnIdentity(assert: IAssert) {
+            async function theSweepLeavesEveryIdentityObjectToTheDraft(assert: IAssert) {
                 // A kind a tree stops naming has to be looked for, or the object it left behind is
-                // orphaned by the pass that was supposed to remove it @@T-282. The suite’s
-                // identity is one of those kinds now; a cluster-scoped role is not, because it belongs
-                // to the install @@D-1020.
+                // orphaned by the pass that was supposed to remove it @@T-282. The three identity
+                // kinds are the exception, and they are the ones where the rule matters most: they
+                // wear the suite's labels, the tree cannot hold them, and a sweep that compared them
+                // against it would delete the identity the pods are running under (`@@D-1045`).
                 const swept = sweptResourceTypes();
                 for (const resourceType of ['service_account', 'role', 'role_binding']) {
-                    assert.ok(swept.includes(resourceType), `${resourceType} is swept`);
+                    assert.equal(
+                        swept.includes(resourceType),
+                        false,
+                        `${resourceType} is the draft’s, so no listing reaches it`,
+                    );
                 }
                 for (const resourceType of ['cluster_role', 'cluster_role_binding']) {
                     assert.equal(

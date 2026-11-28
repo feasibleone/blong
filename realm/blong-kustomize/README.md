@@ -56,9 +56,6 @@ system/kustomize/
 │   │                         #   bundle server's
 │   ├── configmaps/           # the fill script, and the policy the bundle server applies
 │   ├── ingresses/            # one per host: the portals and the contributed webhooks
-│   ├── rbac/                 # the suite's own identity: its ServiceAccount and the least-privilege
-│   │                         #   Role its pods run under — a pass applies these first. Never the
-│   │                         #   operator's own grants, which no pass may write (@@D-1027)
 │   ├── storage/              # opt-in: the remote manifest for an RWX provider
 │   └── templates/            # one folder per kind the deploy owns by name: the fill Job (script and
 │                             #   all, since it reads its settings from the environment), an attempt,
@@ -404,9 +401,10 @@ npx @feasibleone/blong-kustomize secret --help   # one command's verbs: key, val
 ```
 
 Two verbs are worth knowing before the first pass. `verify` reads back what a pass will see — the
-operator's own identity asking for the verb its code uses on the suite's identity, in every
-namespace it was granted — so a `no` there is the first pass failing with
-`Kubernetes Access Forbidden` on every kind. `restore` loads a `.sql` dump into the tenant's
+operator's own identity asking for the verb its code uses on the suite's workloads, in every
+namespace it was granted, and the suite's `ServiceAccount` in each of them — so a `no` there is the
+first pass failing with `Kubernetes Access Forbidden` on every kind, or with
+`serviceaccount "blong" not found` on every pod. `restore` loads a `.sql` dump into the tenant's
 database (`--dump`, `--database`, `--mysql-namespace`), and it refuses a database that already holds
 tables unless `--force`: it is for a cut-over, where the migration adds a schema beside the data
 rather than filling it, and it is the one step nobody gets to do twice.
@@ -415,15 +413,24 @@ rather than filling it, and it is the one step nobody gets to do twice.
 
 One operator can reconcile several `BlongDeployment`s, and each one needs its tenant's permission
 first: `init` writes the operator's `Role` and `RoleBinding` for the tenant's namespace, a pair per
-namespace its services run in, and the cluster-scoped `auth-review` pair its UI asks reviews
-through. A second tenant runs `init` in its own folder and gets the same files for its own
-namespaces, naming the **installer's** ServiceAccount as the subject (`blong-operator` in
-`blong-system`, never a second copy of it); the `auth-review` `ClusterRole` is one object for the
-whole cluster, so a second tenant keeps it and writes a binding whose name carries its own
-namespace. The `ClusterRole` the install carries already lists `blongdeployments` and
-`blongdeployments/status`, so a tenant adds no cluster-scoped object of its own. The rules are one
-decision with the kinds the realm applies (`OPERATOR_NAMESPACED_RULES` in `operator.ts`), and a kind
-added to one without the other fails at apply time with a 403 rather than at review.
+namespace its services run in, the cluster-scoped `auth-review` pair its UI asks reviews through,
+and **the suite's own identity** — the `ServiceAccount` its pods run as, the least-privilege `Role`
+they run under and the binding between them (`@@D-1045`). A second tenant runs `init` in its own
+folder and gets the same files for its own namespaces, naming the **installer's** ServiceAccount as
+the subject (`blong-operator` in `blong-system`, never a second copy of it); the `auth-review`
+`ClusterRole` is one object for the whole cluster, so a second tenant keeps it and writes a binding
+whose name carries its own namespace. The `ClusterRole` the install carries already lists
+`blongdeployments` and `blongdeployments/status`, so a tenant adds no cluster-scoped object of its
+own. The rules are one decision with the kinds the realm applies (`OPERATOR_NAMESPACED_RULES` in
+`operator.ts`), and a kind added to one without the other fails at apply time with a 403 rather than
+at review.
+
+Identity is the draft's and workloads are the pass's, which is why the operator holds no verb for a
+`ServiceAccount`, a `Role` or a `RoleBinding`: a pass that may write a role is a pass that can widen
+its own rights, and the API server's `escalate` and `bind` questions only arise for a writer that
+holds those verbs. The order that follows is the one a release has to keep: apply the install tree
+(new operator image) **first**, then run `provision` — a namespace whose grant is narrowed while an
+operator image from before the split is still running is a namespace whose pass fails `role.apply`.
 
 ### A declaration that exists before its artifact
 
@@ -488,6 +495,16 @@ this realm, which it fetches and runs the way every process runs a suite — so 
 republished _and_ the pod is restarted. `npm run deploy` does both, and only for the operator: no
 suite tree, no tenant declaration, no pods that did not change.
 
+What a release does **not** update is the rights the operator runs under in a tenant's namespaces.
+Those are the tenant's, in `system/provision/grants/` — `isSelfGrant` refuses a pass that would
+write an object named after the operator, so nothing an operator release does can refresh them. A
+release that changes `OPERATOR_NAMESPACED_RULES` therefore needs one `blong-kustomize provision` per
+tenant (or `provision apply` where the folder is already right), and a namespace that was
+provisioned earlier keeps the older Role until it is run: its every pass then fails, and what a pass
+reports is the first step it could not apply. `blong-kustomize provision verify` is the check — it
+asks the cluster about every verb in those rules, for every namespace the declaration names, so a
+namespace carrying yesterday's grant answers `no` before a release relies on it.
+
 The release form names a published version and builds nothing, which is what a pipeline would run.
 The realm is a release of its own (`blong-kustomize-v<version>`), and that release carries three
 assets: `blong-kustomize-<version>.zip`, its `.sha256`, and `blong-kustomize.zip` as a stable alias
@@ -516,11 +533,13 @@ to (and from, when the previous value could be read), the artifact and its diges
 moved, and, for the operator, what its pass did. A chat notification reads the same document, so a
 channel and a job page cannot describe one release differently.
 
-What a release can never do is change the objects that grant the operator its rights. In a tenant
-that is the Role and RoleBinding named after it, and across the cluster the pair no pass may write:
-`apply.ts` skips them by name (`isSelfGrant`) as well as by kind (`INSTALL_OWNED_KINDS`), so a
-release can grant a suite its own identity but can never widen the grant it runs under. A tag that
-changes one of those needs the tree applied by hand: `npm run deploy` (or
+What a release can never do is change the objects that grant the operator its rights, or the
+identity a suite's pods run under. In a tenant that is the Role and RoleBinding named after the
+operator, the three identity files and the cluster-scoped pair no pass may write: `apply.ts` skips
+them all by kind (`INSTALL_OWNED_KINDS`, `@@D-1045`), and the sweep that removes what a declaration
+stopped naming does not even list them, so a release can grant a suite its own workloads and can
+neither widen the grant it runs under nor delete the identity its pods need. A tag that changes one
+of those needs the tree applied by hand: `npm run deploy` (or
 `kubectl apply -k system/operator/local`) from a checkout of the tag.
 
 The steps themselves live in the end-to-end runbook (`test/blong-int-kustomize`, the same code CI

@@ -43,6 +43,8 @@ import {
     OPERATOR_NAMESPACED_RULES,
     OPERATOR_RESOURCES,
     OPERATOR_VERSION,
+    READ,
+    type IPolicyRule,
 } from './operator.ts';
 import type {
     IAssetServerPlan,
@@ -1061,7 +1063,8 @@ const manifestPath = (manifest: Record<string, unknown>): string => {
  * rather than an add-then-delete: a binding names a role that is spelled the same before and after.
  */
 export const SUITE_SERVICE_ACCOUNT = 'blong';
-const JOBS_ROLE = 'jobs';
+/** The Role the suite's own ServiceAccount runs under, and the name the draft writes it as. */
+export const SUITE_JOBS_ROLE = 'jobs';
 /** The Secret name the UI's basic authentication points at unless a suite names its own. */
 const UI_AUTH_SECRET = 'ui-auth';
 
@@ -1072,65 +1075,25 @@ const UI_AUTH_SECRET = 'ui-auth';
 const treeServiceAccount = (plan: IDeploymentPlan): string =>
     plan.install ? OPERATOR_NAME : SUITE_SERVICE_ACCOUNT;
 
-const serviceAccountResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
-    apiVersion: 'v1',
-    kind: 'ServiceAccount',
-    metadata: {
-        name: SUITE_SERVICE_ACCOUNT,
-        namespace: plan.suite.namespace,
-        labels: suiteLabels(plan),
-    },
-});
-
-const roleResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
-    apiVersion: 'rbac.authorization.k8s.io/v1',
-    kind: 'Role',
-    metadata: {
-        name: JOBS_ROLE,
-        namespace: plan.suite.namespace,
-        labels: suiteLabels(plan),
-    },
-    rules: [
-        {
-            apiGroups: ['batch'],
-            resources: ['jobs', 'cronjobs'],
-            verbs: ['get', 'list', 'watch'],
-        },
-        // What the deployment UI reads, and nothing more: read-only, and only the
-        // kinds the realm asks the cluster about.
-        {
-            apiGroups: ['', 'apps', 'networking.k8s.io'],
-            resources: [
-                'pods',
-                'services',
-                'endpoints',
-                'deployments',
-                'daemonsets',
-                'replicasets',
-                'ingresses',
-            ],
-            verbs: ['get', 'list', 'watch'],
-        },
-    ],
-});
-
-const roleBindingResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
-    apiVersion: 'rbac.authorization.k8s.io/v1',
-    kind: 'RoleBinding',
-    metadata: {
-        name: JOBS_ROLE,
-        namespace: plan.suite.namespace,
-        labels: suiteLabels(plan),
-    },
-    roleRef: {
-        apiGroup: 'rbac.authorization.k8s.io',
-        kind: 'Role',
-        name: JOBS_ROLE,
-    },
-    subjects: [
-        {kind: 'ServiceAccount', name: SUITE_SERVICE_ACCOUNT, namespace: plan.suite.namespace},
-    ],
-});
+/**
+ * What the suite's pods may do: read the batch objects it owns and the kinds its UI reports on.
+ *
+ * The rules are here, beside the deployment that names the ServiceAccount, but the three objects they
+ * belong to are **not** in the tree: the draft writes the ServiceAccount, this `Role` and its binding
+ * into every namespace the suite uses (`bin/provision.ts`), because a Role a pass may write is a Role
+ * a pass can widen, and the operator's grant carries no identity verbs at all (`@@D-1045`).
+ *
+ * One rule per API group, never one rule listing several: a rule is the cross product of its groups
+ * and its resources, so a merged rule also claims `networking.k8s.io/deployments` — a name no API
+ * serves, which no writer can hold, and which the API server's escalation check compares anyway
+ * (`@@F-872`).
+ */
+export const SUITE_JOBS_ROLE_RULES: IPolicyRule[] = [
+    {apiGroups: ['batch'], resources: ['jobs', 'cronjobs'], verbs: READ},
+    {apiGroups: [''], resources: ['pods', 'services', 'endpoints'], verbs: READ},
+    {apiGroups: ['apps'], resources: ['deployments', 'daemonsets', 'replicasets'], verbs: READ},
+    {apiGroups: ['networking.k8s.io'], resources: ['ingresses'], verbs: READ},
+];
 
 /**
  * The UI's right to ask the cluster a question about a caller: a `TokenReview` and a
@@ -3147,19 +3110,12 @@ export const buildKustomizeTree = (
     for (const manifest of plan.manifests) {
         tree.set(manifestPath(manifest), manifest);
     }
-    // The suite's own identity: the ServiceAccount its Jobs run as, and the role that carries the
-    // k8s adapter's verbs. A pass applies these first, because a pod whose ServiceAccount does not
-    // exist is refused before it starts @@D-1020.
-    tree.set('rbac/service-account.yaml', serviceAccountResource(plan));
-    tree.set('rbac/jobs-role.yaml', roleResource(plan));
-    tree.set('rbac/jobs-rolebinding.yaml', roleBindingResource(plan));
-    // The operator's rights *in this suite's namespaces* and the UI's right to ask the cluster about
-    // a caller are **not** in the tree. A pass refuses to write the objects it runs under
-    // (`isSelfGrant` in `apply.ts`), so a tree that carried them would only produce a skip message on
-    // every pass; they are the tenant's to apply, `blong-kustomize init` writes them into the
-    // provision folder beside the declaration, and one command applies all of it (@@D-1027). The name
-    // is still the operator's, and the rules are still its own — `provision.ts` builds the pair from
-    // `OPERATOR_NAMESPACED_RULES` here, so the file and the verbs cannot disagree.
+    // The suite's own identity is **not** in the tree: the `ServiceAccount` its Jobs run as, the role
+    // that carries the adapter's verbs and the binding between them are written by the draft into
+    // every namespace the suite uses (`bin/provision.ts`), because a pass that may write a `Role` is a
+    // pass that can widen its own rights, and the operator's grant carries no identity verbs at all
+    // (`@@D-1045`). A tree that carried them would only produce a skip message on every pass: they
+    // are install-owned, like the `Namespace` they live in.
     if (plan.suiteVolume.backend === 'shared') {
         tree.set(`volumes/${plan.suite.name}-${volumeIdentity(plan)}.yaml`, pvcResource(plan));
         tree.set(`deployer/seed.yaml`, seedJobResource(plan));

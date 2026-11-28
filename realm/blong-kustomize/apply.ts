@@ -4,7 +4,6 @@
  */
 import {createHash} from 'node:crypto';
 import type {KustomizeResource, KustomizeTree} from './generator.ts';
-import {OPERATOR_NAME, OPERATOR_NAMESPACE} from './operator.ts';
 
 /** The label carrying a manifest's own fingerprint. */
 export const SPEC_HASH_LABEL = 'blong.feasible.one/spec-hash';
@@ -93,51 +92,25 @@ export const RESOURCE_TYPE_BY_KIND: Record<string, string> = {
  * These are not gaps to fill later: each one is owned by something else, and an
  * operator that applied them would be fighting the install.
  *
- * The namespace and the two cluster-scoped RBAC kinds are the whole list now. A pass applies the
- * suite's own identity — its ServiceAccount, Role and RoleBinding — because its Jobs cannot run
- * without them, and a tenant that had to apply identity before a declaration it had not written
- * yet is the ordering a deployment lost @@D-1020. What stays out is what a pass could use to
- * grow its own rights: a cluster-scoped role is refused by the API
- * (`clusterroles.rbac.authorization.k8s.io is forbidden` for the ServiceAccount it runs as) and
- * would reach every namespace at once.
+ * The namespace, the four cluster-scoped kinds and the three identity kinds are the whole list. A pass
+ * writes workloads only: the suite's `ServiceAccount`, its `Role` and the binding between them are
+ * written by the draft into every namespace it uses (`@@D-1045`), which is what lets the operator's
+ * grant carry no identity verb at all — a pass that may write a `Role` is a pass that can widen its
+ * own rights, and the API server's `escalate`/`bind` questions only come up for a writer that holds
+ * those verbs. Cluster-scoped rights stay out for the older reason: the API refuses them to the
+ * ServiceAccount the operator runs as, and a grant there would reach every namespace at once.
  */
 export const INSTALL_OWNED_KINDS: Record<string, string> = {
     Namespace: 'the install creates the suite namespace and owns its lifecycle',
+    ServiceAccount: 'the draft provisions the suite’s identity, so a pass writes workloads only',
+    Role: 'the draft provisions the suite’s identity, so a pass writes workloads only',
+    RoleBinding: 'the draft provisions the suite’s identity, so a pass writes workloads only',
     CustomResourceDefinition: 'the CRD is installed with the operator, not reconciled by it',
     BlongDeployment: "the custom resource is the operator's input, not its output",
     ClusterRole: 'cluster-scoped: the install grants the rights, and a pass may not write one',
     ClusterRoleBinding:
         'cluster-scoped: the install grants the rights, and a pass may not write one',
 };
-
-/**
- * The kinds through which a caller grants rights to someone.
- *
- * Narrower than `RESOURCE_TYPE_BY_KIND` on purpose: only these can hand the operator powers it did
- * not have, so only these need the guard below.
- */
-const IDENTITY_KINDS = new Set(['ServiceAccount', 'Role', 'RoleBinding']);
-
-/**
- * Whether an object is a grant the operator runs under rather than one it makes.
- *
- * The operator writes the suite's ServiceAccount and the role its pods run as; it never writes
- * anything that names *it* — the Role and RoleBinding that carry `OPERATOR_NAMESPACED_RULES`, or
- * any identity object in its own namespace. That is what lets it hold the verbs for `roles` and
- * `rolebindings` without holding the ability to widen them: the one object a pass could grow with
- * is the one object it refuses @@D-1020.
- *
- * The guard is a name and a namespace rather than a rule in RBAC, because Kubernetes cannot express
- * "every namespace but mine" — and the tree, not the cluster, is where the operator's own grants
- * are stated.
- */
-export const isSelfGrant = (object: IClusterObject): boolean =>
-    IDENTITY_KINDS.has(String(object.kind)) &&
-    (object.metadata?.name === OPERATOR_NAME || object.metadata?.namespace === OPERATOR_NAMESPACE);
-
-/** What a pass says about an object it leaves to the install. */
-export const SELF_GRANT_REASON =
-    'the grants the operator runs under: only the install writes them, because a pass that could would widen its own rights';
 
 /**
  * The resource types a pass sweeps for objects its declaration stopped naming.
@@ -148,10 +121,10 @@ export const SELF_GRANT_REASON =
  * orphaned by the pass that was supposed to remove it (found in the dev cluster, @@T-282). So the
  * sweep covers every kind a suite may own, whether or not this tree happens to name one.
  *
- * The install-owned kinds are left out: they are applied by the install, not by a pass. So is every
- * object `isSelfGrant` names — the operator's own grants wear the suite's labels, so a sweep that
- * compared them against the tree would find them obsolete and delete the Role the pass is running
- * under @@D-1020.
+ * The install-owned kinds are left out: they are applied by the draft or the install, not by a pass.
+ * The identity kinds matter most here — the `ServiceAccount` and `Role` the draft writes wear the
+ * suite's labels, so a sweep that compared them against the tree would find them obsolete and delete
+ * the identity the pods are running under (`@@D-1045`).
  */
 export const sweptResourceTypes = (): string[] =>
     Object.entries(RESOURCE_TYPE_BY_KIND)
@@ -293,10 +266,6 @@ export const collectManifests = (tree: KustomizeTree): ICollected => {
         const owned = INSTALL_OWNED_KINDS[kind];
         if (owned) {
             skipped.push({path, kind, reason: owned});
-            continue;
-        }
-        if (isSelfGrant(resource)) {
-            skipped.push({path, kind, reason: SELF_GRANT_REASON});
             continue;
         }
         const resourceType = RESOURCE_TYPE_BY_KIND[kind];

@@ -458,7 +458,7 @@ Object {
   "namespacesInBase": 0,
   "nodesInBase": 0,
   "nodesInLocal": 2,
-  "patches": 9,
+  "patches": 6,
   "placeholderInBase": true,
   "placeholdersInTemplate": true,
   "realVolumeInPatch": true,
@@ -470,7 +470,7 @@ Object {
   "versionInBase": false,
   "versionInOverlay": true,
   "versionInTransformer": false,
-  "versionsInBase": 12,
+  "versionsInBase": 9,
 }
 `
 
@@ -591,7 +591,7 @@ Object {
 `
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > objectsAreFingerprinted > generatedFileCount 1`] = `
-20
+16
 `
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > objectsAreFingerprinted > generatedTree 1`] = `
@@ -911,7 +911,6 @@ Object {
       - configmaps
       - deployments
       - namespaces
-      - rbac
       - services
     
   ),
@@ -933,91 +932,6 @@ Object {
     kind: Kustomization
     resources:
       - blong-suite.yaml
-    
-  ),
-  "rbac/jobs-role.yaml": String(
-    apiVersion: rbac.authorization.k8s.io/v1
-    kind: Role
-    metadata:
-      labels:
-        app.kubernetes.io/managed-by: blong-kustomize
-        app.kubernetes.io/name: blong-suite
-        app.kubernetes.io/part-of: blong-suite
-        app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: ae973ba705a2275c
-      name: jobs
-      namespace: blong-suite
-    rules:
-      - apiGroups:
-          - batch
-        resources:
-          - jobs
-          - cronjobs
-        verbs:
-          - get
-          - list
-          - watch
-      - apiGroups:
-          - ""
-          - apps
-          - networking.k8s.io
-        resources:
-          - pods
-          - services
-          - endpoints
-          - deployments
-          - daemonsets
-          - replicasets
-          - ingresses
-        verbs:
-          - get
-          - list
-          - watch
-    
-  ),
-  "rbac/jobs-rolebinding.yaml": String(
-    apiVersion: rbac.authorization.k8s.io/v1
-    kind: RoleBinding
-    metadata:
-      labels:
-        app.kubernetes.io/managed-by: blong-kustomize
-        app.kubernetes.io/name: blong-suite
-        app.kubernetes.io/part-of: blong-suite
-        app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: dd7fe97723651d28
-      name: jobs
-      namespace: blong-suite
-    roleRef:
-      apiGroup: rbac.authorization.k8s.io
-      kind: Role
-      name: jobs
-    subjects:
-      - kind: ServiceAccount
-        name: blong
-        namespace: blong-suite
-    
-  ),
-  "rbac/kustomization.yaml": String(
-    apiVersion: kustomize.config.k8s.io/v1beta1
-    kind: Kustomization
-    resources:
-      - jobs-role.yaml
-      - jobs-rolebinding.yaml
-      - service-account.yaml
-    
-  ),
-  "rbac/service-account.yaml": String(
-    apiVersion: v1
-    kind: ServiceAccount
-    metadata:
-      labels:
-        app.kubernetes.io/managed-by: blong-kustomize
-        app.kubernetes.io/name: blong-suite
-        app.kubernetes.io/part-of: blong-suite
-        app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 1a9031474c2206ca
-      name: blong
-      namespace: blong-suite
     
   ),
   "services/blong.yaml": String(
@@ -1176,7 +1090,7 @@ Object {
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > olderJobAttemptsArePrunedByRetention > obsolescence 1`] = `
 Object {
-  "sweptKinds": 14,
+  "sweptKinds": 11,
   "versionNamedLeftAlone": Array [
     "the-alias",
   ],
@@ -1474,10 +1388,6 @@ Object {
     "kustomization.yaml",
     "namespaces/kustomization.yaml",
     "namespaces/shop-suite.yaml",
-    "rbac/jobs-role.yaml",
-    "rbac/jobs-rolebinding.yaml",
-    "rbac/kustomization.yaml",
-    "rbac/service-account.yaml",
   ],
   "waits": Array [],
 }

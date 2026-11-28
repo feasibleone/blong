@@ -186,12 +186,20 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                         first.files.includes('kustomization.yaml'),
                         'the tree has a root kustomization',
                     );
-                    for (const folder of ['deployments', 'services', 'rbac', 'namespaces']) {
+                    for (const folder of ['deployments', 'services', 'namespaces']) {
                         assert.ok(
                             first.files.some(file => file.startsWith(`${folder}/`)),
                             `the tree has a ${folder} folder`,
                         );
                     }
+                    // And no identity: the ServiceAccount its pods run as, the role they run under
+                    // and the binding between them are written by the draft, which is what lets the
+                    // operator carry no identity verb at all (`@@D-1045`).
+                    assert.deepEqual(
+                        first.files.filter(file => file.startsWith('rbac/')),
+                        [],
+                        'the tree names the identity its pods run as and writes none of it',
+                    );
 
                     const read = (file: string) => readFileSync(join(dir, file), 'utf8');
                     const before = new Map(first.files.map(file => [file, read(file)]));
@@ -3469,13 +3477,17 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
 
                     // Every generated object carries the hash of itself, which is what
                     // lets a later reconcile tell "changed" from "already like this".
-                    // The role is looked up rather than named: the file is named after the
-                    // suite, and the suite's name is the deployment's business, not this
-                    // test's.
-                    const role = files.find(file => file.startsWith('rbac/') && file.endsWith('-role.yaml'));
-                    assert.ok(role, 'the tree carries the role its own pods run under');
+                    // A workload is looked up rather than named: the file is named after the
+                    // deployment, and the deployment's name is the test's to choose.
+                    const workload = files.find(
+                        file =>
+                            file.startsWith('deployments/') &&
+                            file.endsWith('.yaml') &&
+                            !file.endsWith('kustomization.yaml'),
+                    );
+                    assert.ok(workload, 'the tree carries the process its plan declares');
                     assert.match(
-                        read(role as string),
+                        read(workload as string),
                         /blong\.feasible\.one\/spec-hash/,
                         'generated objects carry a spec fingerprint',
                     );

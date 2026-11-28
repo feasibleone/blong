@@ -10,7 +10,6 @@ import {
     applyParams,
     collectManifests,
     diffResources,
-    isSelfGrant,
     resourceKey,
     sweptResourceTypes,
     type IClusterObject,
@@ -296,10 +295,6 @@ export const prunableByObsolescence = (obsolete: IClusterObject[]): IClusterObje
     obsolete.filter(
         object =>
             !hasRetentionLabel(object) &&
-            // The operator's own grants are never a pass's to remove, whatever the listing found:
-            // they wear the suite's labels, the tree cannot hold them, and deleting one would take
-            // the pass's own rights with it @@D-1020.
-            !isSelfGrant(object) &&
             // The suite's secret configuration is written by a pass rather than by the tree, so a
             // listing that can see it does not make it obsolete: it is held while its declaration
             // exists and removed with it, which is what its owner reference is for @@D-855. The
@@ -901,12 +896,11 @@ export default handler(({handler}) => {
                 resourceType: scope.resourceType,
                 namespace: scope.namespace,
                 desired: scope.desired,
-                // The operator's own grants wear the suite's labels and the tree cannot hold them
-                // (`collectManifests` skips them), so a listing is the one place they would look
-                // obsolete and be counted — or, with pruning on, deleted. They are left out before
-                // the diff sees them, which keeps the pass from touching the Role it runs under
-                // @@D-1020.
-                live: (found?.items ?? []).filter(item => !isSelfGrant(item)),
+                // No filter for the objects the draft writes: a scope is a kind the tree names, and
+                // the identity kinds never name one — `sweptResourceTypes` leaves the install-owned
+                // kinds out, so no listing can reach a `ServiceAccount`, `Role` or `RoleBinding`
+                // (`@@D-1045`).
+                live: found?.items ?? [],
             });
         }
 

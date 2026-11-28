@@ -30,6 +30,7 @@ import {
     applyTree,
     clusterEnsure,
     declarationApply,
+    identityEnsure,
     nodeNames,
     rolloutRestart,
     rolloutStatus,
@@ -232,6 +233,12 @@ export const runK3dE2eGenerated = async (options: IRunbookOptions, io: IStepIo):
     await operatorInstall(options, io);
 
     io.say('apply');
+    // Before the tree: the `ServiceAccount` its pods run as is the tenant's, written by the draft and
+    // not by a pass (`@@D-1045`). A run that skipped that step applies Deployments and Jobs whose pods
+    // are every one refused `serviceaccount "blong" not found`, and then waits on them — which reads
+    // as a slow cluster rather than as a missing step. The CI job runs `init` and `provision apply`
+    // above this one; a developer's `cycle run` does not, and gets this sentence instead.
+    await identityEnsure({namespace: options.namespace}, io);
     // The Secret goes in before the pods that read it, and the write makes its own namespace first: a
     // Secret cannot be written into one that is not there yet, and the tree applied next carries that
     // Namespace too, so the create is the same object arriving a moment early.

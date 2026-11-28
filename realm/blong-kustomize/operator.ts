@@ -10,7 +10,7 @@
  * because those are what its own Jobs and Deployments need, and a tenant that had to apply them
  * first is a chicken-and-egg the deployment lost: the Jobs were created and their pods refused
  * with `serviceaccount "blong" not found`. The operator's own grants are the exception the rules
- * below state, and the reason it may hold these verbs at all @@D-1020. *
+ * below state, and the reason it may hold these verbs at all @@D-1045. *
  * This module holds the policy only — the permission lists and the names they bind to —
  * because that is the part worth reading on its own. The object shapes are built in
  * `generator.ts`, beside every other manifest.
@@ -53,49 +53,50 @@ export interface IPolicyRule {
 /** Reading and converging: what a reconcile pass needs and nothing beyond it. */
 const WRITE = ['get', 'list', 'watch', 'create', 'update', 'patch', 'delete'];
 
+/** The verbs the suite's own `Role` carries: read-only, because the deployment UI reads and does not
+ * converge. It is applied by the draft, not by a pass (`@@D-1045`). */
+export const READ = ['get', 'list', 'watch'];
+
 /**
  * The namespaced kinds the apply half touches, grouped by the API that serves them.
  *
- * These are the resource types `apply.ts` maps generated kinds onto, so a kind the
- * operator can apply is a kind it may write: the two lists are one decision seen from two
- * sides, and a kind added to one without the other fails at apply time with a 403 rather
- * than at review time.
+ * These are the resource types `apply.ts` maps generated kinds onto, so a kind the operator can apply
+ * is a kind it may write: the two lists are one decision seen from two sides, and a kind added to one
+ * without the other fails at apply time with a 403 rather than at review time.
  *
- * The two identity rules are the ones a deployment taught: a suite's fill and migration Jobs
- * were created before the ServiceAccount they run as, and every pod was refused with
- * `serviceaccount "blong" not found` while the pass reported success. Identity is therefore
- * the operator's to apply, in the order `apply.ts` states — and only *the suite's* identity:
- * an object named after the operator, or sitting in the operator's own namespace, is never
- * applied by a pass, which is what keeps this grant from widening on its own @@D-1020.
+ * Workloads only. Identity — a ServiceAccount, a Role, any RoleBinding — is not here and cannot be:
+ * the draft provisions it per namespace, because a Role a pass may write is a Role a pass can widen,
+ * and the API server only asks that question (`escalate`, `bind`) when the writer holds the verbs
+ * that put it there (`@@D-1045`).
  */
 export const OPERATOR_NAMESPACED_RULES: IPolicyRule[] = [
     {
         apiGroups: [''],
-        resources: [
-            'services',
-            'configmaps',
-            'secrets',
-            'persistentvolumeclaims',
-            'serviceaccounts',
-        ],
+        resources: ['services', 'configmaps', 'secrets', 'persistentvolumeclaims'],
         verbs: WRITE,
     },
-    {
-        apiGroups: ['apps'],
-        resources: ['deployments', 'daemonsets', 'statefulsets'],
-        verbs: WRITE,
-    },
+    {apiGroups: ['apps'], resources: ['deployments', 'daemonsets', 'statefulsets'], verbs: WRITE},
     {apiGroups: ['batch'], resources: ['jobs', 'cronjobs'], verbs: WRITE},
-    {
-        apiGroups: ['networking.k8s.io'],
-        resources: ['ingresses', 'networkpolicies'],
-        verbs: WRITE,
-    },
-    // The suite's own rights, and never the operator's: `isSelfGrant` refuses an object named
-    // after the operator, so these verbs cannot reach the Role or the RoleBinding that carries
-    // them @@D-1020.
-    {apiGroups: ['rbac.authorization.k8s.io'], resources: ['roles', 'rolebindings'], verbs: WRITE},
+    {apiGroups: ['networking.k8s.io'], resources: ['ingresses', 'networkpolicies'], verbs: WRITE},
 ];
+
+/**
+ * The verbs a check has to ask the cluster for, derived from the grant itself.
+ *
+ * `blong-kustomize provision verify` asks the API server about each of these with the operator's own
+ * identity, so a namespace still carrying yesterday's grant answers `no` instead of failing every
+ * pass later. It is derived rather than written out: a check with a list of its own is a check that
+ * drifts, and the one that drifted (`create serviceaccounts` alone) said `ok` while the operator
+ * could not write what it applies (`@@F-872`). One verb per resource is enough, because a rule grants
+ * a kind a set of verbs or none of them, and every rule here writes.
+ */
+export const OPERATOR_GRANT_PROBES: {verb: string; resource: string}[] =
+    OPERATOR_NAMESPACED_RULES.flatMap(rule =>
+        rule.resources.map(resource => ({verb: 'create', resource})),
+    ).filter(
+        (probe, index, probes) =>
+            probes.findIndex(other => other.resource === probe.resource) === index,
+    );
 
 /**
  * The environment the operator's container is started with.

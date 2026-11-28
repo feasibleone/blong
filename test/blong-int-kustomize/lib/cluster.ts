@@ -116,6 +116,42 @@ export const applyTree = async ({tree}: {tree: string}, io: IStepIo): Promise<vo
 };
 
 /**
+ * The identity a tree's pods name has to be there before the tree is applied.
+ *
+ * The `ServiceAccount` a suite's pods run as is not in the tree: it is the tenant's, written by the
+ * draft beside the operator's own grants, because a pass that may write a `Role` is a pass that can
+ * widen its own rights (`@@D-1045`). So a `TREE` applied against a namespace whose draft never ran
+ * produces Deployments and Jobs whose pods are all refused `serviceaccount "blong" not found` — and
+ * the run then waits on workloads that cannot start, which reads as a slow cluster rather than as a
+ * missing step.
+ *
+ * Asked here, before the apply, so that answer arrives as one sentence naming the command that fixes
+ * it. The services namespace is checked by the same command — `provision apply` grants and writes
+ * identity in every namespace the declaration names — which is why this asks for the tenant's own and
+ * says what a `no` means for the rest.
+ */
+export const identityEnsure = async (
+    {namespace, account = 'blong'}: {namespace: string; account?: string},
+    io: IStepIo,
+): Promise<void> => {
+    const present = await io.capture(
+        'kubectl',
+        ['-n', namespace, 'get', 'serviceaccount', account, '-o', 'name'],
+        {allowFailure: true},
+    );
+    if (present.length) {
+        io.log(`identity: ${namespace}/${account}`);
+        return;
+    }
+    fail(
+        `namespace ${namespace} has no ServiceAccount ${account}, and the tree applied next runs its pods ` +
+            `under it: identity is the tenant's, not a pass's — run \`blong-kustomize init\` once and then ` +
+            `\`blong-kustomize provision apply --dir=<suite> --namespace=${namespace}\` before this step ` +
+            `(the CI job does exactly that, and \`provision verify\` is the check afterwards)`,
+    );
+};
+
+/**
  * Apply the declaration the run generated: the tenant's own act, applied by the tenant.
  *
  * A suite's `BlongDeployment` is the *tenant's* act rather than the suite's, so no kustomization

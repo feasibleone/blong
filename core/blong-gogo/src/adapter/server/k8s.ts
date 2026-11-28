@@ -44,7 +44,7 @@ const errorMap: IErrorMap = {
     'k8s.noMethod': 'The Kubernetes client has no method {method} for this request',
     'k8s.notFound': 'Kubernetes Resource Not Found',
     'k8s.exists': 'Kubernetes Resource Already Exists',
-    'k8s.forbidden': 'Kubernetes Access Forbidden',
+    'k8s.forbidden': 'Kubernetes Access Forbidden: {message}',
     'k8s.unauthorized': 'Kubernetes Unauthorized',
     'k8s.missingKey': 'Missing key value for {key}',
     'k8s.missingResource': 'Missing resource type or name',
@@ -1047,7 +1047,12 @@ export default adapter<IConfig>(({utError}) => {
                 } else if (status === 401) {
                     err = _errors['k8s.unauthorized'](error);
                 } else if (status === 403) {
-                    err = _errors['k8s.forbidden'](error);
+                    // The API server's own sentence names the subject, the verb and the resource —
+                    // the difference between "forbidden" and "cannot list roles in this namespace"
+                    // was a deployment whose operator log said only the first (`@@F-871`).
+                    err = _errors['k8s.forbidden']({
+                        params: {message: apiMessageOf(error) ?? String(error)},
+                    });
                 } else if (status === 409) {
                     err = _errors['k8s.exists'](error);
                 } else {

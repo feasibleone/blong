@@ -14,9 +14,6 @@ resources:
   - deployments/login.yaml
   - deployments/marine.yaml
   - deployments/viewer.yaml
-  - rbac/jobs-role.yaml
-  - rbac/jobs-rolebinding.yaml
-  - rbac/service-account.yaml
   - services/access.yaml
   - services/assets-http.yaml
   - services/blong.yaml
