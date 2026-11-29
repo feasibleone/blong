@@ -32,7 +32,7 @@ const errorMap: IErrorMap = {
     'adapter.configValidation': 'Adapter config validation:\r\n{message}',
     'adapter.missingParameters': 'Missing parameters',
     'adapter.missingMeta': 'Missing metadata',
-    'adapter.notConnected': 'No connection',
+    'adapter.notConnected': 'Adapter {adapter} did not call connect() during start()',
     'adapter.disconnect': 'Adapter disconnected',
     'adapter.disconnectBeforeResponse': 'Disconnect before response received',
     'adapter.stream': 'Adapter stream error',
@@ -145,6 +145,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
     _activationNames: string[];
     _queue?: PQueue;
     _portLoop: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    _connectCalled = false;
     _resolveConnected?: (value: boolean) => void;
     _connected: Promise<boolean>;
 
@@ -554,6 +555,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
         what ??= this.handle.bind(this);
         context ??= this.config.context;
         const runner = loop(what, this as any, context, options); // eslint-disable-line @typescript-eslint/no-explicit-any
+        this._connectCalled = true;
         if (options?.outbound === false) return runner;
         this._portLoop = runner;
         this._resolveConnected?.(true);
@@ -640,6 +642,20 @@ export default async function adapter<T, C extends IContext>(
         current = parent;
     }
     Object.setPrototypeOf(current, base);
+
+    const portInstance = result as unknown as {
+        start: (...params: unknown[]) => unknown;
+    };
+    const start = portInstance.start;
+    portInstance.start = async function (this: AdapterBase<T, C>, ...params: unknown[]) {
+        this._connectCalled = false;
+        const started = await start.apply(this, params);
+        if (!this._connectCalled)
+            throw this.errors['adapter.notConnected']({
+                params: {adapter: this.config.id},
+            });
+        return started;
+    };
 
     return result as Adapter<T, C>;
 }
