@@ -50,6 +50,7 @@ export default server(() => ({
                     'test.artifact.fetch',
                     'test.release.notify',
                     'test.release.approve',
+                    'test.release.status',
                     'test.cluster.auth',
                     'test.login',
                     'test.session',

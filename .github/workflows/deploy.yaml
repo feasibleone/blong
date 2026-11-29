@@ -16,7 +16,7 @@ on:
     workflow_dispatch:
         inputs:
             deployment:
-                description: Deployment alias from .github/deployments.json
+                description: Deployment alias from .github/deployments.json (a tenant, or `operator` to re-publish and install the operator)
                 required: true
                 type: string
             tag:
@@ -139,18 +139,33 @@ jobs:
                           echo "::error::no release tag to deploy"
                           exit 1
                       fi
-                      matrix=$(jq -c --arg alias "$alias" '
-                          [ to_entries[]
-                            | select(.key == $alias)
-                            | select(.value.installer != true)
-                            | {alias: .key, packagePath: .value.packagePath,
-                               scenario: .value.scenario, artifact: .value.artifact,
-                               namespace: .value.namespace, suite: .value.suite} ]' "$map")
-                      if [ "$matrix" = "[]" ]; then
-                          echo "::error::$alias is not a tenant deployment in $map"
-                          exit 1
-                      fi
-                      echo "operator=" >> "$GITHUB_OUTPUT"
+                      # The installer is an alias like any other, but it is not a tenant: its job
+                      # publishes the operator's own artifact and asks the operator to run it, and
+                      # a re-deploy of it is exactly what repairs a batch whose operator job was
+                      # skipped — which is what a release whose image was never published leaves
+                      # behind (@@F-878). So the alias is classified rather than refused.
+                      kind=$(jq -r --arg alias "$alias" '
+                          .[$alias] | if . == null then "unknown"
+                          elif .installer == true then "operator" else "tenant" end' "$map")
+                      case "$kind" in
+                          operator)
+                              matrix='[]'
+                              echo "operator=$tag" >> "$GITHUB_OUTPUT"
+                              ;;
+                          tenant)
+                              matrix=$(jq -c --arg alias "$alias" '
+                                  [ to_entries[]
+                                    | select(.key == $alias)
+                                    | {alias: .key, packagePath: .value.packagePath,
+                                       scenario: .value.scenario, artifact: .value.artifact,
+                                       namespace: .value.namespace, suite: .value.suite} ]' "$map")
+                              echo "operator=" >> "$GITHUB_OUTPUT"
+                              ;;
+                          *)
+                              echo "::error::$alias is not a deployment in $map"
+                              exit 1
+                              ;;
+                      esac
                   fi
 
                   count=$(jq 'length' <<<"$matrix")
@@ -187,7 +202,11 @@ jobs:
                       fi
                       sleep 10
                   done
-                  echo "::error::$image was not published within ten minutes"
+                  # A tag without an image is what a Release run that failed after release-please
+                  # created the releases leaves behind; the reusable Release workflow publishes any
+                  # image its tags promise and the registry lacks, on the next run (@@F-878), so a
+                  # re-run is the repair and this job says so rather than timing out silently.
+                  echo "::error::$image was not published within ten minutes — re-run the Release workflow for this commit, whose repair publishes images its tags promise and the registry lacks"
                   exit 1
 
     artifact:
@@ -315,6 +334,7 @@ jobs:
             # 1.19.0 with framework v1.51.0, and both versions travel in the body so the operator
             # shows what moved (@@D-832, D-751).
             - name: Ask the operator to converge
+              id: converge
               env:
                   DEPLOY_ENDPOINT: ${{ secrets.DEPLOY_ENDPOINT }}
                   DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
@@ -384,7 +404,122 @@ jobs:
                   if summary=$(jq -er '.result.markdown // empty' "$RUNNER_TEMP/answer.json" 2>/dev/null); then
                       printf '%s\n' "$summary" >> "$GITHUB_STEP_SUMMARY"
                   fi
-                  exit "$status"
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  # The announcement's own verdict (@@D-1049): an HTTP 200 is not an applied release.
+                  # `updated` is false when the operator could not write the declaration, and the
+                  # JSON-RPC error is the refusal a wrong token or a missing suite produces. Both
+                  # used to leave the job green while the cluster kept the previous version.
+                  if [ "$status" -ne 0 ]; then
+                      jq -r '.error.message // empty' "$RUNNER_TEMP/answer.json" 2>/dev/null \
+                          | sed 's/^/::error::/' || true
+                      echo "::error::$SUITE $version was not accepted (HTTP $http)"
+                      exit "$status"
+                  fi
+                  if [ "$(jq -r '.result.updated // false' "$RUNNER_TEMP/answer.json")" != "true" ]; then
+                      reason=$(jq -r '.result.report.reason // .result.reason // "the operator did not apply the release"' \
+                          "$RUNNER_TEMP/answer.json")
+                      echo "::error::$SUITE $version was not applied: $reason"
+                      exit 1
+                  fi
+                  failures=$(jq -r '(.result.report.pass.failures // []) | length' "$RUNNER_TEMP/answer.json")
+                  if [ "$failures" != "0" ]; then
+                      jq -r '.result.report.pass.failures[] | "::error::\(.key) — \(.message)"' \
+                          "$RUNNER_TEMP/answer.json"
+                      echo "::error::$SUITE $version applied with $failures failed step(s)"
+                      exit 1
+                  fi
+                  if [ "$(jq -r '(.result.report.pass // null) == null' "$RUNNER_TEMP/answer.json")" = "true" ]; then
+                      echo "::notice::$SUITE $version accepted; waiting for the operator to converge"
+                  else
+                      echo "::notice::$SUITE $version applied"
+                  fi
+
+            # A tenant's announcement is a patch, and the convergence that follows is a pass nobody
+            # on this runner can see: the workflow used to stop at the patch, so it was green while
+            # the declaration it wrote was `Failed` (@@F-879 @@D-1049). The operator reads its own status back
+            # through the same token-gated door, so this waits for the phase the pass writes — and
+            # compares `observedVersion` with the release's, because the previous pass' `Ready` sits
+            # on the declaration until the new one runs.
+            - name: Wait for the deployment to converge
+              env:
+                  DEPLOY_ENDPOINT: ${{ secrets.DEPLOY_ENDPOINT }}
+                  DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+                  SUITE: ${{ matrix.suite }}
+                  NAMESPACE: ${{ matrix.namespace }}
+                  VERSION: ${{ steps.converge.outputs.version }}
+                  DEPLOY_TIMEOUT: ${{ vars.DEPLOY_TIMEOUT || '900' }}
+              run: |
+                  set -uo pipefail
+                  if [ -z "$DEPLOY_ENDPOINT" ] || [ -z "$DEPLOY_TOKEN" ]; then
+                      echo "::error::DEPLOY_ENDPOINT and DEPLOY_TOKEN are required repository secrets"
+                      exit 1
+                  fi
+                  # The status route is the announcement's sibling on the same ingress; a caller that
+                  # configures one configures the other. An operator older than the route answers
+                  # 404/-32601, which is a deployment that converges without being waited on — the
+                  # job says so rather than failing a release for a missing feature.
+                  status_endpoint="${DEPLOY_ENDPOINT%/approve}/status"
+                  deadline=$((SECONDS + DEPLOY_TIMEOUT))
+                  while :; do
+                      body=$(jq -n \
+                          --arg id "status-${GITHUB_RUN_ID}-${{ matrix.alias }}" \
+                          --arg token "$DEPLOY_TOKEN" \
+                          --arg suite "$SUITE" \
+                          --arg namespace "$NAMESPACE" \
+                          '{jsonrpc: "2.0",
+                            id: $id,
+                            method: "kustomize.release.status",
+                            params: {token: $token, suite: $suite, namespace: $namespace}}')
+                      http=$(curl -sS -o "$RUNNER_TEMP/status.json" -w '%{http_code}' \
+                          -X POST "$status_endpoint" \
+                          -H 'content-type: application/json' \
+                          -d "$body") || { echo "::error::the status route could not be reached"; exit 1; }
+                      if [ "$http" = "404" ] || \
+                         jq -e '(.error.code // 0) == -32601' "$RUNNER_TEMP/status.json" >/dev/null 2>&1; then
+                          echo "::notice::the operator does not report release status; the announcement is the outcome"
+                          exit 0
+                      fi
+                      phase=$(jq -r '.result.phase // "Progressing"' "$RUNNER_TEMP/status.json")
+                      observed=$(jq -r '.result.observedVersion // ""' "$RUNNER_TEMP/status.json")
+                      generation=$(jq -r '.result.generation // ""' "$RUNNER_TEMP/status.json")
+                      observed_generation=$(jq -r '.result.observedGeneration // ""' "$RUNNER_TEMP/status.json")
+                      message=$(jq -r '.result.message // ""' "$RUNNER_TEMP/status.json")
+                      echo "phase $phase${message:+ — $message}"
+                      if [ "$phase" = "Missing" ]; then
+                          echo "::error::$NAMESPACE/$SUITE declares nothing to converge"
+                          exit 1
+                      fi
+                      # A version alone cannot tell this release's pass from the previous one: a
+                      # re-deploy of the same version leaves the old `Ready` in place until the new
+                      # pass runs. When the operator reports both generations, the status must be one
+                      # written over the spec this release changed (@@D-1049); an operator that does
+                      # not report them is compared by version alone.
+                      fresh=1
+                      if [ -n "$generation" ] && [ -n "$observed_generation" ] &&
+                         [ "$observed_generation" -lt "$generation" ]; then
+                          fresh=0
+                          echo "waiting for a pass over generation $generation (last $observed_generation)"
+                      fi
+                      if [ "$observed" = "$VERSION" ] && [ "$fresh" = "1" ]; then
+                          if [ "$phase" = "Ready" ]; then
+                              jq -r '.result.deployments[]? | "- **\(.name):** \(.available) available"' \
+                                  "$RUNNER_TEMP/status.json" >> "$GITHUB_STEP_SUMMARY"
+                              echo "::notice::$SUITE $VERSION is Ready"
+                              exit 0
+                          fi
+                          if [ "$phase" = "Failed" ]; then
+                              jq -r '.result.lastResult | "- **Pass:** \(.created // 0) created, \(.updated // 0) updated, \(.unchanged // 0) unchanged, \(.failures // 0) failed"' \
+                                  "$RUNNER_TEMP/status.json" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+                              echo "::error::$SUITE $VERSION failed: ${message:-the pass reported failures}"
+                              exit 1
+                          fi
+                      fi
+                      if [ "$SECONDS" -ge "$deadline" ]; then
+                          echo "::error::$SUITE $VERSION did not converge within ${DEPLOY_TIMEOUT}s (last phase $phase, observed ${observed:-none})"
+                          exit 1
+                      fi
+                      sleep 10
+                  done
 
     operator-artifact:
         name: Build and attach the operator artifact
@@ -595,4 +730,26 @@ jobs:
                   if summary=$(jq -er '.result.markdown // empty' "$RUNNER_TEMP/operator-answer.json" 2>/dev/null); then
                       printf '%s\n' "$summary" >> "$GITHUB_STEP_SUMMARY"
                   fi
-                  exit "$status"
+                  # The operator's own seam runs the pass in the request, so its answer *is* the
+                  # outcome (D-750): a release that patched nothing or left failed steps must not be
+                  # a green job, or the operator keeps running the artifact the release replaced.
+                  if [ "$status" -ne 0 ]; then
+                      jq -r '.error.message // empty' "$RUNNER_TEMP/operator-answer.json" 2>/dev/null \
+                          | sed 's/^/::error::/' || true
+                      echo "::error::the operator refused its own release (HTTP $http)"
+                      exit "$status"
+                  fi
+                  if [ "$(jq -r '.result.updated // false' "$RUNNER_TEMP/operator-answer.json")" != "true" ]; then
+                      reason=$(jq -r '.result.report.reason // .result.reason // "the operator's pass did not apply"' \
+                          "$RUNNER_TEMP/operator-answer.json")
+                      echo "::error::the operator was not updated to $VERSION: $reason"
+                      exit 1
+                  fi
+                  failures=$(jq -r '(.result.report.pass.failures // []) | length' "$RUNNER_TEMP/operator-answer.json")
+                  if [ "$failures" != "0" ]; then
+                      jq -r '.result.report.pass.failures[] | "::error::\(.key) — \(.message)"' \
+                          "$RUNNER_TEMP/operator-answer.json"
+                      echo "::error::the operator's own pass reported $failures failed step(s)"
+                      exit 1
+                  fi
+                  echo "::notice::the operator runs $VERSION"

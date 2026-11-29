@@ -17,6 +17,14 @@ export interface IStatusEdit {
     phase: StatusPhase;
     /** The suite version this operator has actually applied. */
     observedVersion?: string;
+    /**
+     * The declaration's `metadata.generation` at the moment of the pass.
+     *
+     * The version alone cannot tell a reader whether the `Ready` it sees is the answer to its own
+     * release: a re-deploy of the same version leaves the previous `Ready` in place until this pass
+     * runs (@@D-1049). A generation the status names is the freshness a wait can compare.
+     */
+    observedGeneration?: number;
     /** One sentence for a human: what happened, or what is missing. */
     message?: string;
     /** Per Deployment, how many replicas are available — the evidence behind a phase. */
@@ -60,6 +68,8 @@ export default handler(({handler}) => {
             // what it names, so an explicit undefined would erase a value the pass did not touch.
             if (params.observedVersion !== undefined)
                 status.observedVersion = params.observedVersion;
+            if (params.observedGeneration !== undefined)
+                status.observedGeneration = params.observedGeneration;
             if (params.message !== undefined) status.message = params.message;
             if (params.deployments !== undefined) status.deployments = params.deployments;
             if (params.lastResult !== undefined) status.lastResult = params.lastResult;

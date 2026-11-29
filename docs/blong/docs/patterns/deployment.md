@@ -189,10 +189,12 @@ that runs the operator, so an artifact nothing can fetch leaves the running proc
 The kinds a pass may not write — the namespace, the CRD, the cluster-scoped RBAC, and anything named
 after the operator itself — are skipped by name, so a release can never widen the rights the
 operator runs under; a tag that changes one of them still needs `npm run deploy` from a checkout (or
-`kubectl apply -k system/operator/local`). Identity _inside a tenant_ is the opposite case and the
-operator's own: a suite's ServiceAccount is what its fill and migration Jobs run as, so a pass
-creates it first — while the Role that grants the operator its rights there is the one object it
-refuses, and the tenant applies that.
+`kubectl apply -k system/operator/local`). Identity _inside a tenant_ is the tenant's: the
+`ServiceAccount` its pods run as, the `Role` they hold and the binding between them are written by
+the draft `provision` generates and applied with `kubectl`, before the declaration exists. The
+operator holds no verb for an identity kind at all, and it does not list one either — a pass that
+may write a `Role` is a pass that can widen its own rights, so workloads are all it reconciles and
+all it sweeps.
 
 The call builds the JSON-RPC body with `jq -n --arg` — never shell interpolation, because the token
 and the URL are data — and posts it to `secrets.DEPLOY_ENDPOINT` with `secrets.DEPLOY_TOKEN`. The
@@ -215,6 +217,21 @@ and from, when the operator could read the previous value — the fields the sea
 operator's own release, the pass counts; `markdown` is those facts as one document. The workflow
 appends that document to the job summary, and a chat notification can post it unchanged, so the two
 never describe one release differently.
+
+A tenant's answer is the announcement, not the outcome: the patch is what a release writes, and the
+pass that converges it comes after the call. So the same ingress serves a sibling route,
+`kustomize.release.status`, with the same token and a read of one declaration — its `phase`,
+`message`, `observedVersion` and per-Deployment availability. The workflow polls it after announcing
+and compares `observedVersion` with the version it released, because the previous pass's `Ready`
+stays on the declaration until the new one runs. `Ready` at the released version is the job's
+success; `Failed` (or no convergence within `DEPLOY_TIMEOUT`) is the job's failure and names the
+step the operator reported. An operator older than the route answers `404`/`-32601`, and the job
+says so rather than failing a release for a feature it does not have.
+
+```bash
+# The sibling the outcome is read from; same token, same ingress.
+STATUS_ENDPOINT=https://<operator host>/rpc/kustomize/release/status
+```
 
 ## Where an address comes from
 

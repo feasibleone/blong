@@ -2247,12 +2247,17 @@ const crdResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
                                 type: 'object',
                                 properties: {
                                     observedVersion: {type: 'string'},
-                                    // The four words a reader acts on, and the counts behind them.
+                                    // The generation the pass that wrote this status read, so a
+                                    // caller waiting for its own release can tell a previous
+                                    // pass' `Ready` from the one that answers it (@@D-1049).
+                                    observedGeneration: {type: 'integer'},
+                                    // The five words a reader acts on, and the counts behind them.
                                     // Declared here because a status field a CRD does not know is
-                                    // dropped by the API server rather than stored.
+                                    // dropped by the API server rather than stored — and `Draft` is
+                                    // what a declaration the release has not promoted yet holds.
                                     phase: {
                                         type: 'string',
-                                        enum: ['Pending', 'Progressing', 'Ready', 'Failed'],
+                                        enum: ['Pending', 'Progressing', 'Ready', 'Failed', 'Draft'],
                                     },
                                     deployments: {
                                         type: 'array',

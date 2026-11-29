@@ -664,6 +664,14 @@ export default handler(({handler}) => {
         let declaredName: string | undefined;
         /** The declaration's `uid`, which is what an object it owns is removed by . */
         let declaredUid: string | undefined;
+        /**
+         * The generation the pass read, reported as `observedGeneration` in the status it writes.
+         *
+         * `metadata.generation` bumps when a release changes the spec, so it is what a caller
+         * waiting for its own release compares instead of a version a re-deploy leaves unchanged
+         * (@@D-1049).
+         */
+        let declaredGeneration: number | undefined;
         if (params.from === 'cr') {
             // `custom` is the resource type a custom resource reaches the adapter as — not the
             // kind, which is not a name it knows. The coordinates below are what it reads the
@@ -689,7 +697,12 @@ export default handler(({handler}) => {
             const listing = async (scope: object) =>
                 (await list({...coordinates, ...scope}, meta)) as {
                     items?: Array<{
-                        metadata?: {name?: string; namespace?: string; uid?: string};
+                        metadata?: {
+                            name?: string;
+                            namespace?: string;
+                            uid?: string;
+                            generation?: number;
+                        };
                         spec?: IBlongDeploymentSpec;
                     }>;
                 };
@@ -717,6 +730,7 @@ export default handler(({handler}) => {
             // The listing type names only what the pass reads for the plan; the uid is what an
             // owner reference needs, and it comes from the same object .
             declaredUid = item?.metadata?.uid;
+            declaredGeneration = item?.metadata?.generation;
             if (!declared) {
                 return {
                     reconciled: 0,
@@ -1169,6 +1183,9 @@ export default handler(({handler}) => {
                     namespace: suiteNamespace,
                     phase,
                     observedVersion: declared?.version,
+                    ...(declaredGeneration === undefined
+                        ? {}
+                        : {observedGeneration: declaredGeneration}),
                     message: failures.length
                         ? `${failures.length} step(s) failed, first: ${failures[0].key}`
                         : waiting.length

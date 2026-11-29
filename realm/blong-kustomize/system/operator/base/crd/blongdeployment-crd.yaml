@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 561706f711fbdd97
+    blong.feasible.one/spec-hash: 44312feaebc76282
   name: blongdeployments.blong.feasible.one
 spec:
   group: blong.feasible.one
@@ -314,6 +314,8 @@ spec:
                   type: object
                 message:
                   type: string
+                observedGeneration:
+                  type: integer
                 observedVersion:
                   type: string
                 phase:
@@ -322,6 +324,7 @@ spec:
                     - Progressing
                     - Ready
                     - Failed
+                    - Draft
                   type: string
               type: object
           type: object
