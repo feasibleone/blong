@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.51.1](https://github.com/feasibleone/blong/compare/blong-docs-v1.51.0...blong-docs-v1.51.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* deployment improvements ([caa64fe](https://github.com/feasibleone/blong/commit/caa64fe67405519ad649f419c2247e936439a84b))
+
 ## [1.51.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.50.0...blong-docs-v1.51.0) (2026-11-28)
 
 

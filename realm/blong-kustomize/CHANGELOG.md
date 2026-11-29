@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.1...blong-kustomize-v0.14.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* deployment improvements ([caa64fe](https://github.com/feasibleone/blong/commit/caa64fe67405519ad649f419c2247e936439a84b))
+
 ## [0.14.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.0...blong-kustomize-v0.14.1) (2026-11-29)
 
 
