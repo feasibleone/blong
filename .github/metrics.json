@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "commit": "f99b1ae0f7695f825e6160b8111090c499ce482d",
-  "run": 730,
-  "updatedAt": "2026-11-29T18:16:30.373Z",
+  "commit": "16e7448a010444578d49551300a64b21f8170d1f",
+  "run": 731,
+  "updatedAt": "2026-11-29T19:55:46.104Z",
   "tests": {
-    "total": 10146,
-    "passed": 10139,
-    "failed": 4,
-    "flaky": 0,
-    "durationMs": 3227809,
-    "testsMs": 3525913.9550000005
+    "total": 10165,
+    "passed": 10159,
+    "failed": 1,
+    "flaky": 2,
+    "durationMs": 2517136,
+    "testsMs": 2799172.0569999996
   },
   "coverage": {
     "lines": {
-      "hit": 65241,
-      "found": 88015
+      "hit": 68370,
+      "found": 88052
     }
   },
   "packages": {
@@ -24,8 +24,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 26,
-        "durationMs": 2556,
-        "testsMs": 2556
+        "durationMs": 2078,
+        "testsMs": 2078
       }
     },
     "blong-access": {
@@ -34,8 +34,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 102,
-        "durationMs": 284734,
-        "testsMs": 271661.429
+        "durationMs": 259251,
+        "testsMs": 246193.02
       },
       "coverage": {
         "linesHit": 10243,
@@ -48,8 +48,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 294,
-        "durationMs": 69120,
-        "testsMs": 17961
+        "durationMs": 53592,
+        "testsMs": 14781
       }
     },
     "blong-allure": {
@@ -58,8 +58,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 63,
-        "durationMs": 4539,
-        "testsMs": 4539
+        "durationMs": 3235,
+        "testsMs": 3235
       }
     },
     "blong-asset": {
@@ -68,8 +68,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 136,
-        "durationMs": 10746,
-        "testsMs": 10746
+        "durationMs": 8485,
+        "testsMs": 8485
       }
     },
     "blong-blob": {
@@ -78,8 +78,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 256,
-        "durationMs": 29699,
-        "testsMs": 1945.17
+        "durationMs": 26586,
+        "testsMs": 1487.7890000000002
       }
     },
     "blong-browser": {
@@ -88,8 +88,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 876,
-        "durationMs": 61292,
-        "testsMs": 61292
+        "durationMs": 40268,
+        "testsMs": 40268
       },
       "coverage": {
         "linesHit": 4999,
@@ -102,8 +102,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 188,
-        "durationMs": 7878,
-        "testsMs": 1180.4509999999996
+        "durationMs": 7577,
+        "testsMs": 1119.8370000000002
       }
     },
     "blong-chat": {
@@ -112,8 +112,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 111,
-        "durationMs": 24467,
-        "testsMs": 1914.5300000000002
+        "durationMs": 15446,
+        "testsMs": 1740.7689999999998
       }
     },
     "blong-ci-report": {
@@ -122,8 +122,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 142,
-        "durationMs": 6278,
-        "testsMs": 6278
+        "durationMs": 4151,
+        "testsMs": 4151
       }
     },
     "blong-cli": {
@@ -132,8 +132,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 14,
-        "durationMs": 14139,
-        "testsMs": 14139
+        "durationMs": 8820,
+        "testsMs": 8820
       },
       "coverage": {
         "linesHit": 253,
@@ -146,8 +146,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 30,
-        "durationMs": 153797,
-        "testsMs": 159971.352
+        "durationMs": 120917,
+        "testsMs": 121064.975
       },
       "coverage": {
         "linesHit": 1876,
@@ -160,8 +160,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 5,
-        "durationMs": 8700,
-        "testsMs": 30.540000000000003
+        "durationMs": 7238,
+        "testsMs": 16.487000000000002
       }
     },
     "blong-dev": {
@@ -170,8 +170,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 2093,
-        "durationMs": 148543,
-        "testsMs": 148543
+        "durationMs": 117629,
+        "testsMs": 117629
       }
     },
     "blong-eip": {
@@ -180,8 +180,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 23,
-        "durationMs": 6536,
-        "testsMs": 95.98599999999999
+        "durationMs": 6208,
+        "testsMs": 90.263
       }
     },
     "blong-feedback": {
@@ -190,8 +190,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 16,
-        "durationMs": 11013,
-        "testsMs": 333.583
+        "durationMs": 15989,
+        "testsMs": 425.482
       }
     },
     "blong-gateway": {
@@ -200,8 +200,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 40,
-        "durationMs": 111582,
-        "testsMs": 171018.165
+        "durationMs": 139674,
+        "testsMs": 217175.037
       },
       "coverage": {
         "linesHit": 3044,
@@ -214,22 +214,22 @@
         "failed": 0,
         "flaky": 0,
         "total": 32,
-        "durationMs": 5463,
-        "testsMs": 5463
+        "durationMs": 7779,
+        "testsMs": 7779
       }
     },
     "blong-gogo": {
       "tests": {
-        "passed": 1798,
+        "passed": 1801,
         "failed": 0,
         "flaky": 0,
-        "total": 1798,
-        "durationMs": 94176,
-        "testsMs": 52.625
+        "total": 1801,
+        "durationMs": 115959,
+        "testsMs": 43.992
       },
       "coverage": {
-        "linesHit": 27900,
-        "linesTotal": 39618
+        "linesHit": 28852,
+        "linesTotal": 39655
       }
     },
     "blong-graph": {
@@ -238,21 +238,21 @@
         "failed": 0,
         "flaky": 0,
         "total": 12,
-        "durationMs": 2689,
-        "testsMs": 2689
+        "durationMs": 2235,
+        "testsMs": 2235
       }
     },
     "blong-int-adapter": {
       "tests": {
-        "passed": 172,
+        "passed": 188,
         "failed": 1,
         "flaky": 0,
-        "total": 173,
-        "durationMs": 254652,
-        "testsMs": 36360.47799999997
+        "total": 189,
+        "durationMs": 45602,
+        "testsMs": 25546.063
       },
       "coverage": {
-        "linesHit": 4205,
+        "linesHit": 5618,
         "linesTotal": 5909
       }
     },
@@ -262,8 +262,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 17,
-        "durationMs": 6186,
-        "testsMs": 317.077
+        "durationMs": 4897,
+        "testsMs": 251.162
       }
     },
     "blong-int-sql": {
@@ -272,8 +272,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 5,
-        "durationMs": 11026,
-        "testsMs": 4151.039
+        "durationMs": 10103,
+        "testsMs": 4292.428000000001
       }
     },
     "blong-kopi": {
@@ -282,8 +282,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 10,
-        "durationMs": 55030,
-        "testsMs": 44397.8
+        "durationMs": 46579,
+        "testsMs": 36548.926
       },
       "coverage": {
         "linesHit": 704,
@@ -296,8 +296,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 658,
-        "durationMs": 147817,
-        "testsMs": 7.947
+        "durationMs": 121614,
+        "testsMs": 9.459
       },
       "coverage": {
         "linesHit": 3988,
@@ -310,8 +310,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 164,
-        "durationMs": 15209,
-        "testsMs": 3513.5500000000006
+        "durationMs": 12614,
+        "testsMs": 2986.7299999999987
       }
     },
     "blong-lib": {
@@ -320,8 +320,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 290,
-        "durationMs": 6546,
-        "testsMs": 6546
+        "durationMs": 5025,
+        "testsMs": 5025
       }
     },
     "blong-log": {
@@ -330,8 +330,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 163,
-        "durationMs": 50539,
-        "testsMs": 41393
+        "durationMs": 45847,
+        "testsMs": 38643
       }
     },
     "blong-marine": {
@@ -340,8 +340,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 21,
-        "durationMs": 153725,
-        "testsMs": 300143
+        "durationMs": 121633,
+        "testsMs": 237838
       },
       "coverage": {
         "linesHit": 470,
@@ -354,8 +354,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 55,
-        "durationMs": 6725,
-        "testsMs": 6725
+        "durationMs": 3911,
+        "testsMs": 3911
       }
     },
     "blong-party": {
@@ -364,8 +364,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 109,
-        "durationMs": 223502,
-        "testsMs": 382021.681
+        "durationMs": 179755,
+        "testsMs": 299485.749
       },
       "coverage": {
         "linesHit": 5975,
@@ -378,8 +378,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 13,
-        "durationMs": 73558,
-        "testsMs": 57842.296
+        "durationMs": 62861,
+        "testsMs": 50776.758
       },
       "coverage": {
         "linesHit": 891,
@@ -392,28 +392,28 @@
         "failed": 0,
         "flaky": 0,
         "total": 2,
-        "durationMs": 8005,
-        "testsMs": 40.632
+        "durationMs": 6646,
+        "testsMs": 85.965
       }
     },
     "blong-sim-tcp": {
       "tests": {
-        "passed": 0,
-        "failed": 1,
+        "passed": 1,
+        "failed": 0,
         "flaky": 0,
         "total": 1,
-        "durationMs": 7758,
-        "testsMs": 6240.215
+        "durationMs": 6215,
+        "testsMs": 12.846
       }
     },
     "blong-sport": {
       "tests": {
-        "passed": 152,
-        "failed": 1,
-        "flaky": 0,
+        "passed": 151,
+        "failed": 0,
+        "flaky": 2,
         "total": 153,
-        "durationMs": 721822,
-        "testsMs": 1175049.924
+        "durationMs": 549283,
+        "testsMs": 859724.913
       }
     },
     "blong-suite": {
@@ -422,8 +422,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 24,
-        "durationMs": 206133,
-        "testsMs": 404609
+        "durationMs": 155872,
+        "testsMs": 303632
       },
       "coverage": {
         "linesHit": 65,
@@ -436,8 +436,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 111,
-        "durationMs": 4375,
-        "testsMs": 4375
+        "durationMs": 2975,
+        "testsMs": 2975
       }
     },
     "blong-ttk": {
@@ -446,8 +446,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 168,
-        "durationMs": 8272,
-        "testsMs": 8272
+        "durationMs": 6490,
+        "testsMs": 6490
       }
     },
     "blong-viewer": {
@@ -456,8 +456,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 17,
-        "durationMs": 58404,
-        "testsMs": 41881
+        "durationMs": 59498,
+        "testsMs": 42959
       }
     },
     "config-hot-reload": {
@@ -466,21 +466,21 @@
         "failed": 0,
         "flaky": 0,
         "total": 2,
-        "durationMs": 7386,
-        "testsMs": 13.198
+        "durationMs": 6065,
+        "testsMs": 11.77
       }
     },
     "framework": {
       "tests": {
-        "passed": 2,
-        "failed": 1,
+        "passed": 3,
+        "failed": 0,
         "flaky": 0,
         "total": 3,
-        "durationMs": 25568,
-        "testsMs": 11485.839
+        "durationMs": 14885,
+        "testsMs": 1284.545
       },
       "coverage": {
-        "linesHit": 628,
+        "linesHit": 1392,
         "linesTotal": 1732
       }
     },
@@ -490,8 +490,8 @@
         "failed": 0,
         "flaky": 0,
         "total": 24,
-        "durationMs": 10608,
-        "testsMs": 1102.4479999999999
+        "durationMs": 8666,
+        "testsMs": 880.0919999999999
       }
     },
     "lukaot": {
@@ -500,12 +500,31 @@
         "failed": 0,
         "flaky": 0,
         "total": 1706,
-        "durationMs": 107016,
-        "testsMs": 107016
+        "durationMs": 76983,
+        "testsMs": 76983
       }
     }
   },
   "history": [
+    {
+      "commit": "16e7448a010444578d49551300a64b21f8170d1f",
+      "run": 731,
+      "date": "2026-11-29T19:55:46.104Z",
+      "tests": {
+        "total": 10165,
+        "passed": 10159,
+        "failed": 1,
+        "flaky": 2,
+        "durationMs": 2517136,
+        "testsMs": 2799172.0569999996
+      },
+      "coverage": {
+        "lines": {
+          "hit": 68370,
+          "found": 88052
+        }
+      }
+    },
     {
       "commit": "f99b1ae0f7695f825e6160b8111090c499ce482d",
       "run": 730,
@@ -674,25 +693,6 @@
         "lines": {
           "hit": 62535,
           "found": 81485
-        }
-      }
-    },
-    {
-      "commit": "c1204a2ca246fe1bc73767f9bda704d821819e4c",
-      "run": 708,
-      "date": "2026-11-21T20:54:28.885Z",
-      "tests": {
-        "total": 9159,
-        "passed": 9156,
-        "failed": 0,
-        "flaky": 0,
-        "durationMs": 2993138,
-        "testsMs": 3422315.884
-      },
-      "coverage": {
-        "lines": {
-          "hit": 62448,
-          "found": 81371
         }
       }
     }
