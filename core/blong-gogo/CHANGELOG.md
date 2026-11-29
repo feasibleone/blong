@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.58.3](https://github.com/feasibleone/blong/compare/blong-gogo-v1.58.2...blong-gogo-v1.58.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* check for connect() during start() ([9cfc6c7](https://github.com/feasibleone/blong/commit/9cfc6c7cde73af23478008084aaced58585d812f))
+
 ## [1.58.2](https://github.com/feasibleone/blong/compare/blong-gogo-v1.58.1...blong-gogo-v1.58.2) (2026-11-29)
 
 
