@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.3.1...blong-agent-v0.4.0) (2026-11-29)
+
+
+### Features
+
+* agent host provisioning ([74849eb](https://github.com/feasibleone/blong/commit/74849eb41d71508e253b4ddfe29730c932424bcc))
+
 ## [0.3.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.3.0...blong-agent-v0.3.1) (2026-11-29)
 
 
