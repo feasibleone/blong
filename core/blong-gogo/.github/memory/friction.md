@@ -79,14 +79,14 @@ open (64)
 - `F-830` · core/blong-gogo — A consumer without a group id never becomes ready, and says nothing
 - `F-832` · core/blong-gogo — A parent adapter factory has no api.dispatch, and nothing noticed
   until telemetry
-- `F-834` · core/blong-gogo — Closing a watching consumer blocks the process for 1.5 s
 - `F-835` · core/blong-gogo — A watch's consumer outlives its reader when the reader stops without
   closing the iterator
 - `F-862` · core/blong-gogo — An index on a union is not the type a caller means
 - `F-866` · core/blong-gogo — A compound kind missing from the table is a wrong method name
 - `F-870` · core/blong-gogo — A CI timeout was a Kafka watch consumer outliving the platform
+- `F-873` · core/blong-gogo — A missing topic was reported for a failed create
 
-resolved (65)
+resolved (67)
 
 - `F-094` · core/blong-gogo — Knex `table.list` prefixed table names with the subject twice
 - `F-095` · core/blong-gogo — tap's order-sensitive snapshots broke on an appended `id` field
@@ -170,6 +170,9 @@ resolved (65)
   character
 - `F-858` · core/blong-gogo — An entry-point guard that compared names made the CLI exit 0 in
   silence
+- `F-874` · core/blong-gogo — The watch hang is node-rdkafka destroying a client while queued
+  messages are alive
+- `F-834` · core/blong-gogo — Closing a watching consumer blocks the process for 1.5 s
 
 <!-- /memory:index -->
 
@@ -1037,20 +1040,6 @@ through the same function, so a copilot session's `askHuman` would have failed t
 is `api.remote.dispatch`, which both contexts carry. The lesson: a parent factory's context is
 narrower than an instance's, and `IApi` types the union, so only a runtime check finds it.
 
-### F-834 — Closing a watching consumer blocks the process for 1.5 s
-
-> _2026-11-24 · core/blong-gogo · open_
-
-Closing a `node-rdkafka` consumer blocks the calling thread: measured at **1500 ms** for a watch
-consumer with one assignment, and it stalls every other client in the process while it runs. The
-perf measurement found it by accident — its watcher stopped early, the teardown landed inside the
-send window, and one produce in 600 reported a 1.5 s acknowledgement whose position was identical in
-every run (late in the last burst). Neither `unassign()` first nor the callback form of
-`disconnect()` changed it, so the close is now put on the next tick and the reader is answered
-before the process goes busy. The lesson for anyone timing a client library: an operation that
-blocks shows up as a spike _somewhere else_, and a spike at a reproducible position is the
-measurement, not the system.
-
 ### F-835 — A watch's consumer outlives its reader when the reader stops without closing the iterator
 
 > _2026-11-24 · core/blong-gogo · open_
@@ -1119,6 +1108,21 @@ polling crashes librdkafka, which a ten-run trial showed as a crash on every att
 stall remains at about one run in twenty, and there every tracked client is closed before `stop()`
 returns — the surviving thread is librdkafka's own teardown, which no JavaScript change can force;
 naming it needs the client's `debug`/`log_level` output or a thread dump from CI.
+
+### F-873 — A missing topic was reported for a failed create
+
+> _2026-11-28 · core/blong-gogo · open_
+
+The blong-agent migration Job failed with
+`Kafka topic blong.agent.telemetry is required and is not present`, and the sentence is wrong twice
+over: the declaration was not merely absent, it had been asked to be created by the `upgrade`
+intent, and the create itself had thrown. The catch in `topicProvision` kept only the signal and
+dropped the error, so the start reported a missing topic where the truth was a provisioning failure
+— and it sent the reading in the wrong direction for a while. The error now travels with the outcome
+and the refusal names it. The same run also showed the operator's own RBAC was stale per namespace
+(no `serviceaccounts`, no `roles`/`rolebindings`, then missing `escalate` on roles and `bind` on
+roles), which made every reconcile fail with a `k8s.forbidden` that carried no API message; the
+deployment only looked Ready because old replicas were still serving.
 
 ## Resolved
 
@@ -2216,7 +2220,64 @@ worked.
 
 isCliEntry compares real paths; cliEntry.test.ts holds the symlink case
 
+### F-874 — The watch hang is node-rdkafka destroying a client while queued messages are alive
+
+> _2026-11-28 · core/blong-gogo · resolved_
+
+The hang is node-rdkafka's message lifetime, not librdkafka's teardown. A C reproduction with the
+same sequence as `repro-kafka-exit.mjs` (manual assign, one record, `assign(NULL)`,
+`rd_kafka_consumer_close()`, `rd_kafka_destroy()`) settles it: main-thread polling hung 0 of 20
+rounds, background polling 0 of 10, and keeping one consumed `rd_kafka_message_t` alive across the
+close hung 10 of 10. A message keeps the response buffer it came from, that buffer keeps the broker,
+and `rd_kafka_destroy()` joins the broker threads waiting for a refcount of one — so the destroy
+waits for a reference that is released only after it returns.
+
+node-rdkafka does exactly that. `NodeDisconnect` joins the consume loop, then destroys its worker,
+whose `m_asyncdata` still holds the `RdKafka::Message*` the loop handed over but that were never
+dispatched; then it deletes the client and the destroy blocks. The rate was around one half because
+it depends on whether a message happened to be queued at that moment.
+
+The fix frees those messages when the loop is closed: `MessageWorker::DestroyPendingMessages()`
+swaps `m_asyncdata` and deletes each message, called from `KafkaConsumerConsumeLoop::Close()` right
+after the thread join. With it, 40 of 40 rounds exit cleanly, against 10 of 20 before. The whole
+earlier hunt — the broker refcount accounting, the join, six candidate fixes inside librdkafka — was
+chasing the symptom: librdkafka alone never hangs, so no change there could work.
+
+The remaining 1.5 s of F-834 is separate and is not a hang. `disconnect()` measures about 1500 ms
+with the background consume loop and 2 ms with `POLL_ONESHOT=1`, so it is the loop join waiting for
+the current `consumer->Consume(timeout)` to return; librdkafka's own close is milliseconds.
+
+Fixed in node-rdkafka: KafkaConsumerConsumeLoop::Close frees the messages the loop handed over; 40
+of 40 rounds clean against 10 of 20 before.
+
+### F-834 — Closing a watching consumer blocks the process for 1.5 s
+
+> _2026-11-24 · core/blong-gogo · resolved_
+
+Closing a `node-rdkafka` consumer blocks the calling thread: measured at **1500 ms** for a watch
+consumer with one assignment, and it stalls every other client in the process while it runs. The
+perf measurement found it by accident — its watcher stopped early, the teardown landed inside the
+send window, and one produce in 600 reported a 1.5 s acknowledgement whose position was identical in
+every run (late in the last burst). Neither `unassign()` first nor the callback form of
+`disconnect()` changed it, so the close is now put on the next tick and the reader is answered
+before the process goes busy. The lesson for anyone timing a client library: an operation that
+blocks shows up as a spike _somewhere else_, and a spike at a reproducible position is the
+measurement, not the system.
+
+Now attributed: the time is the consume-loop join, not the close. In `repro-kafka-exit.mjs`,
+`disconnect()` takes about 1500 ms with the background `consume()` loop and 2 ms with
+`POLL_ONESHOT=1`, and a C program doing the same assign, close and destroy finishes in about 510 ms
+including start-up. `NodeDisconnect` sets the loop's stop flag and joins the thread, which returns
+only after the loop's current `consumer->Consume(timeout)` gives up; librdkafka's own close is
+milliseconds. Capping that poll timeout inside the loop would bound the join, and is left as a
+separate change from the hang fixed in F-874.
+
+Bounded in blong: boundConsumeLoop sets a 100 ms poll timeout and no post-poll sleep for the watch
+and the feed, so a close blocks about 100 ms instead of 1500 ms. The remaining upstream cap is
+tracked in T-848.
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free
   one
+- F-871 — renumbered to F-873 (2026-11-28)

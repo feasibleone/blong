@@ -5,12 +5,7 @@
 import type {VocabularyProxy} from '@feasibleone/blong/types';
 import yaml from 'yaml';
 
-import {
-    type IKafkaClients,
-    type IKafkaProducer,
-    messageOf,
-    nodeRdkafkaClients,
-} from './clients.ts';
+import {type IKafkaClients, type IKafkaProducer, messageOf, nodeRdkafkaClients} from './clients.ts';
 import {claimTopic, physicalTopicOf} from './names.ts';
 import {messageSend, reportProducerConfig} from './produce.ts';
 import {
@@ -99,7 +94,10 @@ export function topicDeclarationsOf(document: unknown, source: string): ITopicDe
             }
             return number;
         };
-        if (entry.physical !== undefined && (typeof entry.physical !== 'string' || !entry.physical)) {
+        if (
+            entry.physical !== undefined &&
+            (typeof entry.physical !== 'string' || !entry.physical)
+        ) {
             throw new Error(`${where}: "physical" is the broker's own name for the topic`);
         }
         if (entry.seed !== undefined && !Array.isArray(entry.seed)) {
@@ -161,7 +159,7 @@ export interface ITopicOutcome {
      * Kept because the two ways of being absent are not the same fact: a topic that is genuinely
      * missing is a declaration to create, while a broker that was never reached is a connection to
      * fix — and a start that reports the first for the second sends its reader hunting for a topic
-     * that its own configuration had already asked to be created (`@@F-871`).
+     * that its own configuration had already asked to be created (`@@F-873`).
      */
     failure?: string;
     /** Set when another instance owns the topic: the declaration is then that instance's work. */
@@ -267,7 +265,7 @@ export async function topicProvision(
                 // The broker could not be read or written at all, so the declaration is not
                 // observed present — which is what a `required` one refuses the start over. The
                 // reason travels with the outcome, because it is the sentence the start has to
-                // say (`@@F-871`).
+                // say (`@@F-873`).
                 failure = messageOf(error);
                 options.signal?.frameworkKafkaTopicFailed?.({
                     topic: logical,
@@ -343,7 +341,9 @@ export async function topicProvision(
         }
     }
     const named = (outcome: ITopicOutcome): string =>
-        outcome.topic === outcome.physical ? outcome.topic : `${outcome.topic} (${outcome.physical})`;
+        outcome.topic === outcome.physical
+            ? outcome.topic
+            : `${outcome.topic} (${outcome.physical})`;
     const missing = outcomes.filter(outcome => outcome.required && !outcome.exists);
     for (const outcome of missing) {
         options.signal?.frameworkKafkaTopicMissing?.({
@@ -356,7 +356,7 @@ export async function topicProvision(
         const names = [...new Set(missing.map(named))].join(', ');
         const single = missing.length === 1;
         // A declaration that could not be created or looked at was never observed missing: it is
-        // unproven, and the broker's own words are what the operator needs (`@@F-871`).
+        // unproven, and the broker's own words are what the operator needs (`@@F-873`).
         const reasons = missing
             .filter(outcome => outcome.failure !== undefined)
             .map(outcome => `${named(outcome)}: ${outcome.failure}`);

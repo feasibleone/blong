@@ -29,6 +29,12 @@ export interface IKafkaConsumer {
     off(event: 'data', listener: (message: Message) => void): unknown;
     on(event: 'event.error', listener: (error: {message?: string}) => void): unknown;
     setDefaultConsumeTimeout(timeoutMs: number): unknown;
+    /**
+     * How long the background loop sleeps after a poll that found nothing.
+     *
+     * Optional because a fake client has no loop; a real one always has it.
+     */
+    setDefaultConsumeLoopTimeoutDelay?(delayMs: number): unknown;
     consume(count: number, cb: (error: {message?: string} | null, messages: Message[]) => unknown): unknown;
     /** The background loop: every record arrives as a `data` event once this is called. */
     consume(): unknown;
@@ -108,6 +114,26 @@ export type DeliveryListener = (
     error: {message?: string} | null,
     report?: IDeliveryReport,
 ) => void;
+
+/** How long a streaming consumer's poll may wait before the loop checks whether it should stop. */
+export const consumeLoopTimeoutMs = 100;
+
+/** How long the loop sleeps after a poll that found nothing. */
+export const consumeLoopDelayMs = 0;
+
+/**
+ * Bound what tearing a streaming consumer down costs the event loop.
+ *
+ * `disconnect()` joins the background loop's thread, and that thread only stops between polls, so
+ * the join costs the loop's poll timeout plus its post-timeout sleep. With node-rdkafka's defaults
+ * (1000 ms and 500 ms) every watch teardown blocks the loop for about 1.5 s and stalls every other
+ * client in the process (`@@D-1046`). Polling more often while idle is cheap, and these values cap
+ * the block at about a tenth of a second.
+ */
+export const boundConsumeLoop = (consumer: IKafkaConsumer): void => {
+    consumer.setDefaultConsumeTimeout(consumeLoopTimeoutMs);
+    consumer.setDefaultConsumeLoopTimeoutDelay?.(consumeLoopDelayMs);
+};
 
 export interface IKafkaAdmin {
     createTopic(

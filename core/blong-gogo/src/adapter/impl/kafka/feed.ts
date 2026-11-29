@@ -10,6 +10,7 @@ import type {IMeta, VocabularyProxy} from '@feasibleone/blong/types';
 import {Duplex} from 'stream';
 
 import {
+    boundConsumeLoop,
     freshGroup,
     type IKafkaClients,
     type IKafkaHeader,
@@ -504,6 +505,7 @@ export async function openFeed(options: IFeedOptions): Promise<IFeedHandle> {
     consumer.subscribe(topics);
     // The loop is installed before anything is polled, so no record lands where nobody reads it.
     options.connect(stream, afterDispatch, options.decode);
+    boundConsumeLoop(consumer);
     consumer.consume();
     flushTimer = setInterval(() => {
         void flush();

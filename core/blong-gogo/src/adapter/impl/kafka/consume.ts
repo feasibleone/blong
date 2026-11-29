@@ -4,7 +4,7 @@
 import type {IMeta, VocabularyProxy} from '@feasibleone/blong/types';
 import type {Message} from 'node-rdkafka';
 
-import {freshGroup, type IKafkaClients, type KafkaConfig, messageOf, whenReady} from './clients.ts';
+import {boundConsumeLoop, freshGroup, type IKafkaClients, type KafkaConfig, messageOf, whenReady} from './clients.ts';
 
 /**
  * A consumed record, narrowed to the fields an operator reads.
@@ -268,6 +268,7 @@ export async function* topicWatch(
         );
         // Without this the consumer polls nothing and the assignment delivers no `data` events —
         // the loop is the difference between an assignment and a read.
+        boundConsumeLoop(consumer);
         consumer.consume();
         while (!ended || queue.length > 0) {
             const next = queue.shift();

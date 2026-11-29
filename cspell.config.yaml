@@ -33,6 +33,7 @@ words:
   - arqc
   - arya
   - ARYZ
+  - asyncdata
   - autodocs
   - autoinstaller
   - autoinstallers
@@ -50,6 +51,7 @@ words:
   - behavior
   - behavioral
   - behaviour
+  - Béziers
   - bge
   - binhex
   - Bislama
@@ -61,7 +63,6 @@ words:
   - buildah
   - bullnose
   - BYOK
-  - Béziers
   - cacache
   - cainjector
   - callrc
@@ -154,6 +155,7 @@ words:
   - endregion
   - ENOENT
   - ENOTFOUND
+  - Épée
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -328,6 +330,7 @@ words:
   - oidc
   - ollama
   - Omnium
+  - ONESHOT
   - onnx
   - onnxruntime
   - onprem
@@ -567,7 +570,6 @@ words:
   - zoomin
   - zstd
   - Zustand
-  - Épée
   - Активен
   - Бащино
   - биология
@@ -623,8 +625,8 @@ words:
   - Табло
   - Текуща
   - тест
-  - Треньор
   - треньор
+  - Треньор
   - Фамилия
   - федерации
   - федерация

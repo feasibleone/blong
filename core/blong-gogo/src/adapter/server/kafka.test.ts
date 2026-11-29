@@ -2,6 +2,8 @@
 import type {Message} from 'node-rdkafka';
 import {test} from 'tap';
 
+import {consumeLoopDelayMs, consumeLoopTimeoutMs} from '../impl/kafka/clients.ts';
+
 import {
     claimTopic,
     clientConfigOf,
@@ -89,6 +91,9 @@ class FakeConsumer extends FakeClient implements IKafkaConsumer {
     consuming = false;
     eventsOn: [string, Listener][] = [];
     commitError: {message: string} | null = null;
+    /** The loop bounds a watch sets, in the order it set them. */
+    readonly consumeTimeouts: number[] = [];
+    readonly consumeLoopDelays: number[] = [];
 
     constructor(metadata: Metadata = {topics: []}, watermarks = {}) {
         super();
@@ -96,7 +101,13 @@ class FakeConsumer extends FakeClient implements IKafkaConsumer {
         this.watermarks = watermarks;
     }
 
-    setDefaultConsumeTimeout(): unknown {
+    setDefaultConsumeTimeout(timeoutMs: number): unknown {
+        this.consumeTimeouts.push(timeoutMs);
+        return this;
+    }
+
+    setDefaultConsumeLoopTimeoutDelay(delayMs: number): unknown {
+        this.consumeLoopDelays.push(delayMs);
         return this;
     }
 
@@ -581,6 +592,38 @@ test('topic.watch assigns, filters by key and stops when the reader leaves', asy
     // continuation runs first.
     await tick();
     t.ok(consumer.disconnected, 'the consumer is gone once the reader has left');
+    t.end();
+});
+
+test('a watch bounds its consume loop so closing it cannot stall the process', async t => {
+    // `disconnect()` joins the loop's thread and that thread only stops between polls, so the
+    // teardown costs the loop's poll timeout plus its post-timeout sleep: node-rdkafka's defaults
+    // block the event loop for about 1.5 s (`F-834`). The watch caps both.
+    const consumer = new FakeConsumer({topics: [{name: TOPIC, partitions: [{id: 0}]}]});
+    const controller = new AbortController();
+    const reading = (async () => {
+        for await (const _record of topicWatch(clientsOf({consumer}), connection, {
+            topic: TOPIC,
+            starts: [{partition: 0, offset: 0}],
+            $meta: {abort: controller.signal},
+        })) {
+            break;
+        }
+    })();
+    await tick();
+    t.same(
+        consumer.consumeTimeouts,
+        [consumeLoopTimeoutMs],
+        'the loop waits at most this long before it notices a stop',
+    );
+    t.same(
+        consumer.consumeLoopDelays,
+        [consumeLoopDelayMs],
+        'and it does not sleep after a poll that found nothing',
+    );
+    controller.abort();
+    await reading;
+    await tick();
     t.end();
 });
 
