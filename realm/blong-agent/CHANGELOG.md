@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.3.0...blong-agent-v0.3.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* operator rbac handling ([3ac2838](https://github.com/feasibleone/blong/commit/3ac283868d9c0572264e6f181afe3f4fb55043ed))
+
 ## [0.3.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.2.0...blong-agent-v0.3.0) (2026-11-28)
 
 
