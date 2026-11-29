@@ -86,7 +86,7 @@ open (64)
 - `F-870` · core/blong-gogo — A CI timeout was a Kafka watch consumer outliving the platform
 - `F-873` · core/blong-gogo — A missing topic was reported for a failed create
 
-resolved (67)
+resolved (68)
 
 - `F-094` · core/blong-gogo — Knex `table.list` prefixed table names with the subject twice
 - `F-095` · core/blong-gogo — tap's order-sensitive snapshots broke on an appended `id` field
@@ -173,6 +173,7 @@ resolved (67)
 - `F-874` · core/blong-gogo — The watch hang is node-rdkafka destroying a client while queued
   messages are alive
 - `F-834` · core/blong-gogo — Closing a watching consumer blocks the process for 1.5 s
+- `F-877` · core/blong-gogo — The connect() start guard false-positives on the TCP adapter
 
 <!-- /memory:index -->
 
@@ -2275,6 +2276,21 @@ separate change from the hang fixed in F-874.
 Bounded in blong: boundConsumeLoop sets a 100 ms poll timeout and no post-poll sleep for the watch
 and the feed, so a close blocks about 100 ms instead of 1500 ms. The remaining upstream cap is
 tracked in T-848.
+
+### F-877 — The connect() start guard false-positives on the TCP adapter
+
+> _2026-11-29 · core/blong-gogo · resolved_
+
+The start guard added in 41457a0 throws `adapter.notConnected` for any port whose outermost `start`
+returns without calling `connect`, but `adapter.tcp` installs its loop per socket, inside the
+connection handler, so a TCP listener has nothing to connect at start. `test/blong-sim-tcp` and
+`test/framework` both died at start with "Adapter payshield.payshieldSim is not connected", and
+every other built-in adapter calls `super.connect()` in `start`, which is why only the TCP ports
+surfaced. The lesson: `start` is not the only seam a loop can arrive through, so a guard placed
+there needs an explicit exemption for transports that connect on demand.
+
+Resolved in the same change: adapter.tcp declares connectDeferred() and request/publish raise
+adapter.notConnected themselves; sim-tcp and test/framework are green again.
 
 ## Retired
 

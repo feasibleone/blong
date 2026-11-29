@@ -1059,6 +1059,12 @@ export interface IAdapter<T, C> {
     handle?(...params: unknown[]): Promise<unknown>;
     connect?(what: unknown, context: unknown, options?: unknown): unknown;
     /**
+     * Declare that this port installs its loop when a connection arrives rather than during
+     * `start()` — the port factory's start guard then does not report `connect()` as missing.
+     * A transport whose loop is per-socket (a TCP listener) is the case it exists for (`@@F-784`).
+     */
+    connectDeferred?(): void;
+    /**
      * Optional lifecycle hook called when configuration changes.
      * When present, the framework calls this instead of a full stop+start cycle.
      * The adapter should inspect `diff` and only recreate the resources that

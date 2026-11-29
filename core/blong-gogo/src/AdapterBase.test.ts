@@ -1,13 +1,16 @@
 import t from 'tap';
 import adapterFactory, {AdapterBase} from './AdapterBase.ts';
 
+const notConnectedMessage = (adapter: string) =>
+    `Adapter ${adapter} is not connected: connect() was not called (call it in start(), or when a connection arrives)`;
+
 function apiWith(start?: (this: AdapterBase<unknown, never>) => unknown) {
     return {
         adapter: () => undefined,
         utError: {
             register: () => ({
                 'adapter.notConnected': ({params}: {params: {adapter: string}}) =>
-                    new Error(`Adapter ${params.adapter} did not call connect() during start()`),
+                    new Error(notConnectedMessage(params.adapter)),
             }),
         },
         handlers: () => (start ? {start} : {}),
@@ -41,9 +44,7 @@ async function portWith(start?: (this: AdapterBase<unknown, never>) => unknown) 
 t.test('a port that omits connect fails its start with an actionable error', async t => {
     const port = await portWith();
 
-    await t.rejects(port.start(), {
-        message: 'Adapter demo.adapter did not call connect() during start()',
-    });
+    await t.rejects(port.start(), {message: notConnectedMessage('demo.adapter')});
 });
 
 t.test('connect may be called after the base start finishes', async t => {
@@ -53,4 +54,24 @@ t.test('connect may be called after the base start finishes', async t => {
     });
 
     await t.resolves(port.start());
+});
+
+t.test('a port that installs its loop on a connection passes the start guard', async t => {
+    const port = await portWith(async function (this: AdapterBase<unknown, never>) {
+        this.connectDeferred();
+        await AdapterBase.prototype.start.call(this);
+    });
+
+    await t.resolves(port.start());
+});
+
+t.test('a request before the loop exists reports the missing connect', async t => {
+    const port = await portWith(async function (this: AdapterBase<unknown, never>) {
+        this.connectDeferred();
+        await AdapterBase.prototype.start.call(this);
+    });
+    await port.start();
+
+    await t.rejects(port.request!(), {message: notConnectedMessage('demo.adapter')});
+    await t.rejects(port.publish!(), {message: notConnectedMessage('demo.adapter')});
 });

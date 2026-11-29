@@ -32,7 +32,8 @@ const errorMap: IErrorMap = {
     'adapter.configValidation': 'Adapter config validation:\r\n{message}',
     'adapter.missingParameters': 'Missing parameters',
     'adapter.missingMeta': 'Missing metadata',
-    'adapter.notConnected': 'Adapter {adapter} did not call connect() during start()',
+    'adapter.notConnected':
+        'Adapter {adapter} is not connected: connect() was not called (call it in start(), or when a connection arrives)',
     'adapter.disconnect': 'Adapter disconnected',
     'adapter.disconnectBeforeResponse': 'Disconnect before response received',
     'adapter.stream': 'Adapter stream error',
@@ -145,6 +146,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
     _activationNames: string[];
     _queue?: PQueue;
     _portLoop: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    /** Whether this port installed its loop — see `connectDeferred()` (@@D-1048). */
     _connectCalled = false;
     _resolveConnected?: (value: boolean) => void;
     _connected: Promise<boolean>;
@@ -420,12 +422,25 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
     }
 
     async request(...params: unknown[]): Promise<unknown> {
+        if (!this._portLoop) throw this.notConnected();
         return this._queue!.add(this._portLoop(params, true));
     }
 
     async publish(...params: unknown[]): Promise<unknown> {
+        if (!this._portLoop) throw this.notConnected();
         await this._queue!.add(this._portLoop(params, false));
         return [true, params[params.length - 1]];
+    }
+
+    /**
+     * The failure of a port that was asked to dispatch before it had a loop.
+     *
+     * `_portLoop` is what turns params into a frame and a call, so a port without one can only
+     * fail — and the bare `TypeError` p-queue surfaced said nothing about the cause. The message
+     * names the port and the call that was skipped (@@F-784 @@D-1048).
+     */
+    notConnected(): ITypedError {
+        return this.errors['adapter.notConnected']({params: {adapter: this.config.id}});
     }
 
     async ready(): Promise<unknown> {
@@ -562,6 +577,19 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
         return runner;
     }
 
+    /**
+     * Declare that this port installs its loop when a connection arrives, not during `start()`.
+     *
+     * A transport hands each socket to `connect(stream, context)` — a TCP server has no outbound
+     * transport until a peer arrives, so `start()` has nothing to connect and the factory's guard
+     * would report a mistake that is not one (@@F-784 @@D-1048). Any other port that
+     * installs its loop later, and so never settles `connected()` at start, declares itself the
+     * same way.
+     */
+    connectDeferred(): void {
+        this._connectCalled = true;
+    }
+
     async connected(): Promise<boolean> {
         return this._connected;
     }
@@ -643,6 +671,14 @@ export default async function adapter<T, C extends IContext>(
     }
     Object.setPrototypeOf(current, base);
 
+    /**
+     * Guard the one mistake this seam can make silently: a port whose `start()` never calls
+     * `connect()` leaves `_portLoop` unset, so its first request dies with a `TypeError` and
+     * `connected()` never settles — the platform then waits on it with no explanation (`@@F-784`).
+     * The check wraps the outermost `start()`, because a port may call `connect()` after its own
+     * `super.start()`, and a transport whose loop is installed when a connection arrives says so
+     * with `connectDeferred()`.
+     */
     const portInstance = result as unknown as {
         start: (...params: unknown[]) => unknown;
     };
@@ -650,10 +686,7 @@ export default async function adapter<T, C extends IContext>(
     portInstance.start = async function (this: AdapterBase<T, C>, ...params: unknown[]) {
         this._connectCalled = false;
         const started = await start.apply(this, params);
-        if (!this._connectCalled)
-            throw this.errors['adapter.notConnected']({
-                params: {adapter: this.config.id},
-            });
+        if (!this._connectCalled) throw this.notConnected();
         return started;
     };
 

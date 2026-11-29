@@ -132,6 +132,10 @@ export default adapter<IConfig>(api => {
             },
         },
         async start(this: Adapter<IConfig, AdapterContext>) {
+            // The loop is installed per socket (`this.connect(stream, context)` in the connection
+            // handler above), because a listener has no outbound transport until a peer arrives —
+            // so the port factory's start guard must not wait for a `connect()` here (@@D-1048).
+            this.connectDeferred?.();
             const result = await super.start();
             const format = this.config.format;
             if (format?.codec) {
