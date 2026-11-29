@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.49.1](https://github.com/feasibleone/blong/compare/blong-v1.49.0...blong-v1.49.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* check for connect() during start() ([9cfc6c7](https://github.com/feasibleone/blong/commit/9cfc6c7cde73af23478008084aaced58585d812f))
+
 ## [1.49.0](https://github.com/feasibleone/blong/compare/blong-v1.48.0...blong-v1.49.0) (2026-11-28)
 
 
