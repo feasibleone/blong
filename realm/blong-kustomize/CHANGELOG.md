@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.0...blong-kustomize-v0.14.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* operator rbac handling ([3ac2838](https://github.com/feasibleone/blong/commit/3ac283868d9c0572264e6f181afe3f4fb55043ed))
+
 ## [0.14.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.13.0...blong-kustomize-v0.14.0) (2026-11-28)
 
 

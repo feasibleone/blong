@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.58.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.58.0...blong-gogo-v1.58.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* closing a watching consumer ([d00363a](https://github.com/feasibleone/blong/commit/d00363aa15d23ae3a6c05fc7c836459c7f985fd2))
+* operator rbac handling ([3ac2838](https://github.com/feasibleone/blong/commit/3ac283868d9c0572264e6f181afe3f4fb55043ed))
+
 ## [1.58.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.57.0...blong-gogo-v1.58.0) (2026-11-28)
 
 

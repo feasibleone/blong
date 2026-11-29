@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.1](https://github.com/feasibleone/blong/compare/blong-suite-v1.22.0...blong-suite-v1.22.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* operator rbac handling ([3ac2838](https://github.com/feasibleone/blong/commit/3ac283868d9c0572264e6f181afe3f4fb55043ed))
+
 ## [1.22.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.21.1...blong-suite-v1.22.0) (2026-11-28)
 
 
