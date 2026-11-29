@@ -20,7 +20,7 @@ open (9)
   release has run once
 - `T-835` · realm/blong-agent — The recovery group purges a session other than the one it suspended
 
-done (76)
+done (77)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -113,6 +113,7 @@ done (76)
 - `T-831` · realm/blong-agent — A demo ticket in the pool took a release process down
 - `T-832` · realm/blong-agent — Drop workerStart: false from the agent tenant rc after the pool fix
   ships
+- `T-849` · realm/blong-agent — minisforum cannot start a container on a user-created podman network
 
 <!-- /memory:index -->
 
@@ -396,9 +397,9 @@ placeholders. The realm's own catch compared `code` where a declared error carri
 two share one table, plus `resolveReference`, `inspectLine` and `inspectStore`, with the store
 opened read-only because resolving a reference must not be what evicts an entry.
 
-- verify: `cd realm/blong-agent && blong-dev test` passes, 48 assertions; the tick is covered
-  to 96.96% of statements. What remains is the ticket's optional chat channel and one range at the
-  end of the claim path — pass-through reads of optional fixture data, not logic.
+- verify: `cd realm/blong-agent && blong-dev test` passes, 48 assertions; the tick is covered to
+  96.96% of statements. What remains is the ticket's optional chat channel and one range at the end
+  of the claim path — pass-through reads of optional fixture data, not logic.
 
 ### T-532 — Register the agent package in rush.json
 
@@ -1471,3 +1472,25 @@ taskPoolReset seeds on demand, so the flag is gone: the repo rc no longer sets
 agent.agentDispatch.workerStart and the tenant's blong-releaserc-etc Secret was updated with only
 that block changed. The README runbook now names both keys a tenant must carry —
 metadata.broker.list and the worker flag — because a copy without them reproduces both faults.
+
+### T-849 — minisforum cannot start a container on a user-created podman network
+
+> _2026-11-29 · realm/blong-agent · done_
+
+On minisforum a user-created podman network cannot be used: `podman network create k3d-net`
+succeeds, `podman network ls` and `podman network inspect k3d-net` both see it, but starting any
+container on it fails with "unable to find network with name or ID: network not found". This holds
+under both the netavark and the CNI backend, after `podman system reset --force`, and with
+`--remote=false` so the socket service is not involved; the default network works. The consequence
+is that k3d cluster creation fails on that host, while nuc works with netavark. Work to do: compare
+with a clean Ubuntu 24.04 install of the same podman 4.9.3 packages (Linux Mint 22.1 is the failing
+host), try reinstalling the podman and netavark packages, and check whether a stale
+~/.config/cni/net.d or graphroot/networks entry survives a reset. The temporary fallback, which the
+dev hosts exclude, is rootful docker: put copilot in the docker group and point DOCKER_HOST at
+/var/run/docker.sock so k3d uses it.
+
+Resolved by rebooting the host: after the reboot the rootless-netns helper reported the same storage
+inode as the parent (30277641 both sides) instead of a stale 1320, and k3d-create.sh then formed a
+complete cluster (1/1 servers, 1/1 agents, all seven back ends Running, all seven host ports
+listening). The defect was a mount namespace carried over from before the CNI/netavark resets, not
+podman configuration: podman network ls saw the networks, the container-start helper did not.

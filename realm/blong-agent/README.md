@@ -443,6 +443,57 @@ Without a target or a route the command falls back to the only server the reposi
 declares, which is a deployment that has no such method — and its refusal is the same
 `gateway.mleUndecoded`.
 
+### The rest of the host
+
+`copilot-runtime.sh` gives the host a runtime; `blong-host.sh` gives the same host what blong itself
+needs to run against it. The split is the privilege boundary: only the root phase needs root, and
+the script re-executes itself as the dev user for the rest, so one command provisions a host.
+
+| What                                      | Why                                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------------------- |
+| `podman`, `catatonit`, `netavark`         | a rootless engine for the cluster. `catatonit` and `netavark`+`aardvark-dns` are only   |
+| `aardvark-dns`, `uidmap`                  | Recommends of podman: without the first every start fails with `lookup init binary`,    |
+|                                           | without the second podman falls back to CNI and a k3d agent cannot resolve its server   |
+| subordinate ids, lingering, podman socket | rootless mapping, a user manager that outlives a logout, and the socket k3d reaches     |
+| `cpuset` delegated to `user@.service`     | rootless k3s refuses to start without it: `failed to find cpuset cgroup (v2)`           |
+| `k3d`, `kubectl`                          | the cluster, and the client of the k3s it runs                                          |
+| `nvm` + Node 24, `@microsoft/rush`        | the framework and the monorepo                                                          |
+| the clone in the workspace root           | a remote account's `workspaceRoot` **is** the session's workspace: the agent clones and |
+|                                           | pulls into it (`@@D-978`)                                                               |
+
+```bash
+# root phase, then the user phase as the invoking user
+sudo BLONG_HOST_USER=copilot BLONG_CLONE=/var/lib/blong/workspaces \
+    bash realm/blong-agent/blong-host.sh --hindsight http://192.168.8.100:8888
+
+bash realm/blong-agent/blong-host.sh --check     # the same checks, changing nothing
+```
+
+`--hindsight` is what makes the hosts share one memory index: each host runs its own cluster,
+because the integration back ends publish fixed host ports, but the semantic index is a derived
+cache of a markdown tree every clone carries, so one bank serves all of them. It is written to
+`~/.blong_devrc` (never over a hand-written `hindsight:` block) and, in the root phase, it inserts
+an egress allowance for that address **above** the LAN deny `copilot-runtime.sh` installs — ufw
+matches in rule order, so an appended rule would never be reached.
+
+Two k3d scripts sit beside it, adopted from a developer host so a new host needs no hand-written
+cluster:
+
+```bash
+bash realm/blong-agent/k3d-create.sh     # this host's cluster, then the manifests and the gate
+bash realm/blong-agent/k3d-up.sh         # after a restart: start the nodes and re-seed
+```
+
+Both take the cluster name as the first argument (`dev-cluster` by default), derive the repo from
+their own location (or `BLONG_REPO`), and export `DOCKER_HOST` at the podman socket — a host with a
+rootful docker installed would otherwise have k3d pick docker and fail on `/var/run/docker.sock`.
+`k3d-up.sh` exists because `k3d cluster start` can leave a node in `Created`: its ports never come
+up, and the init Jobs that seed MinIO, Redis, Kafka and Vault stay `Complete` while their data is
+gone, so it starts the node and re-runs the Jobs.
+
+Driving a host over ssh needs `bash -lc`, because a non-login shell reads neither `.bashrc` nor
+`.profile` and so sees neither `~/.local/bin` nor `DOCKER_HOST`.
+
 ## Running it
 
 ```bash

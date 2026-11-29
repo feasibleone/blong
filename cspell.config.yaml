@@ -68,6 +68,7 @@ words:
   - callrc
   - capath
   - capi
+  - catatonit
   - centered
   - cervicornis
   - cfg
@@ -101,6 +102,7 @@ words:
   - Corin
   - Coxless
   - cpuprofile
+  - cpuset
   - CRGC
   - crockford
   - CSKA
@@ -171,6 +173,7 @@ words:
   - flexgrow
   - fontobject
   - franca
+  - freefont
   - Freeform
   - frontmatter
   - FRONTMATTER
@@ -190,6 +193,7 @@ words:
   - googletagmanager
   - googleusercontent
   - Gorgoniidae
+  - graphroot
   - grayscale
   - Greco
   - greppable
@@ -286,6 +290,7 @@ words:
   - Millis
   - Millisec
   - Minipass
+  - minisforum
   - Misdeclared
   - Mistral
   - mkac
@@ -312,6 +317,8 @@ words:
   - namespaceable
   - nematocysts
   - Nerida
+  - netavark
+  - netns
   - networkpolicies
   - node-rdkafka
   - nodedir
@@ -320,6 +327,7 @@ words:
   - nohup
   - nomic
   - nosniff
+  - noto
   - npmjs
   - nscfg
   - ntlm
@@ -512,6 +520,7 @@ words:
   - treetable
   - typebox
   - udiff
+  - uidmap
   - ulidx
   - unactivated
   - unannounce
@@ -523,6 +532,7 @@ words:
   - undertree
   - ungated
   - ungroup
+  - unifont
   - unindexed
   - unixtime
   - unlayered
