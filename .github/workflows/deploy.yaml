@@ -740,7 +740,7 @@ jobs:
                       exit "$status"
                   fi
                   if [ "$(jq -r '.result.updated // false' "$RUNNER_TEMP/operator-answer.json")" != "true" ]; then
-                      reason=$(jq -r '.result.report.reason // .result.reason // "the operator's pass did not apply"' \
+                      reason=$(jq -r '.result.report.reason // .result.reason // "the operator''s pass did not apply"' \
                           "$RUNNER_TEMP/operator-answer.json")
                       echo "::error::the operator was not updated to $VERSION: $reason"
                       exit 1
