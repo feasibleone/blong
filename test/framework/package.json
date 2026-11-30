@@ -16,13 +16,7 @@
         "@feasibleone/blong-test": "workspace:^1.0.0",
         "typebox": "^1.1.5",
         "ut-bitsyntax": "^6.2.7",
-        "ut-codec-payshield": "^7.3.0",
-        "ut-dispatch-db": "^1.5.0",
-        "ut-function.cbc": "^1.1.6",
-        "ut-function.dispatch": "^1.4.2",
-        "ut-port-script": "^7.2.1",
-        "ut-port-sql": "^9.2.7",
-        "ut-port-tcp": "^7.5.1"
+        "ut-codec-payshield": "^7.3.0"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",

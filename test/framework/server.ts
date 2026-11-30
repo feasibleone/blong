@@ -14,7 +14,6 @@ export default server(blong => ({
         './ctp',
         './parking',
         './demo',
-        // './db',
     ],
     config: {
         default: {},
