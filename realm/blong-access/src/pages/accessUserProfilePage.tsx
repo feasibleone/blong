@@ -1,5 +1,4 @@
 import {
-    AssetWidget,
     BlobImage,
     Button,
     Card,
@@ -78,7 +77,6 @@ export function AccessUserProfilePage() {
     const [changing, setChanging] = useState(false);
     const [pwError, setPwError] = useState<string | undefined>(undefined);
     const [pwDone, setPwDone] = useState(false);
-
 
     useEffect(() => {
         let cancelled = false;
@@ -208,35 +206,20 @@ export function AccessUserProfilePage() {
                     )}
 
                     {/* The photograph, above the details: the picture as the store keeps it — a
-                        derived thumbnail when there is one — and the widget that replaces it
-                        (`@@D-842`). Without one the initials stand in, which is what the menubar
-                        does too. Shown before a person exists like the names below, because the
-                        save that carries the names is what creates it (`@@D-874`). */}
+                        derived thumbnail when there is one — and, since it is editable, the dialog
+                        behind a click that uploads, links, captures or pastes a new one
+                        (`@@D-842`). Without a picture the initials stand in, which is what the
+                        menubar does too. Shown before a person exists like the names below,
+                        because the save that carries the names is what creates it (`@@D-874`). */}
                     <div className="access-profile__avatar">
                         <BlobImage
                             value={photoUrl}
                             name={[firstName, lastName].filter(Boolean).join(' ')}
                             size={96}
-                        />
-                        <AssetWidget
-                            id="access-profile-photo"
-                            name="photoUrl"
-                            schema={
-                                {
-                                    title: 'Photograph',
-                                    widget: {
-                                        type: 'asset',
-                                        namespace: PARTY_NAMESPACE,
-                                        accept: 'image/*',
-                                        variant: 'thumb',
-                                    },
-                                } as never
-                            }
-                            value={photoUrl}
-                            onChange={value => setPhotoUrl(value ? String(value) : null)}
-                            // The field is saved with the form, not on its own: a photograph
-                            // chosen and then abandoned is discarded by the widget itself.
-                            onBlur={() => undefined}
+                            editable
+                            namespace={PARTY_NAMESPACE}
+                            accept="image/*"
+                            onChange={setPhotoUrl}
                         />
                     </div>
 

@@ -17,10 +17,16 @@ export default model(
                     properties: {
                         specialist: {
                             properties: {
-                                personName: {title: 'Full Name', required: true, filter: true},
-                                firstName: {title: 'First Name'},
+                                // Derived from the parts by the profile handler, so it is shown, not
+                                // asked for (`@@D-595`).
+                                personName: {
+                                    title: 'Full Name',
+                                    filter: true,
+                                    widget: {type: 'display', hideLabel: true, align: 'center'},
+                                },
+                                firstName: {title: 'First Name', required: true},
                                 middleName: {title: 'Middle Name'},
-                                lastName: {title: 'Last Name', filter: true},
+                                lastName: {title: 'Last Name', required: true, filter: true},
                                 internationalName: {title: 'International Spelling'},
                                 birthDate: {title: 'Date of Birth', widget: {type: 'date'}},
                                 gender: {
@@ -34,7 +40,17 @@ export default model(
                                 },
                                 nationality: {title: 'Nationality'},
                                 citizenship: {title: 'Citizenship'},
-                                photoUrl: {title: 'Photograph URL'},
+                                photoUrl: {
+                                    title: 'Photograph',
+                                    widget: {
+                                        type: 'blobImage',
+                                        namespace: 'party',
+                                        accept: 'image/*',
+                                        size: 140,
+                                        hideLabel: true,
+                                        align: 'center',
+                                    },
+                                },
                                 specialistStatus: {
                                     title: 'Status',
                                     required: true,
@@ -78,10 +94,15 @@ export default model(
                 },
                 cards: {
                     browse: {label: 'Specialists', widgets: ['specialist']},
+                    person: {
+                        label: '',
+                        className: 'col-12 md:col-4 xl:col-3',
+                        widgets: ['specialist.photoUrl', 'specialist.personName'],
+                    },
                     identity: {
                         label: 'Basic Identification',
+                        className: 'col-12 md:col-8 xl:col-9',
                         widgets: [
-                            'specialist.personName',
                             'specialist.firstName',
                             'specialist.middleName',
                             'specialist.lastName',
@@ -90,7 +111,6 @@ export default model(
                             'specialist.gender',
                             'specialist.nationality',
                             'specialist.citizenship',
-                            'specialist.photoUrl',
                             'specialist.specialistStatus',
                         ],
                     },
@@ -107,6 +127,21 @@ export default model(
                             'specialist.specialistNote',
                         ],
                     },
+                    detail: {
+                        label: '',
+                        readOnly: true,
+                        watch: '$.selected.specialist',
+                        widgets: [
+                            '$.edit.specialist.photoUrl',
+                            '$.edit.specialist.personName',
+                            '$.edit.specialist.specialistStatus',
+                            '$.edit.specialist.birthDate',
+                            '$.edit.specialist.gender',
+                            '$.edit.specialist.nationality',
+                            '$.edit.specialist.specialtyName',
+                            '$.edit.specialist.qualificationLevel',
+                        ],
+                    },
                 },
                 layouts: {
                     // `edit` is the tabbed layout, so create and open show the same
@@ -118,7 +153,7 @@ export default model(
                                 id: 'identity',
                                 label: 'Identification',
                                 icon: 'pi pi-id-card',
-                                widgets: ['identity'],
+                                widgets: ['person', 'identity'],
                             },
                             {
                                 id: 'qualification',
@@ -128,7 +163,7 @@ export default model(
                             },
                         ],
                     },
-                    editSplit: [['identity'], 'qualification'],
+                    editSplit: [['person', 'identity'], 'qualification'],
                 },
                 browser: {
                     title: 'Sports Specialists',

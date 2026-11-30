@@ -52,7 +52,6 @@ test.describe('Documents and awards', () => {
         subject: 'sport',
         object: 'athlete',
         fields: {
-            'athlete.personName': athleteName,
             'athlete.firstName': 'ENT-PLAY-RC',
             'athlete.lastName': 'Athlete',
             'athlete.athleteStatus': {widget: 'select', value: 'Active'},

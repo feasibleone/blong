@@ -104,16 +104,16 @@ describe('AssetWidget', () => {
         fireEvent.change(input, {target: {files: [picture()]}});
 
         await waitFor(() => expect(onChange).toHaveBeenCalledWith('blob://party/k1'));
-        expect(methods(dispatch)).toEqual([
-            'blob.upload.prepare',
-            'blob.upload.commit',
-        ]);
+        expect(methods(dispatch)).toEqual(['blob.upload.prepare', 'blob.upload.commit']);
         expect(dispatch.mock.calls[0]![1]).toMatchObject({
             namespace: 'party',
             contentType: 'image/png',
             filename: 'portrait.png',
             scopes: ['party:person:1'],
         });
+        // The exchange declares the store's refusals as expected: a file it will not keep is reported by
+        // the field, not by the global error popup (`@@D-695`).
+        expect((dispatch.mock.calls[0] as unknown[]).slice(2)).toEqual([{expect: 'blob.*'}]);
         // The bytes went to the route the server answered, not into the JSON call.
         const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0]! as [
             string,
@@ -176,7 +176,9 @@ describe('AssetWidget', () => {
         await flushEffects();
         const input = document.querySelector('input[type="file"]') as HTMLInputElement;
         fireEvent.change(input, {
-            target: {files: [new File([new Uint8Array([1])], 'contract.pdf', {type: 'application/pdf'})]},
+            target: {
+                files: [new File([new Uint8Array([1])], 'contract.pdf', {type: 'application/pdf'})],
+            },
         });
 
         await waitFor(() => expect(onFill).toHaveBeenCalledTimes(2));
@@ -218,7 +220,9 @@ describe('AssetWidget', () => {
             expect(dispatch).toHaveBeenCalledWith(
                 'blob.upload.discard',
                 {namespace: 'party', key: 'k1'},
-                {},
+                // The exchange declares the store's refusals as expected, so the widget — not the
+                // global error popup — is where a refused file is reported (`@@D-695`).
+                {expect: 'blob.*'},
             ),
         );
     });

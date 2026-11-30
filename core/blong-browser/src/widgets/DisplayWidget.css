@@ -1,0 +1,21 @@
+/*
+ * `DisplayWidget` — a value the page shows and nobody edits.
+ *
+ * It reads as the fact it is rather than as an input: a little larger than body text and weighted, so a
+ * composed name under a photograph carries the same emphasis the photograph does.
+ */
+.blong-display {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+/* The name under a picture is centred with it, and reads as text: no box, no field chrome. */
+.blong-display--center {
+    width: 100%;
+    text-align: center;
+    background: transparent;
+    border: 0;
+}

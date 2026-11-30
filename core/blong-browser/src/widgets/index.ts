@@ -7,6 +7,7 @@ import type React from 'react';
 import {AssetWidget} from './AssetWidget.js';
 import {AutoCompleteWidget} from './AutoCompleteWidget.js';
 import {BigIntWidget} from './BigIntWidget.js';
+import {BlobImageWidget} from './BlobImageWidget.js';
 import {BooleanWidget} from './BooleanWidget.js';
 import {ChipsWidget} from './ChipsWidget.js';
 import {ComponentWidget} from './ComponentWidget.js';
@@ -14,6 +15,7 @@ import {CurrencyWidget} from './CurrencyWidget.js';
 import {DateRangeWidget} from './DateRangeWidget.js';
 import {DateTimeWidget} from './DateTimeWidget.js';
 import {DateWidget} from './DateWidget.js';
+import {DisplayWidget} from './DisplayWidget.js';
 import {DropdownTreeWidget} from './DropdownTreeWidget.js';
 import {DropdownWidget} from './DropdownWidget.js';
 import {FileWidget} from './FileWidget.js';
@@ -66,6 +68,8 @@ const builtins: Array<[WidgetType, React.ComponentType<IWidgetProps>]> = [
     ['boolean', BooleanWidget as React.ComponentType<IWidgetProps>],
     ['checkbox', BooleanWidget as React.ComponentType<IWidgetProps>],
     ['date', DateWidget as React.ComponentType<IWidgetProps>],
+    // A value the page shows and nobody edits — a composed name, a derived code.
+    ['display', DisplayWidget as React.ComponentType<IWidgetProps>],
     ['time', TimeWidget as React.ComponentType<IWidgetProps>],
     ['dateTime', DateTimeWidget as React.ComponentType<IWidgetProps>],
     ['dateRange', DateRangeWidget as React.ComponentType<IWidgetProps>],
@@ -89,6 +93,8 @@ const builtins: Array<[WidgetType, React.ComponentType<IWidgetProps>]> = [
     ['imageUpload', ImageUploadWidget as React.ComponentType<IWidgetProps>],
     // The blob-backed field: the file is uploaded and the field holds a `blob://` reference (@@D-842).
     ['asset', AssetWidget as React.ComponentType<IWidgetProps>],
+    // The picture itself: shown as the box it is, replaced through the dialog behind a click (@@D-842).
+    ['blobImage', BlobImageWidget as React.ComponentType<IWidgetProps>],
     ['component', ComponentWidget as React.ComponentType<IWidgetProps>],
 ];
 

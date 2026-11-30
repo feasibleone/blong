@@ -286,8 +286,7 @@ function FieldRow({
 
     // Strip '#id' suffix (ICardWidgetEntry key) to get the real form field name
     const hashIdx = fieldName.indexOf('#');
-    const baseName = hashIdx >= 0 ? fieldName.slice(0, hashIdx) : fieldName;
-    // Derive id/data-testid:
+    const baseName = hashIdx >= 0 ? fieldName.slice(0, hashIdx) : fieldName; // Derive id/data-testid:
     //   - ICardWidgetEntry (e.g. 'table#table1') → 'table1'
     //   - nested field (e.g. 'input.password')  → 'input-password'
     const instanceId = hashIdx >= 0 ? fieldName.slice(hashIdx + 1) : baseName.replace(/\./g, '-');
@@ -324,6 +323,11 @@ function FieldRow({
     // Through `useText`, not the raw store: the collector then sees the title
     // exactly as it is rendered (`D-625`).
     const cardTitle = useText(effectiveSchema?.title ?? baseName);
+
+    /** The field asks for no label of its own — the layout already says what it is. */
+    const widgetHideLabel = Boolean(
+        (effectiveSchema?.widget as unknown as Record<string, unknown> | undefined)?.hideLabel,
+    );
 
     // A field is addressable by the path its schema uses, not by the row's DOM
     // position: `coral.coralName` survives a layout change (`@@T-487`). It is
@@ -425,7 +429,7 @@ function FieldRow({
             // Both are non-null here: FieldRow returns null before the <Controller>
             // JSX if either is undefined (see early returns further below).
             const Widget = WidgetComponent!;
-            const hasLabel = !hideLabel && effectiveSchema?.title !== '';
+            const hasLabel = !hideLabel && effectiveSchema?.title !== '' && !widgetHideLabel;
             const error = fieldState.error;
             return (
                 <>
@@ -514,6 +518,7 @@ function FieldRow({
             baseName,
             effectiveSchema,
             hideLabel,
+            widgetHideLabel,
             onChange,
             onChangeName,
             needsFill,
@@ -547,7 +552,7 @@ function FieldRow({
                   ?.visible === false;
     if (isHidden) return null;
 
-    const hasLabel = !hideLabel && effectiveSchema.title !== '';
+    const hasLabel = !hideLabel && effectiveSchema.title !== '' && !widgetHideLabel;
 
     if (loading) {
         const skeleton = (
@@ -820,7 +825,10 @@ function WatchFieldRow({
     const WidgetComponent = widgetRegistry.get(resolveWidgetType(fieldSchema, fieldName));
     if (!WidgetComponent) return null;
 
-    const hasLabel = !hideLabel && fieldSchema.title !== '';
+    const hasLabel =
+        !hideLabel &&
+        fieldSchema.title !== '' &&
+        !(fieldSchema.widget as unknown as Record<string, unknown> | undefined)?.hideLabel;
     // For listAction tables the form array is empty; fall back to the selection row directly
     const hasFormData = Array.isArray(watchedArray) && watchedArray.length > selection.index;
     const currentVal = hasFormData

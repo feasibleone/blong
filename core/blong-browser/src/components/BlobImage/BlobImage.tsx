@@ -4,7 +4,9 @@ import React from 'react';
 
 import {assetReference, type IAssetOptions} from '../../blob/assetReference.js';
 import {useBlong} from '../../context/BlongContext.js';
+import {useText} from '../../hooks/useText.js';
 import {deriveInitials} from '../../lib/initials.js';
+import {BlobImageDialog} from './BlobImageDialog.js';
 
 /**
  * `BlobImage` — a stored picture, or the name it stands for.
@@ -48,6 +50,24 @@ export interface IBlobImageProps {
     basePath?: IAssetOptions['basePath'];
     /** A test id, so a page test can find the element it rendered. */
     testId?: string;
+    /**
+     * Allow the picture to be replaced.
+     *
+     * The box keeps showing the picture it always did; hovering it reveals the edit affordance, and a
+     * click opens the dialog that uploads, links, captures or pastes a new one (@@D-842). A caller that
+     * passes no `onChange` cannot edit, so a read-only page says nothing about editing.
+     */
+    editable?: boolean;
+    /** Receives the new value — a `blob://` reference, a pasted URL, or `null` when cleared. */
+    onChange?: (value: string | null) => void;
+    /** The blob namespace an uploaded file is written to — the one the owning realm claimed. */
+    namespace?: string;
+    /** The scopes an upload is written with. */
+    scopes?: string[];
+    /** What the file picker offers; `image/*` when omitted. */
+    accept?: string;
+    /** The dialog's title; `Photograph` when omitted. */
+    dialogTitle?: string;
 }
 
 /** The runtime handler proxy — any method key, called with (params, $meta). */
@@ -78,8 +98,16 @@ export function BlobImage({
     infoMethod = DEFAULT_INFO_METHOD,
     basePath,
     testId,
+    editable = false,
+    onChange,
+    namespace,
+    scopes,
+    accept = 'image/*',
+    dialogTitle,
 }: IBlobImageProps) {
     const {handler} = useBlong();
+    const [open, setOpen] = React.useState(false);
+    const changeLabel = useText('Change photograph');
     const reference = React.useMemo(() => assetReference(value, {basePath}), [value, basePath]);
     const base = reference?.src ?? null;
     // The thumbnail is remembered against the value it was derived for, so a record that changes does not
@@ -131,13 +159,15 @@ export function BlobImage({
     const classes = ['blong-blob-image', `blong-blob-image--${shape}`, className]
         .filter(Boolean)
         .join(' ');
+    const canEdit = editable && typeof onChange === 'function';
 
-    if (!src || broken) {
-        return (
+    // The picture itself, with or without the edit affordance around it.
+    const box =
+        !src || broken ? (
             <span
                 className={`${classes} blong-blob-image--empty`}
                 style={boxSize(size)}
-                data-testid={testId}
+                data-testid={canEdit ? undefined : testId}
                 aria-hidden={initials ? undefined : true}
             >
                 {initials ? (
@@ -149,17 +179,59 @@ export function BlobImage({
                     />
                 )}
             </span>
+        ) : (
+            <img
+                className={classes}
+                style={{...boxSize(size), objectFit: fit}}
+                src={src}
+                alt={alt ?? name ?? ''}
+                data-testid={canEdit ? undefined : testId}
+                onError={() => setBrokenFor(src)}
+            />
         );
-    }
 
+    if (!canEdit) return box;
+
+    // Editing is an overlay rather than a control of its own: the box stays the picture it was, and the
+    // affordance exists only while the pointer is over it (or the button is focused, for the keyboard).
     return (
-        <img
-            className={classes}
-            style={{...boxSize(size), objectFit: fit}}
-            src={src}
-            alt={alt ?? name ?? ''}
+        <span
+            className={`blong-blob-image-edit blong-blob-image-edit--${shape}`}
+            style={boxSize(size)}
             data-testid={testId}
-            onError={() => setBrokenFor(src)}
-        />
+        >
+            {box}
+            <button
+                type="button"
+                className="blong-blob-image-edit__overlay"
+                aria-label={changeLabel}
+                title={changeLabel}
+                onClick={() => setOpen(true)}
+            >
+                <i
+                    className="pi pi-camera"
+                    aria-hidden
+                />
+            </button>
+            {open ? (
+                <BlobImageDialog
+                    visible={open}
+                    onHide={() => setOpen(false)}
+                    value={value}
+                    name={name}
+                    namespace={namespace}
+                    scopes={scopes}
+                    accept={accept}
+                    infoMethod={infoMethod}
+                    title={dialogTitle}
+                    onCommit={next => {
+                        // The dialog stays open: choosing a picture is not dismissing the dialog, and a
+                        // reader may want to look at what arrived — or choose a different crop of it —
+                        // before closing.
+                        onChange?.(next);
+                    }}
+                />
+            ) : null}
+        </span>
     );
 }

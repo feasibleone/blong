@@ -48,21 +48,24 @@ test.describe('People', () => {
     browseModel(test, expect, {
         subject: 'sport',
         object: 'athlete',
-        searchText: 'Sample Athlete One',
+        // A seeded record, selected, so the page's details panel is part of the picture — that panel
+        // is where the photograph and the register's own fields are read.
+        searchText: 'Стефка',
+        selectRow: true,
     });
 
     createAndEditModel(test, expect, {
         subject: 'sport',
         object: 'athlete',
         fields: {
-            'athlete.personName': 'ENT-PLAY-001 Athlete',
             'athlete.firstName': 'ENT-PLAY-001',
             'athlete.lastName': 'Athlete',
             'athlete.athleteStatus': {widget: 'select', value: 'Active'},
             'athlete.primarySportId': {widget: 'dropdown', value: 'Athletics'},
         },
+        // The full name is derived from the parts and shown read-only, so the edit changes a part.
         editFields: {
-            'athlete.personName': 'ENT-PLAY-001 Athlete Edited',
+            'athlete.nationality': 'BUL',
         },
         search: 'ENT-PLAY-001',
     });
@@ -71,13 +74,12 @@ test.describe('People', () => {
         subject: 'sport',
         object: 'coach',
         fields: {
-            'coach.personName': 'ENT-PLAY-002 Coach',
             'coach.firstName': 'ENT-PLAY-002',
             'coach.lastName': 'Coach',
             'coach.coachStatus': {widget: 'select', value: 'Active'},
         },
         editFields: {
-            'coach.personName': 'ENT-PLAY-002 Coach Edited',
+            'coach.nationality': 'BUL',
         },
         search: 'ENT-PLAY-002',
     });
@@ -86,14 +88,13 @@ test.describe('People', () => {
         subject: 'sport',
         object: 'specialist',
         fields: {
-            'specialist.personName': 'ENT-PLAY-003 Specialist',
             'specialist.firstName': 'ENT-PLAY-003',
             'specialist.lastName': 'Specialist',
             'specialist.specialistStatus': {widget: 'select', value: 'Active'},
             'specialist.expertAreaId': {widget: 'dropdown', value: 'Sports Medicine'},
         },
         editFields: {
-            'specialist.personName': 'ENT-PLAY-003 Specialist Edited',
+            'specialist.nationality': 'BUL',
         },
         search: 'ENT-PLAY-003',
     });

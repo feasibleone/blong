@@ -188,7 +188,6 @@ test.describe('Competition', () => {
         subject: 'sport',
         object: 'athlete',
         fields: {
-            'athlete.personName': athleteName,
             'athlete.firstName': 'ENT-PLAY-CP',
             'athlete.lastName': 'Athlete',
             'athlete.athleteStatus': {widget: 'select', value: 'Active'},

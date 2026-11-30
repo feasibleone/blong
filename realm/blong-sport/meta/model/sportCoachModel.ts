@@ -17,7 +17,13 @@ export default model(
                     properties: {
                         coach: {
                             properties: {
-                                personName: {title: 'Full Name', filter: true},
+                                // Derived from the parts by the profile handler, so it is shown, not
+                                // asked for (`@@D-595`).
+                                personName: {
+                                    title: 'Full Name',
+                                    filter: true,
+                                    widget: {type: 'display', hideLabel: true, align: 'center'},
+                                },
                                 firstName: {title: 'First Name', required: true},
                                 middleName: {title: 'Middle Name'},
                                 lastName: {title: 'Last Name', required: true, filter: true},
@@ -34,7 +40,17 @@ export default model(
                                 },
                                 nationality: {title: 'Nationality'},
                                 citizenship: {title: 'Citizenship'},
-                                photoUrl: {title: 'Photograph URL'},
+                                photoUrl: {
+                                    title: 'Photograph',
+                                    widget: {
+                                        type: 'blobImage',
+                                        namespace: 'party',
+                                        accept: 'image/*',
+                                        size: 140,
+                                        hideLabel: true,
+                                        align: 'center',
+                                    },
+                                },
                                 coachStatus: {
                                     title: 'Status',
                                     required: true,
@@ -84,10 +100,15 @@ export default model(
                 },
                 cards: {
                     browse: {label: 'Coaches', widgets: ['coach']},
+                    person: {
+                        label: '',
+                        className: 'col-12 md:col-4 xl:col-3',
+                        widgets: ['coach.photoUrl', 'coach.personName'],
+                    },
                     identity: {
                         label: 'Basic Identification',
+                        className: 'col-12 md:col-8 xl:col-9',
                         widgets: [
-                            'coach.personName',
                             'coach.firstName',
                             'coach.middleName',
                             'coach.lastName',
@@ -96,7 +117,6 @@ export default model(
                             'coach.gender',
                             'coach.nationality',
                             'coach.citizenship',
-                            'coach.photoUrl',
                             'coach.coachStatus',
                         ],
                     },
@@ -112,6 +132,20 @@ export default model(
                             'coach.coachNote',
                         ],
                     },
+                    detail: {
+                        label: '',
+                        readOnly: true,
+                        watch: '$.selected.coach',
+                        widgets: [
+                            '$.edit.coach.photoUrl',
+                            '$.edit.coach.personName',
+                            '$.edit.coach.coachStatus',
+                            '$.edit.coach.birthDate',
+                            '$.edit.coach.gender',
+                            '$.edit.coach.nationality',
+                            '$.edit.coach.certificationStatus',
+                        ],
+                    },
                 },
                 layouts: {
                     // `edit` is the tabbed layout, so create and open show the same
@@ -123,7 +157,7 @@ export default model(
                                 id: 'identity',
                                 label: 'Identification',
                                 icon: 'pi pi-id-card',
-                                widgets: ['identity'],
+                                widgets: ['person', 'identity'],
                             },
                             {
                                 id: 'activity',
@@ -133,7 +167,7 @@ export default model(
                             },
                         ],
                     },
-                    editSplit: [['identity'], 'activity'],
+                    editSplit: [['person', 'identity'], 'activity'],
                 },
                 browser: {
                     title: 'Coaches',

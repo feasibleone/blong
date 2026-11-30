@@ -37,6 +37,9 @@ import type {IThemeConfig} from '../src/components/Theme/Theme.js';
 import {makeHandlerProxy, type IBlongPortalConfig} from '../src/context/BlongContext.js';
 import type {IModelSpec} from '../src/index.js';
 import {blongEvents} from '../src/lib/eventBus.js';
+// A picture field uploads to a store this storybook does not have; the module answers the exchange
+// in the page so a story shows the chosen picture (`@@D-840`).
+import {blobMockHandlers} from '../src/mock/blobMock.js';
 import {useAppStore} from '../src/state/appStore.js';
 import type {IBlongError} from '../src/types/action.js';
 import {
@@ -74,12 +77,25 @@ function isReadOnlyMethod(method: string): boolean {
 }
 
 /**
+ * Mocked store calls whose result is the mock's own bookkeeping.
+ *
+ * A picture field's upload exchange is answered in the page (`blobMockHandlers`); announcing it would
+ * cover the dialog a reviewer is looking at, and the result is a `data:` URI nobody needs to read.
+ */
+const SILENT_METHODS = new Set([
+    'blob.upload.prepare',
+    'blob.upload.commit',
+    'blob.upload.discard',
+]);
+
+/**
  * Default notify config used by `withDispatch`.
  * Shows toasts for every handler EXCEPT the read-only / background ones
  * (`isReadOnlyMethod`), which nobody asked for and whose results are not worth
  * announcing.
  */
-const DEFAULT_NOTIFY: NotifyConfig = (method: string) => !isReadOnlyMethod(method);
+const DEFAULT_NOTIFY: NotifyConfig = (method: string) =>
+    !isReadOnlyMethod(method) && !SILENT_METHODS.has(method);
 
 function shouldNotify(notify: NotifyConfig, method: string): boolean {
     if (notify === false) return false;
@@ -464,6 +480,11 @@ function ReportsPage() {
 }
 
 export const defaultHandlers: Record<string, Handler> = {
+    // ── The blob store a storybook does not have ──────────────────────────────
+    // A picture field reserves a key, PUTs the bytes and keeps the reference; these
+    // four answer that exchange in the page, so choosing a picture in a story works.
+    ...blobMockHandlers(),
+
     // ── Coral editor entity (Editor stories: load/save/error) ─────────────────
 
     /** Load — resolves immediately with fixture data. */

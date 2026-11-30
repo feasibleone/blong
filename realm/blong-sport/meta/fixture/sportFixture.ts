@@ -12,6 +12,22 @@ import {handler} from '@feasibleone/blong';
  * screenshot can never be mistaken for a real person's record. Ids are opaque
  * strings here — the mock does not join `core_resource`.
  */
+
+/**
+ * A portrait for the fixture people, as a `data:` URI.
+ *
+ * Storybook has no blob store behind it, so a `blob://` reference would draw as
+ * the initials it falls back to. A data URI is the fourth shape a picture field
+ * accepts and the resolver leaves it alone, which is exactly what a page shows
+ * when somebody pastes a link (`@@D-842`).
+ */
+const PORTRAIT =
+    'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmci' +
+    'IHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0i' +
+    'OTYiIGhlaWdodD0iOTYiIGZpbGw9IiMzZjZkOGMiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjM2IiBy' +
+    'PSIxOCIgZmlsbD0iI2Q5ZTZlZiIvPjxwYXRoIGQ9Ik0xMiA5NmMwLTIyIDE2LTM0IDM2LTM0czM2' +
+    'IDEyIDM2IDM0eiIgZmlsbD0iI2Q5ZTZlZiIvPjwvc3ZnPg==';
+
 export default handler(
     () =>
         async function sportFixture() {
@@ -270,6 +286,7 @@ export default handler(
                         personName: 'Nerida Kelp',
                         firstName: 'Nerida',
                         lastName: 'Kelp',
+                        photoUrl: PORTRAIT,
                         birthDate: '1998-04-12',
                         gender: 'female',
                         nationality: 'BUL',
@@ -333,6 +350,7 @@ export default handler(
                         personName: 'Tessa Tidepool',
                         firstName: 'Tessa',
                         lastName: 'Tidepool',
+                        photoUrl: PORTRAIT,
                         birthDate: '1975-06-20',
                         gender: 'female',
                         nationality: 'BUL',
@@ -363,6 +381,7 @@ export default handler(
                         personName: 'Sela Seagrass',
                         firstName: 'Sela',
                         lastName: 'Seagrass',
+                        photoUrl: PORTRAIT,
                         birthDate: '1985-02-17',
                         gender: 'female',
                         nationality: 'BUL',

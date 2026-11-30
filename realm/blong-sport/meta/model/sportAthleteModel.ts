@@ -30,10 +30,19 @@ export default model(
                     properties: {
                         athlete: {
                             properties: {
-                                personName: {title: 'Full Name', required: true, filter: true},
-                                firstName: {title: 'First Name'},
+                                // The full name is derived from the parts — the profile handler
+                                // composes it when the form leaves it out — so the page shows it
+                                // rather than asking for it: a typed name that no longer matches the
+                                // parts is exactly the drift this avoids. `display` renders it as
+                                // the fact it is, and shows nothing on a record not saved yet.
+                                personName: {
+                                    title: 'Full Name',
+                                    filter: true,
+                                    widget: {type: 'display', hideLabel: true, align: 'center'},
+                                },
+                                firstName: {title: 'First Name', required: true},
                                 middleName: {title: 'Middle Name'},
-                                lastName: {title: 'Last Name', filter: true},
+                                lastName: {title: 'Last Name', required: true, filter: true},
                                 internationalName: {title: 'International Spelling'},
                                 birthDate: {title: 'Date of Birth', widget: {type: 'date'}},
                                 gender: {
@@ -47,7 +56,19 @@ export default model(
                                 },
                                 nationality: {title: 'Nationality'},
                                 citizenship: {title: 'Citizenship'},
-                                photoUrl: {title: 'Photograph URL'},
+                                // The picture is shown, not described: the dialog behind a click
+                                // is the whole editing experience (`@@D-842`).
+                                photoUrl: {
+                                    title: 'Photograph',
+                                    widget: {
+                                        type: 'blobImage',
+                                        namespace: 'party',
+                                        accept: 'image/*',
+                                        size: 140,
+                                        hideLabel: true,
+                                        align: 'center',
+                                    },
+                                },
                                 athleteStatus: {
                                     title: 'Status',
                                     required: true,
@@ -237,10 +258,17 @@ export default model(
 
                 cards: {
                     browse: {label: 'Athletes', widgets: ['athlete']},
+                    // The face and the name, side by side and unlabelled: what a person reads first,
+                    // and the one card that holds nothing else.
+                    person: {
+                        label: '',
+                        className: 'col-12 md:col-4 xl:col-3',
+                        widgets: ['athlete.photoUrl', 'athlete.personName'],
+                    },
                     identity: {
                         label: 'Basic Identification',
+                        className: 'col-12 md:col-8 xl:col-9',
                         widgets: [
-                            'athlete.personName',
                             'athlete.firstName',
                             'athlete.middleName',
                             'athlete.lastName',
@@ -249,7 +277,6 @@ export default model(
                             'athlete.gender',
                             'athlete.nationality',
                             'athlete.citizenship',
-                            'athlete.photoUrl',
                             'athlete.athleteStatus',
                         ],
                     },
@@ -289,6 +316,23 @@ export default model(
                         readOnly: true,
                         widgets: ['attachments'],
                     },
+                    // The browse page's right panel: the photograph is the first thing a reader
+                    // sees, and the fields beside it are the ones a register is scanned for. It
+                    // replaces the generated default, which showed the name alone.
+                    detail: {
+                        label: '',
+                        readOnly: true,
+                        watch: '$.selected.athlete',
+                        widgets: [
+                            '$.edit.athlete.photoUrl',
+                            '$.edit.athlete.personName',
+                            '$.edit.athlete.athleteStatus',
+                            '$.edit.athlete.birthDate',
+                            '$.edit.athlete.gender',
+                            '$.edit.athlete.nationality',
+                            '$.edit.athlete.careerStartDate',
+                        ],
+                    },
                 },
 
                 layouts: {
@@ -302,7 +346,7 @@ export default model(
                                 id: 'identity',
                                 label: 'Identification',
                                 icon: 'pi pi-id-card',
-                                widgets: ['identity'],
+                                widgets: ['person', 'identity'],
                             },
                             {
                                 id: 'profile',
@@ -336,7 +380,7 @@ export default model(
                             },
                         ],
                     },
-                    editSplit: [['identity'], ['profile']],
+                    editSplit: [['person', 'identity'], ['profile']],
                 },
 
                 browser: {

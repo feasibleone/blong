@@ -51,7 +51,6 @@ test.describe('Relationships', () => {
         subject: 'sport',
         object: 'athlete',
         fields: {
-            'athlete.personName': athleteName,
             'athlete.firstName': 'ENT-PLAY-RL',
             'athlete.lastName': 'Athlete',
             'athlete.athleteStatus': {widget: 'select', value: 'Active'},
@@ -75,7 +74,6 @@ test.describe('Relationships', () => {
         subject: 'sport',
         object: 'coach',
         fields: {
-            'coach.personName': coachName,
             'coach.firstName': 'ENT-PLAY-RL',
             'coach.lastName': 'Coach',
             'coach.coachStatus': {widget: 'select', value: 'Active'},
@@ -99,7 +97,6 @@ test.describe('Relationships', () => {
         subject: 'sport',
         object: 'specialist',
         fields: {
-            'specialist.personName': specialistName,
             'specialist.firstName': 'ENT-PLAY-RL',
             'specialist.lastName': 'Specialist',
             'specialist.specialistStatus': {widget: 'select', value: 'Active'},

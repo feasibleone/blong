@@ -95,7 +95,6 @@ test.describe('Athlete tabs', () => {
         subject: 'sport',
         object: 'athlete',
         fields: {
-            'athlete.personName': athleteName,
             'athlete.firstName': 'ENT-PLAY-TAB',
             'athlete.lastName': 'Athlete',
             'athlete.athleteStatus': {widget: 'select', value: 'Active'},

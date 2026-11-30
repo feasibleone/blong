@@ -103,6 +103,16 @@ function fillPiece(
  * left discards what it reserved, and a failed upload discards its own key rather than leaving it behind
  * (@@D-840).
  */
+
+/**
+ * The upload exchange declares its failures as expected.
+ *
+ * A store refuses a file it will not keep — a mismatched type, a size over the ceiling — and the field
+ * is where that answer belongs: without the declaration the global error popup would also open, covering
+ * the message the field already shows (`@@D-695`).
+ */
+const UPLOAD_META = {expect: 'blob.*'};
+
 export function AssetWidget({
     id,
     name,
@@ -144,15 +154,15 @@ export function AssetWidget({
     keptRef.current = value;
 
     const call = React.useCallback(
-        (method: string, params: object) =>
-            (handler as unknown as Record<string, HandlerCall>)[method](params, {}),
+        (method: string, params: object, meta: object = {}) =>
+            (handler as unknown as Record<string, HandlerCall>)[method](params, meta),
         [handler],
     );
 
     const discard = React.useCallback(
         async (target: {namespace: string; key: string}) => {
             try {
-                await call('blob.upload.discard', target);
+                await call('blob.upload.discard', target, UPLOAD_META);
             } catch {
                 // A discard that fails is the sweep's business; the field already shows the failure that
                 // made it necessary.
@@ -179,13 +189,17 @@ export function AssetWidget({
             setFailure(null);
             let prepared: IPrepared | null = null;
             try {
-                prepared = (await call('blob.upload.prepare', {
-                    namespace,
-                    contentType: file.type || 'application/octet-stream',
-                    filename: file.name,
-                    size: file.size,
-                    scopes: config.scopes,
-                })) as IPrepared;
+                prepared = (await call(
+                    'blob.upload.prepare',
+                    {
+                        namespace,
+                        contentType: file.type || 'application/octet-stream',
+                        filename: file.name,
+                        size: file.size,
+                        scopes: config.scopes,
+                    },
+                    UPLOAD_META,
+                )) as IPrepared;
                 reservedRef.current = {namespace: prepared.namespace, key: prepared.key};
 
                 // The bytes go straight to the route: no base64, no JSON body, and the ceiling is the
@@ -201,10 +215,11 @@ export function AssetWidget({
                 if (!response.ok) {
                     throw new Error(`${uploadFailedLabel} (${response.status})`);
                 }
-                const committed = (await call('blob.upload.commit', {
-                    namespace: prepared.namespace,
-                    key: prepared.key,
-                })) as ICommitted;
+                const committed = (await call(
+                    'blob.upload.commit',
+                    {namespace: prepared.namespace, key: prepared.key},
+                    UPLOAD_META,
+                )) as ICommitted;
                 reservedRef.current = null;
                 onChange(committed.uri);
                 // The record knows what the file is, and the model may have columns for exactly

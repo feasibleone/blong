@@ -43,6 +43,7 @@ export type WidgetType =
     | 'time'
     | 'dateTime'
     | 'dateRange'
+    | 'display'
     | 'dropdown'
     | 'dropdownTree'
     | 'select'
@@ -57,6 +58,7 @@ export type WidgetType =
     | 'image'
     | 'imageUpload'
     | 'asset'
+    | 'blobImage'
     | 'autocomplete'
     | 'table'
     | 'navigator'
@@ -226,6 +228,25 @@ export interface IWidgetConfig {
     valueField?: string;
     /** Render this widget in read-only display mode regardless of card/form edit-ability */
     readOnly?: boolean;
+    /**
+     * Suppress the field's own label, where the layout already says what it is.
+     *
+     * A card of one photograph and one name needs neither heading repeated beside it; the browser
+     * hides a lone widget's label already, and this is the per-field form of the same decision.
+     */
+    hideLabel?: boolean;
+    /**
+     * Whether the field is shown: `false` hides it, and a *form-value path* hides it while that value
+     * is empty (`visible: 'athlete.personName'`) — a derived name has nothing to show until it exists.
+     */
+    visible?: boolean | string;
+    /** Whether the field takes input: `false` disables it, and a form-value path follows that value. */
+    enabled?: boolean | string;
+    /**
+     * Where the widget sits in its field row. A card holding one picture and the name under it reads
+     * as a block, so both ask for `center`; every other field stays where the row puts it.
+     */
+    align?: 'start' | 'center';
     /**
      * Portal component key dispatched via `component/xxx` (for `type: 'component'`).
      * The framework resolves this key to a React component at runtime.

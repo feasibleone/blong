@@ -356,6 +356,11 @@ function personNameOf(party: Record<string, unknown>): string | undefined {
     if (typeof party.personName === 'string' && party.personName.trim()) {
         return party.personName.trim();
     }
+    return composedNameOf(party);
+}
+
+/** The name the parts spell, when the form sent any of them. */
+function composedNameOf(party: Record<string, unknown>): string | undefined {
     const parts = [party.firstName, party.middleName, party.lastName].filter(
         part => typeof part === 'string' && part.trim(),
     );
@@ -436,7 +441,11 @@ async function profileUpdate(
 
     const {party, own} = splitPayload(spec, payload);
     if (spec.partyObject === 'person') {
-        const personName = personNameOf(party);
+        // The page shows the full name and does not take it, so the value it sends back is the one it
+        // loaded — stale the moment a part is edited. The parts are the source of truth: when the form
+        // sent any of them, the name is what they spell (the rule the create path applies too).
+        const composed = composedNameOf(party);
+        const personName = composed ?? personNameOf(party);
         if (personName) party.personName = personName;
     }
 

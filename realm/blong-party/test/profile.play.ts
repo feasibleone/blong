@@ -233,18 +233,31 @@ test.describe('Party user profile', () => {
         const profile = page.locator('.access-profile');
         await expect(profile).toBeVisible();
 
-        // ── Choose the picture through the widget ───────────────────────────
-        // The input is hidden behind the FileUpload button; setting the files is what a person's
-        // own choice does, and it is the only step a test can take for them.
-        const photo = profile.locator('[data-testid="access-profile-photo"]');
-        await photo.locator('input[type="file"]').setInputFiles({
+        // ── Choose the picture through the dialog ───────────────────────────
+        // The box is the control: a click opens the dialog, whose file input is the one step a test
+        // has to take for the person choosing.
+        const box = profile.locator('.access-profile__avatar .blong-blob-image-edit');
+        await expect(box).toBeVisible();
+        await box.getByRole('button', {name: 'Change photograph'}).click();
+        const dialog = page.locator('.p-dialog').filter({hasText: 'Photograph'});
+        await expect(dialog).toBeVisible();
+        await dialog.locator('input[type="file"]').setInputFiles({
             name: 'avatar.png',
             mimeType: 'image/png',
             buffer: TINY_PNG,
         });
-        // The commit answers the reference, and the widget then holds a value instead of a picker.
-        await expect(photo.locator('.blong-asset__current')).toBeVisible({timeout: 60_000});
+        // The commit answers the reference: the dialog shows the picture it stored and stays open, and
+        // the box behind it holds a picture instead of the initials.
+        await expect(dialog.locator('.blong-blob-image-dialog__preview img')).toBeVisible({
+            timeout: 60_000,
+        });
+        await expect(box.locator('img')).toBeVisible();
         await expect(page).toHaveScreenshot('profile-photo-picked.png');
+        await dialog
+            .locator('.blong-blob-image-dialog__footer')
+            .getByRole('button', {name: 'Close'})
+            .click();
+        await expect(dialog).toBeHidden();
 
         // ── Save it with the form ───────────────────────────────────────────
         await profile.getByRole('button', {name: /save/i}).click();
@@ -305,16 +318,26 @@ test.describe('Party user profile', () => {
         const profile = page.locator('.access-profile');
         await expect(profile).toBeVisible();
 
-        const photo = profile.locator('[data-testid="access-profile-photo"]');
-        await photo.locator('input[type="file"]').setInputFiles({
+        const box = profile.locator('.access-profile__avatar .blong-blob-image-edit');
+        await box.getByRole('button', {name: 'Change photograph'}).click();
+        const dialog = page.locator('.p-dialog').filter({hasText: 'Photograph'});
+        await expect(dialog).toBeVisible();
+        await dialog.locator('input[type="file"]').setInputFiles({
             name: 'refused.png',
             mimeType: 'image/jpeg',
             buffer: TINY_PNG,
         });
 
-        // The widget says so where the person is looking, and keeps no value.
-        await expect(photo.locator('.blong-asset__failure')).toBeVisible({timeout: 30_000});
-        await expect(photo.locator('.blong-asset__current')).toHaveCount(0);
+        // The dialog says so where the person is looking, and the box keeps the initials it had.
+        await expect(dialog.locator('.blong-blob-image-dialog__failure')).toBeVisible({
+            timeout: 30_000,
+        });
+        await expect(box.locator('img')).toHaveCount(0);
+        await dialog
+            .locator('.blong-blob-image-dialog__footer')
+            .getByRole('button', {name: 'Close'})
+            .click();
+        await expect(dialog).toBeHidden();
 
         // Nothing reached the store under that name.
         const kept = await blobRecords(page, 'party');

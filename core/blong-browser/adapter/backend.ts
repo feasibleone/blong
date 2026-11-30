@@ -55,7 +55,11 @@ export default adapter<{
         if (this.config?.mock && kind === 'model') {
             const {mock} = await import('@feasibleone/blong-mock');
             const models = await Promise.all(Object.values(handlers).map(model => model()));
-            return await mock.apply(this, [models, layerApi]);
+            const generated = await mock.apply(this, [models, layerApi]);
+            // A storybook has no store behind it, so the exchange a picture field makes — reserve a
+            // key, PUT the bytes, keep the reference — is answered in the page instead (`@@D-840`).
+            const {blobMockHandlers} = await import('../src/mock/blobMock.js');
+            return {...generated, ...blobMockHandlers()};
         }
     },
 }));
