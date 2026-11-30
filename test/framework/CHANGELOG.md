@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.3](https://github.com/feasibleone/blong/compare/test-v1.16.2...test-v1.16.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* remove unused dependencies ([818952c](https://github.com/feasibleone/blong/commit/818952c0640c6fccb610fe003818feb6accbd056))
+
 ## [1.16.2](https://github.com/feasibleone/blong/compare/test-v1.16.1...test-v1.16.2) (2026-11-01)
 
 

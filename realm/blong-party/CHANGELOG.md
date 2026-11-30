@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0](https://github.com/feasibleone/blong/compare/blong-party-v1.20.0...blong-party-v1.21.0) (2026-11-30)
+
+
+### Features
+
+* improve image widget ([0158364](https://github.com/feasibleone/blong/commit/01583643e21b3d9b2740d8f5f233616356d4110e))
+
 ## [1.20.0](https://github.com/feasibleone/blong/compare/blong-party-v1.19.0...blong-party-v1.20.0) (2026-11-23)
 
 

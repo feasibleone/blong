@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.50.0](https://github.com/feasibleone/blong/compare/blong-v1.49.1...blong-v1.50.0) (2026-11-30)
+
+
+### Features
+
+* improve image widget ([0158364](https://github.com/feasibleone/blong/commit/01583643e21b3d9b2740d8f5f233616356d4110e))
+
 ## [1.49.1](https://github.com/feasibleone/blong/compare/blong-v1.49.0...blong-v1.49.1) (2026-11-29)
 
 

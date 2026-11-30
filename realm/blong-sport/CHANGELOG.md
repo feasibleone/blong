@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.15.2...blong-sport-v0.16.0) (2026-11-30)
+
+
+### Features
+
+* improve image widget ([0158364](https://github.com/feasibleone/blong/commit/01583643e21b3d9b2740d8f5f233616356d4110e))
+
 ## [0.15.2](https://github.com/feasibleone/blong/compare/blong-sport-v0.15.1...blong-sport-v0.15.2) (2026-11-30)
 
 
