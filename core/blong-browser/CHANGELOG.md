@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.40.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.39.2...blong-browser-v1.40.0) (2026-11-30)
+
+
+### Features
+
+* improve image widget ([0158364](https://github.com/feasibleone/blong/commit/01583643e21b3d9b2740d8f5f233616356d4110e))
+
 ## [1.39.2](https://github.com/feasibleone/blong/compare/blong-browser-v1.39.1...blong-browser-v1.39.2) (2026-11-28)
 
 
