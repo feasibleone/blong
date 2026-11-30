@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.58.4](https://github.com/feasibleone/blong/compare/blong-gogo-v1.58.3...blong-gogo-v1.58.4) (2026-11-30)
+
+
+### Bug Fixes
+
+* upgrade tinyglobby ([207ae92](https://github.com/feasibleone/blong/commit/207ae9271b2b2929a796467e409c38da200a01e2))
+
 ## [1.58.3](https://github.com/feasibleone/blong/compare/blong-gogo-v1.58.2...blong-gogo-v1.58.3) (2026-11-29)
 
 

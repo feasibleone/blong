@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.2](https://github.com/feasibleone/blong/compare/blong-kopi-v1.25.1...blong-kopi-v1.25.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* upgrade tinyglobby ([207ae92](https://github.com/feasibleone/blong/commit/207ae9271b2b2929a796467e409c38da200a01e2))
+
 ## [1.25.1](https://github.com/feasibleone/blong/compare/blong-kopi-v1.25.0...blong-kopi-v1.25.1) (2026-11-13)
 
 
