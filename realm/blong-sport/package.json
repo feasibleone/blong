@@ -44,7 +44,7 @@
         "@feasibleone/blong-server": "workspace:^1.0.0",
         "@feasibleone/blong-viewer": "workspace:^0.1.0",
         "@feasibleone/lukaot": "workspace:^",
-        "tinyglobby": "^0.2.16",
+        "tinyglobby": "^0.2.17",
         "typebox": "^1.1.5"
     },
     "devDependencies": {

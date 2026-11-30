@@ -43,10 +43,10 @@
         "@feasibleone/blong": "workspace:^1.0.0",
         "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
-        "tinyglobby": "^0.2.16",
+        "@feasibleone/lukaot": "workspace:^",
+        "tinyglobby": "^0.2.17",
         "typebox": "^1.1.5",
-        "yaml": "^2.8.3",
-        "@feasibleone/lukaot": "workspace:^"
+        "yaml": "^2.8.3"
     },
     "devDependencies": {
         "@feasibleone/blong-browser": "workspace:^1.0.0",
