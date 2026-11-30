@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.3](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.2...blong-kustomize-v0.14.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* upgrade tinyglobby ([207ae92](https://github.com/feasibleone/blong/commit/207ae9271b2b2929a796467e409c38da200a01e2))
+
 ## [0.14.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.1...blong-kustomize-v0.14.2) (2026-11-29)
 
 
