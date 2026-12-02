@@ -33,11 +33,6 @@ declare module 'mongo-uri-builder' {
     export default mongoUriBuilder;
 }
 
-declare module 'ut-function.interpolate' {
-    function interpolate(template: string, params?: object): string;
-    export default interpolate;
-}
-
 declare module 'ut-bus/resolver.ts' {
     function resolver(
         hostname: string,

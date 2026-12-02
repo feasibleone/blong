@@ -1,6 +1,6 @@
+import {render} from '@feasibleone/blong-template';
 import {library} from '@feasibleone/blong/types';
 import {type OpenAPIV2} from 'openapi-types';
-import interpolate from 'ut-function.interpolate';
 
 import {snakeToCamel} from '../../../lib.ts';
 
@@ -70,7 +70,21 @@ export default library(
                             result.form[schema.name] = param;
                             break;
                         case 'path':
-                            result.url = interpolate(result.url, {[schema.name]: param});
+                            // OpenAPI writes path parameters as `{name}`; the template engine
+                            // renders `${value}`, and a placeholder keeps its braces when the
+                            // parameter has no value.
+                            if (typeof param !== 'undefined') {
+                                const value = render('${value}', {
+                                    value:
+                                        param !== null && typeof param === 'object'
+                                            ? JSON.stringify(param)
+                                            : param,
+                                });
+                                result.url = result.url.replaceAll(
+                                    `{${schema.name}}`,
+                                    () => value,
+                                );
+                            }
                             break;
                         case 'body':
                             if (schema.schema?.properties || schema.schema?.additionalProperties)
