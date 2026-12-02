@@ -9,7 +9,7 @@ export default realm(blong => ({
               // A colocated test is not a codec. This glob imports every module it matches,
               // so a `*.test.ts` beside an adapter was bundled into every browser build with the
               // whole of tap behind it: 109 node builtins no import of the app's own could
-              // explain.
+              // explain (`@@D-1062`).
               '!./adapter/**/*.test.ts',
               './test/**/*.ts',
               '!./test/**/*.test.ts',

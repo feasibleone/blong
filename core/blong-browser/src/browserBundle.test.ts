@@ -265,7 +265,8 @@ describe('browser bundle', () => {
         // A test is not a module any build reaches. The loader's browser entries import a folder
         // with `import.meta.glob`, so a colocated `*.test.ts` is bundled like its neighbours —
         // and one beside the OpenAPI client dragged tap, glob, mkdirp and rimraf into every
-        // browser build, which arrives as 109 node builtins with no import of ours to blame.
+        // browser build, which arrives as 109 node builtins with no import of ours to blame
+        // (`@@D-1062`).
         const offenders = [...inventory.modules.keys()]
             .filter(id => /\.test\.ts$/.test(id))
             .map(id => `${short(id)}\n        -> ${chainTo(inventory, id)}`);
