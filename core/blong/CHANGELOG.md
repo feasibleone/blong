@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.51.0](https://github.com/feasibleone/blong/compare/blong-v1.50.0...blong-v1.51.0) (2026-12-02)
+
+
+### Features
+
+* session initiation, follow up prompts ([a466f52](https://github.com/feasibleone/blong/commit/a466f528e1990c2884461f173786a49857cb8359))
+
 ## [1.50.0](https://github.com/feasibleone/blong/compare/blong-v1.49.1...blong-v1.50.0) (2026-11-30)
 
 
