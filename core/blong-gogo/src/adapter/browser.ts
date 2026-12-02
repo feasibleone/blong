@@ -7,7 +7,9 @@ export default realm(blong => ({
         http: blong.type.Boolean(),
         browser: blong.type.Boolean(),
     }),
-    children: globalThis.window ? import.meta.glob(['./browser/*.ts']) : ['./browser'],
+    children: globalThis.window
+        ? import.meta.glob(['./browser/*.ts', '!./browser/*.test.ts'])
+        : ['./browser'],
     config: {
         default: {
             http: false,
