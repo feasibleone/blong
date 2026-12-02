@@ -157,10 +157,9 @@ done (59)
 - F-244
 - T-276
 - F-490
+- ut-function.interpolate
 - portal analytics
-- check is start() called connect()
 - doc publishing
-- second SIGINT received, forcing exit
 - check the zip artifact - dependencies
 - check blong-sport vite build - dependencies
 - F-622
@@ -168,17 +167,13 @@ done (59)
 - tunnel
 - qwen2.5-coder:14b,phi4-mini:latest
 - log inactive layers, etc.
-- enhance the planning agent to use a tool to create the tasks and use deterministic formatting
 - read the rc file for each intent
 - hindsight: store explore results
-- planning skill
 - meta/model meta/type should the validated
 - optimize blong boot in browser
 - sync modified memory during commit
 - blong operator should log the deployment details
-- produce FAQ
 - produce explore results
-- align `blong-realm` and `blong-suite` skills with kukum
 - avoid the method naming pitfall that fails to find local method when using the dot notation (try
   to disable this notation)
 - move knex.connect to base class
@@ -206,13 +201,11 @@ done (59)
 - remove axios
 - telemetry
 - same queries are repeated in multiple places, they should be refactored into a single function
-- avatar photo upload (initials-only for now — per user decision)
 - commander ui enhancements for admin tasks
 - cross-reference all docs and critical source code
 - tests are doing too many assertions instead of snapshotting
 - compile queries to procedures
 - combined storybook
-- translations from the DB
 - report hanging handlers after tests
 
 ## Open

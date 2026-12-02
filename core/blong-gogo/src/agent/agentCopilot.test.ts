@@ -144,6 +144,16 @@ test('copilot.config routes inference through BYOK and carries the run', t => {
             '/srv/blong-agent/workspaces/T-1001',
             'the session works in the ticket directory on the runtime host',
         );
+        t.equal(
+            config.enableConfigDiscovery,
+            true,
+            'the workspace instructions, agents and skills are discovered, not assumed',
+        );
+        t.same(
+            config.skills,
+            {directories: ['.github/skills']},
+            'and its skills directory is named, relative to the directory the session works in',
+        );
         t.notOk(
             'reasoningEffort' in (config.inference as Record<string, unknown>),
             'a BYOK model is not asked to reason',
@@ -467,6 +477,79 @@ test('copilot.session says the final answer once, on the message rather than the
     t.same(reported[1].payload, {text: 'Tour complete.'}, 'the answer is the message');
     t.same(reported[2].payload, {state: 'finished'}, 'the state says only how it ended');
     t.equal(result.text, 'Tour complete.', 'and the run still returns the answer to its caller');
+});
+
+test('copilot.session keeps the provider refusal the runtime reports', async t => {
+    // A provider that refuses the history it was given — DeepSeek's "reasoning_content in the
+    // thinking mode must be passed back" is the one that costs a run — says so in a `session.error`,
+    // with the provider's own call id. A run that reported nothing for it went idle as if it had
+    // simply had nothing to say, and the trace held no reason to act on (`@@T-854`).
+    const refusal = {
+        errorType: 'query',
+        message: 'The reasoning_content in the thinking mode must be passed back to the API.',
+        providerCallId: 'req-7f3c',
+        statusCode: 400,
+    };
+    const reported: Array<{kind: string; payload?: unknown}> = [];
+    const session = stubSession('', async () => {
+        session.emitted('tool.execution_start', {data: {toolCallId: 'call-1', toolName: 'bash'}});
+        session.emitted('session.error', {data: refusal});
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(account, request(), async () => ({result: {}}), {
+        sdk: stubSdk(),
+        client,
+        report: (kind, payload) => reported.push({kind, payload}),
+    });
+    t.same(
+        result.events?.find(event => event.kind === 'error')?.payload,
+        refusal,
+        'the trace carries the runtime’s own words, with the provider call id',
+    );
+    t.same(
+        reported.find(entry => entry.kind === 'note')?.payload,
+        {error: refusal},
+        'and the feed says it while the run is live',
+    );
+});
+
+test('copilot.session records the skills the runtime resolved', async t => {
+    // A session that answered without a skill is either one the runtime never offered or one it
+    // chose not to use, and the transcript alone cannot tell them apart (`@@D-1061`).
+    const session = stubSession('done', async () => {
+        session.emitted('session.skills_loaded', {
+            data: {
+                skills: [
+                    {name: 'blong-handler', source: 'project', description: 'Handlers.'},
+                    {name: 'blong-realm', source: 'project', description: 'Realms.'},
+                    {description: 'no name at all'},
+                ],
+            },
+        });
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(account, request(), async () => ({result: {}}), {
+        sdk: stubSdk(),
+        client,
+    });
+    t.same(
+        result.events?.find(event => event.kind === 'skills')?.payload,
+        {
+            text: '2 skills resolved',
+            count: 2,
+            skills: [
+                {name: 'blong-handler', source: 'project'},
+                {name: 'blong-realm', source: 'project'},
+            ],
+        },
+        'the names and their source are kept, and an entry with no name is not invented',
+    );
 });
 
 test('copilot.session keeps the text on the state when no message carried it', async t => {

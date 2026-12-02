@@ -20,30 +20,30 @@ test.use({
     viewport: {width: 1280, height: 1600},
 });
 
-test('the list and the transcript of a session', async ({portal}) => {
-    await portal.menuClick('agent.session');
-    const list = portal.page.locator('[data-view="list"]');
-    await expect(list).toBeVisible();
+test('the browse list and the transcript of a session', async ({portal}) => {
+    await portal.menuClick('agent.session.browse');
+    // The list is the model's browse page now: a table widget in the generated Editor, not the
+    // hand-written table the page used to draw (`@@D-1054`).
+    const browse = portal.page.locator('.blong-subject-object-browse');
+    await expect(browse).toBeVisible();
+    for (const column of ['Task', 'Status', 'Source', 'Host', 'Turns', 'Last activity'])
+        await expect(browse.locator('thead')).toContainText(column);
 
     // The seeded row is found by its own title, not by being the newest: the list answers with every
     // session a developer's database holds, and a real run against a runtime host is newer than this
     // run's seed — which made the spec read a transcript it never wrote (`@@F-845`).
-    const row = list.locator('tr[data-session]').filter({hasText: 'Render the session'}).first();
+    const row = browse.locator('tbody tr', {hasText: 'Render the session'}).first();
     await expect(row).toBeVisible({timeout: 30_000});
-    await expect(row).toContainText('Render the session');
-    // The header is asserted by its columns rather than snapshotted, and the row is snapshotted
-    // rather than the table: every run of this spec seeds a conversation, so the table grows a row
-    // each time and a snapshot of the whole list would fail for a reason nothing is wrong with.
-    for (const column of ['title', 'status', 'worker', 'turns', 'tokens', 'activity'])
-        await expect(list.locator('thead')).toContainText(column);
-    // The row itself is asserted, not snapshotted: a one-line table row is a few pixels tall, and a
-    // screenshot of it flaked on a single pixel of height between runs (a comparison that fails on
-    // size before it compares anything). What the snapshot is for is the transcript, below.
+    await row.getByText('Render the session').click();
 
-    await row.click();
-    await expect(portal.page.locator('[data-view="session"]')).toBeVisible();
-    // The page wrapper carries `data-view`; the stream state and the counts are the view's own.
+    // The row opens the model's Open page in a tab of its own, and the chat widget is the card.
     const view = portal.page.locator('.agent-session-view');
+    await expect(view).toBeVisible();
+    // The fixed height is the app's, not the capture's: let the transcript grow to its content so
+    // the screenshot below is the whole conversation rather than the top of a scrolled one.
+    await portal.page.addStyleTag({
+        content: '.agent-session-chat{height:auto!important;min-height:0!important}',
+    });
 
     // The header starts from the projection the row carries, so the folded summary is on the page
     // before a single frame arrives (`@@T-800`).
@@ -84,6 +84,9 @@ test('the list and the transcript of a session', async ({portal}) => {
     // (`@@T-827`).
     await expect(firstRun).toHaveAttribute('data-done', 'yes');
     await expect(firstRun).toHaveAttribute('data-open', 'no');
+    // The row that opened the tab sat where this card now is, so the pointer has to leave before
+    // "nothing is hovered" means what the assertion says.
+    await portal.page.mouse.move(2, 2);
     await expect(firstRun.locator('.agent-caret')).toHaveCSS('opacity', '0');
     await firstRun.locator('.agent-section-head').hover();
     await expect(firstRun.locator('.agent-caret')).toHaveCSS('opacity', '1');
@@ -251,4 +254,50 @@ test('the list and the transcript of a session', async ({portal}) => {
     await expect(view).toHaveScreenshot('agent-session-transcript-light.png', {
         animations: 'disabled',
     });
+});
+
+test('the new and open pages put the composer under the transcript', async ({portal}) => {
+    await portal.menuClick('agent.session.browse');
+    // The model's Create button opens the generated New page, whose only card is the chat.
+    await portal.page.getByRole('button', {name: 'New session'}).click();
+    const chat = portal.page.locator('.agent-session-chat').last();
+    await expect(chat).toBeVisible();
+    const prompt = chat.getByLabel('prompt');
+    await expect(prompt).toBeVisible();
+    // Nothing has been asked yet, so there is nothing to send.
+    await expect(chat.getByRole('button', {name: 'Send'})).toBeDisabled();
+    // The account is chosen in the composer because the page has no other field: a form field
+    // would dirty the page and enable a Save that has nothing to save.
+    await expect(chat.getByLabel('engine account')).toBeVisible();
+    await prompt.fill('Replace the ut-function.interpolate dependency with blong-template');
+    await expect(chat.getByRole('button', {name: 'Send'})).toBeEnabled();
+
+    // The Open page renders the same transcript with the follow-up composer under it.
+    await portal.menuClick('agent.session.browse');
+    const browse = portal.page.locator('.blong-subject-object-browse').last();
+    const row = browse.locator('tbody tr', {hasText: 'Render the session'}).first();
+    await expect(row).toBeVisible({timeout: 30_000});
+    await row.getByText('Render the session').click();
+    const open = portal.page.locator('.agent-session-chat').last();
+    await expect(open.getByLabel('prompt')).toHaveAttribute('placeholder', 'Send a follow-up…');
+    // An existing session already has its account, so the composer is the prompt alone.
+    await expect(open.getByLabel('engine account')).toHaveCount(0);
+});
+
+test('a session whose feed is gone draws its recorded trace', async ({portal}) => {
+    await portal.menuClick('agent.session.browse');
+    const browse = portal.page.locator('.blong-subject-object-browse').last();
+    const row = browse.locator('tbody tr', {hasText: 'Recorded only'}).first();
+    await expect(row).toBeVisible({timeout: 30_000});
+    await row.getByText('Recorded only').click();
+
+    // The stream yields nothing for this session — it has no telemetry — so the page falls back to
+    // the trace after its grace window (`@@D-1054`).
+    const view = portal.page.locator('.agent-session-view').last();
+    await expect(view).toHaveAttribute('data-source', 'recorded', {timeout: 20_000});
+    await expect(view.locator('.agent-session-footnote')).toContainText('recorded steps');
+    // The trace is coarser than the feed but it is the run: the call, its result and the answer.
+    await expect(view.locator('.agent-tools-row')).toHaveCount(1);
+    await expect(view.locator('.agent-tools-row-command')).toContainText('git status');
+    await expect(view.locator('.agent-section-message')).toContainText('working tree is clean');
 });

@@ -3,10 +3,11 @@ import t from 'tap';
 import {
     type ISessionEvent,
     sessionEventsMerge,
-    shellOutputOf,
+    sessionEventsRecorded,
     sessionSectionsOf,
     sessionSectionsOpen,
     sessionSectionsReduce,
+    shellOutputOf,
 } from './sessionSections.ts';
 
 /**
@@ -192,6 +193,44 @@ t.test('an event delivered twice is kept once', async t => {
     );
 });
 
+t.test("a second run reuses the first one's numbers, and is still kept", async t => {
+    // The engine's reporter counts from zero for every run of a session, so a merge on `seq` alone
+    // dropped every event after a follow-up prompt (`@@D-1056`). The topic's own token is the
+    // identity, and the page stamps it on each event as the frame arrives.
+    const first: ISessionEvent[] = [
+        {seq: 0, cursor: '2:40', kind: 'text', payload: {text: 'first answer'}},
+        {seq: 1, cursor: '2:41', kind: 'status', payload: {state: 'finished'}},
+    ];
+    const merged = sessionEventsMerge(first, [
+        {seq: 0, cursor: '2:57', kind: 'prompt', payload: {text: 'and now this'}},
+        {seq: 1, cursor: '2:58', kind: 'text', payload: {text: 'second answer'}},
+    ]);
+    t.equal(merged.length, 4, 'the follow-up run is not mistaken for a repeat');
+    t.equal(
+        sessionSectionsOf(merged).filter(section => section.kind === 'message').length,
+        2,
+        'both answers are in the transcript',
+    );
+    t.same(
+        sessionEventsMerge(first, [{seq: 1, cursor: '2:41', kind: 'status'}]).length,
+        2,
+        'and the same token arriving again is still a repeat',
+    );
+});
+
+t.test("a prompt is the person's own turn, shown above the answer", async t => {
+    const sections = sessionSectionsOf([
+        {seq: 0, kind: 'prompt', payload: {text: 'Remove the interpolate dependency'}},
+        {seq: 1, kind: 'text', payload: {text: 'Reading the code.'}},
+    ]);
+    t.equal(sections.length, 2, 'the prompt is a section of its own');
+    t.equal(sections[0]?.kind, 'prompt', 'and it comes first');
+    t.equal(sections[0]?.text, 'Remove the interpolate dependency');
+    t.equal(sections[0]?.done, true, 'a prompt is not something that grows');
+    t.equal(sections[1]?.kind, 'message', 'the answer follows it');
+    t.end();
+});
+
 t.test('a result with no card of its own is a note, not a lost event', async t => {
     const sections = sessionSectionsOf([
         {seq: 9, kind: 'tool-result', payload: {result: 'orphan'}},
@@ -241,7 +280,8 @@ t.test('a tool call is read into what it did, not left as JSON', async t => {
     t.equal(shell?.detail?.output, 'tour', 'the trailer the runtime wrote for itself is gone');
     t.equal(shell?.detail?.success, true, 'and success travels beside it');
 
-    const diff = 'diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n';
+    const diff =
+        'diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,3 @@\n one\n-two\n+two\n+three\n';
     const [edit] = sessionSectionsOf([
         {
             seq: 3,
@@ -290,66 +330,132 @@ t.test('a tool call is read into what it did, not left as JSON', async t => {
     t.end();
 });
 
-t.test('a read is the file, even though the runtime answers with a diff-shaped snapshot', async t => {
-    // Measured against runtime 1.0.114: `view` returns the file as `content` and the same text
-    // rewritten as a unified diff in `detailedContent`, so a card that read the diff counted a
-    // change that did not happen (`@@T-824`).
-    const file = '# Tour\n\n- one\n- two\n';
-    const [read] = sessionSectionsOf([
-        {
-            seq: 1,
-            kind: 'tool',
-            payload: {toolName: 'view', toolCallId: 'c1', arguments: {path: '/w/notes.md'}},
-        },
-        {
-            seq: 2,
-            kind: 'tool-result',
-            payload: {
-                toolCallId: 'c1',
-                success: true,
-                result: {
-                    content: file,
-                    detailedContent: '\ndiff --git a/w/notes.md b/w/notes.md\n@@ -1,4 +1,4 @@\n # Tour\n',
+t.test(
+    'a read is the file, even though the runtime answers with a diff-shaped snapshot',
+    async t => {
+        // Measured against runtime 1.0.114: `view` returns the file as `content` and the same text
+        // rewritten as a unified diff in `detailedContent`, so a card that read the diff counted a
+        // change that did not happen (`@@T-824`).
+        const file = '# Tour\n\n- one\n- two\n';
+        const [read] = sessionSectionsOf([
+            {
+                seq: 1,
+                kind: 'tool',
+                payload: {toolName: 'view', toolCallId: 'c1', arguments: {path: '/w/notes.md'}},
+            },
+            {
+                seq: 2,
+                kind: 'tool-result',
+                payload: {
+                    toolCallId: 'c1',
+                    success: true,
+                    result: {
+                        content: file,
+                        detailedContent:
+                            '\ndiff --git a/w/notes.md b/w/notes.md\n@@ -1,4 +1,4 @@\n # Tour\n',
+                    },
                 },
             },
-        },
-    ]);
-    t.equal(read?.detail?.content, file, 'the card holds the file itself');
-    t.equal(read?.detail?.path, '/w/notes.md', 'named by the argument that asked for it');
-    t.end();
-});
+        ]);
+        t.equal(read?.detail?.content, file, 'the card holds the file itself');
+        t.equal(read?.detail?.path, '/w/notes.md', 'named by the argument that asked for it');
+        t.end();
+    },
+);
 
-t.test('a shell trailer is stripped by shape, and a wrapped answer is read out of its JSON', async t => {
-    // The runtime names the shell as often as it numbers it, and it hands a custom tool's object back
-    // as a string, so a card that looked for a field beside the content found nothing (`@@T-824`).
-    t.equal(
-        shellOutputOf('mean: 13.2\nmedian: 15\n<shellId: tour completed with exit code 0>'),
-        'mean: 13.2\nmedian: 15',
-        'a named shell leaves no trailer either',
-    );
-    const [ask] = sessionSectionsOf([
-        {
-            seq: 1,
-            kind: 'tool',
-            payload: {
-                toolName: 'askHuman',
-                toolCallId: 'c1',
-                arguments: {question: 'Is the tour going well?', options: ['yes', 'no']},
-            },
-        },
-        {
-            seq: 2,
-            kind: 'tool-result',
-            payload: {
-                toolCallId: 'c1',
-                success: true,
-                result: {
-                    content: '{"promptId":"p-1","answerText":"yes"}',
-                    detailedContent: '{"promptId":"p-1","answerText":"yes"}',
+t.test(
+    'a shell trailer is stripped by shape, and a wrapped answer is read out of its JSON',
+    async t => {
+        // The runtime names the shell as often as it numbers it, and it hands a custom tool's object back
+        // as a string, so a card that looked for a field beside the content found nothing (`@@T-824`).
+        t.equal(
+            shellOutputOf('mean: 13.2\nmedian: 15\n<shellId: tour completed with exit code 0>'),
+            'mean: 13.2\nmedian: 15',
+            'a named shell leaves no trailer either',
+        );
+        const [ask] = sessionSectionsOf([
+            {
+                seq: 1,
+                kind: 'tool',
+                payload: {
+                    toolName: 'askHuman',
+                    toolCallId: 'c1',
+                    arguments: {question: 'Is the tour going well?', options: ['yes', 'no']},
                 },
             },
+            {
+                seq: 2,
+                kind: 'tool-result',
+                payload: {
+                    toolCallId: 'c1',
+                    success: true,
+                    result: {
+                        content: '{"promptId":"p-1","answerText":"yes"}',
+                        detailedContent: '{"promptId":"p-1","answerText":"yes"}',
+                    },
+                },
+            },
+        ]);
+        t.equal(ask?.detail?.answer, 'yes', 'the answer the person gave reaches the card');
+        t.end();
+    },
+);
+
+t.test('a persisted trace maps to the events the reducer reads', async t => {
+    const events = sessionEventsRecorded([
+        {
+            sequence: 1,
+            kind: 'tool',
+            payloadJSON: JSON.stringify({
+                toolName: 'bash',
+                toolCallId: 'c1',
+                arguments: {command: 'git status'},
+            }),
+            createdAt: '2026-12-02T11:10:22.000Z',
         },
+        {
+            sequence: 2,
+            kind: 'tool-result',
+            payloadJSON: JSON.stringify({
+                toolCallId: 'c1',
+                success: true,
+                result: {content: 'nothing to commit'},
+            }),
+            createdAt: '2026-12-02T11:10:23.000Z',
+        },
+        {
+            sequence: 3,
+            kind: 'text',
+            payloadJSON: JSON.stringify({text: 'The working tree is clean.'}),
+            createdAt: '2026-12-02T11:10:24.000Z',
+        },
+        // The step repeats the answer, so the reducer ignores it; a payload that is not JSON is
+        // kept as an event without one; and a row with no kind is not an event at all.
+        {
+            sequence: 4,
+            kind: 'step',
+            payloadJSON: JSON.stringify({text: 'The working tree is clean.'}),
+        },
+        {sequence: 5, kind: 'broken', payloadJSON: '{not json'},
+        {sequence: 6},
     ]);
-    t.equal(ask?.detail?.answer, 'yes', 'the answer the person gave reaches the card');
+    t.equal(events.length, 5, 'a row with no kind is not an event');
+    t.equal(events[0]?.kind, 'tool');
+    t.same(events[0]?.payload, {
+        toolName: 'bash',
+        toolCallId: 'c1',
+        arguments: {command: 'git status'},
+    });
+    t.equal(events[0]?.at, Date.parse('2026-12-02T11:10:22.000Z'));
+    t.equal(events[0]?.seq, undefined, 'the trace has its own counter, so no seq is invented');
+    const sections = sessionSectionsOf(events);
+    t.ok(
+        sections.some(section => section.kind === 'tool'),
+        'the call is a tool section',
+    );
+    t.ok(
+        sections.some(section => section.kind === 'message' && section.text.includes('clean')),
+        'the answer is a message',
+    );
     t.end();
 });

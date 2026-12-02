@@ -33,7 +33,13 @@ test('a batch folds into turns, tokens, tools and the last event', t => {
         {sessionId: 's-1', seq: 5, kind: 'status', payload: {state: 'finished'}, at: at(5)},
     ]);
     t.equal(metric.turnCount, 1, 'a call that opened is one turn');
-    t.equal(metric.messageTokens, 3, 'ten characters of a message are three tokens');
+    // The narration is output too: the copilot runtime reports it as `reasoning`, so a projection
+    // that read only `message` counted nothing for a native run (`@@D-1055`).
+    t.equal(
+        metric.messageTokens,
+        8,
+        'seventeen characters of reasoning and ten of a message are eight tokens',
+    );
     t.same(
         metric.tools,
         {bash: {count: 1, durationMs: 250}},

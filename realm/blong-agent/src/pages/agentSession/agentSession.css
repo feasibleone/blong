@@ -18,6 +18,11 @@
     --agent-sunken: rgba(128, 128, 128, 0.08);
     --agent-accent: var(--primary-color, #2f81f7);
     --agent-warn: #b7791f;
+    /* A change says what it did in the two colours every diff has used for thirty years, and they
+       are their own variables: a syntax palette's green is a colour for a string, not a verdict on
+       a line. */
+    --agent-add: #1a7f37;
+    --agent-del: #cf222e;
     --agent-radius: 10px;
 
     /* The code palette, in two sets: a fence sits on the theme's own sunken surface, so a colour
@@ -134,6 +139,8 @@
 /* ── the column ──────────────────────────────────────────────────────────── */
 
 .blong-app-dark .agent-session-page {
+    --agent-add: #3fb950;
+    --agent-del: #f85149;
     --tok-comment: #8b949e;
     --tok-string: #a5d6ff;
     --tok-number: #79c0ff;
@@ -158,20 +165,42 @@
 .agent-transcript {
     flex: 1;
     min-height: 0;
+    /* The column has a ceiling: a transcript read across a 2.5k-wide monitor is a line a reader
+       tracks with their neck. Beyond 1400px the extra space is margin, not measure. */
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    /* Vertical scrolling only: a wide command or table scrolls inside its own box, and a
+       transcript that scrolled sideways as well would move the header while a reader read it. */
+    overflow-x: hidden;
     overflow-y: auto;
     padding: 1rem 1.1rem 3rem;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
+    /* gap: 0.55rem; */
 }
 
+/* Every row is one column wide: a flex child defaults to `min-width: auto`, which lets a long
+   unbroken line push the row past the transcript and clip it (T-1054). */
+.agent-transcript>* {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* The transcript is the column: a row fills it edge to edge. A measured 78ch box centred in a wide
+   panel left a gutter on both sides, which read as a page that had not finished loading. */
 .agent-transcript>.agent-section,
 .agent-transcript>.agent-error,
 .agent-transcript>.agent-session-footnote {
     width: 100%;
-    max-width: 78ch;
-    margin-left: auto;
-    margin-right: auto;
+    max-width: 100%;
+}
+
+/* Prose still gets a readable measure, and only prose: a code block or a card is as wide as what
+   it holds. */
+.agent-message,
+.agent-section-text {
+    max-width: 92ch;
 }
 
 .agent-transcript>.agent-back {
@@ -188,13 +217,52 @@
 /* ── one event ───────────────────────────────────────────────────────────── */
 
 .agent-section {
+    min-width: 0;
     border: 1px solid transparent;
     border-radius: var(--agent-radius);
+}
+
+/* A person's own turn: what was asked, in the reader's voice rather than the engine's — and on the
+   right, where every chat a person has used puts their own words, so the transcript reads as a
+   conversation rather than as a log of one. */
+.agent-section-prompt,
+.agent-transcript>.agent-section-prompt {
+    align-self: flex-end;
+    width: fit-content;
+    max-width: min(80%, 92ch);
+    margin-left: auto;
+    margin-right: 0;
+    border: 1px solid var(--agent-line);
+    border-right: 3px solid var(--agent-accent);
+    background: var(--agent-sunken);
+}
+
+.agent-section-prompt .agent-section-head {
+    justify-content: flex-end;
+}
+
+.agent-section-prompt .agent-section-title {
+    color: var(--agent-muted);
+    text-transform: lowercase;
+}
+
+.agent-section-prompt .agent-section-body {
+    padding: 0.1rem 0.6rem 0.55rem;
+}
+
+.agent-section-prompt .agent-section-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .agent-section[data-open='yes'] {
     border-color: var(--agent-line);
     background: var(--agent-surface);
+}
+
+.agent-section[data-open='yes'].agent-section-message {
+    border-left: 3px solid var(--agent-accent);
 }
 
 .agent-section-head {
@@ -220,14 +288,11 @@
     flex: none;
     width: 1rem;
     color: var(--agent-muted);
-    transition: transform 120ms ease;
+    transition: color 120ms ease;
 }
 
-.agent-section[data-open='yes'] .agent-caret {
-    transform: rotate(90deg);
-}
-
-.agent-section-head .agent-icon {
+.agent-section-head .agent-icon,
+.agent-tools-row-head .agent-icon {
     flex: none;
     color: var(--agent-muted);
 }
@@ -241,6 +306,11 @@
 }
 
 .agent-section-title {
+    /* The name of the thing is the one cell that must not be squeezed: it keeps up to half the row
+       before it ellipses, and the summary beside it takes whatever is left. Without a floor here the
+       flex line shrank it to a couple of characters the moment a command was long (`@@D-1058`). */
+    flex: 0 0 auto;
+    max-width: 50%;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -248,6 +318,7 @@
 }
 
 .agent-section-summary {
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -258,15 +329,45 @@
 }
 
 .agent-section-time {
+    /* The far right of the row, whatever else the head holds: the auto margin is the only thing
+       that can take the leftover space, and the fixed order makes it the last cell even where a
+       later sibling is added. */
     margin-left: auto;
+    order: 10;
     flex: none;
     color: var(--agent-muted);
     font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .agent-section-body {
+    min-width: 0;
     padding: 0.1rem 0.6rem 0.65rem 1.95rem;
+}
+
+/* A single call is drawn with the same header the group uses (`@@D-1058`): same caret column, same
+   icon, same padding — so a run that happens to hold one call does not sit a few pixels off the
+   rows above and below it. */
+.agent-section-tool {
+    padding: 0;
+}
+
+.agent-section-tool>.agent-tools-row {
+    padding-left: 0.2rem;
+}
+
+.agent-section-tool .agent-tools-row-head {
+    padding: 0.3rem 0.5rem;
+}
+
+/* The count of a change is two numbers a reader scans for. */
+.agent-stat-add {
+    color: var(--agent-add);
+}
+
+.agent-stat-del {
+    color: var(--agent-del);
 }
 
 /* A tool is a card: its name and time in the header, its arguments and result in the body. */
@@ -283,20 +384,27 @@
 /* Reasoning is the session thinking aloud: quieter, and never the thing the eye lands on.
 
    It is a tone, not a surface (`@@T-827`): a tinted box behind every thought competed with the answer
-the reader came for, and the italic plus the muted colour already say what it is. */
+the reader came for, so the muted colour says what it is. It is *not* italic (`@@D-1058`): the
+narration is markdown a reader reads, and a slanted paragraph of code-heavy prose is harder to read
+than the answer it belongs to. */
 .agent-section-reasoning {
-    border-left: 2px solid var(--agent-line);
+    /* border-left: 2px solid var(--agent-line); */
     border-radius: 0 var(--agent-radius) var(--agent-radius) 0;
 }
 
-.agent-section-reasoning .agent-section-text {
+.agent-section-reasoning .agent-section-text,
+.agent-section-reasoning .agent-message {
     color: var(--agent-muted);
-    font-style: italic;
 }
 
-/* A message is the answer: no card, no border, just prose. */
+/* A message is the answer: no card, no border, just prose — with the accent edge that opens the
+   reply. The prompt carries the same mark on its right, so the two ends of a turn face each other
+   across the transcript and a reader can see where their words ended and the agent's began. */
 .agent-section-message {
     border: 0;
+    border-left: 3px solid var(--agent-accent);
+    border-radius: var(--agent-radius) 0 0 var(--agent-radius);
+    padding-left: 0.6rem;
     background: none;
 }
 
@@ -307,6 +415,20 @@ the reader came for, and the italic plus the muted colour already say what it is
 
 .agent-section-message .agent-section-body {
     padding-left: 0.1rem;
+}
+
+/* A run that failed says so where the reader is looking, and says what stopped it. It is a note, so
+   it is always shown, and it carries the danger tone rather than the warning one: a warning is
+   something to weigh, a failure is something to act on. */
+.agent-section-note[data-title='failed'] {
+    border-style: solid;
+    border-color: var(--agent-danger, #cf222e);
+    background: color-mix(in oklab, var(--agent-danger, #cf222e) 8%, transparent);
+}
+
+.agent-section-note[data-title='failed'] .agent-section-title,
+.agent-section-note[data-title='failed'] .agent-section-text {
+    color: var(--agent-danger, #cf222e);
 }
 
 /* A run of tool calls: one row for the work, one line per call inside it. */
@@ -340,12 +462,17 @@ the reader came for, and the italic plus the muted colour already say what it is
 
 .agent-tools-row-name {
     flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.82rem;
     font-weight: 600;
 }
 
 .agent-tools-row-command {
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -380,6 +507,8 @@ the reader came for, and the italic plus the muted colour already say what it is
 .agent-message p,
 .agent-section-text {
     margin: 0.35rem 0;
+    /* A path or a hash with no space in it wraps rather than pushing the column wide. */
+    overflow-wrap: anywhere;
 }
 
 .agent-message h3,
@@ -422,7 +551,11 @@ the reader came for, and the italic plus the muted colour already say what it is
 }
 
 .agent-table {
+    display: block;
     width: 100%;
+    max-width: 100%;
+    /* A wide table is the one thing that earns a sideways scroll of its own (`@@D-1056`). */
+    overflow-x: auto;
     margin: 0.5rem 0;
     border-collapse: collapse;
     font-size: 0.88rem;
@@ -445,6 +578,11 @@ the reader came for, and the italic plus the muted colour already say what it is
 
 .agent-code {
     position: relative;
+    max-width: 100%;
+    /* A file, a command's output or a build log is often hundreds of lines, and a transcript that
+       grew to their full height buried everything said after it. The block scrolls instead. */
+    max-height: 24rem;
+    overflow: auto;
     margin: 0.45rem 0;
     padding: 0.55rem 0.7rem;
     border: 1px solid var(--agent-line);
@@ -453,7 +591,6 @@ the reader came for, and the italic plus the muted colour already say what it is
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.82rem;
     line-height: 1.45;
-    overflow-x: auto;
     white-space: pre;
 }
 
@@ -684,7 +821,8 @@ the section it opened is open, which is the only time the direction means someth
 .agent-diff {
     margin: 0.3rem 0;
     padding: 0.4rem 0.6rem;
-    overflow-x: auto;
+    max-height: 24rem;
+    overflow: auto;
     border: 1px solid var(--agent-line);
     border-radius: 6px;
     background: var(--agent-sunken);
@@ -748,4 +886,138 @@ the section it opened is open, which is the only time the direction means someth
 /* A lone call is the same card a run holds, so its own top rule would double the section's. */
 .agent-section-tool>.agent-tools-row:first-child {
     border-top: 0;
+}
+
+/* ── the model page's chat widget (`@@D-1054`) ───────────────────────────── */
+
+/**
+ * The widget the generated New/Open pages embed.
+ *
+ * It is given a height of its own: the model's card has no opinion about how tall a conversation is,
+ * and a transcript that took the whole form would move the composer off the screen. The composer is
+ * the last child, so it stays at the bottom while the transcript scrolls under it.
+ */
+.agent-session-chat {
+    display: flex;
+    flex-direction: column;
+    height: 72vh;
+    min-height: 460px;
+    border: 1px solid var(--agent-line);
+    border-radius: var(--agent-radius);
+    overflow: hidden;
+    background: var(--agent-surface);
+}
+
+.agent-session-chat>.agent-transcript {
+    padding-bottom: 1rem;
+}
+
+.agent-session-reference {
+    margin: 0;
+    padding: 0.4rem 0.9rem;
+    border-bottom: 1px solid var(--agent-line);
+    color: var(--agent-muted);
+    font-size: 0.8rem;
+}
+
+.agent-composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    padding: 0.6rem 0.8rem;
+    border-top: 1px solid var(--agent-line);
+    background: var(--agent-surface, #fff);
+}
+
+.agent-composer-account,
+.agent-composer-input {
+    padding: 0.4rem 0.55rem;
+    border: 1px solid var(--agent-line);
+    border-radius: 6px;
+    background: var(--agent-surface, #fff);
+    color: var(--agent-fg);
+    font: inherit;
+    font-size: 0.88rem;
+}
+
+.agent-composer-account {
+    flex: none;
+    width: 12rem;
+}
+
+.agent-composer-input {
+    flex: 1;
+    min-height: 2.5rem;
+    max-height: 10rem;
+    resize: vertical;
+    line-height: 1.4;
+}
+
+.agent-composer-input:focus,
+.agent-composer-account:focus {
+    outline: 2px solid var(--agent-accent);
+    outline-offset: 1px;
+}
+
+/* While a run is in flight the input says so — a border that breathes is the cheapest way to say
+   "this is being worked on" without a spinner over the text a person is about to type. */
+.agent-composer[data-active='yes'] .agent-composer-input {
+    animation: agent-composer-active 1.6s ease-in-out infinite;
+}
+
+@keyframes agent-composer-active {
+
+    0%,
+    100% {
+        border-color: var(--agent-line);
+    }
+
+    50% {
+        border-color: var(--agent-accent);
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--agent-accent) 18%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .agent-composer[data-active='yes'] .agent-composer-input {
+        animation: none;
+        border-color: var(--agent-accent);
+    }
+}
+
+.agent-composer-send {
+    flex: none;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid var(--agent-accent);
+    border-radius: 6px;
+    background: var(--agent-accent);
+    color: #fff;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+/* A failed session is one a person can ask again: the button is beside the composer, where they
+   would type the next thing anyway. */
+.agent-composer-retry {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--agent-danger, #cf222e);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--agent-danger, #cf222e);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.agent-composer-retry:hover {
+    background: color-mix(in oklab, var(--agent-danger, #cf222e) 10%, transparent);
+}
+
+.agent-composer-send:disabled {
+    border-color: var(--agent-line);
+    background: transparent;
+    color: var(--agent-muted);
+    cursor: default;
 }

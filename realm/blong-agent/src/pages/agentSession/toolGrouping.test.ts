@@ -1,6 +1,10 @@
 import t from 'tap';
 
-import {sessionSectionsOf, type ISessionEvent, type ISessionSection as ICodeSection} from './sessionSections.ts';
+import {
+    sessionSectionsOf,
+    type ISessionSection as ICodeSection,
+    type ISessionEvent,
+} from './sessionSections.ts';
 import {
     elapsedOf,
     isSlow,
@@ -45,11 +49,17 @@ t.test('two calls in a row are one row, and a message splits the run', async t =
         'the first run, the answer and the second run',
     );
     t.equal((rows[0] as {calls: unknown[]}).calls.length, 2, 'the run holds both calls');
-    t.equal((rows[2] as {calls: unknown[]}).calls.length, 2, 'and so does the one after the answer');
+    t.equal(
+        (rows[2] as {calls: unknown[]}).calls.length,
+        2,
+        'and so does the one after the answer',
+    );
 });
 
 t.test('a lone call stays a card of its own', async t => {
-    const rows = sessionRowsOf(sessionSectionsOf([...call(0, 'bash', 'a'), event(2, 'message', {text: 'x'})]));
+    const rows = sessionRowsOf(
+        sessionSectionsOf([...call(0, 'bash', 'a'), event(2, 'message', {text: 'x'})]),
+    );
     t.same(
         rows.map(row => row.kind),
         ['section', 'section'],
@@ -66,7 +76,7 @@ t.test('the summary names each tool once, in the order it was first called', asy
     const [row] = sessionRowsOf(sections);
     t.equal(
         (row as {title: string}).title,
-        'Used 3 tools · bash ×2, edit',
+        'bash ×2, edit',
         'counts the repeats and names the rest',
     );
 });
@@ -79,7 +89,7 @@ t.test('the run is done when every call answered, and timed by its calls', async
 });
 
 t.test('a group of one never says "tools"', async t => {
-    t.equal(toolRunSummary([{title: 'bash'} as never]), 'Used 1 tool · bash');
+    t.equal(toolRunSummary([{title: 'bash'} as never]), 'bash');
 });
 
 t.test('a call with no clock at all contributes nothing', async t => {
@@ -98,10 +108,10 @@ t.test('a call with no clock at all contributes nothing', async t => {
     // And an engine that named no tool still gets a summary rather than a gap in the sentence.
     t.equal(
         (row as {title: string}).title,
-        'Used 2 tools · bash ×2',
+        'bash ×2',
         'the name it had is the name it is counted under',
     );
-    t.equal(toolRunSummary([{title: undefined} as never]), 'Used 1 tool · tool', 'and an unnamed one is a tool');
+    t.equal(toolRunSummary([{title: undefined} as never]), 'tool', 'and an unnamed one is a tool');
 });
 
 t.test('a call that reported no duration is timed by its two events', async t => {
@@ -157,16 +167,8 @@ t.test('a call is summarised by what it did, not by its JSON', async t => {
         '+third',
         '',
     ].join('\n');
-    t.equal(
-        toolStatsOf('bash', {exitCode: 0}),
-        'exit 0',
-        'a shell says whether it worked',
-    );
-    t.equal(
-        toolStatsOf('edit', {diff}),
-        '+2 −1',
-        'an edit says how much it changed',
-    );
+    t.equal(toolStatsOf('bash', {exitCode: 0}), 'exit 0', 'a shell says whether it worked');
+    t.equal(toolStatsOf('edit', {diff}), '+2 −1', 'an edit says how much it changed');
     t.equal(
         toolStatsOf('create', {content: 'one\ntwo\n'}),
         '3 lines · 8 B',

@@ -42,6 +42,21 @@ export default declare({
             level: 'info',
             message: 'session {sessionId} resumed from its checkpoint',
         },
+        /** A session was opened from a person's own prompt (`@@D-1054`). */
+        agentSessionStarted: {
+            level: 'info',
+            message: 'worker {workerId} started session {sessionId} from a prompt',
+        },
+        /**
+         * A session's run ended in a failure.
+         *
+         * The run is detached from the request that started it, so this line is the only place a
+         * caller learns why: the session row says `failed`, and this says what happened.
+         */
+        agentSessionRunFailed: {
+            level: 'warn',
+            message: 'session {sessionId} failed: {error}',
+        },
         /**
          * A session says which of the two engines drives it, and why.
          *

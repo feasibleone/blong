@@ -40,6 +40,14 @@ export default declare({
             message: 'Session {sessionId} is suspended and has to be resumed',
             statusCode: 409,
         },
+        agentSessionRunning: {
+            message: 'Session {sessionId} is still running; wait for the turn to finish',
+            statusCode: 409,
+        },
+        agentSessionNotFailed: {
+            message: 'Session {sessionId} has not failed, so there is no turn to retry',
+            statusCode: 409,
+        },
         agentCheckpointMissing: {
             message: 'Session {sessionId} has no checkpoint to resume from',
             statusCode: 409,
@@ -51,6 +59,11 @@ export default declare({
         agentEngineFailed: {
             message: 'Engine {engineAccount} failed: {reason}',
             statusCode: 502,
+        },
+        agentEngineAccountMissing: {
+            message:
+                'No engine account is available for the session; name one of the deployment accounts',
+            statusCode: 400,
         },
         agentQuestionTimeout: {
             message: 'Question {promptId} was not answered within {timeoutMs} ms',

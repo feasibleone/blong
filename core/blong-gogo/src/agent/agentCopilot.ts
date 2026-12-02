@@ -155,6 +155,14 @@ export const copilotSessionConfig = (
         ...(request.instructions && {
             systemMessage: {mode: 'append', content: request.instructions},
         }),
+        // The repository's own configuration: its instruction files, its agents and its skills. The
+        // runtime does not discover any of it unless asked (`enableConfigDiscovery` defaults to
+        // false), which is a session that works in a workspace and never reads what the workspace
+        // says about itself — no `.github/copilot-instructions.md`, no `.github/skills`
+        // (`@@D-1061`). The directory is named as well as discovered: relative to the working
+        // directory, so it is the same root whatever the ticket's own checkout is called.
+        enableConfigDiscovery: true,
+        skills: {directories: ['.github/skills']},
         ...(request.workspacePath && {workingDirectory: request.workspacePath}),
     };
 };
@@ -380,6 +388,52 @@ export const copilotSession = async (
         usage.cacheReadTokens += size(data?.cacheReadTokens);
         usage.reasoningTokens += size(data?.reasoningTokens);
     });
+    /**
+     * What the runtime or the provider refused, in the runtime's own words.
+     *
+     * A provider that answers 400 is not a kind of failure this module can explain — DeepSeek's
+     * "reasoning_content in the thinking mode must be passed back" is a statement about the history
+     * the runtime built, not about the call it was asked to make (`@@T-854`). The data carries what
+     * a later effort needs to act on it (the provider's own call id and the message) and it is
+     * reported as a note, because a run that goes idle after an error otherwise looks like one that
+     * simply had nothing to say.
+     */
+    const offError = current.on('session.error', event => {
+        const data = event.data as unknown as Record<string, unknown>;
+        events.push({kind: 'error', payload: data});
+        report('note', {error: data});
+    });
+    /**
+     * What the runtime resolved before it started working.
+     *
+     * A session that answers without a skill can be a session the runtime never offered one, and the
+     * two look identical in a transcript. This is the only place the difference is visible: the names
+     * it resolved, their count, and where they came from (`@@D-1061`).
+     */
+    const offSkills = current.on('session.skills_loaded', event => {
+        const skills = (event.data as {skills?: unknown[]} | undefined)?.skills ?? [];
+        const named = skills
+            .map(skill => {
+                const entry = skill as {name?: unknown; source?: unknown};
+                return typeof entry.name === 'string'
+                    ? {
+                          name: entry.name,
+                          ...(typeof entry.source === 'string' && {source: entry.source}),
+                      }
+                    : undefined;
+            })
+            .filter(entry => entry !== undefined);
+        events.push({
+            kind: 'skills',
+            payload: {
+                // The summary is what a transcript draws for a kind it does not model, so the row says
+                // something rather than printing the catalog's JSON at the reader.
+                text: `${named.length} skill${named.length === 1 ? '' : 's'} resolved`,
+                count: named.length,
+                skills: named,
+            },
+        });
+    });
     const offTool = current.on('tool.execution_start', event => {
         const data = event.data as {toolCallId?: unknown; toolName?: unknown} | undefined;
         if (typeof data?.toolCallId === 'string')
@@ -423,6 +477,8 @@ export const copilotSession = async (
         offReasoning?.();
         offReasoningDelta?.();
         offUsage?.();
+        offError?.();
+        offSkills?.();
         offTool?.();
         offToolDone?.();
     }
@@ -518,6 +574,8 @@ export const copilotCheck = async (
     mode: string;
     tools: string[];
     workspaceRoot?: string;
+    /** The model the account names, so a session can record what answered it (`@@T-854`). */
+    modelName?: string;
 }> => {
     const bound = Math.min(Math.max(account.timeoutMs ?? 5_000, 1_000), 10_000);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -545,6 +603,7 @@ export const copilotCheck = async (
         mode: 'native',
         tools: [...COPILOT_TOOL_NAMES],
         ...(account.workspaceRoot && {workspaceRoot: account.workspaceRoot}),
+        ...(account.modelName && {modelName: account.modelName}),
     };
 };
 

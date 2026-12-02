@@ -84,7 +84,10 @@ export default handler(
                     // (`@@D-978`).
                     if (String(session.workspaceKind ?? 'local') !== 'remote')
                         await workspaceRepoRemove({ticketId}, $meta);
-                    await agentTicketRelease({ticketId, workerId, ticketStatus: 'failed'}, $meta);
+                    await agentTicketRelease(
+                        {ticketId, sessionId, workerId, ticketStatus: 'failed'},
+                        $meta,
+                    );
                     result.purged += 1;
                     continue;
                 }

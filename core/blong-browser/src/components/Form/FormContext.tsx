@@ -90,6 +90,13 @@ export interface IFormContext {
     formId: string;
     /** Called when the user reorders cards in design mode */
     onLayoutChange?: (layoutKey: string, newLayout: FlatLayoutConfig) => void;
+    /**
+     * Whether the browse page's detail panel is folded away (`@@D-1058`).
+     *
+     * The Editor owns the toolbar button that flips it and the Deck draws the split, so the flag
+     * travels through the context rather than through a prop the Deck would have to be handed.
+     */
+    detailHidden?: boolean;
 }
 
 export const FormContext = createContext<IFormContext | null>(null);

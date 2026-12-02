@@ -35,7 +35,10 @@ export interface IKafkaConsumer {
      * Optional because a fake client has no loop; a real one always has it.
      */
     setDefaultConsumeLoopTimeoutDelay?(delayMs: number): unknown;
-    consume(count: number, cb: (error: {message?: string} | null, messages: Message[]) => unknown): unknown;
+    consume(
+        count: number,
+        cb: (error: {message?: string} | null, messages: Message[]) => unknown,
+    ): unknown;
     /** The background loop: every record arrives as a `data` event once this is called. */
     consume(): unknown;
     subscribe(topics: string[]): unknown;
@@ -66,7 +69,10 @@ export interface IKafkaConsumer {
         topic: string,
         partition: number,
         timeout: number,
-        cb: (error: {message?: string} | null, offsets?: {lowOffset: number; highOffset: number}) => unknown,
+        cb: (
+            error: {message?: string} | null,
+            offsets?: {lowOffset: number; highOffset: number},
+        ) => unknown,
     ): unknown;
 }
 
@@ -74,6 +80,14 @@ export interface IKafkaProducer {
     connect(): unknown;
     disconnect(): unknown;
     isConnected(): boolean;
+    /**
+     * Lift the emitter's listener ceiling, where the client is one.
+     *
+     * A kept producer answers many sends at once and each held send holds one transient listener
+     * until its report arrives, so the ceiling is met by ordinary concurrency rather than by a leak
+     * (`@@F-884`).
+     */
+    setMaxListeners?(count: number): unknown;
     on(event: 'ready', listener: () => void): unknown;
     on(event: 'delivery-report', listener: DeliveryListener): unknown;
     off(event: 'delivery-report', listener: DeliveryListener): unknown;
@@ -110,10 +124,7 @@ export interface IDeliveryReport {
     opaque?: unknown;
 }
 
-export type DeliveryListener = (
-    error: {message?: string} | null,
-    report?: IDeliveryReport,
-) => void;
+export type DeliveryListener = (error: {message?: string} | null, report?: IDeliveryReport) => void;
 
 /** How long a streaming consumer's poll may wait before the loop checks whether it should stop. */
 export const consumeLoopTimeoutMs = 100;
@@ -157,15 +168,22 @@ export interface IKafkaClients {
 /** What `node-rdkafka` answers, which is every deployment except a unit test (`@@T-782`). */
 export const nodeRdkafkaClients: IKafkaClients = {
     consumer: (connection, topicConfig) => new Kafka.KafkaConsumer(connection, topicConfig),
-    producer: connection => new Kafka.Producer(connection) as unknown as IKafkaProducer,
+    producer: connection => {
+        const producer = new Kafka.Producer(connection) as unknown as IKafkaProducer;
+        // A kept producer answers many sends at once, and each held send owns one transient
+        // `delivery-report` listener until its report arrives. That is concurrency, not a leak — the
+        // listener is removed when the send settles — so the emitter's warning at eleven is a false
+        // alarm raised over exactly the batching this producer exists for (`@@F-884`).
+        producer.setMaxListeners?.(0);
+        return producer;
+    },
     admin: connection => Kafka.AdminClient.create(connection),
 };
 
 export const messageOf = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
-export const pause = (ms: number): Promise<void> =>
-    new Promise(resolve => setTimeout(resolve, ms));
+export const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 let consumerSeq = 0;
 

@@ -48,6 +48,15 @@ export interface ISessionHeader {
 
 const CHARS_PER_TOKEN = 4;
 
+/**
+ * The kinds that carry model output, and so tokens.
+ *
+ * A native run narrates through `reasoning` — the copilot runtime reports the text between tool
+ * calls there — so a header that counted only `message` reported no tokens for a run that had
+ * produced paragraphs of them (`@@D-1055`). `prompt` is the person's own words and is not output.
+ */
+const TEXT_KINDS = new Set(['message', 'text', 'reasoning', 'thinking']);
+
 const textOf = (payload: unknown): string => {
     if (typeof payload === 'string') return payload;
     const text = (payload as {text?: unknown} | undefined)?.text;
@@ -74,13 +83,18 @@ export const sessionHeaderOf = (
     let tokensOut = 0;
     let usageSeen = false;
     let textSeen = false;
+    /** Whether the model's current stream has already been counted as a turn. */
+    let streamOpen = false;
     const tools = new Map<string, ISessionToolUse>();
     let running: {name: string; startedAt: number} | undefined;
 
     for (const event of events) {
         if (event.kind === 'status') {
             const payload = event.payload as {state?: unknown; usage?: unknown} | undefined;
-            if (payload?.state === 'running') turns += 1;
+            if (payload?.state === 'running') {
+                turns += 1;
+                streamOpen = true;
+            }
             const usage = payload?.usage as
                 | {inputTokens?: unknown; input_tokens?: unknown}
                 | undefined;
@@ -91,9 +105,18 @@ export const sessionHeaderOf = (
             }
             continue;
         }
-        if (event.kind === 'message' || event.kind === 'text') {
+        if (TEXT_KINDS.has(event.kind)) {
             const text = textOf(event.payload);
-            if (text !== '') textSeen = true;
+            if (text !== '') {
+                textSeen = true;
+                // A native run reports no `status: running` per model call; it narrates. The first
+                // words after a tool answered are the next turn, which is the same rule the
+                // projection applies (`agentMetricProject`, `@@D-1055`).
+                if (!streamOpen) {
+                    turns += 1;
+                    streamOpen = true;
+                }
+            }
             tokensOut += Math.ceil(text.length / CHARS_PER_TOKEN);
             continue;
         }
@@ -120,6 +143,8 @@ export const sessionHeaderOf = (
             // A result closes the tool it names; a stream with several in flight is not a case the
             // engines produce, and the newest call is the one a result answers.
             running = undefined;
+            // The model was handed something back, so the next words it writes are a new turn.
+            streamOpen = false;
         }
     }
 

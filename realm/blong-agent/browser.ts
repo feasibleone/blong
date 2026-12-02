@@ -4,15 +4,16 @@ import {realm} from '@feasibleone/blong';
 /**
  * browser.ts — the `agent` realm's browser entry point (`@@T-796`).
  *
- * It loads the namespace registration and the page: the component that names the session route, the
- * menu group that links it, and the subject namespace that lets `agent.*` calls bind. There is no
- * model: a session is not a row to browse, and the page reads the two routes the realm already
- * publishes (`@@T-792` `@@T-793`).
+ * It loads the model that generates the session screens (`meta/model`), the component that renders
+ * the transcript-and-composer widget the New and Open pages embed, and the subject namespace that
+ * lets `agent.*` calls bind (`@@D-1054`). There is no hand-written page and no portal menu file: the
+ * model aggregator generates Browse/New/Open and the menu entry, and the browse table is the list
+ * the old page drew by hand.
  *
- * The glob is what keeps the page lazy. `meta/type` and `meta/db` are server-side and are not
- * globbed at all, so nothing of the persistence layer reaches the bundle.
+ * `meta/type` and `meta/db` are server-side and are not globbed at all, so nothing of the
+ * persistence layer reaches the bundle.
  *
- * Consumed by suites that want the page in their portal:
+ * Consumed by suites that want the pages in their portal:
  *
  *   // browser.ts
  *   async function agent() {
@@ -22,10 +23,11 @@ import {realm} from '@feasibleone/blong';
 export default realm(() => ({
     url: import.meta.url,
     children: globalThis.window
-        ? import.meta.glob(['./browser/orchestrator/**/*.ts'])
-        : ['./browser/orchestrator'],
+        ? import.meta.glob(['./meta/model/**/*.ts', './browser/orchestrator/**/*.ts'])
+        : ['./meta/model', './browser/orchestrator'],
     config: {
         default: {
+            meta: true,
             orchestrator: true,
             component: true,
         },

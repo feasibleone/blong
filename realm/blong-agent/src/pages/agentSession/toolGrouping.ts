@@ -3,7 +3,7 @@
  *
  * A session that works makes its calls in runs, and a card per call turns a turn's work into a wall
  * of near-identical boxes. So a run of two or more consecutive tool calls is one row whose header
- * says what the run did — `Used 3 tools · bash ×2, edit` — and whose body is a line per call. A lone
+ * says what the run did — `bash ×2, edit` — and whose body is a line per call. A lone
  * call stays a card of its own: there is nothing to summarise, and a group of one is a box around a
  * box.
  *
@@ -116,7 +116,7 @@ export type SessionRow =
           kind: 'tools';
           key: string;
           calls: ISessionSection[];
-          /** `Used 3 tools · bash ×2, edit`. */
+          /** `bash ×2, edit`. */
           title: string;
           /** The run's own time: the sum of the calls it made. */
           durationMs: number;
@@ -124,17 +124,22 @@ export type SessionRow =
           done: boolean;
       };
 
-/** `bash ×2, edit` — each tool once, in the order it was first called. */
+/**
+ * `bash ×2, edit` — each tool once, in the order it was first called.
+ *
+ * The count the title used to carry in front (`Used 3 tools · …`) was the length of a list the reader
+ * can see: the names below it are the tools, and a header that counted them pushed the names
+ * themselves out of a column with no room to spare (`@@D-1058`).
+ */
 export const toolRunSummary = (calls: readonly ISessionSection[]): string => {
     const counts = new Map<string, number>();
     for (const call of calls) {
         const name = call.title ?? 'tool';
         counts.set(name, (counts.get(name) ?? 0) + 1);
     }
-    const named = [...counts.entries()]
+    return [...counts.entries()]
         .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
         .join(', ');
-    return `Used ${calls.length} tool${calls.length === 1 ? '' : 's'} · ${named}`;
 };
 
 /** The number the tool reported, or the distance between its two events. */

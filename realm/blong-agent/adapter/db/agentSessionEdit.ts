@@ -10,8 +10,9 @@ import {handler} from '@feasibleone/blong';
 export default handler(({lib: {uuidBuf}}) => ({
     async agentSessionEdit(
         params: {
-            sessionId: string;
-            patch: {
+            /** The realm's own shape: an id and the state fields a transition moves. */
+            sessionId?: string;
+            patch?: {
                 status?: string;
                 engineSessionId?: string | null;
                 lastEventAt?: string;
@@ -23,30 +24,42 @@ export default handler(({lib: {uuidBuf}}) => ({
                 /** The partition the session's telemetry landed on, learned once (`@@D-987`). */
                 kafkaPartition?: number | null;
             };
+            /**
+             * The form shape a model Open page submits — `{session: {...}}` — so a Save on the
+             * generated page is a harmless no-op rather than a validation failure. Only the title is
+             * taken from it: the state fields belong to the session's own transitions, never to a
+             * form (`@@D-1054`).
+             */
+            session?: {sessionId?: string; ticketTitle?: string};
         },
         _$meta: IMeta,
     ): Promise<{updated: boolean}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
+        const sessionId = params.sessionId ?? params.session?.sessionId;
+        if (!sessionId) throw new Error('agent.session.edit needs a sessionId');
         const patch: Record<string, unknown> = {updatedAt: new Date()};
-        if (params.patch.status !== undefined) patch.status = params.patch.status;
-        if (params.patch.engineSessionId !== undefined)
-            patch.engineSessionId = params.patch.engineSessionId;
-        if (params.patch.baseCommit !== undefined) patch.baseCommit = params.patch.baseCommit;
-        if (params.patch.lastEventAt !== undefined)
-            patch.lastEventAt = new Date(params.patch.lastEventAt);
-        if (params.patch.lastActivityAt !== undefined)
-            patch.lastActivityAt = new Date(params.patch.lastActivityAt);
-        if (params.patch.compactedAt !== undefined)
-            patch.compactedAt = params.patch.compactedAt
-                ? new Date(params.patch.compactedAt)
-                : null;
-        if (params.patch.compactionCount !== undefined)
-            patch.compactionCount = params.patch.compactionCount;
-        if (params.patch.kafkaPartition !== undefined)
-            patch.kafkaPartition = params.patch.kafkaPartition;
+        if (params.session?.ticketTitle !== undefined)
+            patch.ticketTitle = params.session.ticketTitle;
+        const given = params.patch ?? {};
+        if (given.status !== undefined) patch.status = given.status;
+        if (given.engineSessionId !== undefined) patch.engineSessionId = given.engineSessionId;
+        if (given.baseCommit !== undefined) patch.baseCommit = given.baseCommit;
+        if (given.lastEventAt !== undefined) {
+            patch.lastEventAt = new Date(given.lastEventAt);
+            // A session that settled now is one whose last activity is now: the list's "last
+            // activity" column read the start of a ten-minute run, because only the telemetry column
+            // was moved (`@@D-1055`).
+            patch.lastActivityAt ??= new Date(given.lastEventAt);
+        }
+        if (given.lastActivityAt !== undefined)
+            patch.lastActivityAt = new Date(given.lastActivityAt);
+        if (given.compactedAt !== undefined)
+            patch.compactedAt = given.compactedAt ? new Date(given.compactedAt) : null;
+        if (given.compactionCount !== undefined) patch.compactionCount = given.compactionCount;
+        if (given.kafkaPartition !== undefined) patch.kafkaPartition = given.kafkaPartition;
         const updated = await qb('agent_session')
-            .where('sessionId', uuidBuf(params.sessionId))
+            .where('sessionId', uuidBuf(sessionId))
             .update(patch);
         return {updated: Number(updated) > 0};
     },

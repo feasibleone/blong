@@ -28,6 +28,13 @@ export interface IAgentSessionRunParams {
     workerId?: string;
     /** The opening instruction, when the session has no checkpoint yet. */
     prompt?: string;
+    /**
+     * The caller already wrote the turn into a checkpoint before calling.
+     *
+     * A chat message is recorded first (`agentChatReceive`) so a cold answer can find it; a follow-up
+     * prompt from the Open page's composer is not, and this run appends it (`@@D-1054`).
+     */
+    promptRecorded?: boolean;
     /** Replaces the built-in instruction block, so a deployment can set its own tone. */
     instructions?: string;
     /** The conversation an `askHuman` asks in, carried from the claimed ticket. */
@@ -66,6 +73,7 @@ export default handler(
             'db/agentCheckpointAdd': agentCheckpointAdd,
             'db/agentEventAdd': agentEventAdd,
             'db/agentEventFind': agentEventFind,
+            agentTelemetryInsert,
             agentToolRun,
             agentSessionSuspend,
             agentTicketRelease,
@@ -92,11 +100,36 @@ export default handler(
                 throw errorAgentSessionSuspended({sessionId: params.sessionId});
             const ticketId = String(session.ticketId ?? '');
             /**
+             * The name the workspace adapter addresses this session's directory by.
+             *
+             * A ticket session uses its ticket; a session a person started has no ticket, and the
+             * tools still need one name — the session id is the only one every path agrees on
+             * (`@@D-1054`).
+             */
+            const workspaceKey = ticketId || params.sessionId;
+            /**
              * Only a session that took a ticket from the pool gives it back: a chat session has no ticket
              * to release, and the task adapter would be asked to release an id nobody claimed.
              */
             const releasable =
                 ticketId.length > 0 && String(session.source ?? 'ticket') === 'ticket';
+            /**
+             * The row's own end state, for a session no ticket owns.
+             *
+             * A ticket session's release moves the row (`agentTicketRelease`); a prompt or a chat
+             * session has no pool to be released to, so the loop is the only thing that can say it
+             * finished — and a page reading `running` forever is a cursor that never stops (`@@D-1054`).
+             */
+            const settle = async (): Promise<void> => {
+                if (releasable) return;
+                await agentSessionEdit(
+                    {
+                        sessionId: params.sessionId,
+                        patch: {status: 'done', lastEventAt: new Date().toISOString()},
+                    },
+                    $meta,
+                );
+            };
             const account = String(session.engineAccount ?? '');
             const mode = String(session.engineMode ?? 'step');
             const workspacePath = String(session.workspacePath ?? '');
@@ -170,6 +203,11 @@ export default handler(
                     [String(session.ticketTitle ?? ''), ''].join('\n').trim() ??
                     'Work the ticket.';
                 history.push({role: 'user', text: opening || 'Work the ticket.'});
+            } else if (params.prompt && !params.promptRecorded && !params.answer) {
+                // A follow-up from the composer continues the conversation rather than opening a new
+                // one: the run starts from the last checkpoint, so the turn is appended to the
+                // history it restored and the next checkpoint keeps it (`@@D-1054`).
+                history.push({role: 'user', text: params.prompt});
             }
             if (params.answer) {
                 const pendingToolCallId = last.checkpoint?.pendingToolCallId
@@ -185,6 +223,33 @@ export default handler(
                     promptId: params.answer.promptId,
                     text: params.answer.answerText,
                 });
+            }
+            // The words this run was asked with are the reader's own turn, and the trace is the only
+            // place a page can find them once the feed is gone: a prompt a person typed is written
+            // here, before the engine's events, so a transcript that replays the trace opens with
+            // what was asked rather than with the answer (`@@D-1056`). A chat prompt is not written:
+            // the channel's own feed already holds the message.
+            if (params.prompt && !params.promptRecorded) {
+                await logEvent('prompt', {text: params.prompt});
+                // The same turn goes to the live feed, and it has to: the engine reports what it
+                // answered, never what it was asked, so a page reading the feed drew a follow-up as
+                // an answer to nothing (`@@D-1054`). The local echo it used instead was a second
+                // source that only one visit ever saw.
+                await agentTelemetryInsert(
+                    {
+                        sessionId: params.sessionId,
+                        events: [
+                            {
+                                sessionId: params.sessionId,
+                                seq: 0,
+                                kind: 'prompt',
+                                payload: {text: params.prompt},
+                                at: Date.now(),
+                            },
+                        ],
+                    },
+                    $meta,
+                );
             }
 
             // Which loop drives this session is a decision, not only a field: the record that follows
@@ -215,7 +280,7 @@ export default handler(
                             // Where the engine's own tool call reaches this realm (`@@D-975`).
                             toolDispatch: {
                                 method: 'agent.tool.run',
-                                ticketId,
+                                ticketId: workspaceKey,
                                 sessionId: params.sessionId,
                                 channel: params.channel,
                             },
@@ -282,9 +347,16 @@ export default handler(
                     }
                     if (releasable && workerId)
                         await agentTicketRelease(
-                            {ticketId, workerId, ticketStatus: 'done', summary: run.text},
+                            {
+                                ticketId,
+                                sessionId: params.sessionId,
+                                workerId,
+                                ticketStatus: 'done',
+                                summary: run.text,
+                            },
                             $meta,
                         );
+                    await settle();
                     return {
                         status: 'done',
                         sessionId: params.sessionId,
@@ -329,9 +401,16 @@ export default handler(
                         );
                         if (releasable && workerId)
                             await agentTicketRelease(
-                                {ticketId, workerId, ticketStatus: 'done', summary: turn.text},
+                                {
+                                    ticketId,
+                                    sessionId: params.sessionId,
+                                    workerId,
+                                    ticketStatus: 'done',
+                                    summary: turn.text,
+                                },
                                 $meta,
                             );
+                        await settle();
                         return {
                             status: 'done',
                             sessionId: params.sessionId,
@@ -343,7 +422,7 @@ export default handler(
                     for (const call of turn.toolCalls.slice(0, settings.maxToolCalls)) {
                         const ran = (await agentToolRun(
                             {
-                                ticketId,
+                                ticketId: workspaceKey,
                                 sessionId: params.sessionId,
                                 call,
                                 channel: params.channel,
@@ -395,11 +474,18 @@ export default handler(
                         $meta,
                     );
                     if (finished !== undefined) {
-                        if (workerId)
+                        if (releasable && workerId)
                             await agentTicketRelease(
-                                {ticketId, workerId, ticketStatus: 'done', summary: finished},
+                                {
+                                    ticketId,
+                                    sessionId: params.sessionId,
+                                    workerId,
+                                    ticketStatus: 'done',
+                                    summary: finished,
+                                },
                                 $meta,
                             );
+                        await settle();
                         return {
                             status: 'done',
                             sessionId: params.sessionId,
@@ -412,8 +498,16 @@ export default handler(
                     {sessionId: params.sessionId, patch: {status: 'failed'}},
                     $meta,
                 );
-                if (workerId)
-                    await agentTicketRelease({ticketId, workerId, ticketStatus: 'failed'}, $meta);
+                if (releasable && workerId)
+                    await agentTicketRelease(
+                        {
+                            ticketId,
+                            sessionId: params.sessionId,
+                            workerId,
+                            ticketStatus: 'failed',
+                        },
+                        $meta,
+                    );
                 throw errorAgentStepLimitReached({
                     sessionId: params.sessionId,
                     maxSteps: settings.maxSteps,

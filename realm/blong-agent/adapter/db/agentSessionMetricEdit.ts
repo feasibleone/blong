@@ -3,6 +3,12 @@ import {handler} from '@feasibleone/blong';
 
 import type {IAgentSessionMetric} from '../../orchestrator/session/agentMetricProject.ts';
 
+/** A parsed JSON column, when it is an object rather than something a fold cannot be. */
+const recordOf = (value: unknown): Record<string, unknown> | undefined =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : undefined;
+
 /**
  * `agent.session.metric.edit` — fold a batch of telemetry into the session's summary (`T-791`).
  *
@@ -27,7 +33,13 @@ export default handler(({lib: {uuidBuf}}) => ({
             turnCount: metric.turnCount,
             messageTokens: metric.messageTokens,
             toolCount: metric.toolCount,
-            toolsJSON: JSON.stringify(metric.tools),
+            // The per-tool fold and the projection's own open-stream flag travel in one column: the
+            // flag is what keeps a batch that opens with a delta from counting a turn of its own,
+            // and a second column would be a schema sync for one boolean (`@@D-1055`).
+            toolsJSON: JSON.stringify({
+                tools: metric.tools,
+                open: metric.openStream === true,
+            }),
             lastEventAt: new Date(metric.lastEventAt || Date.now()),
             updatedAt: new Date(),
         };
@@ -55,10 +67,14 @@ export default handler(({lib: {uuidBuf}}) => ({
             | undefined;
         if (!row) return {};
         // A JSON column comes back parsed on some drivers and as text on others; both are the map.
-        const tools =
+        const parsed =
             typeof row.toolsJSON === 'string'
-                ? (JSON.parse(row.toolsJSON) as IAgentSessionMetric['tools'])
-                : ((row.toolsJSON ?? {}) as IAgentSessionMetric['tools']);
+                ? (JSON.parse(row.toolsJSON) as unknown)
+                : row.toolsJSON;
+        // A row written before the flag existed holds the fold itself, so both shapes are read.
+        const wrapped = recordOf(parsed);
+        const folded = wrapped && 'tools' in wrapped ? wrapped : {tools: parsed};
+        const tools = (recordOf(folded?.tools) ?? {}) as IAgentSessionMetric['tools'];
         return {
             metric: {
                 turnCount: Number(row.turnCount ?? 0),
@@ -66,6 +82,7 @@ export default handler(({lib: {uuidBuf}}) => ({
                 toolCount: Number(row.toolCount ?? 0),
                 tools,
                 lastEventAt: new Date(row.lastEventAt ?? 0).getTime(),
+                openStream: folded?.open === true,
             },
         };
     },

@@ -111,6 +111,14 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
         spec.schema?.properties?.navigator?.widget as {listAction?: string} | undefined
     )?.listAction;
     const browserNavigator = spec.browser?.navigator ?? (!!parent || !!navigatorListAction);
+    /**
+     * Whether the browse page carries the master-detail panel.
+     *
+     * Visible unless the model says otherwise: a list beside one record of it is what most pages are
+     * for, and the Editor's toolbar folds the panel away for a reader who wants the table alone
+     * (`@@D-1058`).
+     */
+    const detail = spec.browser?.detail ?? true;
     // A page ordered by a column the reader cannot click is still ordered right;
     // a page ordered by a column outside the default `columns` needs the header
     // sortable for the reader to change their mind.
@@ -266,17 +274,27 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
                     label: '',
                     widgets: [object],
                 },
-                detail: {
-                    label: '',
-                    readOnly: true,
-                    watch: `$.selected.${object}`,
-                    widgets: [`$.edit.${object}.${nameField.split('.').pop()!}`],
-                },
+                // A model whose rows open a screen of their own has nothing to show beside the
+                // list, so the panel is not declared at all and the Editor offers no button for it
+                // (`@@D-1058`).
+                ...(detail
+                    ? {
+                          detail: {
+                              label: '',
+                              readOnly: true,
+                              watch: `$.selected.${object}`,
+                              widgets: [`$.edit.${object}.${nameField.split('.').pop()!}`],
+                          },
+                      }
+                    : {}),
                 ...detailCards,
             },
             browser: {
                 title: `Browse ${objectTitle}`,
                 icon: 'pi pi-list',
+                // The panel and the toolbar button that folds it exist because the model said so;
+                // `false` is the model saying it has nothing to show beside the list (`@@D-1058`).
+                detail,
                 permission: {
                     // The action the page actually calls. `browse` used to be
                     // `${subject}.${object}.browse`, which no role is ever granted:
@@ -327,16 +345,23 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
                 edit: editLayout,
                 browse: {
                     type: 'split',
-                    panels: browserNavigator
-                        ? [
-                              {size: 20, minSize: 10, cards: ['navigator']},
-                              {size: 50, minSize: 30, cards: ['browse']},
-                              {size: 30, minSize: 15, cards: ['detail']},
-                          ]
-                        : [
-                              {size: 70, minSize: 30, cards: ['browse']},
-                              {size: 30, minSize: 15, cards: ['detail']},
-                          ],
+                    panels: [
+                        ...(browserNavigator
+                            ? [{size: 20, minSize: 10, cards: ['navigator']}]
+                            : []),
+                        // A page with no detail panel gives the table the whole width rather than
+                        // leaving the panel's share empty (`@@D-1058`).
+                        ...(detail
+                            ? [
+                                  {
+                                      size: browserNavigator ? 50 : 70,
+                                      minSize: 30,
+                                      cards: ['browse'],
+                                  },
+                                  {size: 30, minSize: 15, cards: ['detail']},
+                              ]
+                            : [{size: 100, minSize: 30, cards: ['browse']}]),
+                    ],
                 },
             },
             reports: {},

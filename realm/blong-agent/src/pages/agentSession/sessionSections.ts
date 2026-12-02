@@ -13,16 +13,37 @@
 
 /** One telemetry event, as a feed frame carries it. */
 export interface ISessionEvent {
-    /** The order the topic gave it, used only to keep a reduction stable. */
+    /**
+     * The order the engine counted it in, which is *not* an identity.
+     *
+     * A native run's reporter starts at zero, so a second run of the same session repeats the
+     * numbers of the first; a merge that deduplicated on them dropped everything after the first
+     * prompt (`@@D-1054`).
+     */
     seq?: number;
-    /** `reasoning`, `message`, `text`, `tool`, `tool-result`, `status`, … */
+    /**
+     * Where the topic put it, stamped by the reader from the frame's token.
+     *
+     * This is the identity a merge uses when it is there: a record offset is unique for the whole
+     * session, across runs and across a reconnect, which is exactly what a repeat has to be told
+     * apart from a twin.
+     */
+    cursor?: string;
+    /** `reasoning`, `message`, `text`, `prompt`, `tool`, `tool-result`, `status`, … */
     kind: string;
     payload?: unknown;
     /** When the engine reported it, in epoch milliseconds. */
     at?: number;
 }
 
-export type SessionSectionKind = 'reasoning' | 'message' | 'tool' | 'note';
+/**
+ * What a section is.
+ *
+ * `prompt` is the person's own turn: a session's opening task and every follow-up the composer
+ * sent. It is read from the trace (`agent.event.find`) rather than from the feed, because the
+ * engine's feed is the engine talking (`@@D-1054`).
+ */
+export type SessionSectionKind = 'reasoning' | 'message' | 'prompt' | 'tool' | 'note';
 
 export interface ISessionSection {
     /** Stable across reductions of the same events, so React keys do not churn. */
@@ -331,6 +352,10 @@ const APPENDS: Record<string, SessionSectionKind> = {
     text: 'message',
 };
 
+/** The identity a section's key is built from: the topic's token, else the engine's own counter. */
+const idOf = (event: ISessionEvent, fallback: number): string | number =>
+    event.cursor ?? event.seq ?? fallback;
+
 /**
  * Fold one event into the sections.
  *
@@ -351,6 +376,23 @@ export const sessionSectionsReduce = (
             if (section.kind === 'reasoning' || section.kind === 'message') section.done = true;
         }
     };
+    // The person's own turn, first in the branch list: it is a plain statement of what was asked,
+    // and nothing about it grows or folds.
+    if (event.kind === 'prompt') {
+        const text = textOf(event.payload);
+        if (text === '') return next;
+        collapse();
+        next.push({
+            key: `prompt-${idOf(event, next.length)}`,
+            kind: 'prompt',
+            text,
+            open: true,
+            done: true,
+            startedAt: event.at,
+        });
+        return next;
+    }
+
     const kind = APPENDS[event.kind];
     if (kind) {
         const text = textOf(event.payload);
@@ -362,7 +404,7 @@ export const sessionSectionsReduce = (
         }
         collapse();
         next.push({
-            key: `${kind}-${event.seq ?? next.length}`,
+            key: `${kind}-${idOf(event, next.length)}`,
             kind,
             text,
             open: true,
@@ -376,7 +418,7 @@ export const sessionSectionsReduce = (
         collapse();
         const detail = toolDetailOf(event.payload);
         next.push({
-            key: `tool-${toolCallIdOf(event.payload) ?? event.seq ?? next.length}`,
+            key: `tool-${toolCallIdOf(event.payload) ?? idOf(event, next.length)}`,
             kind: 'tool',
             title: toolNameOf(event.payload) ?? 'tool',
             text: '',
@@ -420,7 +462,7 @@ export const sessionSectionsReduce = (
         }
         collapse();
         next.push({
-            key: `tool-result-${event.seq ?? next.length}`,
+            key: `tool-result-${idOf(event, next.length)}`,
             kind: 'note',
             title: 'tool result',
             text: renderOf(event.payload) ?? '',
@@ -442,7 +484,7 @@ export const sessionSectionsReduce = (
         if (answer !== '') {
             collapse();
             next.push({
-                key: `message-${event.seq ?? next.length}`,
+                key: `message-${idOf(event, next.length)}`,
                 kind: 'message',
                 text: answer,
                 open: true,
@@ -459,7 +501,7 @@ export const sessionSectionsReduce = (
         if (text === '' && !notable) return next;
         collapse();
         next.push({
-            key: `status-${event.seq ?? next.length}`,
+            key: `status-${idOf(event, next.length)}`,
             kind: 'note',
             title: typeof state === 'string' ? state : 'status',
             text,
@@ -474,7 +516,7 @@ export const sessionSectionsReduce = (
     // went quiet exactly where the engine reported something it did not model.
     collapse();
     next.push({
-        key: `${event.kind}-${event.seq ?? next.length}`,
+        key: `${event.kind}-${idOf(event, next.length)}`,
         kind: 'note',
         title: event.kind,
         text: noteTextOf(event.payload),
@@ -494,26 +536,80 @@ export const sessionSectionsOf = (
 /**
  * Append a frame's events to the ones already read, dropping an event that arrived twice (`@@T-822`).
  *
- * A page reads a tail and then a subscription, and the two can overlap: the same `seq` delivered
+ * A page reads a tail and then a subscription, and the two can overlap: the same record delivered
  * again becomes a second section carrying the same React key, which the browser reports as a
- * duplicate and may render twice or drop. The topic's order is the only identity an event has —
- * without a `seq` a repeat cannot be told from a twin, so such an event is kept.
+ * duplicate and may render twice or drop. The identity is the topic's token when the reader
+ * stamped one, and the engine's own `seq` only as a fallback — a second run of a session repeats
+ * the first one's numbers, so a merge on `seq` alone swallowed every event after the first prompt.
+ * An event carrying neither cannot be told from a twin, and is kept (`@@T-822`, `@@D-1054`).
  */
 export const sessionEventsMerge = (
     current: readonly ISessionEvent[],
     incoming: readonly ISessionEvent[],
 ): ISessionEvent[] => {
-    const seen = new Set<number>();
-    for (const event of current) if (event.seq !== undefined) seen.add(event.seq);
+    const identity = (event: ISessionEvent): string | undefined =>
+        event.cursor !== undefined
+            ? `c:${event.cursor}`
+            : event.seq !== undefined
+              ? `s:${event.seq}`
+              : undefined;
+    const seen = new Set<string>();
+    for (const event of current) {
+        const key = identity(event);
+        if (key !== undefined) seen.add(key);
+    }
     const fresh: ISessionEvent[] = [];
     for (const event of incoming) {
-        if (event.seq !== undefined) {
-            if (seen.has(event.seq)) continue;
-            seen.add(event.seq);
+        const key = identity(event);
+        if (key !== undefined) {
+            if (seen.has(key)) continue;
+            seen.add(key);
         }
         fresh.push(event);
     }
     return fresh.length === 0 ? [...current] : [...current, ...fresh];
+};
+
+/** One row of `agent.event.find`, as the trace handler writes it (`@@D-1054`). */
+export interface IRecordedEventRow {
+    sequence?: unknown;
+    kind?: unknown;
+    payloadJSON?: unknown;
+    createdAt?: unknown;
+}
+
+/**
+ * A persisted trace as the events the reducer reads.
+ *
+ * The live feed and the trace are two vocabularies of the same run: the feed carries an object
+ * payload and an epoch-millisecond clock, while the row carries the payload as JSON text and the time
+ * as the column. The mapping keeps the kind and the payload and leaves `seq` out on purpose — the
+ * two counters count different things, and a shared `seq` would make the merge drop a live event as a
+ * repeat of a recorded one.
+ */
+export const sessionEventsRecorded = (rows: readonly IRecordedEventRow[]): ISessionEvent[] => {
+    const events: ISessionEvent[] = [];
+    for (const row of rows) {
+        const kind = typeof row.kind === 'string' ? row.kind : '';
+        if (kind === '') continue;
+        let payload: unknown;
+        if (typeof row.payloadJSON === 'string' && row.payloadJSON.length > 0) {
+            try {
+                payload = JSON.parse(row.payloadJSON);
+            } catch {
+                payload = undefined;
+            }
+        } else if (row.payloadJSON !== null && typeof row.payloadJSON === 'object') {
+            payload = row.payloadJSON;
+        }
+        const at = typeof row.createdAt === 'string' ? Date.parse(row.createdAt) : Number.NaN;
+        events.push({
+            kind,
+            ...(payload === undefined ? {} : {payload}),
+            ...(Number.isFinite(at) ? {at} : {}),
+        });
+    }
+    return events;
 };
 
 /** How many sections carry text the reader can see without expanding a card. */

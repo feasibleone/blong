@@ -19,8 +19,13 @@ import {handler} from '@feasibleone/blong';
  */
 export default handler(context => {
     const {group} = context.lib;
-    const {agentSessionAdd, agentSessionMetricEdit, agentSessionEdit, agentTelemetryInsert} =
-        context.handler;
+    const {
+        agentSessionAdd,
+        agentSessionMetricEdit,
+        agentSessionEdit,
+        agentTelemetryInsert,
+        agentEventAdd,
+    } = context.handler;
 
     /** The markdown a message carries: a table, a diagram and two fences. */
     const markdown = [
@@ -169,7 +174,10 @@ export default handler(context => {
                         said(7, 'tool', {
                             toolName: 'bash',
                             toolCallId: 'call-3',
-                            arguments: {command: 'git diff --check', description: 'Check whitespace'},
+                            arguments: {
+                                command: 'git diff --check',
+                                description: 'Check whitespace',
+                            },
                         }),
                         said(8, 'tool-result', {
                             toolName: 'bash',
@@ -191,7 +199,9 @@ export default handler(context => {
                             toolCallId: 'call-4',
                             durationMs: 69,
                             success: true,
-                            result: {content: 'const sessionId = randomUUID();\nreturn sessionId;\n'},
+                            result: {
+                                content: 'const sessionId = randomUUID();\nreturn sessionId;\n',
+                            },
                         }),
                         // The human-in-the-loop beat: the turn stops and asks, and a second status
                         // opens the turn that answered.
@@ -276,13 +286,63 @@ export default handler(context => {
                                 turnCount: 2,
                                 messageTokens: 420,
                                 toolCount: 3,
-                                tools: {bash: {count: 2, durationMs: 620}, edit: {count: 1, durationMs: 180}},
+                                tools: {
+                                    bash: {count: 2, durationMs: 620},
+                                    edit: {count: 1, durationMs: 180},
+                                },
                                 lastEventAt: at + 600,
                             },
                         },
                         $meta,
                     );
-                    return {sessionId};
+
+                    // A second session with no telemetry at all: its trace is the only record, which
+                    // is what a run leaves when its feed ended with the process that wrote it
+                    // (`@@D-1054`). The page has to draw it from `agent.event.find`.
+                    const recordedId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: recordedId,
+                            ticketId: `T-${recordedId.slice(0, 8)}`,
+                            ticketTitle: 'Recorded only',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sim',
+                            engineMode: 'native',
+                            modelName: 'sim',
+                            workerId: 'ui-test',
+                            workspacePath: '/var/lib/blong/workspaces',
+                        },
+                        $meta,
+                    );
+                    const trace = async (
+                        sequence: number,
+                        kind: string,
+                        payload: unknown,
+                    ): Promise<void> => {
+                        await agentEventAdd(
+                            {
+                                eventId: randomUUID(),
+                                sessionId: recordedId,
+                                sequence,
+                                kind,
+                                payloadJSON: JSON.stringify(payload),
+                            },
+                            $meta,
+                        );
+                    };
+                    await trace(1, 'tool', {
+                        toolName: 'bash',
+                        toolCallId: 'recorded-1',
+                        arguments: {command: 'git status'},
+                    });
+                    await trace(2, 'tool-result', {
+                        toolCallId: 'recorded-1',
+                        success: true,
+                        result: {content: 'nothing to commit, working tree clean'},
+                    });
+                    await trace(3, 'text', {text: 'The working tree is clean.'});
+                    return {sessionId, recordedId};
                 },
             ]),
     };

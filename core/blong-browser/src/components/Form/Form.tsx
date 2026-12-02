@@ -125,6 +125,13 @@ export interface IFormProps {
      * Set after the first run; undefined means no report has been run yet.
      */
     reportParams?: Record<string, unknown>;
+    /**
+     * Whether the browse page's detail panel is folded away (`@@D-1058`).
+     *
+     * The Editor owns the toolbar button and this component owns the context the Deck reads, so the
+     * flag is a prop here and a context field there.
+     */
+    detailHidden?: boolean;
 }
 
 export function Form({
@@ -153,6 +160,7 @@ export function Form({
     editorLayout,
     reportMode,
     reportParams,
+    detailHidden,
 }: IFormProps) {
     const fallbackId = useId();
     const formId = id ?? fallbackId;
@@ -309,6 +317,7 @@ export function Form({
             methods,
             onFieldChange,
             editors,
+            detailHidden,
         }),
         [
             effectiveSchema,
@@ -327,6 +336,7 @@ export function Form({
             control,
             getValues,
             setValue,
+            detailHidden,
         ],
     );
 

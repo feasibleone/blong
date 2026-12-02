@@ -33,7 +33,10 @@ const events: ISessionEvent[] = [
 
 t.test('each cell is what the events say', async t => {
     const header = sessionHeaderOf(events, {now: 4_000});
-    t.equal(header.turns, 1, 'one call that opened is one turn');
+    // Two model responses, not one call: the words before the tools are one turn, and the words
+    // after the last result are the next — which is how a native run's turns are counted, since it
+    // reports no status per call (`@@D-1055`).
+    t.equal(header.turns, 2, 'a run opened, and the answer after the tools is a second turn');
     t.equal(header.tokensOut, 3, 'twelve characters of message are three tokens');
     t.equal(header.contextLength, 3, 'and the context is what was seen');
     t.equal(header.tools.length, 2, 'both tools are counted');
@@ -109,7 +112,12 @@ t.test('a stream with nothing to count is marked unreported, not zero', async t 
     const silent = sessionHeaderOf([
         {seq: 1, kind: 'status', payload: {state: 'running', mode: 'native'}, at: 1_000},
         {seq: 2, kind: 'tool', payload: {toolName: 'create', toolCallId: 'c1'}, at: 1_010},
-        {seq: 3, kind: 'tool-result', payload: {toolCallId: 'c1', toolName: 'create', durationMs: 77}, at: 1_020},
+        {
+            seq: 3,
+            kind: 'tool-result',
+            payload: {toolCallId: 'c1', toolName: 'create', durationMs: 77},
+            at: 1_020,
+        },
     ]);
     t.equal(silent.tokensOut, 0, 'nothing was estimated');
     t.equal(silent.tokensReported, false, 'and the header says so rather than claiming zero');

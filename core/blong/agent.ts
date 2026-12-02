@@ -195,11 +195,16 @@ export interface IAgentSessionRequest {
  * `reasoning` is a delta of the model's thinking, `message` a delta of what it says, `tool` a call
  * starting, `tool-result` what came back, `status` a change of state, and `note` a step the realm or
  * the engine took that has no other shape.
+ *
+ * `prompt` is the person's own turn. It is not the engine's to report — the realm writes it — but it
+ * belongs to the same feed, because a transcript that shows only what the engine answered cannot say
+ * what a follow-up was answering (`@@D-1054`).
  */
 export type AgentTelemetryKind =
     | 'status'
     | 'reasoning'
     | 'message'
+    | 'prompt'
     | 'tool'
     | 'tool-result'
     | 'note';

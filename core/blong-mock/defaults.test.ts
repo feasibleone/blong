@@ -84,6 +84,52 @@ test('withDefaults', t => {
         t.end();
     });
 
+    // ── The detail panel: on unless the model says otherwise ─────────────────
+
+    t.test('a browse page shows a detail panel and a card for it', t => {
+        const result = withDefaults({subject: 'catalog', object: 'item'});
+        t.equal(result.browser.detail, true, 'the panel is the default');
+        t.ok(result.cards.detail, 'and its card exists for the layout to name');
+        const browse = result.layouts.browse as {panels: Array<{cards: string[]}>};
+        t.same(
+            browse.panels.map(panel => panel.cards[0]),
+            ['browse', 'detail'],
+            'beside the table',
+        );
+        t.end();
+    });
+
+    t.test('a model that says detail: false gets no panel and no card', t => {
+        const result = withDefaults({
+            subject: 'catalog',
+            object: 'item',
+            browser: {detail: false},
+        });
+        t.equal(result.browser.detail, false);
+        t.equal(result.cards.detail, undefined, 'nothing for the Editor to draw or fold');
+        const browse = result.layouts.browse as {panels: Array<{cards: string[]; size: number}>};
+        t.equal(browse.panels.length, 1, 'and the table has the whole page');
+        t.same(browse.panels[0]?.cards, ['browse']);
+        t.equal(browse.panels[0]?.size, 100);
+        t.end();
+    });
+
+    t.test('a navigator keeps its panel when the detail panel is off', t => {
+        const result = withDefaults({
+            subject: 'sport',
+            object: 'discipline',
+            parent: {object: 'sport', field: 'sportId'},
+            browser: {detail: false},
+        });
+        const browse = result.layouts.browse as {panels: Array<{cards: string[]}>};
+        t.same(
+            browse.panels.map(panel => panel.cards[0]),
+            ['navigator', 'browse'],
+            'the tree stays, the detail panel does not',
+        );
+        t.end();
+    });
+
     t.test('derives the navigator, the cascade and the tree from a parent', t => {
         const result = withDefaults({
             subject: 'sport',

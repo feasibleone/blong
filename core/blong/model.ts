@@ -131,6 +131,15 @@ export interface IBrowserConfig {
      * `modelWarnings()`).
      */
     sort?: IModelSort | false;
+    /**
+     * Whether the browse page carries a detail panel.
+     *
+     * Visible by default, with a toolbar button that folds it away — a list and one record of it
+     * side by side is the master-detail view most pages are for. A page whose rows open a screen of
+     * their own has nothing to show in a panel, so `false` drops the panel *and* the button rather
+     * than offering a control that toggles an emptiness (`@@D-1058`).
+     */
+    detail?: boolean;
 }
 
 export interface IBrowserConfigOptional {

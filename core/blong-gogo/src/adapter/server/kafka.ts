@@ -387,6 +387,7 @@ export default adapter<IConfig>(() => {
         config: ResolvedConfig,
         logicalTopic: string,
         message: {value: string; key?: string | null; partition?: number; headers?: IKafkaHeader[]},
+        options: {timeoutMs?: number} = {},
     ): Promise<{topic: string; partition: number; offset: number}> => {
         const {spec, producer, kept} = await producerFor(config, logicalTopic);
         const connection = {...config.connection, ...spec.config} as KafkaProducerConfig;
@@ -398,7 +399,13 @@ export default adapter<IConfig>(() => {
                     topic: brokerTopicOf(config, logicalTopic),
                     ...message,
                 },
-                {producer},
+                // The caller's budget travels with the send: a batch a page is waiting for asks
+                // for two seconds, and a default of ten is the difference between a frame on
+                // screen and a turn that stalls on a broker nobody is reading (`@@F-884`).
+                {
+                    ...(options.timeoutMs === undefined ? {} : {timeoutMs: options.timeoutMs}),
+                    producer,
+                },
             );
             return {...sent, topic: logicalTopic};
         } finally {
@@ -993,15 +1000,20 @@ export default adapter<IConfig>(() => {
                 // producer is a connection and a telemetry batch must not pay for one per message
                 // (`@@D-1035`). `stop()` flushes and closes it with the streams.
                 const names = namesOf(params.topic);
-                const sent = await produceTo(config, names.logical, {
-                    value:
-                        typeof params.value === 'string'
-                            ? params.value
-                            : JSON.stringify(params.value ?? null),
-                    key: params.key as string | null | undefined,
-                    partition: params.partition as number | undefined,
-                    headers: headersOf(params.headers),
-                });
+                const sent = await produceTo(
+                    config,
+                    names.logical,
+                    {
+                        value:
+                            typeof params.value === 'string'
+                                ? params.value
+                                : JSON.stringify(params.value ?? null),
+                        key: params.key as string | null | undefined,
+                        partition: params.partition as number | undefined,
+                        headers: headersOf(params.headers),
+                    },
+                    {timeoutMs: params.timeoutMs as number | undefined},
+                );
                 return sent;
             }
             throw new Error(`Unknown kafka operation: ${object}.${operation}`);

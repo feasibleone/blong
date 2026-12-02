@@ -30,7 +30,11 @@ test('every error the realm declares keeps its status code', async t => {
     t.equal(codes.agentTaskUnavailable, 503);
     t.equal(codes.agentStepLimitReached, 429);
     t.equal(codes.agentCommandDisabled, 403, 'a switched-off capability is not a server fault');
-    t.equal(Object.keys(declared).length, 14, 'all fourteen survived the move');
+    // A session nobody can start is the caller's configuration mistake, not the server's fault.
+    t.equal(codes.agentEngineAccountMissing, 400);
+    t.equal(codes.agentSessionRunning, 409, 'a second prompt waits rather than racing the first');
+    t.equal(codes.agentSessionNotFailed, 409, 'only a failed session has a turn to retry');
+    t.equal(Object.keys(declared).length, 17, 'every declared error survived the move');
     t.end();
 });
 

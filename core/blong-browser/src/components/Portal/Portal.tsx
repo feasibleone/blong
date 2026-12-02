@@ -20,6 +20,7 @@ import {feedbackAttributes, portalFeedbackId} from '../../feedback/ids.js';
 import {useFeedbackActive} from '../../feedback/useFeedbackTarget.js';
 import {usePortal} from '../../hooks/usePortal.js';
 import {useTranslate} from '../../hooks/useText.js';
+import {normalizeMethodId} from '../../lib/permission.js';
 import testid from '../../lib/testid.js';
 import {invalidateDropdowns} from '../../model/dropdownRegistry.js';
 import {useAppStore} from '../../state/appStore.js';
@@ -70,9 +71,6 @@ class TabErrorBoundary extends React.Component<
  * a missing grant into an error dialog after a click.
  */
 type IAllowed = (permission: string | undefined) => boolean;
-
-/** The method id the gateway authorizes: lower case, dots removed. */
-const normalizeMethodId = (name: string): string => name.toLowerCase().replaceAll('.', '');
 
 async function buildMenuModel(
     items: IMenuItem[] | undefined,

@@ -22,17 +22,29 @@ content-type: application/json
 
 {"params": {"workerId": "host-local", "engineAccount": "local"}}
 
+### Start a session from a prompt — what the New page's composer calls
+POST {{base}}/agent/session/start
+content-type: application/json
+
+{"params": {"prompt": "List the workspace and say what it is.", "engineAccount": "local"}}
+
 ### What the realm recorded for a session
 POST {{base}}/agent/session/get
 content-type: application/json
 
 {"params": {"sessionId": "00000000-0000-0000-0000-000000000000"}}
 
-### Run it, when the claim was made separately
+### Run it, when the claim was made separately — a `prompt` continues an existing session
 POST {{base}}/agent/session/run
 content-type: application/json
 
 {"params": {"sessionId": "00000000-0000-0000-0000-000000000000", "workerId": "host-local"}}
+
+### Continue a session from a prompt — what the Open page's composer calls; it answers at once
+POST {{base}}/agent/session/prompt
+content-type: application/json
+
+{"params": {"sessionId": "00000000-0000-0000-0000-000000000000", "prompt": "What changed?"}}
 
 ### Answer the question it parked on
 POST {{base}}/agent/answer/receive

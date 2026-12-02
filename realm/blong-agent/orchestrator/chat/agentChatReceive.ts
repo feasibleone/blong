@@ -22,7 +22,7 @@ import {agentHistory} from '../tools.ts';
  */
 export interface IAgentChatReceiveResult {
     /** `answered` when the run produced a reply, `asked` when a persona pick went out, `command`. */
-    status: 'answered' | 'asked' | 'command'
+    status: 'answered' | 'asked' | 'command';
     sessionId?: string;
     personaKey?: string;
     message?: string;
@@ -55,7 +55,11 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
  * be read back — a colon in the prompt id shifted every field after it and the click answered a prompt
  * nobody was waiting for (`@@F-671`).
  */
-export const pickPromptId = (inbound: {platform: string; account?: string; conversationId: string}): string =>
+export const pickPromptId = (inbound: {
+    platform: string;
+    account?: string;
+    conversationId: string;
+}): string =>
     `pickpersona${createHash('sha1').update(channelKeyOf(inbound)).digest('hex').slice(0, 24)}`;
 
 /** A persona's tool list, as the run wants it: names, with a broken JSON meaning none rather than all. */
@@ -125,9 +129,23 @@ export default handler(
             const command = /^\/([a-z]+)\s*(.*)$/i.exec(text);
             if (command) {
                 const handled = await runCommand(
-                    {port, settings, agentPersonaFind, agentSessionEdit, agentSessionFind, agentEventFind, agentCheckpointLastGet},
+                    {
+                        port,
+                        settings,
+                        agentPersonaFind,
+                        agentSessionEdit,
+                        agentSessionFind,
+                        agentEventFind,
+                        agentCheckpointLastGet,
+                    },
                     inbound,
-                    {persona, channelKey, channel, verb: command[1].toLowerCase(), argument: command[2].trim()},
+                    {
+                        persona,
+                        channelKey,
+                        channel,
+                        verb: command[1].toLowerCase(),
+                        argument: command[2].trim(),
+                    },
                     $meta,
                 );
                 if (handled) return handled;
@@ -172,6 +190,9 @@ export default handler(
                     sessionId,
                     workerId: thisHost(),
                     prompt: text,
+                    // The turn was written into a checkpoint above — a cold answer has to find it —
+                    // so the loop must not append the same words a second time (`@@D-1054`).
+                    promptRecorded: true,
                     ...(persona.instructions && {instructions: persona.instructions}),
                     // A persona that lists no tool is offered none, so the model cannot park the
                     // conversation on a question nobody is waiting to answer.
@@ -242,10 +263,9 @@ const personaOfBoundChannel = async (
     $meta: IMeta,
 ): Promise<IPersona | undefined> => {
     if (channel?.bindingKind !== 'persona' || !channel.bindingKey) return undefined;
-    const found = (await agentPersonaFind(
-        {personaKey: channel.bindingKey, limit: 1},
-        $meta,
-    )) as {personas?: IPersona[]};
+    const found = (await agentPersonaFind({personaKey: channel.bindingKey, limit: 1}, $meta)) as {
+        personas?: IPersona[];
+    };
     const persona = found.personas?.[0];
     return persona?.personaKey ? persona : undefined;
 };
@@ -480,9 +500,10 @@ const runCommand = async (
         const personas = (found.personas ?? []).filter(candidate => candidate.personaKey);
         if (!argument)
             return say(
-                ['Available personas:', ...personas.map(one => `- ${one.personaKey}: ${one.title}`)].join(
-                    '\n',
-                ),
+                [
+                    'Available personas:',
+                    ...personas.map(one => `- ${one.personaKey}: ${one.title}`),
+                ].join('\n'),
             );
         const picked = personas.find(candidate => candidate.personaKey === argument);
         if (!picked) return say(`No such persona: ${argument}. Try /persona for the list.`);
@@ -494,7 +515,9 @@ const runCommand = async (
                 $meta,
             );
         }
-        return say(`This channel now talks to ${picked.title ?? argument}.`, {personaKey: argument});
+        return say(`This channel now talks to ${picked.title ?? argument}.`, {
+            personaKey: argument,
+        });
     }
     if (verb === 'stats') {
         const session = await open();
@@ -530,7 +553,9 @@ const statsText = (
         if (event.kind === 'tool') {
             let name = 'unknown';
             try {
-                const payload = JSON.parse(String(event.payloadJSON ?? '{}')) as {toolName?: string};
+                const payload = JSON.parse(String(event.payloadJSON ?? '{}')) as {
+                    toolName?: string;
+                };
                 name = payload.toolName ?? name;
             } catch {
                 // A payload that is not JSON is still a call; it just has no name to group under.
@@ -579,7 +604,11 @@ const ask = async (
     settings: IAgentDispatchSettings,
     inbound: IChatInbound,
     $meta: IMeta,
-    prompt: {promptId: string; text: string; options?: Array<{value: string; label: string; description?: string}>},
+    prompt: {
+        promptId: string;
+        text: string;
+        options?: Array<{value: string; label: string; description?: string}>;
+    },
 ): Promise<string | undefined> => {
     if (!port.dispatch) return undefined;
     const answered = await port.dispatch(
@@ -635,7 +664,10 @@ const valueOf = (value: unknown): unknown => {
 
 /** The injected handlers this file calls, named so the shapes stay readable. */
 interface Port {
-    find: (params: {personaKey?: string; enabled?: boolean; limit?: number}, $meta: IMeta) => unknown;
+    find: (
+        params: {personaKey?: string; enabled?: boolean; limit?: number},
+        $meta: IMeta,
+    ) => unknown;
     add: (params: Record<string, unknown>, $meta: IMeta) => unknown;
     edit: (params: Record<string, unknown>, $meta: IMeta) => unknown;
     findSession: (params: Record<string, unknown>, $meta: IMeta) => unknown;

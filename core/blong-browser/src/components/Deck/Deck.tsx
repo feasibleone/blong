@@ -140,7 +140,11 @@ const RootDeck = memo(function RootDeck() {
 
     // ── Split layout ───────────────────────────────────────────────────────
     if (layoutType === 'split') {
-        const splitPanels = panels ?? [];
+        // A panel the reader folded away is not drawn at all, which is what gives the table the
+        // width the panel had; the Editor's toolbar button is the only control (`@@D-1058`).
+        const splitPanels = (panels ?? []).filter(
+            panel => !formCtx.detailHidden || !panel.cards.includes('detail'),
+        );
         const splitterLayout = orientation === 'vertical' ? 'vertical' : 'horizontal';
         return (
             <Splitter

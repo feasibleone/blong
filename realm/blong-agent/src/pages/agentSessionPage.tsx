@@ -3,17 +3,20 @@
    the item would be the same string at every position of a table row, which is a worse key than the
    position it replaces. */
 /**
- * agentSessionPage.tsx — the portal's agent sessions page (`@@T-797` … `@@T-800`).
+ * agentSessionPage.tsx — the session transcript and the widget the model pages embed (`@@D-1054`).
  *
- * One page with two views rather than two pages: a list of sessions, and the session that was clicked.
- * Both read the routes the realm already publishes — `agent.session.find` for the list, and
- * `agent.session.watch` for the transcript — so the page is a shell around calls that are tested on
- * their own (`@@T-792` `@@T-793`).
+ * The session screens themselves are generated: `meta/model/agentSessionModel.ts` declares the
+ * browse, new and open pages, and the browse page's table is the list this file used to draw by
+ * hand. What a table cannot draw is the conversation, so this module exports the two halves the
+ * model's New/Open cards mount:
  *
- * The transcript is laid out as the conversation it is: a compact bar that says what the session is
- * and what it has cost, and a single column of events under it — reasoning, tool cards, notes and
- * answers. The numbers a header used to list are in that bar, at a status line's size, because the
- * events are what a person opened the page for.
+ * - `AgentTranscript` — the watch stream, reduced to sections and drawn as the conversation it is;
+ * - `AgentSessionChat` — the transcript plus the composer under it, which starts a session from a
+ *   person's own prompt and continues one with a follow-up.
+ *
+ * Both read the routes the realm already publishes — `agent.session.watch` for the transcript and
+ * `agent.session.get` for the bar's first paint — so nothing here knows whether the session came
+ * from a ticket, a chat channel or the composer.
  *
  * The heavy parts are imported per block, not at the top of the file: markdown is read by
  * `markdownProse`, code is coloured by `markdownCode`, and a diagram is drawn by
@@ -21,7 +24,7 @@
  * session that shows none of them never pays for them (`@@D-991`).
  */
 import {DiagramViewer, useBlong} from '@feasibleone/blong-browser';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import './agentSession/agentSession.css';
 
@@ -35,6 +38,7 @@ import {
 } from './agentSession/sessionMetrics.js';
 import {
     sessionEventsMerge,
+    sessionEventsRecorded,
     sessionSectionsOf,
     type ISessionEvent,
     type ISessionSection,
@@ -78,6 +82,8 @@ interface ISessionRow {
     sessionId: string;
     ticketTitle?: string;
     ticketId?: string;
+    /** How the session was opened: a ticket, a chat channel, a person's prompt, an issue. */
+    source?: string;
     status?: string;
     workerId?: string;
     personaId?: string;
@@ -107,8 +113,6 @@ interface IFeedFrame {
     reachedStart?: boolean;
 }
 
-const STATUSES = ['', 'running', 'awaiting', 'suspended', 'done', 'failed'];
-
 /**
  * What a section is, in the vocabulary a chat component speaks.
  *
@@ -120,6 +124,7 @@ const STATUSES = ['', 'running', 'awaiting', 'suspended', 'done', 'failed'];
 const ROLES: Record<ISessionSection['kind'], string> = {
     message: 'assistant',
     reasoning: 'reasoning',
+    prompt: 'user',
     tool: 'tool',
     note: 'activity',
 };
@@ -128,6 +133,7 @@ const ROLES: Record<ISessionSection['kind'], string> = {
 const ICONS: Record<ISessionSection['kind'], string> = {
     reasoning: 'pi pi-sparkles',
     message: 'pi pi-comment',
+    prompt: 'pi pi-user',
     tool: 'pi pi-wrench',
     note: 'pi pi-info-circle',
 };
@@ -377,6 +383,37 @@ function Message({text}: {text: string}): React.ReactElement {
 }
 
 /**
+ * A change's line counts, coloured the way a diff colours them (`@@D-1058`).
+ *
+ * `toolStatsOf` answers a sentence for every kind of call, and the one it answers for an edit is two
+ * numbers a reader scans for: green for what was added, red for what was removed.
+ */
+function SplitStat({text}: {text: string}): React.ReactElement | null {
+    if (text === '') return null;
+    const match = /^\+(\d+)\s+−(\d+)$/.exec(text.trim());
+    if (!match) return <span className="agent-tools-row-stats">{text}</span>;
+    return (
+        <span className="agent-tools-row-stats">
+            <span className="agent-stat-add">+{match[1]}</span>{' '}
+            <span className="agent-stat-del">−{match[2]}</span>
+        </span>
+    );
+}
+
+/** What a run of calls changed together, summed from what each call said it changed. */
+const changeOf = (calls: readonly ISessionSection[]): {added: number; removed: number} => {
+    let added = 0;
+    let removed = 0;
+    for (const call of calls) {
+        const match = /^\+(\d+)\s+−(\d+)$/.exec(toolStatsOf(call.title, call.detail).trim());
+        if (!match) continue;
+        added += Number(match[1]);
+        removed += Number(match[2]);
+    }
+    return {added, removed};
+};
+
+/**
  * One event of the transcript.
  *
  * The header is the control: a caret that turns, the kind's icon, what the section is and — while it
@@ -473,7 +510,11 @@ function Section({
                         />
                     )}
                     {section.text !== '' &&
-                        (section.kind === 'message' ? (
+                        (section.kind === 'message' || section.kind === 'reasoning' ? (
+                            // A reasoning block is markdown too — models write lists and code in
+                            // their narration — and a page that drew its asterisks and backticks
+                            // literally was showing the source of a paragraph it could render
+                            // (`@@D-1058`).
                             <Message text={section.text} />
                         ) : (
                             <p className="agent-section-text">{section.text}</p>
@@ -504,13 +545,22 @@ function ToolRun({
     onToggle,
     latest,
     workspace,
+    now,
 }: {
     run: Extract<SessionRow, {kind: 'tools'}>;
     open: boolean;
     onToggle: () => void;
     latest: boolean;
     workspace?: string;
+    /** The clock a run that has not answered is measured against, which the page ticks. */
+    now: number;
 }): React.ReactElement {
+    const startedAt = run.calls[0]?.startedAt;
+    const change = changeOf(run.calls);
+    const duration =
+        run.done === false && startedAt !== undefined
+            ? Math.max(0, now - startedAt)
+            : run.durationMs;
     return (
         <section
             className="agent-section agent-tools"
@@ -536,7 +586,15 @@ function ToolRun({
                             .join(' · ')}
                     </span>
                 )}
-                <Elapsed ms={run.durationMs} />
+                {/* A run of edits says what the whole run changed, not only what its last call did. */}
+                <SplitStat
+                    text={
+                        change.added === 0 && change.removed === 0
+                            ? ''
+                            : `+${change.added} −${change.removed}`
+                    }
+                />
+                <Elapsed ms={duration} />
             </button>
             {open && (
                 <div className="agent-section-body">
@@ -544,6 +602,7 @@ function ToolRun({
                         <ToolCallRow
                             call={call}
                             key={call.key}
+                            now={now}
                             workspace={workspace}
                         />
                     ))}
@@ -615,19 +674,50 @@ function Diff({text}: {text: string}): React.ReactElement {
 function ToolCallRow({
     call,
     workspace,
+    latest,
+    active,
+    now,
+    icon,
 }: {
     call: ISessionSection;
     workspace?: string;
+    /** Whether this is the newest row of the transcript, which is the one that stays open. */
+    latest?: boolean;
+    /** Whether the session is still running, which is the only time a row opens on its own. */
+    active?: boolean;
+    /** The clock a call that has not answered is measured against, which the page ticks. */
+    now: number;
+    /**
+     * Whether the row stands on its own and carries the tool icon.
+     *
+     * A call inside a run sits under a header that already shows the wrench, so repeating it on every
+     * row would be one icon per line; a call that *is* the section needs it, or it lines up with
+     * nothing (`@@D-1058`).
+     */
+    icon?: boolean;
 }): React.ReactElement {
-    const [open, setOpen] = useState(false);
+    // The newest row is shown open *while the session runs* — a call that just started is the only
+    // thing happening. Once the run has settled nothing opens by itself: the page then reads as a
+    // record, and a record that unfolds a file on open buries the answer a reader came for. The
+    // moment a person folds or unfolds a card, their choice wins, which is why the state is
+    // "touched" rather than "open".
+    const [touched, setTouched] = useState(false);
+    const [chosen, setChosen] = useState(false);
+    const open = touched ? chosen : latest === true && active === true;
     const detail = call.detail;
     const kind = toolKindOf(call.title);
     const stats = toolStatsOf(call.title, detail);
+    // A call that has not answered has no duration to read, so its time is "how long it has been
+    // going" — measured against the transcript's clock, which ticks while the run does (`@@D-1056`).
     const duration =
-        call.durationMs ??
-        (call.startedAt !== undefined && call.endedAt !== undefined
-            ? call.endedAt - call.startedAt
-            : undefined);
+        call.done === false
+            ? call.startedAt === undefined
+                ? undefined
+                : Math.max(0, now - call.startedAt)
+            : (call.durationMs ??
+              (call.startedAt !== undefined && call.endedAt !== undefined
+                  ? call.endedAt - call.startedAt
+                  : undefined));
     // A call whose payload the page understood never falls back to its raw result (`@@T-827`): the
     // runtime's answer for a silent command is a JSON envelope, and a reader who asked for
     // `sleep 15` was shown `{"content":"\n", "detailedContent":…}` under it.
@@ -753,16 +843,18 @@ function ToolCallRow({
         >
             <button
                 className="agent-tools-row-head"
-                onClick={() => setOpen(current => !current)}
+                onClick={() => {
+                    setTouched(true);
+                    setChosen(!open);
+                }}
                 type="button"
             >
                 <i className={`agent-caret pi ${open ? 'pi-angle-down' : 'pi-angle-right'}`} />
+                {icon === true && <i className="agent-icon pi pi-wrench" />}
                 <span className="agent-tools-row-name">{call.title ?? 'tool'}</span>
                 <span className="agent-tools-row-command">{summaryOf(call, workspace)}</span>
                 <ExitPill detail={detail} />
-                {stats !== '' && kind !== 'shell' && (
-                    <span className="agent-tools-row-stats">{stats}</span>
-                )}
+                {stats !== '' && kind !== 'shell' && <SplitStat text={stats} />}
                 <Elapsed ms={duration} />
             </button>
             {open && <div className="agent-tools-row-body">{body}</div>}
@@ -826,7 +918,9 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
                 {row?.status ?? 'unknown'}
             </span>
             {row?.workerId !== undefined && <span className="agent-pill">{row.workerId}</span>}
-            {row?.modelName !== undefined && <span className="agent-pill">{row.modelName}</span>}
+            {/* A session whose account names no model has nothing to say here, and an empty pill
+                is a gap a reader reads as a bug in the page rather than in the record. */}
+            {row?.modelName ? <span className="agent-pill">{row.modelName}</span> : null}
             <span className="agent-pill">{since(row?.lastActivityAt ?? row?.updatedAt)}</span>
             <dl className="agent-metrics">
                 {cells.map(cell => (
@@ -843,14 +937,69 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
     );
 }
 
-/** The transcript of one session, streamed while it is open. */
-function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): React.ReactElement {
+/** A person's own turn: what they asked, said before the answer (`@@D-1056`). */
+function PromptSection({text}: {text: string}): React.ReactElement {
+    return (
+        <section
+            className="agent-section agent-section-prompt"
+            data-kind="prompt"
+            data-role="user"
+        >
+            <div className="agent-section-head">
+                <i className="agent-icon pi pi-user" />
+                <span className="agent-section-title">you</span>
+            </div>
+            <div className="agent-section-body">
+                <p className="agent-section-text">{text}</p>
+            </div>
+        </section>
+    );
+}
+
+/**
+ * The transcript of one session, streamed while it is open (`@@D-1054`).
+ *
+ * Exported because the model's New and Open pages embed it: the page that used to own it is
+ * generated now and the chat widget is what it renders. `onStatus` reports the state the events
+ * imply, so the composer beside it can hold Send while a run is in flight.
+ */
+export function AgentTranscript({
+    sessionId,
+    row,
+    onStatus,
+}: {
+    sessionId: string;
+    row?: ISessionRow;
+    onStatus?: (status: string | undefined) => void;
+}): React.ReactElement {
     const {handler} = useBlong();
     const call = handler as unknown as Record<string, ICall | undefined>;
-    const sessionId = row.sessionId;
     const [events, setEvents] = useState<ISessionEvent[]>([]);
     const [stream, setStream] = useState<{open: boolean; end?: string}>({open: false});
+    /**
+     * Where what is on screen came from.
+     *
+     * `telemetry` is the live feed — reasoning deltas, timings, token usage. `recorded` is the
+     * session's own trace (`agent.event.find`), which is all that is left when the feed itself is
+     * gone: a process-local ring that ended with its process, or a topic whose tail no longer holds
+     * the run. A session row must never open on an empty page while its trace still exists
+     * (`@@D-1054`).
+     */
+    const [source, setSource] = useState<'telemetry' | 'recorded'>('telemetry');
     const [error, setError] = useState<string | undefined>(undefined);
+    /**
+     * A status the session's own row reported, which the feed could not.
+     *
+     * An engine that fails before it reports anything — a provider answering 400, a runtime that
+     * drops the socket — leaves the row `failed` and the feed with no event to say so, so a page
+     * that trusted the feed alone showed a dead run as a running one forever (`@@D-1056`).
+     */
+    const [settled, setSettled] = useState<string | undefined>(undefined);
+    /** The clock a running call is measured against, so its elapsed time moves while it runs. */
+    const [now, setNow] = useState(() => Date.now());
+    // The latest count, read by the fallback timer without making the effect depend on it.
+    const eventCountRef = useRef(0);
+    eventCountRef.current = events.length;
     // What this reader has opened or closed, over what the reducer opened: a person who expands an
     // old card keeps it expanded while new events arrive, and the newest stays open until they say
     // otherwise.
@@ -858,65 +1007,336 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
     // The cursor the stream resumes from: a reconnect asks for what it has not rendered, and the
     // server's own tail arithmetic decides what "the start" means (`@@T-793`).
     const cursorRef = useRef<string | undefined>(undefined);
+    // The state the events imply, read by the reconnect loop without making it restart on every
+    // status change.
+    const liveStatusRef = useRef<string | undefined>(row?.status);
+    // The scroll anchor: a transcript that keeps its reader at the bottom while they were at the
+    // bottom, and leaves them where they scrolled to when they were not.
+    const scrollRef = useRef<HTMLDivElement | null>(null);
+    const stickRef = useRef(true);
+    /** The last scroll position seen, so a scroll that moved up can be told from one that followed. */
+    const lastTopRef = useRef(0);
     const sections = useMemo(() => sessionSectionsOf(events), [events]);
     // Grouped for display only: the sections stay the list the reducer produced, so what the page
     // shows and what a test reduces are the same thing seen two ways (`@@T-798`).
     const rows = useMemo(() => sessionRowsOf(sections), [sections]);
 
+    /**
+     * The state the transcript implies, when the engine reported one.
+     *
+     * A session a person started has no ticket to release, so the row is not moved by a release:
+     * the engine's own `status` events are what say a turn began or ended (`@@D-1054`). The row's
+     * value is the fallback, for a session whose feed has not reported anything yet.
+     */
+    const liveStatus = useMemo(() => {
+        // The record outranks the feed: a run that died before reporting anything is a failure the
+        // row knows about and the events do not (`@@D-1057`).
+        if (settled !== undefined) return settled;
+        let fromEvents: string | undefined;
+        for (let index = events.length - 1; index >= 0; index -= 1) {
+            const event = events[index]!;
+            if (event.kind !== 'status') continue;
+            const state = (event.payload as {state?: string} | undefined)?.state;
+            if (state === 'running') fromEvents = 'running';
+            else if (state === 'finished') fromEvents = 'done';
+            else if (state === 'failed') fromEvents = 'failed';
+            else if (state === 'awaiting') fromEvents = 'awaiting';
+            if (fromEvents !== undefined) break;
+        }
+        // A feed whose last word is `running` describes a run that may have died before it could say
+        // otherwise, and only the row knows that; so the row wins over that one word.
+        if (fromEvents === 'running' && (row?.status === 'done' || row?.status === 'failed'))
+            return row.status;
+        return fromEvents ?? row?.status;
+    }, [events, row?.status, settled]);
+
+    /**
+     * The reason a run failed, read from its trace.
+     *
+     * The feed carries nothing when the engine throws — the failure is written to `agent_event` by the
+     * detached run — so a page that only watched the feed showed a session that stopped for no stated
+     * reason (`@@T-854`). One read when the status turns `failed` is enough: a failure is not a
+     * stream.
+     */
     useEffect(() => {
-        const controller = new AbortController();
+        if (liveStatus !== 'failed') return undefined;
         let cancelled = false;
         void (async () => {
             try {
-                const frames = (await call['agent.session.watch']?.(
-                    {sessionId, tail: 500},
-                    {stream: 'binary', abort: controller.signal},
-                )) as AsyncIterable<IFeedFrame> | undefined;
-                if (!frames) {
-                    setError('the session stream is not available in this build');
-                    return;
+                const found = (await call['agent.event.find']?.({sessionId, limit: 500}, {})) as
+                    | {events?: Array<Record<string, unknown>>}
+                    | undefined;
+                const rows = found?.events ?? [];
+                const failure = [...rows]
+                    .reverse()
+                    .find(row => String(row.kind ?? '') === 'failed');
+                if (!failure || cancelled) return;
+                const [event] = sessionEventsRecorded([failure]);
+                if (!event) return;
+                setEvents(current => sessionEventsMerge(current, [event]));
+            } catch {
+                // A trace this build cannot read leaves the status pill to say what happened.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [call, sessionId, liveStatus]);
+
+    /**
+     * Ask the row whether the run is still alive, once every ten seconds.
+     *
+     * Cheaper than a websocket for the one question the feed cannot answer, and the only thing that
+     * distinguishes a slow step from a dead engine when neither reports (`@@D-1056`).
+     */
+    useEffect(() => {
+        if (liveStatus !== 'running' && liveStatus !== 'claimed' && liveStatus !== 'awaiting')
+            return undefined;
+        const timer = setInterval(() => {
+            void (async () => {
+                try {
+                    const found = (await call['agent.session.get']?.({sessionId}, {})) as
+                        | {session?: {status?: string}}
+                        | undefined;
+                    const status = found?.session?.status;
+                    if (status === undefined || status === liveStatus) return;
+                    // A retry moves the row back to `running`, and the page has to follow it out of
+                    // the failure it was showing (`@@D-1057`).
+                    setSettled(status === 'running' ? undefined : status);
+                } catch {
+                    // A read that failed says nothing about the run; the next tick asks again.
                 }
-                setStream({open: true});
-                for await (const frame of frames) {
+            })();
+        }, 10_000);
+        return () => clearInterval(timer);
+    }, [call, sessionId, liveStatus]);
+
+    // The clock behind a running call's elapsed time: five seconds is fine for a number a reader
+    // watches while it works, and a settled session does not tick at all.
+    useEffect(() => {
+        if (liveStatus !== 'running') return undefined;
+        const timer = setInterval(() => setNow(Date.now()), 5_000);
+        return () => clearInterval(timer);
+    }, [liveStatus]);
+    useEffect(() => {
+        onStatus?.(liveStatus);
+    }, [liveStatus, onStatus]);
+    liveStatusRef.current = liveStatus;
+
+    /**
+     * Keep the newest line in sight.
+     *
+     * A reader who is at the bottom is watching the answer arrive and has to stay there; one who
+     * scrolled up is reading something and must not be dragged back. The test is whether the reader
+     * moved *up*, not how far from the end they are: a transcript that grows under a reader who
+     * never touched it is momentarily "not at the bottom", and scrolling on that distance is how the
+     * page gave up on following after the first batch.
+     *
+     * A page that opens a session lands at its newest line — the end of the conversation the reader
+     * came to see — so the stick starts on and the scroll is repeated over the next second and a
+     * half: a row grows when its markdown, its diagram or its syntax colouring lands.
+     */
+    useEffect(() => {
+        const element = scrollRef.current;
+        if (!element) return undefined;
+        const toBottom = (): void => {
+            if (stickRef.current) element.scrollTop = element.scrollHeight;
+        };
+        const frame = requestAnimationFrame(toBottom);
+        const soon = setTimeout(toBottom, 120);
+        const later = setTimeout(toBottom, 450);
+        const last = setTimeout(toBottom, 1_500);
+        return () => {
+            cancelAnimationFrame(frame);
+            clearTimeout(soon);
+            clearTimeout(later);
+            clearTimeout(last);
+        };
+    }, [rows.length, sections.length, stream.open]);
+
+    /**
+     * Keep the portal session alive while this page watches (`@@D-1058`).
+     *
+     * A watch is one long request, and the token that authorised it ages on its own schedule: a page
+     * left open on a session stops receiving when the next request it makes is refused, which is a
+     * transcript that simply goes quiet. One cheap authorised call every four minutes restores the
+     * session from its cookie and mints a fresh token, whether the run is working or not.
+     */
+    useEffect(() => {
+        const timer = setInterval(() => {
+            void Promise.resolve(call['auth.session.get']?.({}, {})).catch(() => undefined);
+        }, 240_000);
+        return () => clearInterval(timer);
+    }, [call]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        let cancelled = false;
+        let attempt = 0;
+        /**
+         * Reopen the watch until the session has nothing left to say (`@@T-793`).
+         *
+         * The server ends a watch when its own consumer goes quiet or the broker answers an error,
+         * and a page that took that for the end of the session froze mid-run: the header stopped at
+         * the calls it had and the transcript showed no progress while the agent kept working. The
+         * cursor the reader already holds is the resume — a reopened watch answers the tail and
+         * filters what this page rendered — so the loop is a tail read plus a backoff, and it stops
+         * once an event says the run settled.
+         */
+        // The wait between two attempts, held so the cleanup can end it: a page that leaves while
+        // the loop is between attempts would otherwise keep a timer alive until it fired, and the
+        // loop would sit on a promise nobody settles.
+        let backoff: ReturnType<typeof setTimeout> | undefined;
+        let resume: (() => void) | undefined;
+        const pause = (ms: number): Promise<void> =>
+            new Promise(resolve => {
+                resume = resolve;
+                backoff = setTimeout(() => {
+                    backoff = undefined;
+                    resume = undefined;
+                    resolve();
+                }, ms);
+            });
+        void (async () => {
+            while (!cancelled) {
+                try {
+                    const frames = (await call['agent.session.watch']?.(
+                        {
+                            sessionId,
+                            tail: 500,
+                            ...(cursorRef.current === undefined ? {} : {after: cursorRef.current}),
+                        },
+                        {stream: 'binary', abort: controller.signal},
+                    )) as AsyncIterable<IFeedFrame> | undefined;
+                    if (!frames) {
+                        setError('the session stream is not available in this build');
+                        return;
+                    }
+                    setStream({open: true});
+                    setError(undefined);
+                    attempt = 0;
+                    for await (const frame of frames) {
+                        if (cancelled) return;
+                        if (frame.last !== undefined) cursorRef.current = frame.last;
+                        if (!frame.events || frame.events.length === 0) continue;
+                        // The frame's own token is what makes an event an event: the engine's `seq`
+                        // restarts with every run of a session (`@@D-1056`).
+                        const stamped = frame.events.map(event => ({
+                            ...event,
+                            ...(frame.last === undefined ? {} : {cursor: frame.last}),
+                        }));
+                        setEvents(current => sessionEventsMerge(current, stamped));
+                    }
                     if (cancelled) return;
-                    cursorRef.current = frame.last;
-                    if (!frame.events || frame.events.length === 0) continue;
-                    // A tail and a subscription overlap, and a repeated event becomes a second
-                    // section under one key (`@@T-822`).
-                    setEvents(current => sessionEventsMerge(current, frame.events ?? []));
+                    setStream({open: false, end: 'ended'});
+                } catch (problem) {
+                    if (cancelled) return;
+                    setStream({open: false, end: 'failed'});
+                    setError(String((problem as Error)?.message ?? problem).slice(0, 200));
                 }
-                setStream({open: false, end: 'ended'});
-            } catch (problem) {
-                if (cancelled) return;
-                setStream({open: false, end: 'failed'});
-                setError(String((problem as Error)?.message ?? problem).slice(0, 200));
+                // A settled session is not asked again: its status is known and its tail has been
+                // read. Everything else — running, awaiting, or a status the feed never reported —
+                // is a reason to look again.
+                const settled = ['done', 'failed'].includes(String(liveStatusRef.current ?? ''));
+                if (settled) return;
+                attempt += 1;
+                await pause(Math.min(1_000 * attempt, 5_000));
             }
         })();
         return () => {
             cancelled = true;
             controller.abort();
+            // Ending the wait is what lets the loop resume and see `cancelled`; clearing the timer
+            // first is what stops it from doing so on its own later.
+            if (backoff !== undefined) {
+                clearTimeout(backoff);
+                backoff = undefined;
+            }
+            resume?.();
         };
     }, [call, sessionId]);
+
+    /**
+     * The fallback, when the feed produced nothing (`@@D-1054`).
+     *
+     * A watch that never yields is indistinguishable from a slow one, so the trace is read after a
+     * short grace window and used only if no telemetry arrived. It is coarser — a call, its result
+     * and the answer, without the deltas and timings — but it is the run.
+     */
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            // The feed answered within the grace window: its events are the better transcript, and
+            // the trace is not read at all.
+            if (eventCountRef.current > 0) return;
+            void (async () => {
+                try {
+                    const found = (await call['agent.event.find']?.(
+                        {sessionId, limit: 500},
+                        {},
+                    )) as {events?: Array<Record<string, unknown>>} | undefined;
+                    const recorded = sessionEventsRecorded(
+                        (found?.events ?? []) as Parameters<typeof sessionEventsRecorded>[0],
+                    );
+                    if (recorded.length === 0 || eventCountRef.current > 0) return;
+                    setEvents(recorded);
+                    setSource('recorded');
+                } catch {
+                    // A trace this build cannot read is not an error the page must announce: the
+                    // feed may still answer, and the empty state is the same as before.
+                }
+            })();
+        }, 2_500);
+        return () => clearTimeout(timer);
+    }, [call, sessionId]);
+
+    /** The prompt that opened the session, when a person started it. */
+    const openingPrompt =
+        row?.source === 'prompt' || row?.source === 'issue' ? row?.ticketTitle : undefined;
+    /**
+     * Whether the conversation already says what was asked.
+     *
+     * The run reports the person's turn into the feed and writes it into the trace, so a session this
+     * build recorded opens with it (`@@D-1054`). The row's title is only what a session recorded
+     * before that rule, or a chat session, has — and drawing it beside the prompt event would show
+     * the opening task twice.
+     */
+    const hasPrompt = useMemo(
+        () => sections.some(section => section.kind === 'prompt'),
+        [sections],
+    );
 
     return (
         <div
             className="agent-session-view"
             data-events={events.length}
             data-sections={sections.length}
+            data-source={source}
             data-stream={stream.open ? 'open' : (stream.end ?? 'closed')}
         >
             <StatusBar
                 events={events}
-                row={row}
+                row={row ? {...row, status: liveStatus} : undefined}
             />
-            <div className="agent-transcript">
-                <button
-                    className="agent-back"
-                    onClick={onBack}
-                    type="button"
-                >
-                    ← sessions
-                </button>
+            <div
+                className="agent-transcript"
+                onScroll={() => {
+                    const element = scrollRef.current;
+                    if (!element) return;
+                    const top = element.scrollTop;
+                    const previous = lastTopRef.current;
+                    lastTopRef.current = top;
+                    const atEnd = element.scrollHeight - top - element.clientHeight < 48;
+                    // Following is about intent, not distance: the reader moved up (a real gesture,
+                    // and never something our own scroll can look like), so they are reading; they
+                    // came back to the end, so they are watching again.
+                    if (top < previous - 2) stickRef.current = false;
+                    else if (atEnd) stickRef.current = true;
+                }}
+                ref={scrollRef}
+            >
+                {openingPrompt !== undefined && !hasPrompt && (
+                    <PromptSection text={openingPrompt} />
+                )}
                 {error !== undefined && (
                     <p
                         className="agent-error"
@@ -942,8 +1362,12 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
                                 key={displayRow.key}
                             >
                                 <ToolCallRow
+                                    active={liveStatus === 'running'}
                                     call={displayRow.section}
-                                    workspace={row.workspacePath}
+                                    icon
+                                    latest={latest}
+                                    now={now}
+                                    workspace={row?.workspacePath}
                                 />
                             </section>
                         );
@@ -955,12 +1379,18 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
                                 onToggle={() =>
                                     setToggled(current => ({
                                         ...current,
-                                        [displayRow.key]: !current[displayRow.key],
+                                        [displayRow.key]: !(
+                                            current[displayRow.key] ??
+                                            (latest && liveStatus === 'running')
+                                        ),
                                     }))
                                 }
-                                open={toggled[displayRow.key] ?? false}
+                                open={
+                                    toggled[displayRow.key] ?? (latest && liveStatus === 'running')
+                                }
+                                now={now}
                                 run={displayRow}
-                                workspace={row.workspacePath}
+                                workspace={row?.workspacePath}
                             />
                         );
                     return (
@@ -971,13 +1401,19 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
                                 setToggled(current => ({
                                     ...current,
                                     [displayRow.key]: !(
-                                        current[displayRow.key] ?? displayRow.section.open
+                                        current[displayRow.key] ??
+                                        (latest &&
+                                            displayRow.section.open &&
+                                            liveStatus === 'running')
                                     ),
                                 }))
                             }
-                            open={toggled[displayRow.key] ?? displayRow.section.open}
+                            open={
+                                toggled[displayRow.key] ??
+                                (latest && displayRow.section.open && liveStatus === 'running')
+                            }
                             section={displayRow.section}
-                            workspace={row.workspacePath}
+                            workspace={row?.workspacePath}
                         />
                     );
                 })}
@@ -987,7 +1423,8 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
                  * when the last section is reasoning, which is itself the sign of work in progress —
                  * the rule CopilotKit's message view uses, and the reason it exists.
                  */}
-                {row.status === 'running' &&
+                {source === 'telemetry' &&
+                    liveStatus === 'running' &&
                     sections[sections.length - 1]?.kind !== 'reasoning' && (
                         <span
                             aria-label="working"
@@ -995,82 +1432,225 @@ function SessionView({row, onBack}: {row: ISessionRow; onBack: () => void}): Rea
                             data-testid="agent-cursor"
                         />
                     )}
-                {sections.length === 0 && stream.open && (
+                {sections.length === 0 && stream.open && source === 'telemetry' && (
                     <p className="agent-session-footnote">waiting for the first event…</p>
+                )}
+                {source === 'recorded' && (
+                    <p className="agent-session-footnote">
+                        recorded steps — this session's live feed is no longer available
+                    </p>
                 )}
             </div>
         </div>
     );
 }
 
-/** The list: what a person picks a session from (`@@T-797`). */
-function SessionList({onOpen}: {onOpen: (row: ISessionRow) => void}): React.ReactElement {
+/**
+ * The chat the model's New and Open pages embed (`@@D-1054`).
+ *
+ * The model supplies the session id through the widget's `value`; this component owns the one
+ * action a form's Save cannot express: a prompt. On the New page, sending opens the session
+ * (`agent.session.start`) and the same composer continues it (`agent.session.prompt`); on the Open
+ * page the id is already there, so the first send is a follow-up.
+ *
+ * The transcript above the composer is `AgentTranscript`, so a session opened here is read exactly
+ * as it was before the pages became model-generated: the same watch stream, the same grouping and
+ * the same cards.
+ *
+ * `ticketId` and `ticketTitle` are the reference a ticket-initiated session shows above the
+ * transcript. Nothing passes them yet — the ticket page and the widget's `params` binding are the
+ * deferred half (`@@T-851`) — but the component is where the future flow plugs in.
+ *
+ * The composer deliberately does not write the form: a prompt is an action, not a field, and a form
+ * that went dirty would enable a Save button with nothing to save.
+ */
+export interface IAgentSessionChatProps {
+    value?: unknown;
+    onChange?: (value: unknown) => void;
+    readOnly?: boolean;
+    disabled?: boolean;
+    /** The pre-fill seam a ticket-initiated session opens with. */
+    ticketId?: string;
+    ticketTitle?: string;
+}
+
+export function AgentSessionChat({
+    value,
+    readOnly,
+    disabled,
+    ticketId,
+    ticketTitle,
+}: IAgentSessionChatProps): React.ReactElement {
     const {handler} = useBlong();
     const call = handler as unknown as Record<string, ICall | undefined>;
-    const [rows, setRows] = useState<ISessionRow[]>([]);
-    const [status, setStatus] = useState('');
-    const [runningOnly, setRunningOnly] = useState(false);
-    const [next, setNext] = useState<string | undefined>(undefined);
+    // The field's value is the id the form loaded; a session the composer started is kept beside it,
+    // because writing the form (or dirtying it) is not what a prompt should do. The field wins when
+    // both exist: an Open page is about the record it loaded.
+    const fieldId = typeof value === 'string' && value.length > 0 ? value : undefined;
+    const [startedId, setStartedId] = useState<string | undefined>(undefined);
+    const activeId = fieldId ?? startedId;
+    const [row, setRow] = useState<ISessionRow | undefined>(undefined);
+    const [status, setStatus] = useState<string | undefined>(undefined);
+    const [prompt, setPrompt] = useState('');
+    const [account, setAccount] = useState('');
     const [error, setError] = useState<string | undefined>(undefined);
-    const [loading, setLoading] = useState(true);
+    const [starting, setStarting] = useState(false);
 
-    const load = useCallback(
-        async (cursor?: string) => {
-            setLoading(true);
-            setError(undefined);
-            try {
-                const answer = (await call['agent.session.find']?.(
-                    {
-                        limit: 25,
-                        ...(status === '' ? {} : {status}),
-                        ...(runningOnly ? {status: 'running'} : {}),
-                        ...(cursor ? {before: cursor} : {}),
-                    },
-                    {},
-                )) as {sessions?: ISessionRow[]; next?: string} | undefined;
-                const found = answer?.sessions ?? [];
-                setRows(current => (cursor ? [...current, ...found] : found));
-                setNext(answer?.next);
-            } catch (problem) {
-                setError(String((problem as Error)?.message ?? problem).slice(0, 200));
-            } finally {
-                setLoading(false);
-            }
-        },
-        [call, status, runningOnly],
-    );
-
+    // The bar draws the row before the first event arrives; a model page has only the id, so the
+    // record is read once here rather than making the transcript discover its own title.
     useEffect(() => {
-        void load();
-    }, [load]);
+        if (!activeId) return undefined;
+        let cancelled = false;
+        void (async () => {
+            try {
+                const found = (await call['agent.session.get']?.({sessionId: activeId}, {})) as
+                    | {session?: ISessionRow}
+                    | undefined;
+                if (!cancelled && found?.session) setRow(found.session);
+            } catch {
+                // The id is still watchable; a header without a title is not a reason to fail.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [activeId, call]);
+
+    const running = status === 'running';
+    const failed = status === 'failed';
+    /**
+     * Try the failed session's last turn again (`@@T-854`).
+     *
+     * The prompt is not sent: the run repeats the one its trace already holds, and the engine resumes
+     * the conversation it kept, so a retry is one turn again rather than a second session.
+     */
+    const retry = async () => {
+        if (!activeId || !failed) return;
+        setError(undefined);
+        setStatus('running');
+        try {
+            await call['agent.session.retry']?.({sessionId: activeId}, {});
+        } catch (problem) {
+            setStatus('failed');
+            setError(String((problem as Error)?.message ?? problem).slice(0, 300));
+        }
+    };
+    const send = async () => {
+        const text = prompt.trim();
+        if (!text || running || starting) return;
+        setError(undefined);
+        if (activeId) {
+            setPrompt('');
+            setStatus('running');
+            // The turn itself arrives on the watch stream, so a real task never holds an HTTP
+            // connection open for its minutes; the run reports the prompt into that same feed, which
+            // is why the page no longer keeps a copy of what it sent (`@@D-1054`).
+            void Promise.resolve(
+                call['agent.session.prompt']?.({sessionId: activeId, prompt: text}, {}),
+            ).catch((problem: unknown) =>
+                setError(String((problem as Error)?.message ?? problem).slice(0, 300)),
+            );
+            return;
+        }
+        setStarting(true);
+        try {
+            const started = (await call['agent.session.start']?.(
+                {
+                    prompt: text,
+                    ...(account.trim() && {engineAccount: account.trim()}),
+                    ...(ticketId && {ticketId}),
+                    ...(ticketTitle && {ticketTitle}),
+                },
+                {},
+            )) as {session?: ISessionRow} | undefined;
+            const created = started?.session;
+            if (created?.sessionId) {
+                setRow(created);
+                setStartedId(created.sessionId);
+                setStatus(created.status ?? 'running');
+                setPrompt('');
+            }
+        } catch (problem) {
+            setError(String((problem as Error)?.message ?? problem).slice(0, 300));
+        } finally {
+            setStarting(false);
+        }
+    };
 
     return (
-        <div className="agent-session-list">
-            <div className="agent-session-filters">
-                <label>
-                    status{' '}
-                    <select
-                        onChange={event => setStatus(event.target.value)}
-                        value={status}
-                    >
-                        {STATUSES.map(value => (
-                            <option
-                                key={value}
-                                value={value}
-                            >
-                                {value === '' ? 'any' : value}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label>
+        <div
+            className="agent-session-page agent-session-chat"
+            data-session-id={activeId}
+        >
+            {(ticketId || ticketTitle) && (
+                <p className="agent-session-reference">
+                    Ticket {ticketId ?? ''} {ticketTitle ?? ''}
+                </p>
+            )}
+            {activeId ? (
+                <AgentTranscript
+                    key={activeId}
+                    onStatus={setStatus}
+                    row={row}
+                    sessionId={activeId}
+                />
+            ) : (
+                <div className="agent-transcript">
+                    <p className="agent-session-footnote">
+                        Give the agent a task. It starts a session in a workspace of its own.
+                    </p>
+                </div>
+            )}
+            <div
+                className="agent-composer"
+                data-active={running || starting ? 'yes' : 'no'}
+            >
+                {!activeId && (
                     <input
-                        checked={runningOnly}
-                        onChange={event => setRunningOnly(event.target.checked)}
-                        type="checkbox"
-                    />{' '}
-                    running only
-                </label>
+                        aria-label="engine account"
+                        className="agent-composer-account"
+                        disabled={starting || readOnly === true || disabled === true}
+                        onChange={event => setAccount(event.target.value)}
+                        placeholder="engine account (e.g. nuc)"
+                        value={account}
+                    />
+                )}
+                <textarea
+                    aria-label="prompt"
+                    className="agent-composer-input"
+                    disabled={starting || readOnly === true || disabled === true}
+                    onChange={event => setPrompt(event.target.value)}
+                    onKeyDown={event => {
+                        if (event.key === 'Enter' && !event.shiftKey) {
+                            event.preventDefault();
+                            void send();
+                        }
+                    }}
+                    placeholder={activeId ? 'Send a follow-up…' : 'What should the agent do?'}
+                    rows={2}
+                    value={prompt}
+                />
+                {failed && (
+                    <button
+                        className="agent-composer-retry"
+                        disabled={starting || disabled === true}
+                        onClick={() => void retry()}
+                        title="Try the last turn again"
+                        type="button"
+                    >
+                        Retry
+                    </button>
+                )}
+                <button
+                    className="agent-composer-send"
+                    disabled={
+                        prompt.trim().length === 0 || running || starting || disabled === true
+                    }
+                    onClick={() => void send()}
+                    type="button"
+                >
+                    {starting ? 'starting…' : running ? 'working…' : 'Send'}
+                </button>
             </div>
             {error !== undefined && (
                 <p
@@ -1079,70 +1659,6 @@ function SessionList({onOpen}: {onOpen: (row: ISessionRow) => void}): React.Reac
                 >
                     {error}
                 </p>
-            )}
-            {rows.length === 0 && !loading && (
-                <p className="agent-empty">No sessions yet. A ticket that is claimed opens one.</p>
-            )}
-            {rows.length > 0 && (
-                <table className="agent-table agent-session-table">
-                    <thead>
-                        <tr>
-                            <th>title</th>
-                            <th>status</th>
-                            <th>worker</th>
-                            <th>turns</th>
-                            <th>tokens</th>
-                            <th>activity</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map(row => (
-                            <tr
-                                data-session={row.sessionId}
-                                key={row.sessionId}
-                                onClick={() => onOpen(row)}
-                            >
-                                <td>{row.ticketTitle ?? row.ticketId ?? row.sessionId}</td>
-                                <td>{row.status ?? '—'}</td>
-                                <td>{row.workerId ?? '—'}</td>
-                                <td>{row.metric?.turnCount ?? row.turnCount ?? 0}</td>
-                                <td>{row.metric?.messageTokens ?? 0}</td>
-                                <td>{since(row.lastActivityAt ?? row.updatedAt)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-            {next !== undefined && (
-                <button
-                    className="agent-more"
-                    onClick={() => void load(next)}
-                    type="button"
-                >
-                    more
-                </button>
-            )}
-        </div>
-    );
-}
-
-/** The page: the list, or the session that was picked. */
-export function AgentSessionPage(): React.ReactElement {
-    // The row travels with the id: it is what the bar draws before a single event arrives, and a
-    // second call to learn what the clicked row already said would be a round trip for nothing.
-    const [opened, setOpened] = useState<ISessionRow | undefined>(undefined);
-    return (
-        <div
-            className="agent-session-page"
-            data-view={opened === undefined ? 'list' : 'session'}
-        >
-            {opened === undefined ? (
-                <SessionList onOpen={setOpened} />
-            ) : (
-                <SessionView
-                    onBack={() => setOpened(undefined)}
-                    row={opened}
-                />
             )}
         </div>
     );

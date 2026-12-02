@@ -8,6 +8,8 @@ export default validation(
                 params: type.Object({
                     ticketId: type.String({maxLength: 64}),
                     workerId: type.String({maxLength: 128}),
+                    /** The session whose attempt ends, so a ticket left with several rows moves the right one. */
+                    sessionId: type.Optional(type.String({format: 'uuid'})),
                     ticketStatus: type.Optional(
                         type.Union([
                             type.Literal('todo'),

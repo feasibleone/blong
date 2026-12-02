@@ -4,11 +4,9 @@
  * Wires a Form to load/save actions, renders a configurable toolbar,
  * and manages edit/read-only toggling. Designed to edit a single entity.
  */
-import {confirmPopup, OverlayPanel, Toolbar} from '../../primereact/index.js';
-import './Editor.css';
 import type {ICardConfig, IEnrichedSchema} from '@feasibleone/blong';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCallback, useEffect, useId, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {DesignModeProvider} from '../../design/DesignModeContext.js';
 import {
     DesignAddCardButton,
@@ -27,11 +25,13 @@ import {type FlatLayoutConfig, type LayoutConfig} from '../../hooks/useLayout.js
 import {useTranslate} from '../../hooks/useText.js';
 import type {IToolbarButton} from '../../index.js';
 import {invalidateDropdowns} from '../../model/dropdownRegistry.js';
+import {confirmPopup, OverlayPanel, Toolbar} from '../../primereact/index.js';
 import {useAppStore} from '../../state/appStore.js';
 import type {IBlongError} from '../../types/action.js';
 import {ActionButton} from '../ActionButton/ActionButton.js';
 import {Form} from '../Form/Form.js';
 import type {ITableSelection} from '../Form/FormContext.js';
+import './Editor.css';
 
 export interface IEditorProps {
     /** Schema for the entity being edited */
@@ -341,6 +341,14 @@ export function Editor({
     const cancelButtonRef = useRef<HTMLButtonElement>(null);
     const hintOverlayRef = useRef<OverlayPanel>(null);
     const [designMode, setDesignMode] = useState(designable && initialDesignMode);
+    /**
+     * Whether the master-detail panel is folded away (`@@D-1058`).
+     *
+     * Open by default: a list beside one record of it is what a browse page is for, and a reader who
+     * wants the table alone folds the panel with the toolbar button. A page whose model declares no
+     * detail panel (`browser.detail: false`) gets neither the panel nor the button.
+     */
+    const [detailHidden, setDetailHidden] = useState(false);
     // Mutable copy of layouts — updated when the user reorders cards in design mode
     const [localLayouts, setLocalLayouts] = useState<Record<string, LayoutConfig> | undefined>(
         () => layouts,
@@ -406,6 +414,21 @@ export function Editor({
 
     // Resolved layout key — applies mode-based fallback: `{mode}{Capital(layout)}` → `edit{Capital(layout)}` → `layout`
     const resolvedLayout = resolveLayoutKey(currentMode, layout, localLayouts ?? layouts);
+
+    /**
+     * Whether the layout this page draws has a master-detail panel to fold (`@@D-1058`).
+     *
+     * The layout is where the panel is named — a split whose panels include the `detail` card — so
+     * the button exists exactly where the panel does: never on a page that declares none, and never
+     * on a flat form that has no panel to hide.
+     */
+    const hasDetailPanel = useMemo(() => {
+        const definition = (localLayouts ?? layouts)?.[resolvedLayout] as
+            | {type?: string; panels?: Array<{cards?: string[]}>}
+            | undefined;
+        if (!definition || definition.type !== 'split') return false;
+        return (definition.panels ?? []).some(panel => (panel.cards ?? []).includes('detail'));
+    }, [localLayouts, layouts, resolvedLayout]);
 
     // ── Tab title synchronisation ──────────────────────────────────────────────
     // Use a ref for titleProp so the effect does not re-run when the caller
@@ -567,9 +590,19 @@ export function Editor({
         ...toolbar,
     ];
 
-    // Right side: custom buttons + optional design cog
+    // Right side: custom buttons, the detail toggle where the page has a detail panel, and the
+    // optional design cog.
     const rightButtons: IToolbarButton[] = [
         ...toolbarRight,
+        ...(hasDetailPanel
+            ? [
+                  {
+                      label: detailHidden ? 'Show details' : 'Hide details',
+                      icon: detailHidden ? 'pi pi-eye' : 'pi pi-eye-slash',
+                      action: '__detail__',
+                  },
+              ]
+            : []),
         ...(designable ? [{label: 'Design', icon: 'pi pi-cog', action: '__design__'}] : []),
     ];
 
@@ -579,6 +612,7 @@ export function Editor({
     const handleToolbarAction = (actionName: string) => {
         if (actionName === '__edit__') setCurrentMode('edit');
         if (actionName === '__design__') setDesignMode(d => !d);
+        if (actionName === '__detail__') setDetailHidden(hidden => !hidden);
         if (actionName === '__refresh__' && refreshNamespace) {
             void queryClient.invalidateQueries({
                 predicate: q =>
@@ -735,6 +769,24 @@ export function Editor({
                             </span>
                         );
                     }
+                    if (actionName === '__detail__') {
+                        return (
+                            <button
+                                // eslint-disable-next-line @eslint-react/no-array-index-key
+                                key={i}
+                                type="button"
+                                className={`p-button p-component p-button-icon-only mr-2${detailHidden ? '' : ' p-button-text'}`}
+                                aria-label={t(btn.label)}
+                                aria-pressed={!detailHidden}
+                                title={t(btn.label)}
+                                onClick={() => handleToolbarAction(actionName)}
+                                {...buttonTarget?.('button', 'detail', t(btn.label))}
+                            >
+                                <span className={`p-button-icon p-c pi ${btn.icon}`} />
+                                <span className="p-button-label p-c">&nbsp;</span>
+                            </button>
+                        );
+                    }
                     return renderActionBtn(btn, i);
                 })}
             </div>
@@ -801,6 +853,7 @@ export function Editor({
                 editorLayout={resolvedLayout}
                 reportMode={isReportMode}
                 reportParams={reportParams}
+                detailHidden={detailHidden}
             />
         </div>
     );

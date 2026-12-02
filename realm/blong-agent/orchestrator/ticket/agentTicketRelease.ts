@@ -13,6 +13,15 @@ import {handler, type IMeta} from '@feasibleone/blong';
 export interface IAgentTicketReleaseParams {
     ticketId: string;
     workerId: string;
+    /**
+     * The session whose attempt this release ends.
+     *
+     * A ticket may have more sessions than the one that was just tried — every run of a test suite
+     * leaves its own row, and a timestamp kept to whole seconds ties them. Naming the session is
+     * what makes the release move *that* row rather than whichever row a tie-break happened to put
+     * first; the ticket-only form stays for a caller that has no session yet.
+     */
+    sessionId?: string;
     /** `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
     ticketStatus?: 'todo' | 'done' | 'failed';
     summary?: string;
@@ -22,6 +31,7 @@ export default handler(
     ({
         handler: {
             'db/agentSessionFind': agentSessionFind,
+            'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
             taskTicketRelease,
         },
@@ -31,11 +41,18 @@ export default handler(
             params: IAgentTicketReleaseParams,
             $meta: IMeta,
         ): Promise<{released: boolean; sessionId?: string}> {
-            const found = (await agentSessionFind(
-                {ticketId: params.ticketId, workerId: params.workerId, limit: 1},
-                $meta,
-            )) as {sessions: Array<Record<string, unknown>>};
-            const session = found.sessions?.[0];
+            const session = params.sessionId
+                ? (
+                      (await agentSessionGet({sessionId: params.sessionId}, $meta)) as {
+                          session?: Record<string, unknown>;
+                      }
+                  ).session
+                : (
+                      (await agentSessionFind(
+                          {ticketId: params.ticketId, workerId: params.workerId, limit: 1},
+                          $meta,
+                      )) as {sessions: Array<Record<string, unknown>>}
+                  ).sessions?.[0];
             if (!session) throw errorAgentTicketNotClaimed({...params});
             const status = params.ticketStatus ?? 'done';
             const released = (await taskTicketRelease(

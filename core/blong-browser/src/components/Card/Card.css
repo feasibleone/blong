@@ -102,6 +102,15 @@
     min-height: 0;
 }
 
+/* The master-detail pane is part of the page, not a card floating on it (`@@D-1059` `@@D-1058`): a
+   surface, a radius and a shadow turn an empty panel into a bordered box, and a selected record into
+   a field boxed off from the list it belongs to. The padding stays — the pane still needs an inset. */
+.p-splitter-panel>.p-card#card-detail {
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
 /* A navigator card hands the panel's height down for the same reason: the tree is
    what scrolls, not the page. Without the chain the cards are content-height, the
    tree grows to fit every node it was given, and a list of sixty sports runs past

@@ -1,27 +1,20 @@
 import {handler} from '@feasibleone/blong';
 
 /**
- * `agent.session` — the session page (`@@T-796`).
+ * `agent.session.chat` — the transcript-and-composer widget (`@@D-1054`).
  *
- * The `component` group of the browser orchestrator prefixes the name, so the menu entry naming
- * `agent.session` resolves to this handler. `permission` is the capability the page's own call is
- * granted by (`agent.session.find`): a person who may not read sessions sees no entry and no tab,
- * instead of a page that opens and then fails.
+ * The model's New and Open pages carry this as a `component` widget bound to `session.sessionId`
+ * (`meta/model/agentSessionModel.ts`): the widget receives the id and renders the session's watch
+ * stream under a prompt input. It returns a **component**, not a page descriptor, because that is
+ * what `ComponentWidget` resolves and mounts — the same shape the framework's own
+ * `portal.explorerDemo` mock answers.
  *
- * `component` is a dynamic import so the page — and everything it pulls in, markdown, mermaid and
- * the highlighter — is a chunk of its own (`@@D-991`). The portal bundle is what every page pays
- * for; this one's weight is paid for by the person who opens it.
+ * `component` is a dynamic import so the transcript — markdown, mermaid and the highlighter — stays
+ * a chunk of its own (`@@D-991`).
  */
 export default handler(() => ({
-    async 'agent.session'() {
-        return {
-            title: 'Agent sessions',
-            permission: 'agent.session.find',
-            icon: 'pi pi-comments',
-            component: async () => {
-                const {AgentSessionPage} = await import('../../../src/pages/agentSessionPage.js');
-                return AgentSessionPage;
-            },
-        };
+    async 'agent.session.chat'() {
+        const {AgentSessionChat} = await import('../../../src/pages/agentSessionPage.js');
+        return AgentSessionChat;
     },
 }));

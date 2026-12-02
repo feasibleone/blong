@@ -31,6 +31,8 @@ export default handler(context => {
         agentWorkerTick,
         agentSessionGet,
         agentSessionFind,
+        agentSessionStart,
+        agentSessionPrompt,
         agentSessionSuspend,
         agentAnswerReceive,
         agentAnswerAdd,
@@ -50,6 +52,16 @@ export default handler(context => {
             session?: Record<string, unknown>;
         };
         return String(found.session?.status ?? '');
+    };
+    /** Wait for a detached run to move the row, bounded so a hung loop fails the test rather than the run. */
+    const settle = async (sessionId: string): Promise<string> => {
+        let status = '';
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+            status = await statusOf(sessionId);
+            if (status === 'done' || status === 'failed') return status;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        return status;
     };
     /** The session the previous step left, when no ticket was left to claim. */
     const latestSessionId = async (): Promise<string | undefined> => {
@@ -75,6 +87,60 @@ export default handler(context => {
                         sessions?: unknown[];
                     };
                     assert.ok(Array.isArray(found.sessions), 'agent.session.find answers a list');
+                },
+
+                async function aPagedReadAnswersThePageAndItsSize(assert: IAssert) {
+                    // The browse page's own shape (`@@D-1054`): the rows under `sessions`, the size of
+                    // the whole result under `pagination`, and an order the server applied.
+                    const found = (await agentSessionFind(
+                        {
+                            paging: {pageSize: 5, pageNumber: 1, count: true},
+                            orderBy: [{field: 'updatedAt', dir: 'DESC'}],
+                        },
+                        $meta,
+                    )) as {
+                        sessions?: Array<Record<string, unknown>>;
+                        pagination?: {recordsTotal?: number; pageNumber?: number};
+                        next?: string;
+                    };
+                    assert.ok(
+                        Array.isArray(found.sessions) && (found.sessions?.length ?? 0) > 0,
+                        'a paged read answers the page it was asked for',
+                    );
+                    assert.ok(
+                        (found.pagination?.recordsTotal ?? 0) >= (found.sessions?.length ?? 0),
+                        'and the size of the whole result beside it',
+                    );
+                    assert.equal(found.next, undefined, 'a paged read has no cursor');
+                    const dates = (found.sessions ?? []).map(session =>
+                        Date.parse(String(session.updatedAt ?? '')),
+                    );
+                    assert.ok(
+                        dates.every((date, index) => index === 0 || dates[index - 1]! >= date),
+                        'the order the table asked for is the order it got',
+                    );
+                    // The header filters: a status is matched exactly, so every row carries it.
+                    const filtered = (await agentSessionFind(
+                        {
+                            paging: {pageSize: 50, pageNumber: 1, count: true},
+                            filterBy: {status: 'done'},
+                        },
+                        $meta,
+                    )) as {
+                        sessions?: Array<Record<string, unknown>>;
+                        pagination?: {recordsTotal?: number};
+                    };
+                    assert.ok(
+                        (filtered.sessions ?? []).every(
+                            session => String(session.status) === 'done',
+                        ),
+                        'a column filter narrows the page to the value it names',
+                    );
+                    assert.ok(
+                        (filtered.pagination?.recordsTotal ?? 0) <=
+                            (found.pagination?.recordsTotal ?? 0),
+                        'and the count is filtered with it',
+                    );
                 },
 
                 async function aTickClaimsARunsAndCheckpointsEveryStep(assert: IAssert) {
@@ -253,6 +319,65 @@ export default handler(context => {
                     assert.ok(
                         (await kinds(tick.sessionId!)).includes('text'),
                         'the events the engine reported are recorded in the realm',
+                    );
+                },
+
+                async function aPromptOpensASessionAndTheLoopSettles(assert: IAssert) {
+                    const started = (await agentSessionStart(
+                        {
+                            prompt: 'Draft a note\nand keep it short.',
+                            engineAccount: 'local',
+                        },
+                        $meta,
+                    )) as {session?: Record<string, unknown>; existing?: boolean};
+                    const sessionId = String(started.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a prompt opens a session');
+                    assert.equal(started.existing, undefined, 'nothing was there to continue');
+                    assert.equal(
+                        started.session?.source,
+                        'prompt',
+                        'the row says where the session came from',
+                    );
+                    assert.equal(
+                        started.session?.ticketTitle,
+                        'Draft a note',
+                        'the first line titles the row the browse page lists',
+                    );
+                    assert.equal(
+                        await settle(sessionId),
+                        'done',
+                        'the detached run moves the row out of running',
+                    );
+                },
+
+                async function aFollowUpPromptContinuesTheConversation(assert: IAssert) {
+                    const started = (await agentSessionStart(
+                        {prompt: 'Open the conversation.', engineAccount: 'local'},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    const sessionId = String(started.session?.sessionId ?? '');
+                    assert.equal(await settle(sessionId), 'done', 'the opening turn finishes');
+                    const accepted = (await agentSessionPrompt(
+                        {sessionId, prompt: 'A follow-up turn'},
+                        $meta,
+                    )) as {accepted?: boolean};
+                    assert.equal(
+                        accepted.accepted,
+                        true,
+                        'the follow-up is accepted without waiting for the turn',
+                    );
+                    assert.equal(await settle(sessionId), 'done', 'and it runs to its end');
+                    const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                        checkpoint?: Record<string, unknown>;
+                    };
+                    // The column comes back as the text that was written or as the parsed array
+                    // (the driver recognises JSON columns), so the transcript is stringified rather
+                    // than assumed to be a string.
+                    assert.ok(
+                        JSON.stringify(last.checkpoint?.historyJSON ?? '').includes(
+                            'A follow-up turn',
+                        ),
+                        'the follow-up is part of the transcript',
                     );
                 },
             ]),
