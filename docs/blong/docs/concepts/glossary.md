@@ -124,6 +124,10 @@ stored file, carrying the reader's scopes; see [blob](./blob.md).
 by the browser's capture API — and not a replacement for the element path it is submitted with. See
 the [feedback pattern](../patterns/feedback.md).
 
+**software factory** — The closed development loop a full-stack framework can host: a plan becomes
+an issue, an agent works it on a runtime of its own, and one pipeline tests, reports and releases
+the result. See [software factory](./software-factory.md).
+
 **suite** — The top-level unit that groups realms and defines the deployment. See
 [suite](./suite.md) and the [suite pattern](../patterns/suite.md).
 

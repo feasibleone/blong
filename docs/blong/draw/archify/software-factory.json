@@ -1,0 +1,858 @@
+{
+    "schema_version": 1,
+    "diagram_type": "architecture",
+    "meta": {
+        "title": "The software factory: one loop, four hosts, two tokens",
+        "subtitle": "A plan becomes a pull request and a report, and the person sees every step",
+        "output": "docs/blong/static/diagrams/software-factory.html",
+        "locale": "en",
+        "quality_profile": "showcase",
+        "legend": {
+            "mode": "all",
+            "entries": {
+                "external": {
+                    "label": "External service — GitHub, Slack, DeepSeek"
+                },
+                "frontend": {
+                    "label": "A page a person uses — internal or external"
+                },
+                "backend": {
+                    "label": "A process — an agent, a runtime, a model server"
+                },
+                "database": {
+                    "label": "A record — a schema, a repository, a registry"
+                },
+                "messagebus": {
+                    "label": "A pipeline and a bus"
+                },
+                "cloud": {
+                    "label": "Kubernetes — a k3d cluster"
+                },
+                "security": {
+                    "visible": false
+                }
+            }
+        },
+        "views": [
+            {
+                "id": "loop",
+                "label": "The loop",
+                "focus": [
+                    "person",
+                    "sessions",
+                    "issues",
+                    "agent",
+                    "kafka",
+                    "mysql",
+                    "repo",
+                    "actions",
+                    "pages"
+                ],
+                "note": "One plan, one ticket, one transcript, one pull request, one report — and the person who wrote the plan is the one who reads the report."
+            },
+            {
+                "id": "asks",
+                "label": "When it must ask",
+                "focus": [
+                    "person",
+                    "slack",
+                    "chat",
+                    "agent",
+                    "sessions"
+                ],
+                "note": "The agent asks blong-chat, the realm posts a card into the channel, and the answer settles the ask — a stopped session resumes."
+            },
+            {
+                "id": "hosts",
+                "label": "Where it runs",
+                "focus": [
+                    "agent",
+                    "mysql",
+                    "kafka",
+                    "hindsight",
+                    "runtimeA",
+                    "backendsA",
+                    "runtimeB",
+                    "backendsB",
+                    "ollama",
+                    "qwen"
+                ],
+                "note": "Four hosts: a dev box running k3d, two Copilot runtimes each with its own dev cluster under podman, and a laptop holding the local model."
+            },
+            {
+                "id": "tokens",
+                "label": "Two tokens, one model",
+                "focus": [
+                    "runtimeA",
+                    "runtimeB",
+                    "deepseek",
+                    "ollama",
+                    "qwen"
+                ],
+                "note": "Each runtime reaches the same model with its own BYOK account, so the bill and the limits stay separable; the local account spends nothing."
+            },
+            {
+                "id": "record",
+                "label": "What a restart keeps",
+                "focus": [
+                    "mysql",
+                    "kafka",
+                    "hindsight",
+                    "repo",
+                    "issues",
+                    "pages",
+                    "person"
+                ],
+                "note": "Transcript in MySQL, memory in Hindsight, plan in an issue, work in a branch — nothing that matters lives in a process."
+            }
+        ]
+    },
+    "layout": {
+        "mode": "grid"
+    },
+    "components": [
+        {
+            "id": "person",
+            "type": "external",
+            "label": "A person",
+            "sublabel": "plans · reviews · answers",
+            "icon": "person",
+            "pos": [
+                324,
+                364
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "sessions",
+            "type": "frontend",
+            "label": "Agent session pages",
+            "sublabel": "list · transcript · composer",
+            "icon": "frontend",
+            "pos": [
+                324,
+                464
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "tag": "internal"
+        },
+        {
+            "id": "issues",
+            "type": "external",
+            "label": "Plan issues",
+            "sublabel": "mirrored in the clone on claim",
+            "icon": "briefcase",
+            "pos": [
+                76,
+                464
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "agent",
+            "type": "backend",
+            "label": "blong-agent",
+            "sublabel": "claims · runs · asks",
+            "icon": "backend",
+            "pos": [
+                608,
+                264
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "mysql",
+            "type": "database",
+            "label": "MySQL",
+            "sublabel": "sessions · events",
+            "brand": "mysql",
+            "pos": [
+                608,
+                164
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "kafka",
+            "type": "messagebus",
+            "label": "Kafka",
+            "sublabel": "the session feed",
+            "icon": "messagebus",
+            "pos": [
+                608,
+                364
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "apache-kafka"
+        },
+        {
+            "id": "hindsight",
+            "type": "database",
+            "label": "Hindsight",
+            "sublabel": "memory bank, :8888",
+            "icon": "database",
+            "pos": [
+                608,
+                464
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "runtimeA",
+            "type": "backend",
+            "label": "Copilot runtime A",
+            "sublabel": "account: nuc",
+            "icon": "backend",
+            "pos": [
+                1180,
+                164
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "backendsA",
+            "type": "cloud",
+            "label": "k3d dev-cluster",
+            "sublabel": "MySQL · Kafka · Redis · Vault",
+            "icon": "cloud",
+            "pos": [
+                1180,
+                64
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "kubernetes"
+        },
+        {
+            "id": "runtimeB",
+            "type": "backend",
+            "label": "Copilot runtime B",
+            "sublabel": "account: minisforum",
+            "icon": "backend",
+            "pos": [
+                1180,
+                384
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "backendsB",
+            "type": "cloud",
+            "label": "k3d dev-cluster",
+            "sublabel": "the same back ends",
+            "icon": "cloud",
+            "pos": [
+                892,
+                484
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "kubernetes"
+        },
+        {
+            "id": "deepseek",
+            "type": "external",
+            "label": "DeepSeek flash",
+            "sublabel": "thinking mode · BYOK",
+            "brand": "deepseek",
+            "pos": [
+                1180,
+                264
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "repo",
+            "type": "database",
+            "label": "blong monorepo",
+            "sublabel": "code · docs · skills · memory",
+            "icon": "briefcase",
+            "pos": [
+                76,
+                64
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "github"
+        },
+        {
+            "id": "pages",
+            "type": "frontend",
+            "label": "GitHub Pages",
+            "sublabel": "docs · reports · posters",
+            "icon": "cloud",
+            "pos": [
+                76,
+                264
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "github",
+            "tag": "external"
+        },
+        {
+            "id": "actions",
+            "type": "messagebus",
+            "label": "Build · Release · Deploy",
+            "sublabel": "GitHub Actions",
+            "icon": "decision",
+            "pos": [
+                76,
+                164
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "github-actions"
+        },
+        {
+            "id": "registry",
+            "type": "database",
+            "label": "Image registry",
+            "sublabel": "ghcr.io/feasibleone",
+            "icon": "cloud",
+            "pos": [
+                76,
+                364
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "brand": "docker"
+        },
+        {
+            "id": "chromatic",
+            "type": "frontend",
+            "label": "Chromatic",
+            "sublabel": "story + visual tests",
+            "icon": "external",
+            "pos": [
+                324,
+                264
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "tag": "external"
+        },
+        {
+            "id": "trace",
+            "type": "frontend",
+            "label": "Trace viewer",
+            "sublabel": "trace.playwright.dev",
+            "icon": "external",
+            "pos": [
+                324,
+                564
+            ],
+            "size": [
+                164,
+                64
+            ],
+            "tag": "external"
+        },
+        {
+            "id": "slack",
+            "type": "external",
+            "label": "Slack",
+            "sublabel": "#blong-ask · the plan's channel",
+            "icon": "external",
+            "pos": [
+                324,
+                64
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "ollama",
+            "type": "backend",
+            "label": "Ollama",
+            "sublabel": "OpenAI-compatible",
+            "brand": "ollama",
+            "pos": [
+                892,
+                608
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "qwen",
+            "type": "backend",
+            "label": "qwen3.5:9b",
+            "sublabel": "the local model",
+            "brand": "qwen",
+            "pos": [
+                1180,
+                608
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "chat",
+            "type": "messagebus",
+            "label": "blong-chat",
+            "sublabel": "chat.prompt.ask · Slack, Viber",
+            "icon": "messagebus",
+            "pos": [
+                608,
+                64
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "cloneA",
+            "type": "database",
+            "label": "blong git clone",
+            "sublabel": "the workspace checkout",
+            "icon": "briefcase",
+            "pos": [
+                892,
+                64
+            ],
+            "size": [
+                164,
+                64
+            ]
+        },
+        {
+            "id": "cloneB",
+            "type": "database",
+            "label": "blong git clone",
+            "sublabel": "the workspace checkout",
+            "icon": "briefcase",
+            "pos": [
+                1180,
+                484
+            ],
+            "size": [
+                164,
+                64
+            ]
+        }
+    ],
+    "boundaries": [
+        {
+            "kind": "region",
+            "label": "Host: dev box — podman · k3d · k8s/blong-agent",
+            "wraps": [
+                "chat",
+                "mysql",
+                "agent",
+                "kafka",
+                "hindsight"
+            ],
+            "pad": 16
+        },
+        {
+            "kind": "region",
+            "label": "Host: runtime A — podman",
+            "wraps": [
+                "cloneA",
+                "backendsA",
+                "runtimeA"
+            ],
+            "pad": 16
+        },
+        {
+            "kind": "region",
+            "label": "Host: runtime B — podman",
+            "wraps": [
+                "runtimeB",
+                "cloneB",
+                "backendsB"
+            ],
+            "pad": 16
+        },
+        {
+            "kind": "region",
+            "label": "Host: laptop — RTX 4080",
+            "wraps": [
+                "ollama",
+                "qwen"
+            ],
+            "pad": 16
+        },
+        {
+            "kind": "region",
+            "label": "GitHub — the record and the pipeline",
+            "wraps": [
+                "repo",
+                "registry",
+                "pages",
+                "issues",
+                "actions"
+            ],
+            "pad": 16
+        }
+    ],
+    "connections": [
+        {
+            "id": "compose",
+            "from": "person",
+            "to": "sessions",
+            "label": "the composer"
+        },
+        {
+            "id": "plan",
+            "from": "person",
+            "to": "issues",
+            "variant": "emphasis"
+        },
+        {
+            "id": "start",
+            "from": "sessions",
+            "to": "agent"
+        },
+        {
+            "id": "ticket",
+            "from": "issues",
+            "to": "sessions",
+            "label": "one ticket",
+            "fromSide": "bottom",
+            "toSide": "bottom",
+            "route": "orthogonal-h",
+            "via": [
+                [
+                    158,
+                    552
+                ],
+                [
+                    406,
+                    552
+                ]
+            ]
+        },
+        {
+            "id": "turns",
+            "from": "agent",
+            "to": "mysql",
+            "label": "every turn"
+        },
+        {
+            "id": "feed",
+            "from": "agent",
+            "to": "kafka",
+            "label": "the feed"
+        },
+        {
+            "id": "ask",
+            "from": "agent",
+            "to": "chat",
+            "label": "chat.prompt.ask"
+        },
+        {
+            "id": "embeddings",
+            "from": "hindsight",
+            "to": "ollama",
+            "label": "the LLM lane",
+            "variant": "dashed"
+        },
+        {
+            "id": "model",
+            "from": "ollama",
+            "to": "qwen",
+            "label": "the model"
+        },
+        {
+            "id": "work-a",
+            "from": "agent",
+            "to": "runtimeA",
+            "label": "one ticket"
+        },
+        {
+            "id": "work-b",
+            "from": "agent",
+            "to": "runtimeB",
+            "label": "one ticket"
+        },
+        {
+            "id": "suites-a",
+            "from": "runtimeA",
+            "to": "backendsA",
+            "label": "the suites"
+        },
+        {
+            "id": "suites-b",
+            "from": "runtimeB",
+            "to": "backendsB",
+            "label": "the suites"
+        },
+        {
+            "id": "token-a",
+            "from": "runtimeA",
+            "to": "deepseek",
+            "label": "BYOK token A"
+        },
+        {
+            "id": "token-b",
+            "from": "runtimeB",
+            "to": "deepseek",
+            "label": "BYOK token B"
+        },
+        {
+            "id": "pull-request",
+            "from": "cloneA",
+            "to": "repo",
+            "label": "branch · PR",
+            "variant": "emphasis",
+            "via": [
+                [
+                    840,
+                    96
+                ],
+                [
+                    840,
+                    18
+                ],
+                [
+                    158,
+                    18
+                ]
+            ],
+            "fromSide": "left",
+            "toSide": "top",
+            "route": "orthogonal-h"
+        },
+        {
+            "id": "ci",
+            "from": "repo",
+            "to": "actions",
+            "label": "CI on the PR"
+        },
+        {
+            "id": "push",
+            "from": "actions",
+            "to": "registry",
+            "label": "push",
+            "fromSide": "left",
+            "toSide": "left",
+            "route": "orthogonal-h",
+            "via": [
+                [
+                    62,
+                    196
+                ],
+                [
+                    62,
+                    396
+                ]
+            ]
+        },
+        {
+            "id": "storybook",
+            "from": "actions",
+            "to": "chromatic"
+        },
+        {
+            "id": "traces",
+            "from": "actions",
+            "to": "trace",
+            "fromSide": "left",
+            "toSide": "left",
+            "route": "orthogonal-h",
+            "via": [
+                [
+                    36,
+                    196
+                ],
+                [
+                    36,
+                    596
+                ]
+            ]
+        },
+        {
+            "id": "report",
+            "from": "actions",
+            "to": "pages",
+            "label": "blong-ci-report"
+        },
+        {
+            "id": "read",
+            "from": "pages",
+            "to": "person",
+            "variant": "emphasis"
+        },
+        {
+            "id": "post",
+            "from": "chat",
+            "to": "slack",
+            "label": "posts the card"
+        },
+        {
+            "id": "answer",
+            "from": "person",
+            "to": "slack",
+            "label": "the answer"
+        },
+        {
+            "id": "diff",
+            "from": "chromatic",
+            "to": "person"
+        },
+        {
+            "id": "workspace-a",
+            "from": "runtimeA",
+            "to": "cloneA",
+            "label": "the workspace"
+        },
+        {
+            "id": "workspace-b",
+            "from": "runtimeB",
+            "to": "cloneB",
+            "label": "the workspace"
+        },
+        {
+            "id": "prompts",
+            "from": "chat",
+            "to": "mysql",
+            "label": "the open prompts"
+        },
+        {
+            "id": "memory",
+            "from": "runtimeA",
+            "to": "hindsight",
+            "label": "retain · recall",
+            "variant": "dashed"
+        },
+        {
+            "id": "pull-request-b",
+            "from": "cloneB",
+            "to": "repo",
+            "label": "branch · PR",
+            "variant": "emphasis",
+            "fromSide": "right",
+            "toSide": "left",
+            "route": "orthogonal-h",
+            "via": [
+                [
+                    1400,
+                    516
+                ],
+                [
+                    1400,
+                    700
+                ],
+                [
+                    20,
+                    700
+                ],
+                [
+                    20,
+                    96
+                ]
+            ]
+        },
+        {
+            "id": "memory-b",
+            "from": "runtimeB",
+            "to": "hindsight",
+            "label": "retain · recall",
+            "variant": "dashed",
+            "fromSide": "left",
+            "toSide": "right",
+            "route": "orthogonal-h",
+            "via": [
+                [
+                    830,
+                    416
+                ],
+                [
+                    830,
+                    496
+                ]
+            ]
+        },
+        {
+            "id": "failure",
+            "from": "trace",
+            "to": "person",
+            "label": "a failed step"
+        }
+    ],
+    "cards": [
+        {
+            "dot": "cyan",
+            "title": "The loop, in five beats",
+            "items": [
+                "A person writes a plan; blong-dev plan init turns it into one GitHub issue, one todo per step and a Slack channel",
+                "The agent claims the ticket and works it in a Copilot runtime, on that host's own account",
+                "Every prompt, turn and tool call lands in MySQL and is published on Kafka, and the session page shows it as it happens",
+                "A decision the agent must not take alone goes to blong-chat and into the channel; the answer resumes a session that had already stopped",
+                "The branch becomes a pull request, CI builds and tests it, and the report is published where the plan was written"
+            ]
+        },
+        {
+            "dot": "amber",
+            "title": "Two tokens, one model, no shared bill",
+            "items": [
+                "Each runtime holds its own BYOK account, so a runaway session spends one host's quota and shows in one invoice",
+                "The laptop's qwen3.5:9b is the local account: the LLM lane Hindsight uses, and a model when no key should be spent",
+                "DeepSeek thinks by default; a request that carries tools must replay each turn's reasoning_content, or the provider refuses it",
+                "Both runtimes call the same bank with two tools — retain writes, recall reads — so a memory one host writes is read by the other"
+            ]
+        },
+        {
+            "dot": "emerald",
+            "title": "What a restart costs",
+            "items": [
+                "The transcript is in MySQL, the memory in Hindsight (both runtimes call it with retain and recall), the plan in an issue and the code in a branch — nothing lives in the process",
+                "A suspended session resumes by id and re-reads the ticket rather than the chat, so a restart costs the wait, not the work",
+                "Every question has a ceiling on its wait, and an unanswered one is recorded as open — never assumed answered"
+            ]
+        }
+    ]
+}

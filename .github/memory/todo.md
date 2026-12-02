@@ -84,7 +84,7 @@ open (75)
 - `T-833` · cross-cutting — A reference check should say what it did not read
 - `T-850` · ci — Upgrade operators to serve kustomize.release.status; review migrate-job adapters
 
-done (59)
+done (60)
 
 - `T-188` · ci — The Storybook leg produces no .ci-report slice
 - `T-352` · ci — Publish a package's non-tap leg failure in the bundle
@@ -146,6 +146,7 @@ done (59)
 - `T-723` · docs — Rewrite the semantic-log docs as lukaot pages
 - `T-484` · cross-cutting — Close the feedback plan tasks with their evidence
 - `T-805` · docs — The stream contract and the session UI are documented
+- `T-856` · docs — Draw the interactive Archify map of the software factory
 
 <!-- /memory:index -->
 
@@ -2340,6 +2341,29 @@ concepts/agent-session.md says what the feed and the page are; patterns/agent-se
 contract: how to start a backend whose feed goes to Kafka rather than the ring, the topic and its
 keying, the watch route's parameters and frame, the event kinds table, the tool detail fields table,
 the row grouping and header cells, and the chat-shape seam. Both lint clean.
+
+### T-856 — Draw the interactive Archify map of the software factory
+
+> _2026-12-02 · docs · done_
+
+Produce the interactive Archify map of the software factory, beside the mermaid one the docs page
+carries today. The candidate was attempted and abandoned at validation, so the work starts from the
+repair list rather than from a blank page.
+
+What to change, from the first attempt's diagnostics: keep the podman back-ends (the agent, MySQL,
+Kafka, Hindsight) as one compact two-by-two block so no boundary frame encloses a runtime by
+accident; give the top pipeline row enough vertical inset that the boundary label clears the
+viewBox; drop relationship labels where the gap is shorter than the label's width and let the
+sublabels carry the meaning; and place the runtimes on their own column so the agent-to-runtime
+corridor does not pass through a store.
+
+Worth having because it can carry real product marks (github, kubernetes, mysql, kafka, deepseek,
+ollama are in the Archify brand catalog) and because a reader can follow one path at a time through
+guided views. Register it in docs/blong/diagrams.json and embed it with ArchifyDiagram beside or
+instead of the mermaid block, keeping the poster pair committed (`@@D-1063`).
+
+Drawn: docs/blong/draw/archify/software-factory.json, registered in diagrams.json, posters captured,
+both pages frame it.
 
 ## Retired
 

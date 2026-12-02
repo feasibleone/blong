@@ -140,6 +140,18 @@
             },
             "height": "820px",
             "page": "docs/rationale/agents-developing-agents.md"
+        },
+        "software-factory": {
+            "title": "The software factory",
+            "type": "architecture",
+            "candidate": "draw/archify/software-factory.json",
+            "output": "static/diagrams/software-factory.html",
+            "poster": {
+                "light": "docs/concepts/img/diagrams/software-factory-light.png",
+                "dark": "docs/concepts/img/diagrams/software-factory-dark.png"
+            },
+            "height": "700px",
+            "page": "docs/concepts/software-factory.md"
         }
     }
 }
