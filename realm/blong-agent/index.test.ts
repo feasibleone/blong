@@ -12,9 +12,14 @@
 import load from '@feasibleone/blong-gogo';
 import tap, {Test} from 'tap';
 
-import serverSuite from './index.ts';
-
+// The ticket realm's mirror is exercised by the MVP group, so its driver is pointed at the fake
+// before the suite loads — through the configuration system, the way a deployment names the real
+// address (`@@doc:patterns/ticket#plan-tickets` `@@D-1086`).
 const intents = ['microservice', 'integration', 'dev', ...(process.env.CI ? ['ci'] : [])];
+const github = await import('@feasibleone/blong-ticket/testPorts.ts');
+const fakeGithub = await github.startFakeGithub();
+github.pointTicketConfigAt(intents.at(-1)!, {'ticket.github.baseUrl': fakeGithub.url});
+const serverSuite = (await import('./index.ts')).default;
 const manifest: Record<string, unknown> = {};
 
 const serverPlatform = await load(serverSuite, 'blong-agent', 'blong-agent', intents, manifest);
@@ -35,3 +40,4 @@ await tap.test('agent realm starts', async (test: Test) => {
 await serverPlatform.test(undefined);
 
 await serverPlatform.stop();
+await fakeGithub.stop();

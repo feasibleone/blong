@@ -141,6 +141,14 @@ export interface IPlanMeta {
     /** The issue number, once it exists. */
     issue?: number;
     issueUrl?: string;
+    /**
+     * The system a plan is published to: `github` (the default) or `blong-ticket`, whose ticket is
+     * mirrored to an issue (`@@doc:patterns/planning#where-a-plan-is-published`).
+     */
+    tracker?: string;
+    /** The ticket a `blong-ticket` plan was published as, and its address. */
+    ticketId?: string;
+    ticketUrl?: string;
     /** The platform account the channel was created with. */
     platform?: string;
     account?: string;
@@ -856,6 +864,21 @@ export function planTitle(doc: IPlanDocument): string {
     if (doc.meta.title) return doc.meta.title;
     const heading = doc.lines.find(line => /^#\s+/.test(line));
     return heading ? heading.replace(/^#\s+/, '').trim() : '';
+}
+
+/** The trackers a plan may name. */
+export const PLAN_TRACKERS = ['github', 'blong-ticket'] as const;
+
+/**
+ * The system the plan is published to.
+ *
+ * Absent means `github`, which is what every plan did before a tracker existed; a value is kept as
+ * written so `check` can name the one it does not know rather than silently take a typo for the
+ * default (`@@doc:patterns/planning#where-a-plan-is-published`).
+ */
+export function planTracker(doc: IPlanDocument): string {
+    const tracker = doc.meta.tracker;
+    return tracker === undefined || tracker === '' ? 'github' : String(tracker);
 }
 
 /** The marker that strips a plan's front matter before it is published. */

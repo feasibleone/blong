@@ -122,7 +122,11 @@ export interface ICallRc {
      * invitation is only possible at creation: a channel created without one is invisible to its
      * owner and cannot be re-created under the same name (`plan init` warns when the list is empty).
      */
-    plan?: {invite?: string[]};
+    plan?: {
+        invite?: string[];
+        /** Where a plan is published: `github` (the default) or `blong-ticket` (`@@doc:patterns/planning#where-a-plan-is-published`). */
+        tracker?: string;
+    };
 }
 
 /** A server resolved for one call, with where it came from. */

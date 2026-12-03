@@ -1,6 +1,8 @@
 import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {scanStage} from '../ticketSeed.ts';
+
 /**
  * `test.agent.question.echo` — the question a test answers at once.
  *
@@ -16,10 +18,14 @@ export default handler(() => ({
         // A question that says `never` is answered after the realm's own timeout, which is how the
         // suspension path is exercised without a mock standing in for the wait.
         if (params.text.includes('never')) await new Promise(resolve => setTimeout(resolve, 6_000));
-        // A recovery scan asks one session at a time and names the ticket in the question, so the stub
-        // can answer differently per ticket the way a person would: `T-1002` is the one that gets
-        // purged, everything else takes the first option (`resume`).
-        if (params.text.includes('T-1002') && params.options?.some(o => o.value === 'purge'))
+        // A recovery scan asks one session at a time and names it in the question, so the stub can
+        // answer differently per session the way a person would: the session a test staged gets
+        // `purge`, everything else takes the first option (`resume`).
+        if (
+            scanStage.purgeSessionId !== '' &&
+            params.text.includes(scanStage.purgeSessionId) &&
+            params.options?.some(option => option.value === 'purge')
+        )
             return {value: 'purge', promptId: params.promptId};
         const first = params.options?.[0]?.value;
         return {value: first ?? 'the chosen fix', promptId: params.promptId};

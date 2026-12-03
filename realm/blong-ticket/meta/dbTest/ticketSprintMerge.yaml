@@ -1,0 +1,11 @@
+# The sprint a test board draws. A sprint is not reference data — a deployment starts with an empty
+# table and creates its first through `ticket.sprint.add` — so this row exists only where the
+# adapter's `dev`/`ci` activations enable `dbTest` seeds (`@@T-891`).
+key: sprintId
+sprint:
+  - sprintId: sprint-1
+    sprintName: Sprint 1
+    sprintStatus: active
+    sprintStartAt: '2026-12-01 00:00:00'
+    sprintEndAt: '2026-12-14 00:00:00'
+    sprintSort: 10

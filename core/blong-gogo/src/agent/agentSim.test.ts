@@ -52,6 +52,25 @@ test('sim.step replays one entry per turn', t => {
     t.end();
 });
 
+test('sim.step keeps one dialogue per session, not one per account', t => {
+    const account = 'shared';
+    const first = {sessionKey: 'session-a', workspacePath: undefined};
+    const second = {sessionKey: 'session-b', workspacePath: undefined};
+    simReset(account, first.sessionKey);
+    simReset(account, second.sessionKey);
+    // Two sessions of one account run at the same time, so each has to start at the top of the
+    // script rather than continue the other's turn (`@@F-899`).
+    const turn = simStep(script, account, {...request(account), ...first});
+    t.equal(turn.text, 'Reading the failing test.', 'the first session opens the script');
+    const other = simStep(script, account, {...request(account), ...second});
+    t.equal(other.text, 'Reading the failing test.', 'and so does the second, beside it');
+    t.equal(simCursor(account, first.sessionKey), 1, 'whose own cursor moved once');
+    t.equal(simCursor(account, second.sessionKey), 1, 'and the other moved once too');
+    simReset(account, first.sessionKey);
+    simReset(account, second.sessionKey);
+    t.end();
+});
+
 test('sim.step ends a spent dialogue instead of failing', t => {
     const account = 'spent';
     simReset(account);

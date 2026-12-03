@@ -17,6 +17,10 @@ export function ChipsWidget({
     return (
         <Chips
             inputId={id ?? name}
+            // `name` is what a form library and a Playwright helper address the field by;
+            // `inputId` alone leaves the input findable only by an id the caller had to know
+            // (`@@T-892`).
+            name={name}
             value={chipsValue}
             onChange={e =>
                 onChange(Array.isArray(e.value) && e.value.length ? e.value.join(' ') : null)

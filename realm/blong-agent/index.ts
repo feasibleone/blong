@@ -16,6 +16,16 @@ import {simBase, TEST_PORTS} from '@feasibleone/blong-chat/testPorts.ts';
 export default server(() => ({
     url: import.meta.url,
     children: [
+        /**
+         * The realm that owns tickets, tags, workflows and their events.
+         *
+         * It is a child before `agent` because the worker claims through it: the `ticket` namespace
+         * has to answer when the loop asks for the next free ticket (`@@D-704`). It rides this
+         * suite's monolith profile, so it needs no Service of its own.
+         */
+        async function ticket() {
+            return import('@feasibleone/blong-ticket/server.ts');
+        },
         /** `agent` realm */
         async function agent() {
             return import('./server.ts');
@@ -75,6 +85,13 @@ export default server(() => ({
                             instructions: 'You review code and say what to change.',
                             sortOrder: 10,
                         },
+                    },
+                    // What the pool hands a worker: a plan ticket, tagged as a plan, assigned to the
+                    // login the deployment answers to (`@@D-1079`).
+                    ticket: {
+                        ticketTypeId: 'plan',
+                        tagName: 'plan',
+                        assigneeKey: 'blong-bot',
                     },
                 },
             },
@@ -157,6 +174,19 @@ export default server(() => ({
                     },
                 },
             },
+            // The ticket realm ships in this suite because the worker and its tickets are one
+            // deployment (`@@D-704`). What a deployment decides is here — and the two values that are
+            // the run's own, `github.auth` and `githubWebhook.secret`, are sealed in the rc file it
+            // mounts rather than read from the environment (`@@D-1086`).
+            ticket: {
+                github: {baseUrl: 'https://api.github.com'},
+                // No `selfLogin`: a delivery caused by this realm's own push is recognised by the
+                // revision it reports, so suppressing an account would only hide that account's
+                // edits from the pull.
+                // Ten minutes: a delivery is the fast path, and this is what catches a webhook the
+                // cluster never delivered — a dropped packet must not leave a ticket stale forever.
+                syncSchedule: {intervalMs: 600_000},
+            },
             // The account store the deployment keeps: the portal adds an account, the next maintenance
             // pass serves it. It lives here rather than in `default` because a test or simulator run
             // must answer from its configuration and never from a database (`@@D-797`, `@@F-641`).
@@ -183,6 +213,13 @@ export default server(() => ({
             agent: {},
             chat: {
                 slack: {
+                    // A generation run writes a tree and exits, but every adapter still starts: a
+                    // webhook that declares `listen: true` binds its port while the tree is written,
+                    // and a machine where that port is forwarded or held fails the run after the work
+                    // is done — which reads as a generation error (`@@F-902`). The ports and the
+                    // ingresses stay, because they are what the tree publishes; only the listener
+                    // goes.
+                    listen: false,
                     k8sIngresses: {
                         chatSlack: {
                             tls: {secretName: 'chat-hook-tls'},
@@ -194,9 +231,23 @@ export default server(() => ({
                     },
                 },
                 viber: {
+                    listen: false,
                     k8sIngresses: {
                         chatViber: {
                             tls: {secretName: 'chat-hook-tls'},
+                        },
+                    },
+                },
+            },
+            // The mirror's webhook, which is the one path a tree has to publish besides the chat
+            // hooks: the host and its certificate are the deployment's, the path is the adapter's.
+            ticket: {
+                githubWebhook: {
+                    listen: false,
+                    k8sIngresses: {
+                        ticketGithub: {
+                            tls: {secretName: 'ticket-hook-tls'},
+                            annotations: {'cert-manager.io/cluster-issuer': 'letsencrypt-prod'},
                         },
                     },
                 },
@@ -207,13 +258,28 @@ export default server(() => ({
             gateway: {},
             viewer: {},
         },
-        upgrade: {agent: {}, chat: {}, login: {}, core: {}, access: {}, gateway: {}, viewer: {}},
+        upgrade: {
+            agent: {},
+            ticket: {},
+            chat: {},
+            login: {},
+            core: {},
+            access: {},
+            gateway: {},
+            viewer: {},
+        },
         dev: {
             srv: {},
             core: {},
             access: {},
             login: {},
             agent: {},
+            ticket: {
+                // The mirror's driver, pointed where the run says: a test entry names its fake through
+                // the rc env convention, and a deployment seals the token in its rc file
+                // (`@@doc:patterns/ticket#plan-tickets`).
+                github: {baseUrl: 'https://api.github.com'},
+            },
         },
         // Carried beside `integration` when a real model is being exercised: a 14B model on a 32k
         // context wanders if the loop is left open, so the run caps the steps and the calls it may make
@@ -356,8 +422,12 @@ export default server(() => ({
                 agentDispatch: {
                     questionMethod: 'test.agent.question.echo',
                     questionTimeoutMs: 5_000,
+                    // The tag a test's tickets carry: an integration run must never claim a real plan
+                    // ticket, and a ticket left by an earlier run is not this run's to take.
+                    ticket: {tagName: 'agent-test'},
                 },
             },
+            ticket: {},
             testRealm: {},
             // Every group the realm runs is listed here, or the watch runner never executes it.
             watch: {

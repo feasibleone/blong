@@ -53,6 +53,11 @@ status: approved # or `draft`
 repo: feasibleone/blong
 issue: 250
 issueUrl: https://github.com/feasibleone/blong/issues/250
+# Or, when the plan is tracked as a ticket instead of an issue (`--tracker` at init, see
+# [Where the plan is published](#where-the-plan-is-published)):
+tracker: blong-ticket
+ticketId: 01J…
+ticketUrl: https://chat.feasible.one/ticket/ticket/open/01J…
 platform: slack
 account: blong-bot
 channelName: plan-workflow
@@ -295,6 +300,31 @@ that already exists is adopted with `--issue <url>` instead of being created.
 `blong-dev plan init --help` lists the rest — the issue label, the channel (name, target, account),
 `--draft`, and the skips (`--no-issue`, `--no-slack`, `--no-tasks`, `--no-decisions`).
 
+### Where the plan is published
+
+A plan is tracked in GitHub by default. `--tracker blong-ticket` publishes it as a **ticket** in a
+realm that answers the ticket API instead, which is what makes the plan claimable by a worker:
+
+```bash
+blong-dev plan init ticket-ui --tracker blong-ticket --repo feasibleone/blong
+```
+
+- The answer is written into the front matter as `ticketId` and `ticketUrl`, beside `issue` and
+  `issueUrl`; a `blong-ticket` plan is edited by `plan sync` and printed by `plan status` from those
+  keys.
+- The key may also be declared in the front matter (`tracker: blong-ticket`) before approval, or
+  once for every plan in `.blong_callrc`:
+
+    ```yaml
+    plan:
+        tracker: blong-ticket
+    ```
+
+- The route the publish goes through is `plan.tracker` in `.blong_callrc`, so a tenant points it at
+  its own gateway; the ticket realm and the ticket's shape are described in the
+  [ticket pattern](../../../docs/blong/docs/patterns/ticket.md).
+- An unknown tracker is refused, rather than falling back to `gh`.
+
 ## Who works a plan
 
 A plan's folder is gitignored, so it exists on the machine that created it and nowhere else. Two
@@ -310,8 +340,8 @@ what stops that.
   another machine, `--force` takes over a claim somebody else holds (and takes the previous host's
   label off).
 - **`blong-dev plan claim <issue>`** takes a plan this host has no folder for: it reads the issue,
-  strips the preamble the tool published above the plan, writes `plans/<slug>/plan.md` with its front
-  matter restored from the comment the issue carries — the approval and close dates, the Slack
+  strips the preamble the tool published above the plan, writes `plans/<slug>/plan.md` with its
+  front matter restored from the comment the issue carries — the approval and close dates, the Slack
   channel, a `closed` status, because a rebuild cannot invent them and the issue is the source of
   record (`@@T-761`) — and claims it. The slug is guessed from the title (`--slug` when the guess is
   wrong) and the claim is this run's. An issue published before that comment existed rebuilds from

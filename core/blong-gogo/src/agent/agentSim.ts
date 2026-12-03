@@ -22,31 +22,33 @@ import type {
  * whole of it as one native run (`@@D-708`). Nothing here talks to a network or reads a key, which is
  * what makes the fixture the default in `integration`.
  *
- * The cursor is per account and per workspace, because one process may run two simulated sessions at
- * once and each has to start at the top of its own script.
+ * The cursor is per session and per workspace, because one process may run two simulated sessions at
+ * once and each has to start at the top of its own script. A caller that names no session falls back
+ * to one dialogue per account, which is what a realm with a single session relied on before the key
+ * carried one (`@@F-899`).
  */
 const cursors = new Map<string, number>();
 
-const cursorKey = (account: string, workspacePath?: string): string =>
-    `${account}|${workspacePath ?? ''}`;
+const cursorKey = (account: string, sessionKey?: string, workspacePath?: string): string =>
+    `${account}|${sessionKey ?? ''}|${workspacePath ?? ''}`;
 
 /** How far a simulated dialogue has got, for a test that wants to assert the replay. */
-export const simCursor = (account: string, workspacePath?: string): number =>
-    cursors.get(cursorKey(account, workspacePath)) ?? 0;
+export const simCursor = (account: string, sessionKey?: string, workspacePath?: string): number =>
+    cursors.get(cursorKey(account, sessionKey, workspacePath)) ?? 0;
 
 /** Forget a dialogue, which is what `engine.session.close` means for this kind. */
-export const simReset = (account: string, workspacePath?: string): void => {
-    cursors.delete(cursorKey(account, workspacePath));
+export const simReset = (account: string, sessionKey?: string, workspacePath?: string): void => {
+    cursors.delete(cursorKey(account, sessionKey, workspacePath));
 };
 
 /** One turn: the next script line, as either an answer or a call to run. */
 export const simStep = (
     script: IAgentScriptEntry[],
     account: string,
-    _request: IAgentStepRequest,
+    request: IAgentStepRequest,
     workspacePath?: string,
 ): IAgentStepResult => {
-    const key = cursorKey(account, workspacePath);
+    const key = cursorKey(account, request.sessionKey, workspacePath);
     const index = cursors.get(key) ?? 0;
     const entry = script[index];
     cursors.set(key, index + 1);
@@ -78,7 +80,10 @@ export const simSession = (
     report: AgentTelemetryReport = () => undefined,
 ): IAgentSessionResult => {
     const events: Array<{kind: string; payload?: unknown}> = [];
-    const key = cursorKey(account, request.workspacePath);
+    // A native dialogue parks on a workspace, not on a session id: the id it reports is what a resume
+    // names, and it is derived from this same key, so the shape of it is part of that contract
+    // (`@@D-976`).
+    const key = `${account}|${request.workspacePath ?? ''}`;
     // A resume names the session it is continuing, so it carries on after the entry that parked it;
     // a fresh run starts at the top, like the step kind does.
     let index = request.sessionKey ? (cursors.get(key) ?? 0) : 0;

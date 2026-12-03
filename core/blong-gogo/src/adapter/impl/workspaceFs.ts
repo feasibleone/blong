@@ -109,7 +109,13 @@ export const workspaceList = async (
     entries: Array<{name: string; kind: 'file' | 'directory' | 'other'; bytes?: number}>;
 }> => {
     const full = workspaceResolve(config.root, params.ticketId, params.path);
-    const dirents = await readdir(full, {withFileTypes: true});
+    // A ticket whose directory this host never made lists nothing rather than failing the scan that
+    // asked: a recovery pass walks the tickets a mirror holds, not the directories it can see
+    // (`@@F-900`).
+    const dirents = await readdir(full, {withFileTypes: true}).catch((error: unknown) => {
+        if ((error as {code?: string}).code === 'ENOENT') return [];
+        throw error;
+    });
     const entries = await Promise.all(
         dirents.map(async dirent => {
             const kind = dirent.isDirectory() ? 'directory' : dirent.isFile() ? 'file' : 'other';

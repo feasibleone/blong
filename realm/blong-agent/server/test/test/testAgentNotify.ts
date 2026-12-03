@@ -4,6 +4,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * The wake-up channel, end to end inside one process (`@@T-572`).
  *
@@ -33,7 +35,7 @@ export default handler(context => {
         agentSessionRun,
         agentSessionSuspend,
         agentAnswerAdd,
-        taskPoolReset,
+        ticketTicketAdd,
     } = context.handler;
     const handlers = context.handler as unknown as Record<string, unknown>;
     const publish = handlers['notify.pub.publish'] as (
@@ -63,7 +65,7 @@ export default handler(context => {
     const park = async (
         workerId: string,
     ): Promise<{sessionId: string; ticketId: string; promptId: string}> => {
-        await taskPoolReset({}, $meta);
+        await seedTickets(ticketTicketAdd, $meta, 1);
         const claimed = (await agentTicketClaim(
             {workerId, engineAccount: 'local'},
             $meta,

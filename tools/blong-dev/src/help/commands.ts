@@ -861,14 +861,22 @@ export const COMMANDS: readonly IHelpCommand[] = [
             {
                 name: 'init',
                 summary: 'Approve the plan: tasks, decisions, issue, channel and claim',
-                usage: 'blong-dev plan init <plan> [--repo <owner/name>] [--label plan] [--invite <userId,...>] [--no-claim] [--dry-run]',
+                usage:
+                    'blong-dev plan init <plan> [--repo <owner/name>] [--label plan] ' +
+                    '[--tracker <github|blong-ticket>] [--invite <userId,...>] [--no-claim] [--dry-run]',
                 description:
                     "Records the issue and the channel in the plan's front matter, and claims the " +
                     'plan for this host (`--no-claim` publishes it unowned). Pass `--invite` with ' +
                     "the owner's Slack **member id** (`U…`, not the email): a private channel nobody " +
                     'is invited to is invisible to them, and Slack answers `name_taken` afterwards, so ' +
-                    'the invitation cannot be added later by this tool.',
-                examples: ['blong-dev plan init agent --repo feasibleone/blong --invite U123'],
+                    'the invitation cannot be added later by this tool. `--tracker blong-ticket` ' +
+                    'publishes a claimable ticket instead of an issue, and writes `ticketId` and ' +
+                    '`ticketUrl` into the front matter; the same key in the front matter or ' +
+                    '`plan.tracker` in `.blong_callrc` answers it without the flag.',
+                examples: [
+                    'blong-dev plan init agent --repo feasibleone/blong --invite U123',
+                    'blong-dev plan init ticket-ui --tracker blong-ticket',
+                ],
             },
             {
                 name: 'claim',

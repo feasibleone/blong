@@ -54,6 +54,7 @@ import {
     stripIssueHeader,
 } from '../plan/planGithub.ts';
 import {planFiles, plansRoot, readActivePlan, writeActivePlan} from '../plan/planLink.ts';
+import {planTicket, ticketFailure} from '../plan/planTicket.ts';
 import {entryLink, issueLinks} from '../plan/planLinks.ts';
 import {
     CLAIM_FIELDS,
@@ -74,6 +75,7 @@ import {
     parsePlan,
     planText,
     planTitle,
+    planTracker,
     positionalTitle,
     readPlan,
     renderDecisionBlock,
@@ -421,7 +423,13 @@ function status(
             ? `# claimed: ${claim.host}${claim.by ? ` (${claim.by})` : ''} since ${claim.at || 'an unrecorded day'}${isMine(claim, hostOf(options)) ? '' : ' — not this host'}\n`
             : '# claimed: nobody\n',
     );
-    if (plan.meta.issueUrl) process.stdout.write(`# issue: ${plan.meta.issueUrl}\n`);
+    // The tracker's record, printed without a network call: a ticket plan shows its ticket where an
+    // issue plan shows its issue (`@@doc:patterns/planning#where-a-plan-is-published`).
+    if (plan.meta.ticketUrl) {
+        process.stdout.write(`# ticket: ${plan.meta.ticketUrl}\n`);
+    } else if (plan.meta.issueUrl) {
+        process.stdout.write(`# issue: ${plan.meta.issueUrl}\n`);
+    }
     if (plan.meta.conversationId) {
         process.stdout.write(
             `# channel: ${plan.meta.channelName ?? '?'} (${plan.meta.conversationId})\n`,
@@ -468,6 +476,20 @@ function check(
 ): void {
     const entries = listEntries(root);
     const problems: string[] = [...plan.problems];
+    // The tracker decides where the plan is published, so a value nobody implements is refused here
+    // rather than discovered by `init` later (`@@doc:patterns/planning#where-a-plan-is-published`).
+    const tracker = planTracker(plan);
+    if (tracker !== 'github' && tracker !== 'blong-ticket') {
+        problems.push(`front matter: tracker "${tracker}" is not one of github, blong-ticket`);
+    }
+    // A plan that publishes to a ticket and has none was never published: the entries it created
+    // name the plan folder, and `plan init` is what gives them a record a reader can open
+    // (`@@doc:patterns/planning#where-a-plan-is-published`).
+    if (tracker === 'blong-ticket' && !plan.meta.ticketId) {
+        problems.push(
+            'front matter: tracker is blong-ticket but the plan has no ticketId — run `plan init`',
+        );
+    }
     const tasks = plan.tasks.map(task => {
         if (!task.id) {
             return {id: null, title: task.title, area: task.area ?? null, state: 'uncreated'};
@@ -773,6 +795,78 @@ function publishIssue(
     return {number: created.number, url: created.url, repo};
 }
 
+/**
+ * Where the plan is published (`@@doc:patterns/planning#where-a-plan-is-published`).
+ *
+ * A flag wins over the front matter, which wins over the rc, which defaults to `github` — the system
+ * every plan used before a tracker existed. A value nobody implements is refused here rather than
+ * discovered by a failing call.
+ */
+function trackerOf(plan: IPlanDocument, options: Map<string, string>): string {
+    const tracker =
+        options.get('tracker')?.trim() ||
+        String(plan.meta.tracker ?? '').trim() ||
+        String(loadCallRc()?.config.plan?.tracker ?? '').trim() ||
+        'github';
+    if (tracker !== 'github' && tracker !== 'blong-ticket')
+        fail(`tracker "${tracker}" is not one of github, blong-ticket`);
+    return tracker;
+}
+
+/**
+ * The ticket a `blong-ticket` plan is published as (`@@doc:patterns/planning#where-a-plan-is-published`).
+ *
+ * The plan body becomes the ticket's description — the mirror renders it on GitHub, so the same
+ * `issueLinks` conversion applies — and the ticket names `plan` as its type, workflow and tag so the
+ * worker's claim filter finds it. A plan that already has a ticket is edited instead of created, the
+ * way an existing issue is.
+ */
+async function publishTicket(
+    root: string,
+    plan: IPlanDocument,
+    options: Map<string, string>,
+    flags: Set<string>,
+): Promise<{url: string; ticketId: string; repo?: string} | undefined> {
+    if (on(flags, options, 'no-issue')) return undefined;
+    const repo = repoOf(root, options);
+    const title = planTitle(plan);
+    if (!title) fail('the plan has no title — add a `title:` in its front matter or an H1');
+    const body = issueBody(issueLinks(bodyWithoutFrontMatter(plan), repo), planSlug(plan.path), {});
+    if (on(flags, options, 'dry-run')) {
+        process.stdout.write(`# would publish "${title}" as a blong-ticket ticket\n`);
+        return undefined;
+    }
+    const ticket = planTicket({server: options.get('server'), target: options.get('target')});
+    try {
+        if (plan.meta.ticketId) {
+            // A plan that already has a ticket is edited, the way an existing issue is: the first
+            // publication created it, and this one makes it say what the plan says now.
+            const edited = await ticket.ticketEdit({
+                ticketId: plan.meta.ticketId,
+                patch: {ticketTitle: title, ticketDescription: body},
+            });
+            return {
+                url: edited.ticketUrl || plan.meta.ticketUrl || '',
+                ticketId: edited.ticketId,
+                repo,
+            };
+        }
+        const created = await ticket.ticketCreate({
+            ticket: {
+                ticketTitle: title,
+                ticketDescription: body,
+                ticketTypeId: 'plan',
+                workflowId: 'plan',
+                mirrorId: 'github',
+            },
+            tag: [{tagName: 'plan'}],
+        });
+        return {url: created.ticketUrl, ticketId: created.ticketId, repo};
+    } catch (error) {
+        fail(ticketFailure(error));
+    }
+}
+
 /** Approve the plan: tasks, issue and channel, recorded in the front matter. */
 async function init(
     root: string,
@@ -821,14 +915,37 @@ async function init(
 
     const slug = current.meta.slug ?? planSlug(current.path);
     const title = planTitle(current);
-    const issue = publishIssue(root, current, options, flags);
-    if (issue) process.stdout.write(`# ${issue.repo}#${issue.number} ${issue.url}\n`);
+    // The tracker decides where the plan is published: a ticket in `blong-ticket`, or an issue
+    // through `gh` (`@@doc:patterns/planning#where-a-plan-is-published`). The rest of this function reads one shape either way.
+    const tracker = trackerOf(current, options);
+    const published =
+        tracker === 'blong-ticket'
+            ? await publishTicket(root, current, options, flags)
+            : publishIssue(root, current, options, flags);
+    const issueNumber =
+        published && 'number' in published ? (published.number as number) : undefined;
+    const ticketId =
+        published && 'ticketId' in published
+            ? (published as {ticketId: string}).ticketId
+            : undefined;
+    if (published) {
+        process.stdout.write(
+            ticketId
+                ? `# ticket ${published.url}\n`
+                : `# ${published.repo}#${issueNumber} ${published.url}\n`,
+        );
+    }
     // The entries created above name the plan file, because that was the only record when they were
-    // written; now the plan has an issue, and that is what any reader can open (`@@D-967`).
-    if (issue) {
-        const rewritten = rewriteProvenance(root, slug, {number: issue.number, url: issue.url});
+    // written; now the plan has a ticket or an issue, and that is what any reader can open
+    // (`@@D-967`).
+    if (published) {
+        const rewritten = rewriteProvenance(
+            root,
+            slug,
+            issueNumber ? {number: issueNumber, url: published.url} : {url: published.url},
+        );
         if (rewritten > 0) {
-            process.stdout.write(`# ${rewritten} memory file(s) now name the issue\n`);
+            process.stdout.write(`# ${rewritten} memory file(s) now name the plan\n`);
         }
     }
 
@@ -873,7 +990,7 @@ async function init(
             channel = await createPlanChannel({
                 slug,
                 title,
-                issueUrl: issue?.url ?? current.meta.issueUrl,
+                issueUrl: published?.url ?? current.meta.ticketUrl ?? current.meta.issueUrl,
                 platform: options.get('platform'),
                 account: options.get('account'),
                 invite: invited,
@@ -916,8 +1033,13 @@ async function init(
         slug,
         title,
         status: approved ? 'approved' : 'draft',
-        repo: issue?.repo ?? current.meta.repo,
-        ...(issue ? {issue: issue.number, issueUrl: issue.url} : {}),
+        repo: published?.repo ?? current.meta.repo,
+        tracker,
+        ...(published
+            ? ticketId
+                ? {ticketId, ticketUrl: published.url}
+                : {issue: issueNumber, issueUrl: published.url}
+            : {}),
         ...(channel
             ? {
                   platform: channel.platform,
@@ -1086,19 +1208,38 @@ async function sync(
     }
     if (changed) writeFileSync(current.path, renderPlan(current), 'utf8');
 
-    if (!on(flags, options, 'no-issue') && current.meta.issue) {
+    // A tracker-ticket plan is kept in step through the ticket, not through `gh`: one edit carrying
+    // the rendered body, which the mirror turns into the issue (`@@doc:patterns/planning#where-a-plan-is-published`). An issue-backed plan
+    // keeps the publication it always had.
+    if (!on(flags, options, 'no-issue') && planTracker(current) === 'blong-ticket') {
+        if (current.meta.ticketId) {
+            const ticket = await publishTicket(root, current, options, flags);
+            if (ticket) process.stdout.write(`# ticket updated ${ticket.url}\n`);
+        } else {
+            process.stderr.write(
+                'blong-dev: this plan names blong-ticket but has no ticket — run `plan init`\n',
+            );
+        }
+    } else if (!on(flags, options, 'no-issue') && current.meta.issue) {
         const issue = publishIssue(root, current, options, flags);
         if (issue) process.stdout.write(`# issue updated ${issue.url}\n`);
     }
-    // An entry that still names the plan file is rewritten to name the issue: the plan may be
-    // released at any time, and the issue is the record that survives (`@@D-967`).
-    if (!on(flags, options, 'check') && current.meta.issueUrl) {
+    // An entry that still names the plan file is rewritten to name the record that survives: the
+    // plan may be released at any time (`@@D-967`).
+    const publishedUrl =
+        current.meta.ticketUrl || current.meta.issueUrl
+            ? (current.meta.ticketUrl ?? current.meta.issueUrl)
+            : undefined;
+    if (!on(flags, options, 'check') && publishedUrl) {
         const changed = rewriteProvenance(
             root,
             current.meta.slug ?? planSlug(current.path),
-            planIssue(current),
+            current.meta.issue ? planIssue(current) : {url: publishedUrl},
         );
-        if (changed > 0) process.stdout.write(`# ${changed} memory file(s) now name the issue\n`);
+        if (changed > 0)
+            process.stdout.write(
+                `# ${changed} memory file(s) now name the ${current.meta.issue ? 'issue' : 'plan'}\n`,
+            );
     }
     // A channel opened before its issue existed carries a topic with no link in it, and a
     // channel opened for a plan that was retitled carries the old title. The create is spent

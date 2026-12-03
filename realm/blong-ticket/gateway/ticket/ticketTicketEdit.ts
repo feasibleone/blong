@@ -1,0 +1,60 @@
+import {validation} from '@feasibleone/blong';
+
+/**
+ * `ticket.ticket.edit` — what a caller may send (`@@T-860`).
+ *
+ * Two shapes are accepted, because two callers exist. `{ticketId, patch}` is what an agent, the
+ * board and a test send: say what changes. `{ticket, tag}` is what a generated Open page saves —
+ * the form hands back the master-detail value it loaded, so its master record *is* the patch.
+ *
+ * The params object must not declare `additionalProperties`: a schema that does loses the route's
+ * auth when the gateway registers it, and an unauthenticated route does not decode MLE — every save
+ * from the page then fails with `gateway.mleUndecoded` instead of reaching this file (`@@F-903`).
+ * Extra properties are allowed all the same, because TypeBox only forbids them when asked to.
+ *
+ * `assignee` is accepted and not applied: an assignee row names a `core.resource` id, and who holds
+ * a ticket is written by `ticket.assignee.sync`. The form sends the array back, so refusing it
+ * would refuse every save.
+ */
+export default validation(
+    async ({lib: {type}}) =>
+        function ticketTicketEdit() {
+            // A nullable column is nullable here too: the board's backlog drop writes `sprintId`
+            // back to null, and a schema of plain strings would refuse the one gesture the board
+            // exists for (`@@T-886`).
+            const nullable = () => type.Union([type.String(), type.Null()]);
+            const patch = type.Object({
+                ticketTitle: type.Optional(type.String()),
+                ticketDescription: type.Optional(nullable()),
+                ticketTypeId: type.Optional(type.String()),
+                stateId: type.Optional(type.String()),
+                sprintId: type.Optional(nullable()),
+                mirrorId: type.Optional(nullable()),
+                // The chips field's view of the tags; replacing the text replaces the rows.
+                tagText: type.Optional(nullable()),
+            });
+            const record = type.Object({
+                ticketId: type.String(),
+                ticketTitle: type.Optional(type.String()),
+                ticketDescription: type.Optional(nullable()),
+                ticketTypeId: type.Optional(type.String()),
+                stateId: type.Optional(type.String()),
+                sprintId: type.Optional(nullable()),
+                mirrorId: type.Optional(nullable()),
+                tagText: type.Optional(nullable()),
+            });
+            return {
+                params: type.Object({
+                    ticket: type.Optional(record),
+                    ticketId: type.Optional(type.String()),
+                    patch: type.Optional(patch),
+                    tag: type.Optional(type.Array(type.Object({tagName: type.String()}))),
+                    assignee: type.Optional(type.Array(type.Unknown())),
+                }),
+                result: type.Object({
+                    ticket: type.Unknown(),
+                    tag: type.Array(type.Unknown()),
+                }),
+            };
+        },
+);

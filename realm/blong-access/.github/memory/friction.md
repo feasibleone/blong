@@ -25,7 +25,7 @@ open (11)
 - `F-734` · realm/blong-access — The access profile Playwright spec inherits the tap suite's
   language
 
-resolved (7)
+resolved (8)
 
 - `F-296` · realm/blong-access — The gateway does not read the paths the RBAC pages say it reads
 - `F-297` · realm/blong-access — The ACL documentation promised a deny that the guard can ignore
@@ -34,6 +34,7 @@ resolved (7)
 - `F-569` · realm/blong-access — A handler in an unactivated group folder is never loaded
 - `F-570` · realm/blong-access — The portal fixture must be requested to navigate and log in
 - `F-713` · realm/blong-access — removing a signed-in user refused the credential delete
+- `F-896` · realm/blong-access — The access test seed adds a credential on every boot
 
 <!-- /memory:index -->
 
@@ -324,3 +325,27 @@ tenant fetches was untouched), patching the digest on the `BlongDeployment` and 
 
 Sessions are now deleted before credentials; the removal of a signed-in admin succeeded on the
 redeployed artifact.
+
+### F-896 — The access test seed adds a credential on every boot
+
+> _2026-12-03 · realm/blong-access · resolved_
+
+The access test seed inserts a password credential for every seeded user on every boot, with
+`onConflict().ignore()` but no unique constraint to conflict on, because the user ids are freshly
+generated. A development database collected 192 credential rows and several generations of test
+users in a day.
+
+The visible symptom is a login that inserts a session whose user id no longer exists:
+`credentialCheck` finds the user through `core_resource`, the credential it picks belongs to an
+older generation, and the `access_session` foreign key refuses the row. Anything that reads "the
+credential for this user" must not assume the table holds one generation.
+
+Until the seed is made idempotent (a stable user id, or a unique key on user and credential type), a
+polluted development database is repaired by deleting the users that have no resource row and their
+credentials, or by recreating the database.
+
+The seed rewrites the oldest password credential of the stable userId instead of inserting a second
+one, so a boot keeps both the row count and the password. Verified against blong-agent-kalin: 1698
+rows for 6 users before the change and exactly 1698 after a full boot. The duplicate rows already
+stacked in existing databases are left in place; removing them is a one-off delete of all but the
+oldest per user.

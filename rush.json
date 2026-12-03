@@ -555,6 +555,12 @@
             "tags": ["core"]
         },
         {
+            "packageName": "@feasibleone/blong-ticket",
+            "projectFolder": "realm/blong-ticket",
+            "reviewCategory": "realm",
+            "tags": ["realm"]
+        },
+        {
             "packageName": "@feasibleone/blong-eip",
             "projectFolder": "demo/blong-eip",
             "reviewCategory": "core",

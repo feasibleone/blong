@@ -1,0 +1,287 @@
+import {type IMeta} from '@feasibleone/blong';
+
+import {handler} from './handlerGroup.ts';
+
+/**
+ * `ticket.sync.push` — make the mirror hold what the ticket says (`@@T-872` `@@T-873`).
+ *
+ * A ticket names a mirror row; the row says whether it is on and which repository its issues live
+ * in, and the adapter's own activation holds the token. A ticket without a mirror is local and
+ * nothing leaves the realm. With one, one push is one exchange:
+ *
+ *  - no `externalId` yet → the issue is created, and the identity, the baseline and the state are
+ *    stored;
+ *  - `externalId` set → only the fields that differ from the baseline are sent (a value the pull has
+ *    just applied is not echoed back), each unsynced comment event is posted once, the state label
+ *    follows the workflow, and `done`/`failed` closes the issue.
+ *
+ * Whatever the exchange produced is written to the sync columns rather than thrown, because a mirror
+ * that is down must not cost a ticket that was created successfully (`@@D-1072`). The handler is the
+ * subject's own: the shared subject orchestrator forwards `ticket.sync.push` here (`@@D-1080`).
+ */
+export interface ITicketSyncPushParams {
+    ticketId: string;
+}
+
+interface ISyncBaseline {
+    ticketTitle?: string;
+    ticketDescription?: string;
+    labels?: string[];
+    assignees?: string[];
+}
+
+const failureOf = (error: unknown): string => {
+    const first = Array.isArray(error) ? error[0] : error;
+    const failure = first as {type?: string; code?: string; message?: string} | undefined;
+    return String(failure?.type ?? failure?.code ?? failure?.message ?? 'unknown');
+};
+
+const iso = (value: unknown): string | undefined => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const date = new Date(String(value));
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+};
+
+const baselineOf = (value: unknown): ISyncBaseline => {
+    if (!value) return {};
+    if (typeof value === 'object') return value as ISyncBaseline;
+    try {
+        return JSON.parse(String(value)) as ISyncBaseline;
+    } catch {
+        return {};
+    }
+};
+
+const same = (left: unknown, right: unknown): boolean =>
+    JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+/** `done` and `failed` are a closed issue; anything else is open. */
+const externalStateOf = (stateId: string): 'open' | 'closed' =>
+    stateId === 'done' || stateId === 'failed' ? 'closed' : 'open';
+
+export default handler(
+    ({
+        lib: {sqlDateTime},
+        handler: {
+            ticketTicketGet,
+            ticketMirrorGet,
+            ticketEventFind,
+            ticketEventSync,
+            githubIssueSend,
+            githubIssueAdd,
+            githubIssueEdit,
+            githubIssueCommentAdd,
+            ticketSyncRecord,
+        },
+    }) => {
+        /**
+         * Write the failure once, and answer it rather than throwing.
+         *
+         * `syncAttempts` is counted by the database so two failures in a row are two, and the reason
+         * is the declared identifier the call failed with — a person reading the ticket sees
+         * `github.unauthorized` rather than a sentence the realm invented.
+         */
+        const recordFailure = async (
+            ticketId: string,
+            mirrorId: string,
+            reason: string,
+            $meta: IMeta,
+        ): Promise<{ticket?: Record<string, unknown>; pushed: boolean; reason: string}> => {
+            const recorded = (await ticketSyncRecord(
+                {
+                    ticketId,
+                    patch: {mirrorId, syncState: 'failed', syncError: reason},
+                    attempt: true,
+                },
+                $meta,
+            )) as {ticket: Record<string, unknown>};
+            return {ticket: recorded.ticket, pushed: false, reason};
+        };
+
+        /**
+         * The ticket after a successful exchange: the identity it learned, the baseline it now
+         * matches, and when.
+         */
+        async function pushedAnswer(
+            ticketId: string,
+            mirrorId: string,
+            issue: Record<string, unknown>,
+            desired: ISyncBaseline,
+            $meta: IMeta,
+        ): Promise<{ticket: Record<string, unknown>; pushed: boolean}> {
+            const now = sqlDateTime(new Date().toISOString())!;
+            const recorded = (await ticketSyncRecord(
+                {
+                    ticketId,
+                    patch: {
+                        mirrorId,
+                        externalId: String(issue.number ?? ''),
+                        externalUrl: issue.html_url ? String(issue.html_url) : null,
+                        externalState: issue.state ? String(issue.state) : 'open',
+                        externalUpdatedAt: sqlDateTime(iso(issue.updated_at)) ?? null,
+                        externalJSON: JSON.stringify(issue),
+                        syncBaselineJSON: JSON.stringify(desired),
+                        syncedAt: now,
+                        syncState: 'synced',
+                        syncError: null,
+                    },
+                },
+                $meta,
+            )) as {ticket: Record<string, unknown>};
+            return {ticket: recorded.ticket, pushed: true};
+        }
+
+        return {
+            async ticketSyncPush(
+                params: ITicketSyncPushParams,
+                $meta: IMeta,
+            ): Promise<{
+                ticket?: Record<string, unknown>;
+                pushed: boolean;
+                reason?: string;
+            }> {
+                const {ticket, tag, assignee} = (await ticketTicketGet(
+                    {ticketId: params.ticketId},
+                    $meta,
+                )) as {
+                    ticket: Record<string, unknown>;
+                    tag?: Array<Record<string, unknown>>;
+                    assignee?: Array<Record<string, unknown>>;
+                };
+                const mirrorId = ticket.mirrorId ? String(ticket.mirrorId) : '';
+                if (!mirrorId) return {ticket, pushed: false, reason: 'no-mirror'};
+
+                let mirror: Record<string, unknown>;
+                try {
+                    mirror = (
+                        (await ticketMirrorGet({mirrorId}, $meta)) as {
+                            mirror: Record<string, unknown>;
+                        }
+                    ).mirror;
+                } catch (error) {
+                    return recordFailure(params.ticketId, mirrorId, failureOf(error), $meta);
+                }
+                if (!mirror.mirrorEnabled) {
+                    // Disabled is a deployment's decision, not a failure: the ticket stays local and
+                    // its mirror is named, so a later push knows where it was going.
+                    return {ticket, pushed: false, reason: 'mirror-disabled'};
+                }
+
+                try {
+                    const payload = (await githubIssueSend(
+                        {ticket, tag: tag ?? [], assignee: assignee ?? [], mirror},
+                        $meta,
+                    )) as {
+                        owner: string;
+                        repo: string;
+                        title: string;
+                        body: string;
+                        labels: string[];
+                        assignees: string[];
+                    };
+                    // The state is a label, so the board and GitHub agree on where the ticket is. The
+                    // set is replaced as a whole, which is how a transition retires the label it left.
+                    const labels = [...payload.labels, `status:${String(ticket.stateId ?? '')}`];
+                    const stateId = String(ticket.stateId ?? '');
+                    const desired = {
+                        ticketTitle: payload.title,
+                        ticketDescription: payload.body,
+                        labels,
+                        assignees: payload.assignees,
+                    };
+
+                    if (!ticket.externalId) {
+                        const issue = (await githubIssueAdd({...payload, labels}, $meta)) as Record<
+                            string,
+                            unknown
+                        >;
+                        return pushedAnswer(params.ticketId, mirrorId, issue, desired, $meta);
+                    }
+
+                    // The update path: what the baseline does not already hold is what this side
+                    // changed, and only that is sent.
+                    const baseline = baselineOf(ticket.syncBaselineJSON);
+                    const issueNumber = Number(ticket.externalId);
+                    const changing: Record<string, unknown> = {
+                        owner: payload.owner,
+                        repo: payload.repo,
+                        issueNumber,
+                    };
+                    if (!same(desired.ticketTitle, baseline.ticketTitle))
+                        changing.title = desired.ticketTitle;
+                    if (!same(desired.ticketDescription, baseline.ticketDescription))
+                        changing.body = desired.ticketDescription;
+                    if (!same(desired.labels, baseline.labels)) changing.labels = desired.labels;
+                    if (!same(desired.assignees, baseline.assignees))
+                        changing.assignees = desired.assignees;
+                    const externalState = externalStateOf(stateId);
+                    if (externalState !== String(ticket.externalState ?? 'open'))
+                        changing.state = externalState;
+                    if (Object.keys(changing).length > 3) await githubIssueEdit(changing, $meta);
+
+                    // Each unsynced comment is posted once; a comment that is already the mirror's own
+                    // carries an `externalEventId` and is skipped by that.
+                    const {events} = (await ticketEventFind(
+                        {ticketId: params.ticketId, limit: 200},
+                        $meta,
+                    )) as {events: Array<Record<string, unknown>>};
+                    for (const event of events) {
+                        if (event.eventKind !== 'comment') continue;
+                        if (event.externalEventId) continue;
+                        if (String(event.syncState ?? '') === 'synced') continue;
+                        const eventId = String(event.eventId ?? '');
+                        try {
+                            const comment = (await githubIssueCommentAdd(
+                                {
+                                    owner: payload.owner,
+                                    repo: payload.repo,
+                                    issueNumber,
+                                    body: String(event.eventText ?? ''),
+                                },
+                                $meta,
+                            )) as Record<string, unknown>;
+                            await ticketEventSync(
+                                {
+                                    eventId,
+                                    patch: {
+                                        externalEventId: String(comment.id ?? ''),
+                                        externalUrl: comment.html_url
+                                            ? String(comment.html_url)
+                                            : null,
+                                        syncState: 'synced',
+                                        syncError: null,
+                                    },
+                                },
+                                $meta,
+                            );
+                        } catch (error) {
+                            await ticketEventSync(
+                                {
+                                    eventId,
+                                    patch: {syncState: 'failed', syncError: failureOf(error)},
+                                },
+                                $meta,
+                            );
+                            throw error;
+                        }
+                    }
+
+                    return pushedAnswer(
+                        params.ticketId,
+                        mirrorId,
+                        {
+                            number: issueNumber,
+                            html_url: ticket.externalUrl,
+                            state: externalState,
+                            updated_at: new Date().toISOString(),
+                        },
+                        desired,
+                        $meta,
+                    );
+                } catch (error) {
+                    return recordFailure(params.ticketId, mirrorId, failureOf(error), $meta);
+                }
+            },
+        };
+    },
+);

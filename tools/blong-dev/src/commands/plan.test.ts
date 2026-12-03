@@ -17,6 +17,7 @@ import {test} from 'tap';
 
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
+import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
 import {plan} from './plan.ts';
 
@@ -225,6 +226,132 @@ test('plan sync gives a bare token the link it is missing, and check reports it 
     t.match(read(repo.file), /^- \[ \] \[@@T-001 Scaffold the realm\]\([^)]*\)$/m);
     const clean = await capture(() => plan(['check', 'demo']));
     t.equal(clean.code, undefined, `the repaired plan checks: ${clean.err}`);
+    t.end();
+});
+
+test('plan init publishes a blong-ticket plan as a ticket, and calls no gh', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        calls.push({method: args[0]!, payload: JSON.parse(args[1]!) as Record<string, unknown>});
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                externalUrl: 'https://github.com/feasibleone/blong/issues/77',
+                stateId: 'todo',
+            },
+        };
+    });
+    const gh: string[] = [];
+    setGhRunner(args => {
+        gh.push(args.join(' '));
+        throw new Error('gh must not be called for a ticket-backed plan');
+    });
+    t.teardown(() => {
+        setTicketCall(undefined);
+        setGhRunner(null);
+    });
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--tracker',
+            'blong-ticket',
+            '--no-claim',
+            '--no-slack',
+            '--no-decisions',
+            '--repo',
+            'feasibleone/blong',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.equal(calls[0]?.method, 'ticket.ticket.add', 'the ticket is created through the realm');
+    const ticket = calls[0]?.payload.ticket as Record<string, unknown>;
+    t.equal(ticket.ticketTypeId, 'plan', 'as a plan ticket');
+    t.equal(ticket.mirrorId, 'github', 'whose issue is the mirror’s');
+    t.match(String(ticket.ticketDescription), /## Work breakdown/, 'with the plan body');
+    t.match(
+        result.out,
+        /# ticket https:\/\/github\.com\/feasibleone\/blong\/issues\/77/,
+        'the ticket address is reported',
+    );
+    const text = read(repo.file);
+    t.match(text, /^tracker: blong-ticket$/m, 'the tracker is recorded');
+    t.match(text, /^ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV$/m, 'so is the ticket');
+    t.match(text, /^ticketUrl: https:\/\/github\.com\/feasibleone\/blong\/issues\/77$/m);
+    t.equal(gh.length, 0, 'no gh command ran');
+    t.end();
+});
+
+test('plan sync edits a tracker ticket and status prints it', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        calls.push({method: args[0]!, payload: JSON.parse(args[1]!) as Record<string, unknown>});
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                externalUrl: 'https://github.com/feasibleone/blong/issues/77',
+                stateId: 'todo',
+            },
+        };
+    });
+    t.teardown(() => setTicketCall(undefined));
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--tracker',
+            'blong-ticket',
+            '--no-claim',
+            '--no-slack',
+            '--no-decisions',
+            '--repo',
+            'feasibleone/blong',
+        ]),
+    );
+    // The plan gains a sentence, which a sync has to carry to the ticket.
+    writeFileSync(repo.file, `${read(repo.file)}\nA later sentence.\n`);
+
+    const synced = await capture(() =>
+        plan(['sync', 'demo', '--no-slack', '--repo', 'feasibleone/blong']),
+    );
+    t.equal(synced.code, undefined, `sync succeeded: ${synced.err}`);
+    const edits = calls.filter(call => call.method === 'ticket.ticket.edit');
+    t.equal(edits.length, 1, 'one edit carries the new body');
+    t.match(
+        String((edits[0]?.payload.patch as Record<string, unknown>)?.ticketDescription),
+        /A later sentence\./,
+        'and it is the rendered plan',
+    );
+
+    const status = await capture(() => plan(['status', 'demo']));
+    t.match(
+        status.out,
+        /# ticket: https:\/\/github\.com\/feasibleone\/blong\/issues\/77/,
+        'status prints the ticket from the front matter',
+    );
+    t.end();
+});
+
+test('plan check reports a tracker nobody implements', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo(
+        '---\nslug: demo\ntracker: jira\n---\n\n# Demo plan\n\n## Work breakdown\n\n- [ ] A task · area: docs\n',
+    );
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['check', 'demo']));
+    t.equal(result.code, 1, 'the unknown value fails the check');
+    t.match(result.err, /tracker "jira" is not one of github, blong-ticket/);
     t.end();
 });
 

@@ -1,6 +1,8 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * The workspace, as a model reaches it: through the one tool boundary (`@@T-573`).
  *
@@ -15,10 +17,10 @@ interface IClaimResult {
 
 export default handler(context => {
     const {group} = context.lib;
-    const {agentTicketClaim, agentToolRun, taskPoolReset} = context.handler;
+    const {agentTicketClaim, agentToolRun, ticketTicketAdd} = context.handler;
     const $meta = {} as IMeta;
     const claim = async (): Promise<{ticketId: string; sessionId: string}> => {
-        await taskPoolReset({}, $meta);
+        await seedTickets(ticketTicketAdd, $meta, 1);
         const claimed = (await agentTicketClaim(
             {workerId: 'host-w', engineAccount: 'local'},
             $meta,
@@ -66,7 +68,11 @@ export default handler(context => {
                         typeof read.result === 'string'
                             ? read.result
                             : String((read.result as {content?: string})?.content ?? '');
-                    assert.match(content, /written by the tool/, 'and the file comes back as written');
+                    assert.match(
+                        content,
+                        /written by the tool/,
+                        'and the file comes back as written',
+                    );
                 },
 
                 async function aPathThatLeavesTheWorkspaceIsRefused(assert: IAssert) {
@@ -94,7 +100,10 @@ export default handler(context => {
                         {
                             ticketId,
                             sessionId,
-                            call: {toolName: 'runCommand', args: {command: 'echo', args: ['hello']}},
+                            call: {
+                                toolName: 'runCommand',
+                                args: {command: 'echo', args: ['hello']},
+                            },
                         },
                         $meta,
                     )) as {result?: {stdout?: string; output?: string} | string};

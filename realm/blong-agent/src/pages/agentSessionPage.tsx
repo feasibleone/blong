@@ -18,19 +18,16 @@
  * `agent.session.get` for the bar's first paint — so nothing here knows whether the session came
  * from a ticket, a chat channel or the composer.
  *
- * The heavy parts are imported per block, not at the top of the file: markdown is read by
- * `markdownProse`, code is coloured by `markdownCode`, and a diagram is drawn by
- * `@feasibleone/blong-browser`'s `DiagramViewer`, which loads mermaid itself on the first diagram. A
- * session that shows none of them never pays for them (`@@D-991`).
+ * The markdown itself is `@feasibleone/blong-browser`'s `Markdown` (`@@D-1082`): a session's answer
+ * and a ticket's comment are the same text to the same reader, so they are one component, and this
+ * page keeps only the class prefix that makes its own stylesheet apply.
  */
-import {DiagramViewer, useBlong} from '@feasibleone/blong-browser';
+import {Markdown, useBlong} from '@feasibleone/blong-browser';
+import {highlightLines, languageLabel, type ICodeToken} from '@feasibleone/blong-browser';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import './agentSession/agentSession.css';
 
-import {markdownBlocksOf, markdownPending} from './agentSession/markdownBlocks.js';
-import {highlightLines, languageLabel, type ICodeToken} from './agentSession/markdownCode.js';
-import {proseBlocksOf, type InlineSpan, type ProseBlock} from './agentSession/markdownProse.js';
 import {
     sessionHeaderMerge,
     sessionHeaderOf,
@@ -228,157 +225,20 @@ function CodeBlock({language, text}: {language: string; text: string}): React.Re
     );
 }
 
-/** One inline run: code, emphasis, a link whose target the page may follow. */
-function Inline({spans}: {spans: InlineSpan[]}): React.ReactElement {
-    return (
-        <>
-            {spans.map((span, index) => {
-                if (span.kind === 'code')
-                    return (
-                        <code
-                            className="agent-inline-code"
-                            key={index}
-                        >
-                            {span.text}
-                        </code>
-                    );
-                if (span.kind === 'strong') return <strong key={index}>{span.text}</strong>;
-                if (span.kind === 'em') return <em key={index}>{span.text}</em>;
-                if (span.kind === 'link')
-                    return (
-                        <a
-                            href={span.href}
-                            key={index}
-                            rel="noreferrer noopener"
-                            target="_blank"
-                        >
-                            {span.text}
-                        </a>
-                    );
-                return <React.Fragment key={index}>{span.text}</React.Fragment>;
-            })}
-        </>
-    );
-}
-
-function Prose({block}: {block: ProseBlock}): React.ReactElement {
-    if (block.kind === 'heading') {
-        const level = Math.min(6, Math.max(3, block.level + 2));
-        const Heading = `h${level}` as keyof React.JSX.IntrinsicElements;
-        return (
-            <Heading>
-                <Inline spans={block.spans} />
-            </Heading>
-        );
-    }
-    if (block.kind === 'list')
-        return block.ordered ? (
-            <ol>
-                {block.items.map((item, index) => (
-                    <li key={index}>
-                        <Inline spans={item} />
-                    </li>
-                ))}
-            </ol>
-        ) : (
-            <ul>
-                {block.items.map((item, index) => (
-                    <li key={index}>
-                        <Inline spans={item} />
-                    </li>
-                ))}
-            </ul>
-        );
-    if (block.kind === 'table')
-        return (
-            <table className="agent-table">
-                <thead>
-                    <tr>
-                        {block.header.map((cell, index) => (
-                            <th key={index}>
-                                <Inline spans={cell} />
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {block.rows.map((row, rowIndex) => (
-                        <tr key={rowIndex}>
-                            {row.map((cell, cellIndex) => (
-                                <td key={cellIndex}>
-                                    <Inline spans={cell} />
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        );
-    if (block.kind === 'quote')
-        return (
-            <blockquote>
-                <Inline spans={block.spans} />
-            </blockquote>
-        );
-    if (block.kind === 'rule') return <hr />;
-    return (
-        <p>
-            <Inline spans={block.spans} />
-        </p>
-    );
-}
-
 /**
- * A message, with its fences read as what they are.
+ * A message, with its fences read as what they are (`@@D-1082`).
  *
- * A fence that has not closed yet is shown as its own text: the page receives a delta at a time, and
- * a diagram that is re-parsed on every partial line flickers between "invalid" and drawn (`@@T-799`).
+ * The reader is `@feasibleone/blong-browser`'s now: this page and a ticket comment draw the same
+ * markdown, so the parsing, the highlighter and the diagram are one component. `agent` is the class
+ * prefix, which is what keeps this page's stylesheet and its `pre.agent-code` selectors matching.
  */
 function Message({text}: {text: string}): React.ReactElement {
-    const blocks = useMemo(() => markdownBlocksOf(text), [text]);
-    const pending = useMemo(() => markdownPending(text), [text]);
     return (
-        <div
+        <Markdown
             className="agent-message"
-            data-pending={pending ? 'yes' : 'no'}
-        >
-            {blocks.map((block, index) => {
-                if (block.kind === 'mermaid')
-                    return (
-                        <DiagramViewer
-                            className="agent-diagram"
-                            diagram={block.text}
-                            key={index}
-                        />
-                    );
-                if (block.kind === 'code')
-                    return (
-                        <CodeBlock
-                            key={index}
-                            language={block.language}
-                            text={block.text}
-                        />
-                    );
-                if (block.kind === 'pending')
-                    return (
-                        <CodeBlock
-                            key={index}
-                            language={block.language}
-                            text={block.text}
-                        />
-                    );
-                return (
-                    <React.Fragment key={index}>
-                        {proseBlocksOf(block.text).map((prose, proseIndex) => (
-                            <Prose
-                                block={prose}
-                                key={proseIndex}
-                            />
-                        ))}
-                    </React.Fragment>
-                );
-            })}
-        </div>
+            classPrefix="agent"
+            text={text}
+        />
     );
 }
 

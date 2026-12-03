@@ -1,5 +1,7 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import type {IAgentDispatchPort} from '../settings.ts';
+
 /**
  * `agent.ticket.release` — finish a ticket, or hand it back.
  *
@@ -54,12 +56,37 @@ export default handler(
                       )) as {sessions: Array<Record<string, unknown>>}
                   ).sessions?.[0];
             if (!session) throw errorAgentTicketNotClaimed({...params});
+            const port = this as unknown as IAgentDispatchPort;
             const status = params.ticketStatus ?? 'done';
-            const released = (await taskTicketRelease(
-                {ticketId: params.ticketId, workerId: params.workerId, ticketStatus: status},
-                $meta,
-            )) as {ticket?: unknown};
-            if (!released?.ticket) throw errorAgentTicketNotClaimed({...params});
+            let released: {ticket?: unknown} = {};
+            try {
+                released = (await taskTicketRelease(
+                    {
+                        ticketId: params.ticketId,
+                        workerId: params.workerId,
+                        ticketStatus: status,
+                        // The session's last word lands on the ticket's timeline as a comment, which is
+                        // what a person reading it sees (`@@D-1067`).
+                        ...(params.summary !== undefined && {summary: params.summary}),
+                    },
+                    $meta,
+                )) as {ticket?: unknown};
+            } catch (error) {
+                // A ticket the pool no longer holds for this worker is not a failure of the session:
+                // its lease expired and another attempt took it, so this attempt ends without moving
+                // the ticket. The same holds for a ticket id the pool cannot read at all — a session
+                // from before the realm owned tickets. Either way the session is this realm's row and
+                // it ends; what the pool could not do is reported by `released` (`@@D-1067`).
+                port.log?.warn?.({
+                    agentTicketRelease: params.ticketId,
+                    error: String((error as Error)?.message ?? error),
+                });
+            }
+            // A ticket the pool no longer holds for this worker is not a failure of the session: its
+            // lease expired and another attempt took it, so this attempt ends without moving the
+            // ticket. Refusing the release would leave a resumed session unable to close itself
+            // (`@@D-1067`).
+            const moved = Boolean(released?.ticket);
             const sessionId = String(session.sessionId);
             await agentSessionEdit(
                 {
@@ -71,7 +98,7 @@ export default handler(
                 },
                 $meta,
             );
-            return {released: true, sessionId};
+            return {released: moved, sessionId};
         },
     }),
 );

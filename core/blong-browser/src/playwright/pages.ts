@@ -137,7 +137,18 @@ export interface IOpenPagesOptions {
  * client-filtered captures into timeouts on CI, where the whole test is budgeted at
  * 20 s.
  */
-async function fillBrowseSearch(page: Page, searchText: string, findPath: string): Promise<void> {
+/**
+ * Type into a browse page's search box and wait for the read it causes, if it causes one.
+ *
+ * Exported because the model helper fills the same box: a fixed sleep after the fill is a guess at
+ * the widget's debounce and at the answer that follows it, and a capture taken on the guess is a
+ * picture of the unfiltered page (`@@F-908`).
+ */
+export async function fillBrowseSearch(
+    page: Page,
+    searchText: string,
+    findPath: string,
+): Promise<void> {
     const isRead = (url: string, method: string) => method === 'POST' && url.includes(findPath);
     let reads = 0;
     let answers = 0;

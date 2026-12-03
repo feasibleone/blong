@@ -35,6 +35,9 @@ allows. See [chain](./chain.md).
 **checkpoint** — A progress point a handler reports to explain the shape a run took, drawn as a note
 on the lukaot diagram. See [checkpoint](./checkpoint.md).
 
+**claim** — The act of taking a lease on one ticket, so two workers do not run the same work; the
+holder renews it and the release gives it back. See the [ticket pattern](../patterns/ticket.md).
+
 **codec** — A handler group an adapter lists in its imports to serialize the messages of a protocol
 and match its responses. See [codec](../patterns/codec.md).
 
@@ -77,6 +80,9 @@ run. See [intents](./intents.md) and the [rationale](../rationale/intents.md).
 **layer** — A named group of handlers inside a realm, such as `adapter`, `orchestrator` or
 `gateway`. See [layer](./layer.md) and the [layer pattern](../patterns/layer.md).
 
+**lease** — The window a claim holds a ticket for, renewed while the run is alive; a lease that runs
+out hands the ticket back to the pool. See the [ticket pattern](../patterns/ticket.md).
+
 **library realm** — A realm every calling process carries its own copy of, such as `blong-core` and
 `blong-access`. See the [rationale](../rationale/library-realms.md) and [realm](./realm.md).
 
@@ -85,6 +91,9 @@ payload or a decision, each named once beside the code. See [lukaot](./lukaot.md
 
 **memory file** — A markdown note an agent keeps for frictions, todos and decisions, written through
 `blong-dev memory`. See [memory files](./memory.md).
+
+**mirror** — One external system a ticket is copied to, with the scope it lives in; the ticket keeps
+the external id beside its own. See the [ticket pattern](../patterns/ticket.md).
 
 **model system** — The browser mechanism that generates Browse, New, Open and Report pages from an
 `IModelSpec`. See the [model system](./blong-model.md) and
@@ -139,6 +148,9 @@ database, a broker — declared by a descriptor under `services/` and dialled by
 through an `ExternalName` alias; the resolved form is a `backingService`. See
 [kustomize](./kustomize.md).
 
+**ticket** — A unit of work with a history, a workflow state, an optional sprint and an optional
+mirror of an issue. See the [ticket pattern](../patterns/ticket.md).
+
 **upgrade** — The intent that brings a deployed database up to date: it activates the schema sync
 and production seeds an adapter declares for it — `schema.sync` and `schema.seed` in the
 `blong-server` `db` adapter — and exits when done. See [intents](./intents.md).
@@ -148,5 +160,8 @@ and runs at the boundary. See the [validation pattern](../patterns/validation.md
 
 **watch** — Hot reload of handlers, codecs, stored procedures and config without dropping
 connections. See [watch](./watch.md).
+
+**workflow state** — One column of a workflow: an id, a name, an order in the board and a kind that
+says whether it is open, active or closed. See the [ticket pattern](../patterns/ticket.md).
 
 <!-- END GLOSSARY -->

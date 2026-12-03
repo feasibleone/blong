@@ -1,0 +1,38 @@
+# The `plan` workflow a ticket stores an id from. The definition is a row rather than code, so a
+# later editor is a data change and the board's columns are whatever `states` says they are
+# (`@@D-1069`). `claimed` is the lease the agent takes; `review` is the human's turn; `failed` and
+# `done` are the two ways a ticket closes. A transition the list does not hold is refused by the
+# realm's own handler, not by the database.
+key: workflowId
+workflow:
+  - workflowId: plan
+    workflowName: Plan
+    workflowVersion: 3
+    createdAt: '2026-12-03 00:00:00'
+    updatedAt: '2026-12-03 00:00:00'
+    workflowJSON:
+      initialStateId: todo
+      states:
+        - {stateId: todo, stateName: To Do, sortOrder: 10, stateKind: open}
+        - {stateId: claimed, stateName: Claimed, sortOrder: 20, stateKind: active}
+        - {stateId: inProgress, stateName: In Progress, sortOrder: 30, stateKind: active}
+        - {stateId: review, stateName: Review, sortOrder: 40, stateKind: active}
+        - {stateId: done, stateName: Done, sortOrder: 50, stateKind: closed}
+        - {stateId: failed, stateName: Failed, sortOrder: 60, stateKind: closed}
+      transitions:
+        - {fromStateId: todo, toStateId: claimed}
+        # A mirrored issue a person closes completes the ticket even when nobody claimed it: the
+        # remote is the authority on whether the work happened (`@@T-874`).
+        - {fromStateId: todo, toStateId: done}
+        - {fromStateId: claimed, toStateId: inProgress}
+        - {fromStateId: claimed, toStateId: done}
+        - {fromStateId: claimed, toStateId: todo}
+        - {fromStateId: claimed, toStateId: failed}
+        - {fromStateId: inProgress, toStateId: review}
+        - {fromStateId: inProgress, toStateId: done}
+        - {fromStateId: inProgress, toStateId: todo}
+        - {fromStateId: inProgress, toStateId: failed}
+        - {fromStateId: review, toStateId: inProgress}
+        - {fromStateId: review, toStateId: done}
+        - {fromStateId: done, toStateId: todo}
+        - {fromStateId: failed, toStateId: todo}

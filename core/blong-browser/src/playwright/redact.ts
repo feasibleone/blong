@@ -34,7 +34,19 @@ export interface IRedactPageTextOptions {
     within?: string;
     /** What a match becomes (default `###`). */
     placeholder?: string;
+    /**
+     * Form controls whose `value` is redacted as well.
+     *
+     * A field's text is its `value`, not a text node, so a search box holding a run's marker — the
+     * same marker the patterns already name — stayed in every capture while the rows it filtered
+     * were masked. The values are put back by the restore `redactPageText` answers with, because a
+     * field rewritten for a picture would otherwise be what a later save submits (`@@D-1088`).
+     */
+    values?: string;
 }
+
+/** Undo the part of a redaction a later step could depend on: form-control values. */
+export type IRedactRestore = () => Promise<void>;
 
 /** A pattern on its way into the page, where a `RegExp` cannot go as an object. */
 type SerializedPattern = {literal: string} | {source: string; flags: string};
@@ -72,8 +84,8 @@ export function redactText(
 export async function redactPageText(
     page: Page,
     patterns: readonly IRedactPattern[],
-    {within = 'body', placeholder = REDACTED}: IRedactPageTextOptions = {},
-): Promise<void> {
+    {within = 'body', placeholder = REDACTED, values}: IRedactPageTextOptions = {},
+): Promise<IRedactRestore> {
     const rules: SerializedPattern[] = patterns.map(pattern =>
         typeof pattern === 'string'
             ? {literal: pattern}
@@ -84,20 +96,24 @@ export async function redactPageText(
     );
     await page.$$eval(
         within,
-        (roots, [serialized, mark]) => {
+        (roots, [serialized, mark, controlSelector]) => {
             // Text an element does not render is not worth rewriting, and a `script`
             // rewrite would edit the page's behaviour rather than its picture.
             const SKIP = new Set(['SCRIPT', 'STYLE']);
+            const rewrite = (text: string): string => {
+                let next = text;
+                for (const rule of serialized) {
+                    next =
+                        'literal' in rule
+                            ? next.replaceAll(rule.literal, mark)
+                            : next.replace(new RegExp(rule.source, rule.flags), mark);
+                }
+                return next;
+            };
             const rewriteNode = (node: Node): void => {
                 if (node.nodeType === 3) {
                     const text = node.nodeValue ?? '';
-                    let next = text;
-                    for (const rule of serialized) {
-                        next =
-                            'literal' in rule
-                                ? next.replaceAll(rule.literal, mark)
-                                : next.replace(new RegExp(rule.source, rule.flags), mark);
-                    }
+                    const next = rewrite(text);
                     if (next !== text) node.nodeValue = next;
                     return;
                 }
@@ -106,8 +122,33 @@ export async function redactPageText(
                 if (SKIP.has(element.tagName)) return;
                 for (const child of Array.from(node.childNodes)) rewriteNode(child);
             };
-            for (const root of roots) rewriteNode(root);
+            const saved: Array<{control: HTMLInputElement | HTMLTextAreaElement; value: string}> =
+                [];
+            for (const root of roots) {
+                rewriteNode(root);
+                if (!controlSelector) continue;
+                for (const element of Array.from(root.querySelectorAll(controlSelector))) {
+                    const control = element as HTMLInputElement | HTMLTextAreaElement;
+                    const next = rewrite(control.value ?? '');
+                    if (next === control.value) continue;
+                    saved.push({control, value: control.value});
+                    control.value = next;
+                }
+            }
+            // The originals stay in the page with the elements they belong to: a DOM node cannot
+            // cross back out of an evaluation, a closure can.
+            const scope = globalThis as {__blongRedactRestore?: () => void};
+            scope.__blongRedactRestore = () => {
+                for (const item of saved) item.control.value = item.value;
+                saved.length = 0;
+            };
         },
-        [rules, placeholder] as [SerializedPattern[], string],
+        [rules, placeholder, values] as [SerializedPattern[], string, string | undefined],
     );
+    return async () => {
+        await page.evaluate(() => {
+            const scope = globalThis as {__blongRedactRestore?: () => void};
+            scope.__blongRedactRestore?.();
+        });
+    };
 }

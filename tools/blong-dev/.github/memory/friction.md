@@ -64,7 +64,7 @@ open (50)
 - `F-888` · tools/blong-dev — A plan file cannot lint clean and a draft cannot pass plan check
 - `F-889` · tools/blong-dev — The ci verdict said timeout when the evidence was an assertion
 
-resolved (17)
+resolved (18)
 
 - `F-080` · tools/blong-dev — `blong-dev` CLI not built
 - `F-090` · tools/blong-dev — `blong-dev` was not built, so `npm run ci-lint` could not find it
@@ -83,6 +83,7 @@ resolved (17)
 - `F-826` · tools/blong-dev — plan init published a claimed issue without the claim's labels
 - `F-859` · tools/blong-dev — memory add hides its required --no-plan flag
 - `F-890` · tools/blong-dev — A retire reason longer than the line failed the file's own check
+- `F-891` · tools/blong-dev — memory close does not tick a task whose plan link wrapped
 
 <!-- /memory:index -->
 
@@ -1056,6 +1057,27 @@ second renumber, which grows with each successor and is where the wrap matters m
 `formatLines` pass is then a no-op on the line. The regression case is in
 `src/commands/memory.test.ts` — a long reason over `retire`, asserting the line is inside 100
 columns, the continuation is indented two spaces, and `memory check` answers nothing to repair.
+
+### F-891 — memory close does not tick a task whose plan link wrapped
+
+> _2026-12-03 · tools/blong-dev · resolved_
+
+Closing the first task of the ticket plan showed a gap between two commands that read the same plan.
+`memory close T-857 --plan blong-ticket` marked the entry done and then printed
+`no plan task names T-857 in blong-ticket`, because the plan line's link had been wrapped by the
+formatter at a `-` inside the anchor; `plan status` still counted 1/35 done (it reads the entry), so
+the box and the board disagreed until `plan sync` ticked it with `1 ticked, 0 unticked`.
+
+The parser already joins a wrapped title, but the close path that flips the box wants the id and its
+link on one line. Either the close should go through the same joined reading the parser does, or
+`spaceOutPlan`/`sync` should reflow a wrapped link when it writes the line. Until then, treat the
+message after a close as a signal to run `plan sync`, not as a failed close.
+
+planTasksOf now reads the plan through the parser and flips the bullet line the task reports,
+keeping a line-scan fallback for a plan the parser refuses; memory close resolves the slug with
+resolvePlanFile instead of joining it as a path. New tools/blong-dev/src/plan/planLink.test.ts
+covers a wrapped link, a second tick and a parser-refused plan: 338 tests, 337 pass, 1 skip via
+blong-dev test.
 
 ## Retired
 

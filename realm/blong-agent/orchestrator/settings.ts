@@ -24,6 +24,17 @@ export interface IAgentDispatchSettings {
     leaseMs?: number;
     /** Renewed well inside the lease, including while a question is parked. */
     heartbeatMs?: number;
+    /**
+     * What the pool hands a worker (`@@D-1079`).
+     *
+     * The filters are the deployment's: a worker takes the tickets of one type, or carrying one tag,
+     * or assigned to the login it answers to, and an absent filter takes whatever is free.
+     */
+    ticket?: {
+        ticketTypeId?: string;
+        tagName?: string;
+        assigneeKey?: string;
+    };
     /** How long a question waits before the session is suspended instead. */
     questionTimeoutMs?: number;
     /**
@@ -126,6 +137,11 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
     tickMs: config?.tickMs ?? 5_000,
     leaseMs: config?.leaseMs ?? 60_000,
     heartbeatMs: config?.heartbeatMs ?? 20_000,
+    ticket: {
+        ticketTypeId: config?.ticket?.ticketTypeId,
+        tagName: config?.ticket?.tagName,
+        assigneeKey: config?.ticket?.assigneeKey,
+    },
     questionTimeoutMs: config?.questionTimeoutMs ?? 1_800_000,
     shellEnabled: config?.shellEnabled ?? true,
     maxSteps: config?.maxSteps ?? 40,

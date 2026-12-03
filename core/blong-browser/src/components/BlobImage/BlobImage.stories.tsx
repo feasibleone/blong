@@ -81,7 +81,15 @@ export const ChangeDialog: Story = {
     },
     render: args => <Live {...args} />,
     play: async ({canvas, userEvent}) => {
-        await userEvent.click(canvas.getByRole('button', {name: 'Change photograph'}));
+        // The decorator's `App` mounts the story a tick after the canvas exists, and a `getBy` read
+        // then finds an empty wrapper — the button is awaited instead of read, with room for a
+        // runner whose first mount is slower than a dev server's (`@@F-912`).
+        const change = await canvas.findByRole(
+            'button',
+            {name: 'Change photograph'},
+            {timeout: 5000},
+        );
+        await userEvent.click(change);
     },
 };
 
@@ -119,6 +127,12 @@ export const ChangeStored: Story = {
         }),
     ],
     play: async ({canvas, userEvent}) => {
-        await userEvent.click(canvas.getByRole('button', {name: 'Change photograph'}));
+        // The affordance arrives with the decorator's mount, exactly as the story above (`@@F-912`).
+        const change = await canvas.findByRole(
+            'button',
+            {name: 'Change photograph'},
+            {timeout: 5000},
+        );
+        await userEvent.click(change);
     },
 };

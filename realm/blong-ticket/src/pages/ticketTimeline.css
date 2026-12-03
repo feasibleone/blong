@@ -1,0 +1,94 @@
+/**
+ * ticketTimeline.css — the history widget's own look (`@@T-885`).
+ *
+ * The palette is the theme's, by name, so a variant that redefines a colour carries this widget with
+ * it rather than leaving a page whose new pane ignores the theme.
+ */
+.ticket-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    min-height: 12rem;
+}
+
+.ticket-timeline-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ticket-timeline-event {
+    border-left: 2px solid var(--surface-border, #ccc);
+    padding: 0.25rem 0 0.25rem 0.75rem;
+}
+
+.ticket-timeline-event[data-kind='conflict'] {
+    border-left-color: var(--red-400, #b00020);
+}
+
+.ticket-timeline-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+
+.ticket-timeline-kind {
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 0.7rem;
+}
+
+.ticket-timeline-text {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+}
+
+.ticket-timeline-empty {
+    opacity: 0.7;
+    font-style: italic;
+}
+
+.ticket-timeline-error {
+    color: var(--red-500, #b00020);
+}
+
+.ticket-timeline-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ticket-timeline-input {
+    width: 100%;
+    resize: vertical;
+    font: inherit;
+    padding: 0.5rem;
+    border: 1px solid var(--surface-border, #ccc);
+    border-radius: 4px;
+    background: var(--surface-card, transparent);
+    color: inherit;
+}
+
+.ticket-timeline-post {
+    align-self: flex-end;
+    padding: 0.35rem 1rem;
+    border-radius: 4px;
+    border: 1px solid var(--primary-color, #2f6feb);
+    background: var(--primary-color, #2f6feb);
+    color: var(--primary-contrast-color, #fff);
+    cursor: pointer;
+}
+
+.ticket-timeline-post:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

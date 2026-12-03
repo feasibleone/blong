@@ -1,0 +1,169 @@
+import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
+
+/**
+ * server/test/test/testClaim.ts — the lease that keeps two workers apart (`@@T-864` `@@T-865`).
+ *
+ * Registers as the `test.claim` group. The pool's promise is that two workers polling at once take
+ * one ticket between them, that a dead worker's lease is reclaimed by the next poll, and that only
+ * the holder can finish the work — the three facts the agent loop rests on.
+ *
+ * Each step creates the ticket it needs, with a tag unique to the call: the chain hands a step its
+ * dependencies' *results*, so calling a previous step again is not how a second ticket is made.
+ */
+export default handler(
+    ({
+        lib: {group},
+        handler: {
+            ticketTicketAdd,
+            ticketNextClaim,
+            ticketTicketClaim,
+            ticketTicketRelease,
+            ticketEventFind,
+        },
+    }) => {
+        /** A ticket whose tag only this call can match. */
+        const newTicket = async (prefix: string, $meta: IMeta) => {
+            const tagName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const created = await ticketTicketAdd<{ticket: {ticketId: string}}>(
+                {
+                    ticket: {ticketTitle: `ENT-${tagName}`, ticketTypeId: 'task'},
+                    tag: [{tagName}],
+                },
+                $meta,
+            );
+            return {ticketId: created.ticket.ticketId, tagName};
+        };
+
+        return {
+            testClaim: ({name = 'claim flow'}: {name?: string} = {}) =>
+                group(name)([
+                    // 1. Two workers poll at once and one of them gets the ticket.
+                    async function concurrent(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                        const {ticketId, tagName} = await newTicket('race', $meta);
+                        const [first, second] = await Promise.all([
+                            ticketNextClaim<{ticket?: {ticketId: string}}>(
+                                {workerId: 'worker-one', tagName, leaseMs: 5_000},
+                                $meta,
+                            ),
+                            ticketNextClaim<{ticket?: {ticketId: string}}>(
+                                {workerId: 'worker-two', tagName, leaseMs: 5_000},
+                                $meta,
+                            ),
+                        ]);
+                        const taken = [first.ticket, second.ticket].filter(
+                            (ticket): ticket is {ticketId: string} => Boolean(ticket),
+                        );
+                        assert.equal(taken.length, 1, 'exactly one worker takes the ticket');
+                        assert.equal(
+                            taken[0]?.ticketId,
+                            ticketId,
+                            'and it is the ticket that was free',
+                        );
+                        return {ticketId};
+                    },
+
+                    // 2. The lease that just expired is reclaimed by a second poll.
+                    async function expired(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                        const {ticketId, tagName} = await newTicket('exp', $meta);
+                        const first = await ticketTicketClaim<{ticket: {stateId: string}}>(
+                            {ticketId, workerId: 'worker-old', leaseMs: 1},
+                            $meta,
+                        );
+                        assert.equal(first.ticket.stateId, 'claimed', 'the first claim holds it');
+                        const reclaimed = await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {workerId: 'worker-new', tagName, leaseMs: 5_000},
+                            $meta,
+                        );
+                        assert.ok(
+                            reclaimed.ticket,
+                            'an expired lease is reclaimed by the next poll',
+                        );
+                        return {ticketId};
+                    },
+
+                    // 3. A release from a worker that does not hold the lease is refused.
+                    async function wrongWorker(
+                        assert: IAssert,
+                        {$meta, expired}: {$meta: IMeta; expired: Promise<{ticketId: string}>},
+                    ) {
+                        const {ticketId} = await expired;
+                        let refused = false;
+                        try {
+                            await ticketTicketRelease(
+                                {ticketId, workerId: 'worker-elsewhere'},
+                                $meta,
+                            );
+                        } catch {
+                            refused = true;
+                        }
+                        assert.ok(refused, 'a release from another worker is refused');
+                        return {ticketId};
+                    },
+
+                    // 4. The holder closes it with a summary, which becomes one comment.
+                    async function release(
+                        assert: IAssert,
+                        {
+                            $meta,
+                            wrongWorker,
+                        }: {$meta: IMeta; wrongWorker: Promise<{ticketId: string}>},
+                    ) {
+                        const {ticketId} = await wrongWorker;
+                        const released = await ticketTicketRelease<{ticket: {stateId: string}}>(
+                            {
+                                ticketId,
+                                workerId: 'worker-new',
+                                ticketStatus: 'done',
+                                summary: 'The summary the session ends with.',
+                            },
+                            $meta,
+                        );
+                        assert.equal(
+                            released.ticket.stateId,
+                            'done',
+                            'the release closes the ticket',
+                        );
+                        const found = await ticketEventFind<{
+                            events: Array<{eventKind: string; eventText: string | null}>;
+                        }>({ticketId}, $meta);
+                        const comments = found.events.filter(
+                            event => event.eventKind === 'comment',
+                        );
+                        assert.equal(comments.length, 1, 'the summary is one comment');
+                        assert.equal(
+                            comments[0]?.eventText,
+                            'The summary the session ends with.',
+                            'and it is stored as written',
+                        );
+                    },
+
+                    // 5. A ticket handed back to the pool is claimable again.
+                    async function handBack(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                        const {ticketId, tagName} = await newTicket('hand', $meta);
+                        await ticketTicketClaim(
+                            {ticketId, workerId: 'worker-one', leaseMs: 5_000},
+                            $meta,
+                        );
+                        const handed = await ticketTicketRelease<{ticket: {stateId: string}}>(
+                            {ticketId, workerId: 'worker-one', ticketStatus: 'todo'},
+                            $meta,
+                        );
+                        assert.equal(
+                            handed.ticket.stateId,
+                            'todo',
+                            'the ticket is back in the pool',
+                        );
+                        const again = await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {workerId: 'worker-two', tagName, leaseMs: 5_000},
+                            $meta,
+                        );
+                        assert.equal(
+                            again.ticket?.ticketId,
+                            ticketId,
+                            'and it can be claimed again',
+                        );
+                    },
+                ]),
+        };
+    },
+);

@@ -4,6 +4,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * One tick, and nothing else — the run the observability test reads back (`@@T-718`).
  *
@@ -23,14 +25,19 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 
 export default handler(context => {
     const {group} = context.lib;
-    const {agentAnswerAdd, agentSessionSuspend, agentTicketClaim, agentWorkerTick, taskPoolReset} =
-        context.handler;
+    const {
+        agentAnswerAdd,
+        agentSessionSuspend,
+        agentTicketClaim,
+        agentWorkerTick,
+        ticketTicketAdd,
+    } = context.handler;
     const $meta = {} as IMeta;
     return {
         testAgentObservability: ({name = 'agent observability'}: {name?: string} = {}) =>
             group(name)([
                 async function aTickClaimsOneTicketAndRunsIt(assert: IAssert) {
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -46,7 +53,7 @@ export default handler(context => {
                     // The inbox pass is the tick's other half, and the resume it performs is the second
                     // thing a session's flow is drawn from — so the test that reads the log has to have
                     // one (`@@T-717`).
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const first = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -76,7 +83,7 @@ export default handler(context => {
                     // The claim creates the session row *before* the run writes its first checkpoint, so
                     // a session suspended in between has nothing to replay. A tick that let that stop it
                     // would leave every other waiting answer behind one session that cannot be replayed (`@@T-717`).
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const claimed = (await agentTicketClaim(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -108,7 +115,7 @@ export default handler(context => {
                 async function aTickWithoutAnAccountClaimsNothing(assert: IAssert) {
                     // A configuration mistake must not become a lease the pool waits out: the tick
                     // asks before it takes anything (`@@D-704`).
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: ''},
                         $meta,

@@ -15,9 +15,14 @@ import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
  * prepared. The pool is shared and the workspace is not, so a ticket claimed on the wrong host would
  * edit a directory nobody deploys and report success — refusing it and handing the ticket back is the
  * only answer that keeps the pool honest (`@@D-707`).
+ *
+ * A caller that names a ticket takes that one instead of the next free one: the session page's
+ * "start on this" is the same claim with a different entry (`@@D-1067`).
  */
 export interface IAgentTicketClaimParams {
     workerId: string;
+    /** The ticket to take; the next free one when absent. */
+    ticketId?: string;
     /** The engine adapter instance that will run it, as the account map is keyed (`@@D-712`). */
     engineAdapter?: string;
     engineAccount?: string;
@@ -30,6 +35,7 @@ export default handler(
     ({
         handler: {
             taskNextClaim,
+            taskTicketClaim,
             taskTicketRelease,
             workspaceRepoPrepare,
             'db/agentSessionAdd': agentSessionAdd,
@@ -43,10 +49,23 @@ export default handler(
         ): Promise<{ticket?: Record<string, unknown>; session?: Record<string, unknown>}> {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
-            const claimed = (await taskNextClaim(
-                {workerId: params.workerId, leaseMs: params.leaseMs ?? settings.leaseMs},
-                $meta,
-            )) as {ticket?: Record<string, unknown>};
+            const claimed = (await (params.ticketId
+                ? taskTicketClaim(
+                      {
+                          ticketId: params.ticketId,
+                          workerId: params.workerId,
+                          leaseMs: params.leaseMs ?? settings.leaseMs,
+                      },
+                      $meta,
+                  )
+                : taskNextClaim(
+                      {
+                          workerId: params.workerId,
+                          leaseMs: params.leaseMs ?? settings.leaseMs,
+                          ...settings.ticket,
+                      },
+                      $meta,
+                  ))) as {ticket?: Record<string, unknown>};
             const ticket = claimed?.ticket;
             if (!ticket) return {};
             const ticketId = String(ticket.ticketId);
@@ -69,7 +88,7 @@ export default handler(
                       workspacePath: string;
                       baseCommit?: string;
                   });
-            const source = ticket.workspaceSource ? String(ticket.workspaceSource) : undefined;
+            const source = workspaceSourceOf(ticket);
             if (source && source !== prepared.workspacePath) {
                 // Hand it back before refusing: a ticket this host will not run has to be free for the
                 // host that can.
@@ -102,3 +121,33 @@ export default handler(
         },
     }),
 );
+
+/**
+ * The workspace a ticket asks for, when it names one.
+ *
+ * A ticket's own columns are the realm's; anything the external system added — a workspace a mirrored
+ * ticket names, for instance — travels in `externalJSON`, which is also where a caller that already
+ * holds the object puts it (`@@F-898`).
+ */
+const workspaceSourceOf = (ticket: Record<string, unknown>): string | undefined => {
+    const direct = ticket.workspaceSource ? String(ticket.workspaceSource) : undefined;
+    if (direct) return direct;
+    const raw = ticket.externalJSON;
+    // The column is text, and a read may hand it back parsed already — a JSON column the adapter
+    // decoded, or the caller's own object — so both shapes are read.
+    const parsed =
+        typeof raw === 'string'
+            ? raw === ''
+                ? undefined
+                : (() => {
+                      try {
+                          return JSON.parse(raw) as {workspaceSource?: unknown};
+                      } catch {
+                          return undefined;
+                      }
+                  })()
+            : raw && typeof raw === 'object'
+              ? (raw as {workspaceSource?: unknown})
+              : undefined;
+    return parsed?.workspaceSource ? String(parsed.workspaceSource) : undefined;
+};

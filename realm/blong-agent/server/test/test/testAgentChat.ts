@@ -3,6 +3,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * The one test that proves the cross-realm seam rather than the realm's own method (`@@T-574`).
  *
@@ -34,7 +36,7 @@ export default handler(context => {
         agentSessionRun,
         agentCheckpointLastGet,
         chatInAnswerReceive,
-        taskPoolReset,
+        ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
     const pendingPrompt = async (sessionId: string): Promise<string | undefined> => {
@@ -52,7 +54,7 @@ export default handler(context => {
         testAgentChat: ({name = 'agent chat'}: {name?: string} = {}) =>
             group(name)([
                 async function aQuestionIsAskedInTheChannelAndAnswered(assert: IAssert) {
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const claimed = (await agentTicketClaim(
                         {workerId: thisHost(), engineAccount: 'asking'},
                         $meta,
@@ -82,7 +84,7 @@ export default handler(context => {
                     const promptId = await pendingPrompt(sessionId);
                     assert.ok(
                         promptId,
-                        `the question left a pending checkpoint before it was asked (${JSON.stringify(await Promise.race([failed, Promise.resolve(undefined)]) ?? 'still running')})`,
+                        `the question left a pending checkpoint before it was asked (${JSON.stringify((await Promise.race([failed, Promise.resolve(undefined)])) ?? 'still running')})`,
                     );
                     // The checkpoint is written *before* the ask, so it may exist a moment before the
                     // chat realm has parked on the prompt. Delivering the same answer more than once is

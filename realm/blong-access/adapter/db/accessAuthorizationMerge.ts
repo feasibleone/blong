@@ -245,8 +245,27 @@ export default handler(
                             salt,
                             policyParams,
                         );
-                        await qb('access_credential')
-                            .insert({
+                        // The row is rewritten rather than inserted again: the seed runs on every
+                        // boot against a stable `userId`, and `access_credential` has no unique key
+                        // for `onConflict` to catch, so an insert stacked a second credential per
+                        // boot (192 rows for 8 accounts) — F-896.
+                        const existingCredential = (await qb('access_credential')
+                            .where('userId', uuidBuf(userId))
+                            .where('credentialType', 'password')
+                            .orderBy('credentialId', 'asc')
+                            .first()) as {credentialId: number} | undefined;
+                        if (existingCredential) {
+                            await qb('access_credential')
+                                .where('credentialId', existingCredential.credentialId)
+                                .update({
+                                    credentialHash: hash,
+                                    credentialSalt: salt,
+                                    // `*JSON` column — the knex adapter stores this object as JSON.
+                                    credentialParamsJSON: credentialParams,
+                                    isActive: userDef.isActive ?? 1,
+                                });
+                        } else {
+                            await qb('access_credential').insert({
                                 userId: uuidBuf(userId),
                                 credentialType: 'password',
                                 credentialHash: hash,
@@ -254,9 +273,8 @@ export default handler(
                                 // `*JSON` column — the knex adapter stores this object as JSON.
                                 credentialParamsJSON: credentialParams,
                                 isActive: userDef.isActive ?? 1,
-                            })
-                            .onConflict()
-                            .ignore();
+                            });
+                        }
                     }
 
                     // Assign roles

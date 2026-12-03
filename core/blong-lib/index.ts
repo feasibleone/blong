@@ -202,7 +202,10 @@ export function crockfordEncode(input: Uint8Array): string {
     const output = [];
     let bitsRead = 0;
     let buffer = 0;
-    const reversedInput = new Uint8Array(input.slice().reverse());
+    // A copy before reversing: `Buffer#slice` is a view, not a copy, so reversing one in place would
+    // hand the caller back its own bytes backwards — and the second encode of that id then differs
+    // from the first (`@@F-895`).
+    const reversedInput = Uint8Array.from(input).reverse();
     for (const byte of reversedInput) {
         buffer |= byte << bitsRead;
         bitsRead += 8;

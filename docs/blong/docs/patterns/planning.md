@@ -116,6 +116,26 @@ decided or hit on the way, read afterwards.
 `<plan>` is a file, a folder under `plans/`, or the folder name (`agent`). A dry run is what `tasks`
 and `init` do until `--apply` says otherwise; `--dry-run` is honoured by `init` too.
 
+## Where a plan is published
+
+`plan init` publishes a plan twice — an issue a person can read and a ticket a worker can claim —
+and the `tracker` key in the front matter says which ticket realm takes it:
+
+```yaml
+tracker: blong-ticket
+ticketId: 01J…
+ticketUrl: https://chat.feasible.one/ticket/ticket/open/01J…
+```
+
+- Without a `tracker`, `init` calls `gh` and writes `issue`/`issueUrl`.
+- With `tracker: blong-ticket`, `init` publishes a ticket through `.blong_callrc`'s `plan.tracker`
+  route and writes `ticketId` and `ticketUrl`; `sync` edits the ticket's body and `status` prints
+  it.
+- An unknown tracker is a `plan check` failure rather than a silent `gh` call.
+
+The realm that answers it is described in the [ticket pattern](ticket): a plan ticket carries the
+board's own workflow, so a plan's progress is a row somebody can claim, move and comment on.
+
 ## The lifecycle
 
 1. **Draft with detail.** `plan check` must report zero problems before approval.

@@ -20,6 +20,7 @@ export default browser(blong => ({
         agent: blong.type.Object({}),
         access: blong.type.Object({}),
         chat: blong.type.Object({}),
+        ticket: blong.type.Object({}),
         viewer: blong.type.Object({}),
         ui: blong.type.Object({}),
     }),
@@ -66,6 +67,17 @@ export default browser(blong => ({
         async function viewer() {
             return import('@feasibleone/blong-viewer/browser.ts');
         },
+        /**
+         * The tickets this deployment works: the model's Browse/New/Open pages and the board.
+         *
+         * The server half already ships here (`index.ts`) — an agent claims and edits tickets, and
+         * the files that work is about live in this realm (`@@D-704`). A portal without the browser
+         * half drew the chat and viewer pages only, so the tickets existed and nobody could read
+         * one in the UI (`@@F-910`).
+         */
+        async function ticket() {
+            return import('@feasibleone/blong-ticket/browser.ts');
+        },
         // The test realm's browser half: it is what binds `test.*` in the page, which the spec needs
         // to start the seeding run, and what routes the page's calls to the server over HTTP.
         async function testClient() {
@@ -83,6 +95,24 @@ export default browser(blong => ({
                             page: 'access.user.profile',
                             get: 'access.profile.get',
                         },
+                        // One group of this portal's own, added to the menu the model pages
+                        // generate: a suite's `menu` is merged into that one unless the portal says
+                        // `menuMode: 'replace'`. The board is a page rather than a model — a sprint
+                        // crossed with a workflow, which no browse page draws — so nothing generates
+                        // this entry (`@@T-886`).
+                        menu: [
+                            {
+                                id: 'work',
+                                title: 'Work',
+                                items: [
+                                    {
+                                        title: 'Board',
+                                        method: 'ticket.board.page',
+                                        icon: 'pi pi-table',
+                                    },
+                                ],
+                            },
+                        ],
                     },
                 },
             },
@@ -94,6 +124,7 @@ export default browser(blong => ({
             // A child realm loads only when the merged config names it, so an empty block is what
             // loads the realm at all: `viewer` is the Logs page over this deployment's own records.
             viewer: {},
+            ticket: {},
         },
         // TEST-ONLY: the `integration` intent (active in a browser run) exposes the wrapped handler
         // as `window.__blongHandler`, which the spec reads to start the seeding group — the one

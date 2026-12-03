@@ -4,6 +4,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * The session, as the worker and the answer path experience it.
  *
@@ -38,7 +40,7 @@ export default handler(context => {
         agentAnswerAdd,
         agentCheckpointLastGet,
         agentEventFind,
-        taskPoolReset,
+        ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
     const kinds = async (sessionId: string): Promise<string[]> => {
@@ -80,9 +82,9 @@ export default handler(context => {
                 // handlers answer at all, which is what separates a registration problem from a
                 // dispatch one when a step below cannot find one (`@@T-570`).
                 async function thePersistenceHandlersAnswer(assert: IAssert) {
-                    // Each group starts from the fixture's own first ticket, so the order the groups run
-                    // in cannot decide what a claim gets.
-                    await taskPoolReset({}, $meta);
+                    // Each group starts from tickets of its own, so the order the groups run in cannot
+                    // decide what a claim gets (`@@D-1067`).
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const found = (await agentSessionFind({limit: 1}, $meta)) as {
                         sessions?: unknown[];
                     };
@@ -144,6 +146,7 @@ export default handler(context => {
                 },
 
                 async function aTickClaimsARunsAndCheckpointsEveryStep(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -179,11 +182,12 @@ export default handler(context => {
                 },
 
                 async function aQuestionIsAnsweredAndTheLoopContinues(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'asking'},
                         $meta,
                     )) as ITickResult;
-                    assert.equal(tick.claimed, true, 'the second ticket is claimed');
+                    assert.equal(tick.claimed, true, 'a free ticket is claimed');
                     assert.equal(
                         tick.status,
                         'done',
@@ -240,7 +244,7 @@ export default handler(context => {
                 },
 
                 async function aStoredAnswerIsResumedByTheNextTick(assert: IAssert) {
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -281,6 +285,7 @@ export default handler(context => {
                 },
 
                 async function aQuestionThatIsNeverAnsweredSuspendsTheSession(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'slow'},
                         $meta,
@@ -302,6 +307,7 @@ export default handler(context => {
                 },
 
                 async function aNativeSessionRecordsItsEngineIdAndEvents(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'native'},
                         $meta,

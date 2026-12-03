@@ -434,6 +434,11 @@ reader can settle that. A resolved friction or a done todo stays the citation, b
 record of the workaround the code embodies — which is why the linter counts the two apart:
 `N retired, M superseded`.
 
+`comply` follows the same reading: a closing todo is a warning, because the code still does what that
+task says it does, so completing a plan does not fail every comment that cites its tasks. A retired
+entry and a superseded or resolved one stay errors — those cite reasoning that moved or no longer
+holds.
+
 Resolution is not correctness: the linter proves an id exists, not that it holds the reasoning. A
 sweep of `realm/blong-kustomize` found a citation that resolved cleanly and pointed at the wrong
 entry, so an audit reads the title `--sites` prints beside each citation — a word-overlap heuristic

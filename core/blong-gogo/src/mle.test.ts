@@ -168,7 +168,8 @@ test('a route that does not decode MLE refuses a body that is encrypted', async 
     const body = answer.json() as {message?: string};
     t.match(body.message, /chat\.prompt\.ask/, 'the refusal names the method it was asked for');
     t.match(body.message, /requires auth/, 'and the cause');
-    t.match(body.message, /Send plain JSON/, 'and what a caller can do about it');
+    t.match(body.message, /missing from the authorization map/, 'and what is usually behind it');
+    t.match(body.message, /send plain JSON/, 'and what a caller can do about it');
 
     await app.close();
     t.end();
@@ -228,5 +229,10 @@ test('the decision and the refusal read on their own', async t => {
     const error = mleUndecoded('chat.prompt.ask', '/rpc/chat/prompt/ask');
     t.equal(error.type, 'gateway.mleUndecoded', 'the refusal carries a type a caller can expect');
     t.equal(error.statusCode, 400, 'and a status of its own');
-    t.match(error.message, /require auth on the route/, 'and names the second fix');
+    t.match(
+        error.message,
+        /missing from the authorization map/,
+        'and points at the capability nobody holds',
+    );
+    t.match(error.message, /Give the method a capability/, 'with the fix that names it');
 });

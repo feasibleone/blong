@@ -1,0 +1,79 @@
+import type {IMeta} from '@feasibleone/blong';
+
+/**
+ * `server/test/ticketSeed.ts` — the tickets an agent group claims.
+ *
+ * The pool used to be an array in the realm with five fixed tickets and a reset that put them back;
+ * the tickets are rows in `blong-ticket` now, so a group seeds the tickets its step needs and the
+ * claim finds them. Every seed carries the run's tag (`agent-test`), which is the filter the
+ * `integration` intent gives the claim: a test never takes a real plan ticket, and a ticket another
+ * group left behind is not what this step is about (`@@D-1079`).
+ *
+ * `add` is the handler proxy's `ticketTicketAdd`, passed in rather than imported: a test group reaches
+ * another realm through the proxy, like every other handler does.
+ */
+export const TEST_TICKET_TYPE = 'plan';
+export const TEST_TICKET_TAG = 'agent-test';
+
+/** The handler proxy's own shape: a bound method may answer before or after a hop. */
+export type TicketAdd = (params: object, $meta: IMeta) => unknown;
+
+/** One ticket a group claims, as the step that seeds it describes it. */
+export interface ITicketSeed {
+    ticketTitle: string;
+    ticketDescription?: string;
+    /** The external system's own properties, as JSON. */
+    externalJSON?: string;
+    /**
+     * Whether the ticket is reachable by a pool claim; the default is yes.
+     *
+     * A step that claims its ticket by id says `false`: a ticket that exists to be refused would
+     * otherwise be the next thing an unrelated step's tick took.
+     */
+    pool?: boolean;
+}
+
+export const seedTicket = async (
+    add: TicketAdd,
+    $meta: IMeta,
+    seed: ITicketSeed,
+): Promise<string> => {
+    const created = (await add(
+        {
+            ticket: {
+                ticketTitle: seed.ticketTitle,
+                ticketTypeId: TEST_TICKET_TYPE,
+                ...(seed.ticketDescription !== undefined && {
+                    ticketDescription: seed.ticketDescription,
+                }),
+                ...(seed.externalJSON !== undefined && {externalJSON: seed.externalJSON}),
+            },
+            tag: seed.pool === false ? [] : [{tagName: TEST_TICKET_TAG}],
+        },
+        $meta,
+    )) as {ticket?: {ticketId?: string}};
+    return String(created?.ticket?.ticketId ?? '');
+};
+
+/** Several tickets at once, numbered so a step can say which one it means. */
+export const seedTickets = async (
+    add: TicketAdd,
+    $meta: IMeta,
+    count: number,
+    title = 'Agent ticket',
+): Promise<string[]> => {
+    const ids: string[] = [];
+    for (let index = 1; index <= count; index += 1)
+        ids.push(await seedTicket(add, $meta, {ticketTitle: `${title} ${index}`}));
+    return ids;
+};
+
+/**
+ * The session a recovery scan's question has to be refused for.
+ *
+ * The stub that answers the question used to recognise a ticket by its fixed id; tickets are rows with
+ * generated ids now, so the test that wants the purge branch names the session it owns and the stub
+ * answers `purge` for that one alone (`@@D-1079`). Empty is "no stage": every other question takes the
+ * first option.
+ */
+export const scanStage = {purgeSessionId: ''};

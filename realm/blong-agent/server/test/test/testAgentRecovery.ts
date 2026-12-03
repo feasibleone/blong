@@ -4,6 +4,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {scanStage, seedTickets} from '../ticketSeed.ts';
+
 /**
  * What a host does with the sessions it left suspended (`@@T-575`).
  *
@@ -27,7 +29,7 @@ export default handler(context => {
         agentSessionGet,
         agentSessionSuspend,
         agentRecoveryScan,
-        taskPoolReset,
+        ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
     const statusOf = async (sessionId: string): Promise<string> => {
@@ -37,7 +39,7 @@ export default handler(context => {
         return String(found.session?.status ?? '');
     };
     const suspendOne = async (account = 'local'): Promise<string> => {
-        await taskPoolReset({}, $meta);
+        await seedTickets(ticketTicketAdd, $meta, 1);
         const tick = (await agentWorkerTick(
             {workerId: thisHost(), engineAccount: account},
             $meta,
@@ -72,9 +74,8 @@ export default handler(context => {
                 },
 
                 async function aRefusedSessionIsPurgedAndItsTicketClosed(assert: IAssert) {
-                    // Two claims, so the session under test is the one on `T-1002` — the ticket the stub
-                    // answers `purge` for.
-                    await taskPoolReset({}, $meta);
+                    // Two claims, so the session under test is the one the stub is told to purge.
+                    await seedTickets(ticketTicketAdd, $meta, 2);
                     await agentWorkerTick({workerId: thisHost(), engineAccount: 'local'}, $meta);
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
@@ -85,10 +86,14 @@ export default handler(context => {
                         {sessionId, promptId: `purge-${randomUUID()}`, reason: 'question'},
                         $meta,
                     );
+                    // The session the scan has to be refused for, named to the stub rather than
+                    // recognised by a ticket id that no longer exists (`@@D-1078`).
+                    scanStage.purgeSessionId = sessionId;
                     const scanned = (await agentRecoveryScan({workerId: thisHost()}, $meta)) as {
                         purged?: number;
                         decisions?: string[];
                     };
+                    scanStage.purgeSessionId = '';
                     assert.ok(
                         (scanned.purged ?? 0) >= 1,
                         `a purged decision removes the workspace and closes the ticket (said: ${String(scanned.decisions?.join(',') ?? '')})`,

@@ -149,6 +149,11 @@ export type IAgentMessage =
 export interface IAgentStepRequest {
     /** The account alias, not the kind: one process may hold two accounts of one kind. */
     account: string;
+    /**
+     * The session the turn belongs to, so a scripted kind keeps one dialogue per session rather than
+     * one per account: two sessions of the same account run at once and each starts at its own top.
+     */
+    sessionKey?: string;
     instructions: string;
     history: IAgentMessage[];
     tools: IAgentToolDefinition[];

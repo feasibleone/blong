@@ -85,6 +85,15 @@ test('workspace.file round-trips through the jail', async t => {
     t.end();
 });
 
+test('workspace.list answers nothing for a ticket this host never prepared', async t => {
+    const config = await setup();
+    // A recovery pass walks the tickets a mirror holds, and one of them may have no directory on this
+    // host at all; a listing that failed the whole pass would lose the tickets beside it (`@@F-900`).
+    const {entries} = await workspaceList(config, {ticketId: 'T-never'});
+    t.same(entries, [], 'the listing is empty rather than an error');
+    t.end();
+});
+
 test('workspace.command is refused when the deployment disabled it', async t => {
     const config = await setup({enabled: false});
     await workspacePrepare(config, {ticketId: 'T-1'});

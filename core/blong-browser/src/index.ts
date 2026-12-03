@@ -127,6 +127,24 @@ export {
     type IPrimeThemeOption,
     type IThemeGroup,
 } from './components/Theme/themeRegistry.js';
+// A column of markdown, read without ever becoming markup (`@@D-1082`): a ticket comment and an
+// agent's answer are the same text to the same reader, so they are the same component.
+export {Markdown, type IMarkdownProps} from './components/Markdown/Markdown.js';
+export {
+    markdownBlocksOf,
+    markdownPending,
+    type MarkdownBlock,
+} from './components/Markdown/markdownBlocks.js';
+export {
+    highlightLines,
+    languageLabel,
+    type ICodeToken,
+} from './components/Markdown/markdownCode.js';
+export {
+    proseBlocksOf,
+    type InlineSpan,
+    type ProseBlock,
+} from './components/Markdown/markdownProse.js';
 export {ThemeSwitcher, type IThemeSwitcherProps} from './components/ThemeSwitcher/ThemeSwitcher.js';
 export {ThumbIndex} from './components/ThumbIndex/ThumbIndex.js';
 export {bgLocale} from './primereact/locales.js';

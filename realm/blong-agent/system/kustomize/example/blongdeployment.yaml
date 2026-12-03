@@ -35,6 +35,17 @@ spec:
       servicePort: 8096
       tls:
         secretName: chat-hook-tls
+    # The mirror's webhook shares the hooks' host — one Ingress, one certificate — and keeps the
+    # port its own, because the viber path beside it already listens on 8096.
+    ticketGithub:
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+      host: PLACEHOLDER
+      path: /ticket/github
+      pathType: Prefix
+      servicePort: 8097
+      tls:
+        secretName: chat-hook-tls
   minFrameworkVersion: "1"
   portal:
     web:

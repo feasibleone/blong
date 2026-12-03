@@ -11,8 +11,12 @@ import {captureWith} from './model.js';
  * what makes a spec's `redact` option reach every capture the model helpers take, and a
  * spec that names no pattern pays no page walk for it.
  */
-const fakePage = (redacted: string[]) =>
-    ({$$eval: async (selector: string) => void redacted.push(selector)}) as unknown as Page;
+const fakePage = (redacted: string[], restored: string[] = [], settled: string[] = []) =>
+    ({
+        waitForFunction: async () => void settled.push('settle'),
+        $$eval: async (selector: string) => void redacted.push(selector),
+        evaluate: async () => void restored.push('restore'),
+    }) as unknown as Page;
 
 const fakeExpect = (shots: string[]) =>
     (() => ({
@@ -22,10 +26,20 @@ const fakeExpect = (shots: string[]) =>
 describe('captureWith', () => {
     it('redacts the page before it screenshots it', async () => {
         const redacted: string[] = [];
+        const restored: string[] = [];
+        const settled: string[] = [];
         const shots: string[] = [];
-        await captureWith(fakeExpect(shots), ['5d78c9869d'])(fakePage(redacted), 'pods.png');
+        await captureWith(fakeExpect(shots), ['5d78c9869d'])(
+            fakePage(redacted, restored, settled),
+            'pods.png',
+        );
         expect(redacted).toHaveLength(1);
         expect(shots).toEqual(['pods.png']);
+        // A widget that arrives after the redaction would be drawn unmasked, so the page is left to
+        // settle first; and the values a redaction rewrote go back afterwards, or the save that
+        // follows a capture would write the placeholder.
+        expect(settled).toEqual(['settle']);
+        expect(restored).toEqual(['restore']);
     });
 
     it('screenshots without touching the page when it was given no patterns', async () => {
@@ -62,12 +76,16 @@ describe('captureWith', () => {
 
     it('takes no picture for a state the spec switched off', async () => {
         const redacted: string[] = [];
+        const restored: string[] = [];
+        const settled: string[] = [];
         const shots: string[] = [];
         await captureWith(fakeExpect(shots), ['5d78c9869d'], {
             capture: {editDirty: false},
-        })(fakePage(redacted), 'sport-athlete-new-edit-dirty.png', 'editDirty');
-        // Neither the page walk nor the screenshot happens for a skipped state.
+        })(fakePage(redacted, restored, settled), 'sport-athlete-new-edit-dirty.png', 'editDirty');
+        // Neither the page wait, the page walk nor the screenshot happens for a skipped state.
+        expect(settled).toEqual([]);
         expect(redacted).toEqual([]);
+        expect(restored).toEqual([]);
         expect(shots).toEqual([]);
     });
 });

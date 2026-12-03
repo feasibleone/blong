@@ -3,6 +3,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * A real model, on a real loop (`@@T-591`).
  *
@@ -36,7 +38,7 @@ export default handler(context => {
         agentSessionRun,
         agentEventFind,
         agentToolRun,
-        taskPoolReset,
+        ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
 
@@ -45,7 +47,7 @@ export default handler(context => {
         return checked?.reachable === true;
     };
     const claim = async (account: string): Promise<IClaimResult> => {
-        await taskPoolReset({}, $meta);
+        await seedTickets(ticketTicketAdd, $meta, 1);
         return (await agentTicketClaim(
             {workerId: thisHost(), engineAccount: account},
             $meta,
@@ -127,11 +129,7 @@ export default handler(context => {
                         );
                         seen = await eventsOf(sessionId);
                     }
-                    assert.match(
-                        seen,
-                        /readFile/,
-                        'the model chose a tool and the realm ran it',
-                    );
+                    assert.match(seen, /readFile/, 'the model chose a tool and the realm ran it');
                 },
 
                 async function theModelWritesAFileInTheWorkspace(assert: IAssert) {

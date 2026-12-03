@@ -56,9 +56,10 @@ export function looksMleEncrypted(value: unknown): boolean {
  */
 export function mleUndecoded(method: string, path: string): ITypedError {
     const error = new Error(
-        `Encrypted params on "${method}" (${path}): the gateway decodes MLE only where the route ` +
-            `requires auth, so this body would reach the handler unreadable. Send plain JSON, or ` +
-            `require auth on the route.`,
+        `Encrypted params on "${method}" (${path}): no route config requires auth for this method, ` +
+            'so the gateway does not decode MLE on it and nothing authorizes it either — an ' +
+            'encrypted call here usually means the method is missing from the authorization map. ' +
+            'Give the method a capability, or send plain JSON if it is meant to be public.',
     ) as ITypedError;
     Object.assign(error, {type: 'gateway.mleUndecoded', statusCode: 400});
     return error;

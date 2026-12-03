@@ -35,11 +35,9 @@ export default handler(({lib: {binHex, newUuid}}) => ({
         if (!qb) throw new Error('Database not available');
         const userHex = binHex(params.userId);
         if (!userHex) throw new Error('Invalid userId for session create');
-        // Normalise to the DB storage byte order: the cross-realm bus delivers
-        // binary(base64) values in the logical/crockford order, while the FK
-        // columns store the mysql2 UUID byte order — so reverse the 16 bytes.
+        // The key is stored in the byte order it arrives in: the credential check encodes the user row's
+        // own bytes, so the foreign key matches `access_user.userId` as the row holds it (`@@F-895`).
         const userIdBuf = Buffer.from(userHex, 'hex');
-        userIdBuf.reverse();
         const sessionId = params.sessionId ?? newUuid();
         const now = new Date();
         await qb('access_session').insert({

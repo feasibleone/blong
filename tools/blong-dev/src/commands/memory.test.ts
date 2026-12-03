@@ -16,6 +16,7 @@
  * repository a case builds, so the file is not a place a reference can resolve.
  */
 
+import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {hostname, tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -136,6 +137,11 @@ function seedPages(dir: string): void {
         join(skills, 'SKILL.md'),
         '---\nname: blong-handler\ndescription: Handlers.\n---\n\n# Handlers\n',
     );
+}
+
+/** Run git in a throwaway repository, so a case can give `comply` a `HEAD` to compare with. */
+function git(dir: string, args: string[]): void {
+    execFileSync('git', args, {cwd: dir, stdio: 'pipe'});
 }
 
 interface ICaptured {
@@ -523,6 +529,49 @@ t.test('the memory command layer', async t => {
             restored,
             /T-001 is both an entry and a retired id/,
             'nothing left to complain about',
+        );
+    });
+
+    await t.test('a done todo is a warning, so a closed plan does not fail its citations', async t => {
+        // The code does what the task says it does, so the citation still holds once the task is
+        // done; only a citation of reasoning that moved or no longer holds is an error (`@@D-1090`).
+        const repo = tempRepo(['realm/one']);
+        t.teardown(repo.restore);
+        git(repo.dir, ['init', '-q']);
+        git(repo.dir, ['config', 'user.email', 'probe@example.com']);
+        git(repo.dir, ['config', 'user.name', 'probe']);
+        git(repo.dir, ['commit', '-q', '--allow-empty', '-m', 'baseline']);
+        await capture(() =>
+            memory(['add', 'todo', '--title', 'A task the code cites', '--area', 'realm/one']),
+        );
+        await capture(() =>
+            memory(['add', 'decision', '--title', 'A choice the code cites', '--area', 'realm/one']),
+        );
+        mkdirSync(join(repo.dir, 'realm/one/src'), {recursive: true});
+        writeFileSync(
+            join(repo.dir, 'realm/one/src/one.ts'),
+            '// the task @@T-001 and the choice @@D-001\nexport const one = 1;\n',
+        );
+        git(repo.dir, ['add', '-A']);
+        git(repo.dir, ['commit', '-q', '-m', 'cite']);
+
+        await capture(() => memory(['close', 'T-001', '--no-plan', '--note', 'landed']));
+        const done = await capture(() => memory(['comply']));
+        t.equal(done.code, undefined, 'a done todo does not fail the commit');
+        t.match(done.out, /⚠️ .*@@T-001 .*T-001 status \(done\)/, 'it is named as a warning');
+
+        await capture(() => memory(['close', 'D-001', '--no-plan', '--reason', 'revisited']));
+        const superseded = await capture(() => memory(['comply']));
+        t.equal(superseded.code, 1, 'a superseded decision still fails it');
+        t.match(
+            superseded.out,
+            /❌ .*@@D-001 .*D-001 status \(superseded\)/,
+            'because its reasoning moved',
+        );
+        t.match(
+            superseded.out,
+            /⚠️ .*@@T-001 .*T-001 status \(done\)/,
+            'while the done task stays a warning',
         );
     });
 

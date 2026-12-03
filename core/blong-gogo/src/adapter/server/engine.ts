@@ -301,14 +301,14 @@ export default adapter<IConfig>(api => {
         /** Release whatever the account is holding: a scripted cursor, or a harness subprocess. */
         async engineClose(
             this: Adapter<IConfig>,
-            params: {account: string; workspacePath?: string},
+            params: {account: string; sessionKey?: string; workspacePath?: string},
         ) {
             const account = accountOf(this, params.account);
             if (!account) return {closed: false};
             // A step dialogue starts over with the next run; a native one stops where it parked, because
             // the close that follows a suspension is what the resume continues from (`@@D-976`).
             if (account.kind === 'sim' && modeOf(account) === 'step')
-                simReset(params.account, params.workspacePath);
+                simReset(params.account, params.sessionKey, params.workspacePath);
             if (account.kind === 'deepseek') {
                 const {deepseekClose} = (await loadKind('Deepseek').catch(() =>
                     unavailable(account),

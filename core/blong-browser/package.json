@@ -84,6 +84,7 @@
         "@feasibleone/blong-mock": "workspace:^1.0.0",
         "@feasibleone/blong-template": "workspace:*",
         "@feasibleone/lukaot": "workspace:^",
+        "@speed-highlight/core": "^2.1.0",
         "@tanstack/react-query": "^5.67.3",
         "ky": "^1.14.2",
         "mermaid": "^12.0.0",

@@ -301,3 +301,15 @@ test('a session whose feed is gone draws its recorded trace', async ({portal}) =
     await expect(view.locator('.agent-tools-row-command')).toContainText('git status');
     await expect(view.locator('.agent-section-message')).toContainText('working tree is clean');
 });
+
+test('the portal carries the tickets this deployment works', async ({portal}) => {
+    // The ticket realm ships in this suite because the agent's work is a ticket (`@@D-704`), and
+    // its browser half is what puts the pages in the portal: before the suite named it, the bar
+    // drew the chat and viewer pages only and the tickets an agent claims had no page to be read
+    // on (`@@F-910`).
+    await portal.menuClick('ticket.ticket.browse');
+    await expect(portal.page.locator('.blong-subject-object-browse').last()).toBeVisible();
+    // The board is a page rather than a model, so no model generates its entry: this suite's own
+    // menu names it, and the group it sits in is the evidence that the block reached the bar.
+    await expect(portal.page.locator('.blong-portal-menubar')).toContainText('Work');
+});

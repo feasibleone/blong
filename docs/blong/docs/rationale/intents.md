@@ -78,6 +78,15 @@ they change more often than the reason for the intent does.
 | `browser` _(implicit)_ | injected by the browser platform                               | —                                                            |
 | `ci` _(implicit)_      | injected whenever the process runs on CI                       | —                                                            |
 
+### A Short-Lived Intent Still Needs the Others
+
+`k8s`, `upgrade` and `cli` do a job and exit, and the job happens against whatever the _other_
+intents configured — a database first of all. `upgrade` alone therefore brings up the database a
+deployment names, while a test boot passes `dev` and reads the one the developer's own configuration
+resolves; a schema the tests then report as missing is an upgrade that was pointed at the other
+database. Pass both: `blong ./index.ts dev upgrade`. Each intent is a facet of one run, not a
+substitute for the run.
+
 ### The `microservice` Intent
 
 The `microservice` intent's primary role is to activate the layers required to run a realm as a

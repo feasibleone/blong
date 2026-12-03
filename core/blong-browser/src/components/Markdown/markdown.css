@@ -1,0 +1,63 @@
+/*
+ * markdown.css — the renderer's own defaults (`@@T-887`).
+ *
+ * A host that themes its own passes a `classPrefix`, and its stylesheet wins: these rules only say
+ * what a block of markdown looks like before anybody says otherwise, in the theme's palette by name.
+ */
+.blong-md-message {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    line-height: 1.5;
+}
+
+.blong-md-message p {
+    margin: 0;
+}
+
+.blong-md-message ul,
+.blong-md-message ol {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.blong-md-message blockquote {
+    margin: 0;
+    padding-left: 0.75rem;
+    border-left: 2px solid var(--surface-border, #ccc);
+    opacity: 0.85;
+}
+
+.blong-md-inline-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9em;
+    padding: 0.05rem 0.25rem;
+    border-radius: 3px;
+    background: var(--surface-ground, rgba(0, 0, 0, 0.05));
+}
+
+.blong-md-code {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    overflow-x: auto;
+    background: var(--surface-ground, rgba(0, 0, 0, 0.05));
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+}
+
+.blong-md-table {
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.blong-md-table th,
+.blong-md-table td {
+    border: 1px solid var(--surface-border, #ddd);
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+}
+
+.blong-md-diagram {
+    max-width: 100%;
+}

@@ -17,6 +17,7 @@ import {existsSync, readFileSync, readdirSync, statSync, writeFileSync} from 'no
 import {join, relative} from 'node:path';
 
 import {thisHost} from './planOwnership.ts';
+import {readPlan, type IPlanTask} from './planParse.ts';
 
 /**
  * A task line whose reference may be a bare token or a link to the memory entry.
@@ -24,8 +25,44 @@ import {thisHost} from './planOwnership.ts';
  * The link form is what `plan tasks` writes; the bare form is what an older plan holds,
  * and both have to be ticked by `memory close`, so the brackets and the target between
  * them are optional here rather than a second pattern.
+ *
+ * Only the fallback reader uses it now: the tick goes through the plan parser, whose item
+ * already joins a link the formatter wrapped onto a second line (`@@F-891`).
  */
 const TASK_WITH_ID = /^(- \[)(?<mark>[ xX])(\]\s+\[?@@(?<id>[FTD]-\d{3,})\b)/;
+
+/**
+ * The tasks a plan states, as the parser reads them.
+ *
+ * `plan status` counts from the same reading, so a close that ticks through it cannot disagree with
+ * the board — which is what happened when both sides matched a bullet on one line and the formatter
+ * had put the link's id on the next (`@@F-891`). A file the parser refuses falls back to the line
+ * scan, so a malformed plan is still ticked where the bullet and the id are on one line.
+ */
+const planTasksOf = (file: string): IPlanTask[] => {
+    try {
+        return readPlan(file).tasks;
+    } catch {
+        // A plan the parser refuses is still ticked where the bullet and the id share a line: the
+        // fallback is the older reading, kept for exactly that case.
+        const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+        const tasks: IPlanTask[] = [];
+        for (const [index, line] of lines.entries()) {
+            const match = TASK_WITH_ID.exec(line);
+            const id = match?.groups?.['id'];
+            if (!id) continue;
+            tasks.push({
+                line: index,
+                end: index,
+                id,
+                title: '',
+                body: [],
+                checked: (match.groups?.['mark'] ?? ' ').toLowerCase() === 'x',
+            });
+        }
+        return tasks;
+    }
+};
 
 /** Where a plan names a task. */
 export interface IPlanTaskSite {
@@ -89,14 +126,12 @@ export function planTaskSites(root: string, id: string, plan?: string): IPlanTas
     const sites: IPlanTaskSite[] = [];
     for (const file of files) {
         if (!existsSync(file)) continue;
-        const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
-        for (let index = 0; index < lines.length; index += 1) {
-            const match = TASK_WITH_ID.exec(lines[index] ?? '');
-            if (!match || match.groups?.['id'] !== wanted) continue;
+        for (const task of planTasksOf(file)) {
+            if ((task.id ?? '').toUpperCase() !== wanted) continue;
             sites.push({
                 path: relative(root, file),
-                line: index + 1,
-                checked: (match.groups?.['mark'] ?? ' ').toLowerCase() === 'x',
+                line: task.line + 1,
+                checked: task.checked,
             });
         }
     }
@@ -123,22 +158,21 @@ export function setPlanTaskChecked(
 
     for (const file of files) {
         if (!existsSync(file)) continue;
-        const text = readFileSync(file, 'utf8');
-        const lines = text.replace(/\r\n/g, '\n').split('\n');
+        const tasks = planTasksOf(file);
+        if (tasks.length === 0) continue;
+        const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
         let touched = false;
-        for (let index = 0; index < lines.length; index += 1) {
-            const line = lines[index] ?? '';
-            const match = TASK_WITH_ID.exec(line);
-            if (!match || match.groups?.['id'] !== wanted) continue;
-            const site = {
-                path: relative(root, file),
-                line: index + 1,
-                checked: (match.groups?.['mark'] ?? ' ').toLowerCase() === 'x',
-            };
+        for (const task of tasks) {
+            if ((task.id ?? '').toUpperCase() !== wanted) continue;
+            const site = {path: relative(root, file), line: task.line + 1, checked: task.checked};
             seen.push(site);
-            if (site.checked === checked) continue;
-            const start = (match.index ?? 0) + (match[1]?.length ?? 0);
-            lines[index] = line.slice(0, start) + mark + line.slice(start + 1);
+            if (task.checked === checked) continue;
+            // The bullet opens the item's block whatever the formatter did to the rest of it, so
+            // the mark is the one character beside the bracket.
+            lines[task.line] = (lines[task.line] ?? '').replace(
+                /^(- \[)[ xX](\])/,
+                (_match, open: string, close: string) => `${open}${mark}${close}`,
+            );
             touched = true;
             changed.push({...site, checked});
         }

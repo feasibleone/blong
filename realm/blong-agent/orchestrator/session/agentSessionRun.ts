@@ -368,6 +368,9 @@ export default handler(
                     const turn = (await engineStepRun(
                         {
                             account,
+                            // The dialogue is the session's own: two sessions of one scripted
+                            // account run at once and each starts at its top (`@@F-899`).
+                            sessionKey: params.sessionId,
                             instructions,
                             history,
                             tools,
@@ -513,7 +516,9 @@ export default handler(
                     maxSteps: settings.maxSteps,
                 });
             } finally {
-                await engineSessionClose({account, workspacePath}, $meta);
+                // The same key the turns were driven with, so a close forgets this session's cursor and
+                // not another session's of the same account (`@@F-899`).
+                await engineSessionClose({account, sessionKey: params.sessionId, workspacePath}, $meta);
             }
         },
     }),

@@ -8,13 +8,15 @@ import {handler} from '@feasibleone/blong/types';
  */
 export default handler(() => ({
     async engineSessionClose(
-        params: {account: string; workspacePath?: string},
+        params: {account: string; sessionKey?: string; workspacePath?: string},
         _$meta: unknown,
     ): Promise<{closed: boolean}> {
         const self = this as unknown as {
-            engineClose: (request: {account: string; workspacePath?: string}) => Promise<{
-                closed: boolean;
-            }>;
+            engineClose: (request: {
+                account: string;
+                sessionKey?: string;
+                workspacePath?: string;
+            }) => Promise<{closed: boolean}>;
         };
         return self.engineClose(params);
     },

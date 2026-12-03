@@ -478,7 +478,12 @@ function listOnPlan(
  * to mention without owning it.
  */
 function tickPlan(root: string, id: string, checked: boolean, plan?: string): void {
-    const {changed, seen} = setPlanTaskChecked(root, id, checked, plan);
+    // The argument takes the same three forms `plan` itself does — a file, a folder under `plans/`,
+    // or the slug — and it used to be joined to the root as if it were a path: `--plan blong-ticket`
+    // looked for `<root>/blong-ticket`, found nothing, and the close printed "no plan task names"
+    // while `plan status` counted the entry (`@@F-891`).
+    const file = plan ? resolvePlanFile(root, plan) : undefined;
+    const {changed, seen} = setPlanTaskChecked(root, id, checked, file);
     for (const site of changed) {
         process.stdout.write(
             `# ${id} ${checked ? 'ticked' : 'unticked'} in ${site.path}:${site.line}\n`,
@@ -2646,9 +2651,11 @@ function changedMemoryEntries(root: string, since: string): IComplianceChange[] 
  *
  * An `edit` is a warning — re-read it. A `removed` or superseded/resolved entry is an
  * error, because a site still cites it as live reasoning and the comment now says
- * something the entry no longer supports. A site on a record line — a FAQ's `Evidence:`
- * list of what a search returned — is neither: it is history, and there is nothing to
- * re-read (`@@T-817`).
+ * something the entry no longer supports. A `done` todo is the exception: the code does
+ * what that task says it does, so the citation still holds, and `done` is a warning like
+ * an edit — closing a plan's tasks must not fail every comment that cites them
+ * (`@@D-1090`). A site on a record line — a FAQ's `Evidence:` list of what a search
+ * returned — is neither: it is history, and there is nothing to re-read (`@@T-817`).
  */
 function comply(root: string, options: Options, flags: Set<string>): void {
     const since = options.get('since')?.trim() ?? 'HEAD';
@@ -2666,8 +2673,7 @@ function comply(root: string, options: Options, flags: Set<string>): void {
     for (const change of changes) {
         const stale =
             change.how === 'removed' ||
-            (change.how === 'status' &&
-                ['superseded', 'resolved', 'done'].includes(change.status ?? ''));
+            (change.how === 'status' && ['superseded', 'resolved'].includes(change.status ?? ''));
         for (const site of sites.filter(
             candidate => candidate.target.kind === 'entry' && candidate.target.id === change.id,
         )) {

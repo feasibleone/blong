@@ -439,6 +439,7 @@ words:
   - SAMEORIGIN
   - sasl
   - savepoint
+  - scandir
   - Scleractinia
   - sdev
   - seagrass
@@ -546,8 +547,10 @@ words:
   - unrole
   - unserved
   - unstate
+  - unsuffixed
   - unswept
   - Upserted
+  - upserts
   - uroot
   - usec
   - userinfo

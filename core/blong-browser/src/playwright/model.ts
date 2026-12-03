@@ -34,7 +34,8 @@
  */
 import type {Expect, Page} from '@playwright/test';
 import {BLONG_ELEMENT_TIMEOUT, type Portal} from '../playwright.js';
-import {redactPageText, type IRedactPattern} from './redact.js';
+import {fillBrowseSearch} from './pages.js';
+import {redactPageText, type IRedactPattern, type IRedactRestore} from './redact.js';
 
 /** Minimal test function interface — accepts any Playwright TestType that provides a `portal` fixture. */
 export interface ITestFn {
@@ -268,6 +269,10 @@ async function detectWidgetType(page: Page, fieldId: string): Promise<string> {
         while (current) {
             for (const cls of current.classList) {
                 if (cls === 'blong-dropdown') return 'dropdown';
+                // The chips widget writes a list as one space-separated string, so a helper that
+                // filled it like a text box would type the words and leave them uncommitted: a
+                // PrimeReact chip is made by pressing a separator (`@@T-892`).
+                if (cls === 'blong-chips') return 'chips';
                 if (cls === 'blong-boolean') return 'checkbox';
                 if (cls === 'blong-date') return 'date';
                 if (cls === 'blong-datetime') return 'datetime';
@@ -345,6 +350,16 @@ export async function fillFields(page: Page, fields: FieldMap): Promise<void> {
                     .locator(`.p-dropdown-item:has-text("${String(spec.value)}")`)
                     .first()
                     .click();
+                break;
+            }
+            case 'chips': {
+                // One chip per word, each committed with Enter — the widget joins them with a
+                // space when it reports the value, which is what the field stores.
+                const input = page.locator(`input[name="${name}"]`).first();
+                for (const word of String(spec.value).split(/\s+/).filter(Boolean)) {
+                    await input.fill(word);
+                    await input.press('Enter');
+                }
                 break;
             }
             case 'number':
@@ -604,12 +619,52 @@ export async function selectNavigatorNode(page: Page, label: string): Promise<vo
 }
 
 /**
+ * Wait until the page has stopped changing, before anything rewrites or photographs it.
+ *
+ * A redaction is a picture of the DOM at the instant it runs, and a page that loads a detail widget
+ * *after* the save it just answered draws that widget's text behind the redaction. The ticket's
+ * history card is exactly that: `save()` returns on the check mark, the events arrive a moment
+ * later, and the actor and the moment landed in the baseline unmasked (`@@F-909`). Quiet means no
+ * mutation for `quietMs`, and `maxMs` bounds a page that animates forever.
+ */
+const pageHasSettled = async (page: Page, quietMs = 250, maxMs = 3000): Promise<void> => {
+    await page.waitForFunction(
+        ([quiet, cap]) =>
+            new Promise<boolean>(resolve => {
+                const started = Date.now();
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                function finish(): void {
+                    observer.disconnect();
+                    clearTimeout(timer);
+                    resolve(true);
+                }
+                const observer = new MutationObserver(() => {
+                    if (Date.now() - started > cap) return finish();
+                    clearTimeout(timer);
+                    timer = setTimeout(finish, quiet);
+                });
+                observer.observe(document.body, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true,
+                });
+                timer = setTimeout(finish, quiet);
+            }),
+        [quietMs, maxMs] as const,
+        {timeout: maxMs + 2_000},
+    );
+};
+
+/**
  * A capture that redacts the spec's volatile text first.
  *
  * Redacting immediately before each capture — rather than once at the start of the test —
  * is what lets a spec name text the page rendered since the previous one: a value the save
  * returned, a row the detail tab loaded, a breadcrumb a drill wrote. A spec that names
  * nothing pays nothing, which is why the empty list is not even walked.
+ *
+ * The settle before the redaction is what makes "immediately before" true for a page that is still
+ * loading: a widget that arrives after the redaction is drawn unmasked (`@@F-909`).
  *
  * Exported because it is the whole of this module's redaction behaviour: the file it writes
  * and the DOM it walks are elsewhere, so a unit test with a fake `expect` and a fake `page`
@@ -624,8 +679,20 @@ export function captureWith(
     const capture = screenshot?.capture ?? {};
     return async (page: Page, name: string, state?: keyof ICaptureOptions): Promise<void> => {
         if (state && capture[state] === false) return;
-        if (redact?.length) await redactPageText(page, redact);
-        await expect(page).toHaveScreenshot(withFormat(name, format));
+        let restore: IRedactRestore | undefined;
+        if (redact?.length) {
+            await pageHasSettled(page);
+            // A field's text is its value, and a value a pattern names is as volatile as the text
+            // beside it — the search box holding the run's marker, the title the run typed. The
+            // values come back once the picture is taken, so the save that follows writes what the
+            // test meant (`@@D-1088`).
+            restore = await redactPageText(page, redact, {values: 'input, textarea'});
+        }
+        try {
+            await expect(page).toHaveScreenshot(withFormat(name, format));
+        } finally {
+            await restore?.();
+        }
     };
 }
 
@@ -659,10 +726,14 @@ export function browseModel(test: ITestFn, expect: Expect, options: IBrowseModel
             await portal.waitForTableData();
         }
         if (options.searchText) {
-            const search = portal.page.getByTestId('browse-search');
-            await search.fill(options.searchText);
-            // Wait for debounce + re-render
-            await portal.page.waitForTimeout(500);
+            // The fill only starts the widget's debounce: until the narrowed answer arrives the table
+            // is still the page the browse opened on, so the wait is for that read and not a sleep
+            // (`@@F-908`).
+            await fillBrowseSearch(
+                portal.page,
+                options.searchText,
+                `/rpc/${subject}/${object}/find`,
+            );
             await portal.waitForTableData();
         }
         if (options.selectRow) {
@@ -818,8 +889,7 @@ export function createAndEditModel(
             // the edit test targets the right record (e.g. a test-created row)
             // instead of the first row of the unfiltered table.
             if (search) {
-                await portal.page.getByTestId('browse-search').fill(search);
-                await portal.page.waitForTimeout(600); // debounce + refetch
+                await fillBrowseSearch(portal.page, search, `/rpc/${subject}/${object}/find`);
                 await portal.waitForTableData();
             }
 
@@ -970,8 +1040,7 @@ export function cleanupModel(test: ITestFn, expect: Expect, options: ICleanupMod
         }
 
         // Filter to the rows we want to remove.
-        await portal.page.getByTestId('browse-search').fill(search);
-        await portal.page.waitForTimeout(600); // debounce + refetch
+        await fillBrowseSearch(portal.page, search, `/rpc/${subject}/${object}/find`);
         await portal.waitForTableData();
 
         // Delete every matching row, one at a time (the browse uses single

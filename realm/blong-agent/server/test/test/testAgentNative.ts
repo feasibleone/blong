@@ -4,6 +4,7 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from '../../../orchestrator/session/agentSessionRun.ts';
+import {seedTickets} from '../ticketSeed.ts';
 
 /**
  * A native session that parks, on a workspace a runtime host owns.
@@ -26,7 +27,7 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 export default handler(context => {
     const {group} = context.lib;
     const {
-        taskPoolReset,
+        ticketTicketAdd,
         agentTicketClaim,
         agentSessionRun,
         agentSessionResume,
@@ -65,7 +66,7 @@ export default handler(context => {
         testAgentNative: ({name = 'agent native session'}: {name?: string} = {}) =>
             group(name)([
                 async function aNativeClaimRecordsARemoteWorkspace(assert: IAssert) {
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const claimed = (await agentTicketClaim(
                         {workerId: thisHost(), engineAccount: 'parking'},
                         $meta,

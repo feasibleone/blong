@@ -1,22 +1,21 @@
 import {adapter} from '@feasibleone/blong';
 
 /**
- * `adapter/task.ts` — the ticket pool as an adapter, so it can be replaced without touching the loop.
+ * `adapter/task.ts` — the agent's task port, answered by the ticket realm.
  *
- * `blong-task` will own tickets, claims and leases; this instance answers the same three methods over
- * a fixture until it does (`@@D-707`). It has no base adapter because there is no external system
- * behind it: the handlers in `adapter/task/` are the whole implementation, reached through the
- * namespace `task` (`task.next.claim`, `task.ticket.release`, `task.ticket.edit`).
+ * The loop claims, releases and edits through `task.next.claim`, `task.ticket.claim`,
+ * `task.ticket.release` and `task.ticket.edit`; the handlers in `adapter/task/` delegate those names
+ * to the `ticket` realm, which owns the rows, the lease and the workflow (`@@D-707` `@@D-1067`).
  *
- * The namespace is the adapter's own, not the realm's, which is also why swapping the fixture for the
- * other realm changes one file and one `imports` entry rather than the vocabulary (`@@D-712`).
+ * The namespace is the adapter's own, not the realm's, which is why swapping the realm behind the
+ * port changes the delegations alone rather than the vocabulary (`@@D-712`).
  */
 export default adapter(() => ({
     extends: 'adapter.http',
     activation: {
         default: {
-            // The pool is not an HTTP service yet; the URL exists because every adapter has one, and
-            // nothing reaches it while the three handlers below answer.
+            // The port is not an HTTP service: the URL exists because every adapter has one, and
+            // nothing reaches it while the handlers above answer.
             url: 'http://127.0.0.1:0',
             namespace: 'task',
             imports: [/\.task$/],

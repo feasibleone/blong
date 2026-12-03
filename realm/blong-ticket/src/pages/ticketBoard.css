@@ -1,0 +1,125 @@
+/**
+ * ticketBoard.css — the board's own look (`@@T-886`).
+ *
+ * A board is read left to right in states and top to bottom in lanes, so the grid is a column of
+ * lanes rather than a wall of cards: each lane scrolls its own columns sideways, which keeps a
+ * six-state workflow readable beside a backlog rail.
+ */
+.ticket-board {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    padding: 0.75rem;
+}
+
+.ticket-board-toolbar {
+    display: flex;
+    gap: 1rem;
+    align-items: end;
+}
+
+.ticket-board-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+}
+
+.ticket-board-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    gap: 1rem;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+.ticket-board-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.ticket-board-lane-title {
+    margin: 0 0 0.5rem;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.75;
+}
+
+.ticket-board-lane-columns {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(10rem, 1fr);
+    gap: 0.5rem;
+    overflow-x: auto;
+}
+
+.ticket-board-column {
+    background: var(--surface-ground, rgba(0, 0, 0, 0.03));
+    border-radius: 6px;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 4rem;
+}
+
+.ticket-board-column-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+
+.ticket-board-count {
+    font-variant-numeric: tabular-nums;
+}
+
+.ticket-board-card {
+    background: var(--surface-card, #fff);
+    border: 1px solid var(--surface-border, #ddd);
+    border-radius: 4px;
+    padding: 0.4rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    cursor: grab;
+}
+
+.ticket-board-card-title {
+    font-size: 0.9rem;
+}
+
+.ticket-board-card-meta {
+    font-size: 0.7rem;
+    opacity: 0.7;
+}
+
+.ticket-board-backlog {
+    border-left: 1px solid var(--surface-border, #ddd);
+    padding-left: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.ticket-board-empty {
+    opacity: 0.7;
+    font-style: italic;
+}
+
+.ticket-board-error {
+    color: var(--red-500, #b00020);
+}
+
+.ticket-board-stray {
+    font-size: 0.75rem;
+    opacity: 0.7;
+    margin: 0.25rem 0 0;
+}

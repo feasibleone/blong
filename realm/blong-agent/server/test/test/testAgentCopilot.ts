@@ -3,6 +3,8 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {seedTickets} from '../ticketSeed.ts';
+
 /**
  * A real runtime, on the real wire.
  *
@@ -26,7 +28,7 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 export default handler(context => {
     const {group} = context.lib;
     const {
-        taskPoolReset,
+        ticketTicketAdd,
         engineAccountCheck,
         agentTicketClaim,
         agentSessionRun,
@@ -47,7 +49,7 @@ export default handler(context => {
                         mode?: string;
                     };
                     if (!checked?.reachable) return;
-                    await taskPoolReset({}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 1);
                     const claimed = (await agentTicketClaim(
                         {workerId: thisHost(), engineAccount: account},
                         $meta,
