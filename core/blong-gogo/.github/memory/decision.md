@@ -179,7 +179,6 @@ active (148)
 - `D-1046` · core/blong-gogo — Bound the streaming consumer loop at a 100 ms poll and no post-poll
   sleep
 - `D-1048` · core/blong-gogo — Ports that install the loop on a connection declare connectDeferred()
-- `D-1062` · core/blong-gogo — A browser glob excludes tests, so a colocated test cannot ship
 
 superseded (5)
 
@@ -2803,28 +2802,6 @@ therefore exposes `connectDeferred()`, which marks the port as having accounted 
 arrives, and any future port that installs its loop later declares itself the same way. The
 `request` and `publish` paths now raise `adapter.notConnected` themselves instead of letting p-queue
 surface a `TypeError` that names no cause.
-
-### D-1062 — A browser glob excludes tests, so a colocated test cannot ship
-
-> _2026-12-02 · core/blong-gogo · active_
-
-A browser build imports its folders, not a list of files: the loader's browser entries hand
-`import.meta.glob` a pattern, and a pattern imports what it matches.
-`core/blong-gogo/src/codec/browser.ts` matched `./adapter/**/*.ts`, so a test colocated beside an
-adapter was a codec as far as the build was concerned. The OpenAPI client change added exactly that
-file, and the browser graph then carried tap — with glob, mkdirp, rimraf, resolve-import and the
-rest of tap's tree behind it — into every browser build and every Storybook build.
-
-The symptom was two failures that looked unrelated. `blong-browser`'s `browserBundle` test failed on
-rule 2 with 109 node builtins and no import of the application's own to explain them, and Chromatic
-build 402 failed two BlobImage stories whose `play` could not find a button: with tap in the graph
-the built storybook renders an empty `blong-app` div, so the interaction had nothing to query. Both
-were reproduced locally by putting the test file back, and both disappear with the exclusion.
-
-So the three browser globs exclude `*.test.ts`, and the bundle test asserts that no test module is
-in the graph — naming the file and the chain that imported it, which is what the 109-builtin message
-could not do. The rule is narrow on purpose: a test is never a module any build should reach, and
-the browser entries are the only globs in the loader that import a folder whole.
 
 ## Superseded
 
