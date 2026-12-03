@@ -7,7 +7,9 @@ export default realm(blong => ({
         dispatch: blong.type.Boolean(),
         common: blong.type.Boolean(),
     }),
-    children: globalThis.window ? import.meta.glob(['./common/*.ts']) : ['./common'],
+    children: globalThis.window
+        ? import.meta.glob(['./common/*.ts', '!./common/*.test.ts'])
+        : ['./common'],
     config: {
         default: {
             openapi: false,
