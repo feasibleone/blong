@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.4.0...blong-agent-v0.5.0) (2026-12-02)
+
+
+### Features
+
+* session initiation, follow up prompts ([a466f52](https://github.com/feasibleone/blong/commit/a466f528e1990c2884461f173786a49857cb8359))
+
 ## [0.4.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.3.1...blong-agent-v0.4.0) (2026-11-29)
 
 
