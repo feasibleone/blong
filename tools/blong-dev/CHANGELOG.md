@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.2](https://github.com/feasibleone/blong/compare/blong-dev-v1.24.1...blong-dev-v1.24.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* replace ut-function.interpolate with blong-template ([#335](https://github.com/feasibleone/blong/issues/335)) ([d2d477d](https://github.com/feasibleone/blong/commit/d2d477d3630f8de8271d1d82257aff43574f60f2))
+
 ## [1.24.1](https://github.com/feasibleone/blong/compare/blong-dev-v1.24.0...blong-dev-v1.24.1) (2026-11-28)
 
 
