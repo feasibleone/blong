@@ -3000,6 +3000,9 @@ importers:
       '@types/cacache':
         specifier: ^20.0.1
         version: 20.0.1
+      '@types/ut-function.cbc':
+        specifier: file:./types/ut-function.cbc
+        version: file:../../tools/blong-dev/types/ut-function.cbc
 
   ../../tools/blong-graph:
     dependencies:
@@ -7828,6 +7831,9 @@ packages:
 
   '@types/ut-function.cbc@file:../../realm/blong-login/types/ut-function.cbc':
     resolution: {directory: ../../realm/blong-login/types/ut-function.cbc, type: directory}
+
+  '@types/ut-function.cbc@file:../../tools/blong-dev/types/ut-function.cbc':
+    resolution: {directory: ../../tools/blong-dev/types/ut-function.cbc, type: directory}
 
   '@types/ut-function.merge@file:../../core/blong/types/ut-function.merge':
     resolution: {directory: ../../core/blong/types/ut-function.merge, type: directory}
@@ -22219,6 +22225,8 @@ snapshots:
   '@types/unist@3.0.3': {}
 
   '@types/ut-function.cbc@file:../../realm/blong-login/types/ut-function.cbc': {}
+
+  '@types/ut-function.cbc@file:../../tools/blong-dev/types/ut-function.cbc': {}
 
   '@types/ut-function.merge@file:../../core/blong/types/ut-function.merge': {}
 

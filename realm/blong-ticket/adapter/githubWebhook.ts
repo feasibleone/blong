@@ -17,7 +17,25 @@ import type {IComponentK8sContribution} from '@feasibleone/blong/types';
  * because the operator regenerates the tree from its release run, and a contribution it could not
  * see is one it would prune (`@@D-680`).
  */
-export default adapter<IComponentK8sContribution>(() => ({
+export default adapter<
+    {
+        /**
+         * The receiving half, declared here because the adapter that reads it lives in the runtime,
+         * which a realm may not import — and an activation block is checked against this type, so an
+         * undeclared key is `TS2353` the moment a second intent block sets one (`@@F-915`).
+         */
+        listen?: boolean;
+        server?: {host?: string; port?: number};
+        path?: string;
+        hook?: string;
+        mode?: 'server' | 'reply';
+        response?: {code?: number; body?: unknown};
+        destination?: string;
+        /** The value GitHub signs a delivery with, and the login its token belongs to. */
+        secret?: string;
+        selfLogin?: string;
+    } & IComponentK8sContribution
+>(() => ({
     extends: 'adapter.webhook',
     activation: {
         default: {
@@ -41,6 +59,14 @@ export default adapter<IComponentK8sContribution>(() => ({
             selfLogin: '',
             k8sPorts: {ticketGithub: {port: 8097}},
             k8sIngresses: {ticketGithub: {path: '/ticket/github', servicePort: 8097}},
+        },
+        integration: {
+            // A test run boots the suite more than once — tap runs its files concurrently — and two
+            // boots on one fixed port is one of them dying on `EADDRINUSE`, which is how the agent
+            // suite went red while every test in it passed alone. So a test names no port and takes
+            // the one the kernel picks; a deployment keeps 8097 because its Ingress names it, and a
+            // dev run that wants a known port names one in its rc file (`@@F-913`).
+            server: {port: 0},
         },
     },
 }));

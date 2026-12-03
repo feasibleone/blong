@@ -35,6 +35,7 @@
     },
     "devDependencies": {
         "@types/cacache": "^20.0.1",
-        "@types/node": "^24"
+        "@types/node": "^24",
+        "@types/ut-function.cbc": "file:./types/ut-function.cbc"
     }
 }
