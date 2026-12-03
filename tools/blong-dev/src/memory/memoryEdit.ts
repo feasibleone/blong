@@ -142,7 +142,9 @@ export function retireEntry(doc: IMemoryDoc, id: string, fate: string): void {
     if (existing >= 0) {
         const merged = mergeRenumberFate(doc.lines[existing]!, fate);
         if (merged) {
-            doc.lines[existing] = merged;
+            // Each successor makes the line longer, so a number that moved twice is where the wrap
+            // first matters.
+            doc.lines.splice(existing, 1, ...ledgerLine(merged));
             return;
         }
     }
@@ -154,8 +156,21 @@ export function retireEntry(doc: IMemoryDoc, id: string, fate: string): void {
         section = structure.sections.find(candidate => candidate.heading === RETIRED_SECTION)!;
     }
     const at = section.end + 1;
-    doc.lines.splice(at, 0, `- ${id} — ${fate}`);
+    doc.lines.splice(at, 0, ...ledgerLine(`- ${id} — ${fate}`));
     spaceSectionHeadings(doc.lines);
+}
+
+/**
+ * One ledger line, wrapped the way the formatter wraps a list item.
+ *
+ * `retire --reason` is free text, and a line written unwrapped over the repository's width makes
+ * the command succeed and `check` fail on the line it has just written — a round trip through
+ * `memory format` for something the writer already knew. The marker stays on the first line and the
+ * continuation is indented two spaces, which is the shape `formatLines` gives the same line, so a
+ * later format pass is a no-op (`@@F-890`).
+ */
+function ledgerLine(text: string): string[] {
+    return wrapText(text, '', '  ');
 }
 
 /**

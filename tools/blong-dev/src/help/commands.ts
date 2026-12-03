@@ -287,7 +287,8 @@ export const COMMANDS: readonly IHelpCommand[] = [
             "blong-dev call chat.prompt.ask '{platform: slack, kind: text, text: Deploy?}'",
             "blong-dev call access.user.find '{paging: {}}' --payload.paging.pageSize=10",
         ],
-        note: 'Servers, routes and payload defaults come from .blong_callrc (see docs/blong/docs/patterns/blong-dev.md).',
+        note: 'Servers, routes and payload defaults come from .blong_callrc (see docs/blong/docs/patterns/blong-dev.md). ' +
+            'A sealed password in it opens with BLONG_MASTER_KEY.',
     },
     {
         name: 'trace',

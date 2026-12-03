@@ -266,7 +266,7 @@ describe('browser bundle', () => {
         // with `import.meta.glob`, so a colocated `*.test.ts` is bundled like its neighbours —
         // and one beside the OpenAPI client dragged tap, glob, mkdirp and rimraf into every
         // browser build, which arrives as 109 node builtins with no import of ours to blame
-        // (`@@D-1062`).
+        // (`@@D-1065`).
         const offenders = [...inventory.modules.keys()]
             .filter(id => /\.test\.ts$/.test(id))
             .map(id => `${short(id)}\n        -> ${chainTo(inventory, id)}`);

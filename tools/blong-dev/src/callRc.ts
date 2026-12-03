@@ -26,15 +26,65 @@
  * carries a password. A flag overrides it, then the environment, and a call that names neither a
  * server nor a routable method falls back to `default.server`, then to `target`, then to the one
  * server the file declares.
+ *
+ * A credential may be sealed: the value is `${decrypt('<hex>')}` and the plaintext is only there when
+ * `BLONG_MASTER_KEY` is set, exactly as the loader renders an rc file for a deployment
+ * (`@@doc:patterns/configuration#the-master-key`). The file is read with `yaml` rather than through
+ * `@feasibleone/blong-config` because that package depends on this one — importing it would close a
+ * build cycle (`@@D-1077`) — so the two lines of rendering it needs (`cbc` and the sealed form) live
+ * here, and a sealed value without the key is an error rather than a literal that fails at the
+ * gateway later.
  */
 import {readFileSync} from 'node:fs';
 
+import cbc from 'ut-function.cbc';
 import {parse as parseYaml} from 'yaml';
 
 import {findUp} from './utils/findConfig.ts';
 
 /** The file name, found upward from the working directory. */
 export const CALL_RC = '.blong_callrc';
+
+/** A sealed value as `blong-kustomize secret seal` writes it. */
+const SEALED = /^\$\{decrypt\('(.*)'\)\}$/;
+
+/** The key is 32 bytes written as 64 hex characters; anything else cannot open a value. */
+const MASTER_KEY = /^[0-9a-f]{64}$/i;
+
+/**
+ * Replace every sealed value in the file with its plaintext.
+ *
+ * `decrypt` is undefined when no key is configured, which is what makes the failure a sentence
+ * naming the path instead of a login rejected by a gateway for a credential that never existed.
+ */
+function openSealed<T>(value: T, decrypt: ((hex: string) => string) | undefined, path: string): T {
+    if (typeof value === 'string') {
+        const match = SEALED.exec(value);
+        if (!match) return value;
+        if (!decrypt) {
+            throw new Error(
+                `${path} is sealed and BLONG_MASTER_KEY is not set — export the key that sealed it, ` +
+                    'or `blong-kustomize secret open --file .blong_callrc` to read it back',
+            );
+        }
+        const hex = String(match[1]);
+        if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 16) {
+            throw new Error(`${path} is sealed with a value that is not hex ciphertext`);
+        }
+        return decrypt(hex) as T;
+    }
+    if (Array.isArray(value)) {
+        return value.map((item, index) => openSealed(item, decrypt, `${path}[${index}]`)) as T;
+    }
+    if (value !== null && typeof value === 'object' && value.constructor === Object) {
+        const result: Record<string, unknown> = {};
+        for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+            result[key] = openSealed(item, decrypt, `${path}.${key}`);
+        }
+        return result as T;
+    }
+    return value;
+}
 
 /** One gateway a caller can reach. */
 export interface IServerEntry {
@@ -84,14 +134,29 @@ export interface IResolvedServer {
     source: string;
 }
 
-/** Read the file, if one is above the working directory. */
+/**
+ * Read the file, if one is above the working directory.
+ *
+ * `env` is the environment the master key is read from, injectable so a test does not have to set a
+ * process-wide variable to prove a sealed value opens. A key that is not 64 hex characters is
+ * refused for the same reason a base64 ciphertext is: the cipher would answer something, and the
+ * failure would surface as a rejected login (`@@doc:patterns/configuration#the-master-key`).
+ */
 export function loadCallRc(
     cwd: string = process.cwd(),
+    env: Record<string, string | undefined> = process.env,
 ): {path: string; config: ICallRc} | undefined {
     const path = findUp(cwd, CALL_RC);
     if (!path) return undefined;
     const parsed = parseYaml(readFileSync(path, 'utf8')) as ICallRc | null;
-    return {path, config: parsed ?? {}};
+    const masterKey = env.BLONG_MASTER_KEY?.trim();
+    if (masterKey && !MASTER_KEY.test(masterKey)) {
+        throw new Error(
+            `BLONG_MASTER_KEY must be 64 hex characters (32 bytes) — ${path} cannot be opened with it`,
+        );
+    }
+    const decrypt = masterKey ? cbc(masterKey, true).decrypt : undefined;
+    return {path, config: openSealed(parsed ?? {}, decrypt, CALL_RC) as ICallRc};
 }
 
 /**

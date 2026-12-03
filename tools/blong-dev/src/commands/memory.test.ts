@@ -66,7 +66,8 @@ function fakeStore(calls: IStoreCalls, behaviour: IFakeBehaviour = {}): IHindsig
             const questions = options?.tags?.includes('kind:faq') === true;
             return {
                 ok: true,
-                hits: (questions ? (behaviour.questionHits ?? behaviour.hits) : behaviour.hits) ?? [],
+                hits:
+                    (questions ? (behaviour.questionHits ?? behaviour.hits) : behaviour.hits) ?? [],
             };
         },
         list: async () => {
@@ -297,78 +298,87 @@ t.test('the memory command layer', async t => {
         t.equal(calls.recalled.length, 0, 'nothing was sent to the server');
     });
 
-    await t.test('a question already on file is shown with its answer, and folded when it is asked again', async t => {
-        // What a search is for: the answer, not a pointer to it. A rephrasing the bank ranks above
-        // the fold floor lands on the entry; anything else is recorded and shown beside it, with the
-        // one command that puts the two together (`@@D-1012`).
-        const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
-        const repo = tempRepo();
-        t.teardown(repo.restore);
-        setHindsightStoreFactory(() =>
-            fakeStore(calls, {hits: [searchHit(['memory', 'kind:friction', 'id:F-001'], 0.4)]}),
-        );
+    await t.test(
+        'a question already on file is shown with its answer, and folded when it is asked again',
+        async t => {
+            // What a search is for: the answer, not a pointer to it. A rephrasing the bank ranks above
+            // the fold floor lands on the entry; anything else is recorded and shown beside it, with the
+            // one command that puts the two together (`@@D-1012`).
+            const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
+            const repo = tempRepo();
+            t.teardown(repo.restore);
+            setHindsightStoreFactory(() =>
+                fakeStore(calls, {hits: [searchHit(['memory', 'kind:friction', 'id:F-001'], 0.4)]}),
+            );
 
-        const asked = await capture(() => memory(['search', 'syntax highlighting dependency']));
-        t.match(asked.out, /question Q-001/, 'the first search records the question');
+            const asked = await capture(() => memory(['search', 'syntax highlighting dependency']));
+            t.match(asked.out, /question Q-001/, 'the first search records the question');
 
-        await capture(() =>
-            memory([
-                'answer',
-                'Q-001',
-                '--answer',
-                'The highlighter is a grammar library; see @@doc:patterns/memory.',
-                '--certainty',
-                'high',
-                '--confirmed',
-                'read the code and ran the tests',
-            ]),
-        );
+            await capture(() =>
+                memory([
+                    'answer',
+                    'Q-001',
+                    '--answer',
+                    'The highlighter is a grammar library; see @@doc:patterns/memory.',
+                    '--certainty',
+                    'high',
+                    '--confirmed',
+                    'read the code and ran the tests',
+                ]),
+            );
 
-        // The same question in other words. The prose results fill the search's limit and none of
-        // them is a question — which is what happens when an entry is asked about much — so the fold
-        // has to come from the questions-only recall rather than from what the search returned.
-        setHindsightStoreFactory(() =>
-            fakeStore(calls, {
-                hits: [searchHit(['memory', 'kind:friction', 'id:F-003'], 0.9)],
-                questionHits: [searchHit(['memory', 'kind:faq', 'id:Q-001'], 0.82)],
-            }),
-        );
-        const folded = await capture(() =>
-            memory(['search', 'which library colours the code fences']),
-        );
-        t.match(
-            folded.out,
-            /question Q-001 .* already asked 2 times/,
-            'the paraphrase is the same question',
-        );
-        t.match(
-            folded.out,
-            /it is answered \(confirmed 0\.85\):/,
-            'and the answer is shown, not pointed at',
-        );
-        t.match(folded.out, /The highlighter is a grammar library/, 'in the words it was written in');
-        t.notMatch(folded.out, /question Q-002/, 'no second question was written');
+            // The same question in other words. The prose results fill the search's limit and none of
+            // them is a question — which is what happens when an entry is asked about much — so the fold
+            // has to come from the questions-only recall rather than from what the search returned.
+            setHindsightStoreFactory(() =>
+                fakeStore(calls, {
+                    hits: [searchHit(['memory', 'kind:friction', 'id:F-003'], 0.9)],
+                    questionHits: [searchHit(['memory', 'kind:faq', 'id:Q-001'], 0.82)],
+                }),
+            );
+            const folded = await capture(() =>
+                memory(['search', 'which library colours the code fences']),
+            );
+            t.match(
+                folded.out,
+                /question Q-001 .* already asked 2 times/,
+                'the paraphrase is the same question',
+            );
+            t.match(
+                folded.out,
+                /it is answered \(confirmed 0\.85\):/,
+                'and the answer is shown, not pointed at',
+            );
+            t.match(
+                folded.out,
+                /The highlighter is a grammar library/,
+                'in the words it was written in',
+            );
+            t.notMatch(folded.out, /question Q-002/, 'no second question was written');
 
-        // A question the bank only puts near it: recorded, with the resemblance named.
-        setHindsightStoreFactory(() =>
-            fakeStore(calls, {questionHits: [searchHit(['memory', 'kind:faq', 'id:Q-001'], 0.5)]}),
-        );
-        const apart = await capture(() =>
-            memory(['search', 'how long does the semantic index keep a document']),
-        );
-        t.match(apart.out, /question Q-002/, 'below the floor it is its own question');
-        t.match(apart.out, /already on file: Q-001/, 'and the question it resembles is named');
-        t.match(
-            apart.out,
-            /it is answered \(confirmed 0\.85\):/,
-            'with the answer it already has',
-        );
-        t.match(
-            apart.out,
-            /blong-dev memory merge Q-001 Q-002/,
-            'and the command that folds the two together',
-        );
-    });
+            // A question the bank only puts near it: recorded, with the resemblance named.
+            setHindsightStoreFactory(() =>
+                fakeStore(calls, {
+                    questionHits: [searchHit(['memory', 'kind:faq', 'id:Q-001'], 0.5)],
+                }),
+            );
+            const apart = await capture(() =>
+                memory(['search', 'how long does the semantic index keep a document']),
+            );
+            t.match(apart.out, /question Q-002/, 'below the floor it is its own question');
+            t.match(apart.out, /already on file: Q-001/, 'and the question it resembles is named');
+            t.match(
+                apart.out,
+                /it is answered \(confirmed 0\.85\):/,
+                'with the answer it already has',
+            );
+            t.match(
+                apart.out,
+                /blong-dev memory merge Q-001 Q-002/,
+                'and the command that folds the two together',
+            );
+        },
+    );
 
     await t.test('prune takes the entry out of the bank too', async t => {
         const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
@@ -514,6 +524,42 @@ t.test('the memory command layer', async t => {
             /T-001 is both an entry and a retired id/,
             'nothing left to complain about',
         );
+    });
+
+    await t.test('a long retire reason is wrapped so the file passes its own check', async t => {
+        const repo = tempRepo();
+        t.teardown(repo.restore);
+
+        await capture(() =>
+            memory([
+                'add',
+                'todo',
+                '--title',
+                'A task that is renumbered',
+                '--area',
+                'cross-cutting',
+            ]),
+        );
+        await capture(() =>
+            memory([
+                'retire',
+                'T-001',
+                '--reason',
+                'renumbered to T-002 because the id was also held by another file, so no citation ' +
+                    'that named it could resolve to one of the two',
+            ]),
+        );
+
+        const written = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
+        const lines = written.split('\n');
+        const at = lines.findIndex(line => line.startsWith('- T-001'));
+        t.ok(at >= 0, 'the ledger line is there');
+        t.ok(lines[at]!.length <= 100, 'and it is inside the width the check enforces');
+        t.match(lines[at + 1] ?? '', /^ {2}\S/, 'with its continuation indented two spaces');
+
+        const {err, code} = await capture(() => memory(['check']));
+        t.equal(code, undefined, 'the retired file passes the check the command itself runs');
+        t.notMatch(err, /could be wrapped/, 'so nothing is left for `memory format` to repair');
     });
 
     await t.test('close keeps the entry and its body', async t => {
@@ -1389,7 +1435,7 @@ t.test('an approved plan no host has claimed is not the active one', async t => 
     }
 });
 
-t.test('a plan another host claims is not this host\'s active plan either', async t => {
+t.test("a plan another host claims is not this host's active plan either", async t => {
     const repo = tempRepo();
     try {
         seedPlan(repo.dir, 'theirs', 'approved', 'another-machine');

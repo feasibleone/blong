@@ -5,12 +5,24 @@
  * a person is puzzled by when a call goes to the wrong gateway or arrives without a parameter: which
  * alias a method belongs to, which defaults a payload starts from, and how the command line is merged
  * over them. No HTTP is involved, so the whole resolution is read directly.
+ *
+ * The file may also carry a sealed credential — the value `blong-kustomize secret seal` writes — and
+ * the last cases prove the CLI opens it the way the runtime does
+ * (`@@doc:patterns/configuration#the-master-key`). A value that stays a template is a login the
+ * gateway rejects for a password that never existed.
  */
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
 import {test} from 'tap';
+import cbc from 'ut-function.cbc';
 
 import {
+    CALL_RC,
     credentialsOf,
     defaultPayload,
+    loadCallRc,
     matchByKey,
     mergePayload,
     methodName,
@@ -42,30 +54,58 @@ const rc: ICallRc = {
 };
 
 test('a method is read in the three forms a person writes it in', async t => {
-    t.equal(methodName('chat.prompt.ask'), 'chat.prompt.ask', 'a dotted method is already the wire name');
+    t.equal(
+        methodName('chat.prompt.ask'),
+        'chat.prompt.ask',
+        'a dotted method is already the wire name',
+    );
     t.equal(methodName('chat/prompt/ask'), 'chat.prompt.ask', 'a path is the same method');
     t.equal(
         methodName('chatPromptAsk'),
         'chat.prompt.ask',
         'the joined handler name splits on its capitals, which is how the three words join',
     );
-    t.throws(() => methodName('chatPrompt'), /cannot read/, 'a name that is not three words is refused');
+    t.throws(
+        () => methodName('chatPrompt'),
+        /cannot read/,
+        'a name that is not three words is refused',
+    );
     t.throws(() => methodName('  '), /a method name is required/, 'an empty name is refused');
 });
 
 test('the payload is read as JSON when it is JSON, and as YAML otherwise', async t => {
     t.same(parsePayload('{"a": 1}'), {a: 1}, 'JSON keeps its numbers');
-    t.same(parsePayload('{a: b, c: 2}'), {a: 'b', c: 2}, 'a compact YAML mapping needs no quoted keys');
-    t.same(parsePayload('{text: "Which one?"}'), {text: 'Which one?'}, 'a YAML string keeps its quotes out');
+    t.same(
+        parsePayload('{a: b, c: 2}'),
+        {a: 'b', c: 2},
+        'a compact YAML mapping needs no quoted keys',
+    );
+    t.same(
+        parsePayload('{text: "Which one?"}'),
+        {text: 'Which one?'},
+        'a YAML string keeps its quotes out',
+    );
     t.equal(parsePayload('   '), undefined, 'an empty payload is no payload');
     t.throws(() => parsePayload('[1, 2]'), /mapping of parameters/, 'a list is not a payload');
-    t.throws(() => parsePayload('{a: b'), /cannot read the payload/, 'a broken document is reported');
+    t.throws(
+        () => parsePayload('{a: b'),
+        /cannot read the payload/,
+        'a broken document is reported',
+    );
 });
 
 test('a payload flag reaches a dotted path, and its value keeps its type', async t => {
     t.same(payloadFlag('payload.text', 'hello'), {path: 'text', value: 'hello'}, 'text stays text');
-    t.same(payloadFlag('payload.pageSize', '10'), {path: 'pageSize', value: 10}, 'a number is a number');
-    t.same(payloadFlag('payload.public', 'true'), {path: 'public', value: true}, 'a boolean is a boolean');
+    t.same(
+        payloadFlag('payload.pageSize', '10'),
+        {path: 'pageSize', value: 10},
+        'a number is a number',
+    );
+    t.same(
+        payloadFlag('payload.public', 'true'),
+        {path: 'public', value: true},
+        'a boolean is a boolean',
+    );
     t.equal(payloadFlag('server', 'local'), undefined, 'another option is not a payload');
 
     const payload: Record<string, unknown> = {paging: {page: 1}};
@@ -77,7 +117,11 @@ test('a payload flag reaches a dotted path, and its value keeps its type', async
         {name: {first: 'Ann'}},
         'a path that is not there yet is created one level at a time',
     );
-    t.throws(() => setPath(payload, '', 1), /payload key is required/, 'an unnamed path is refused');
+    t.throws(
+        () => setPath(payload, '', 1),
+        /payload key is required/,
+        'an unnamed path is refused',
+    );
 });
 
 test('merging keeps what the earlier payloads said, and lets the later one win', async t => {
@@ -90,10 +134,26 @@ test('merging keeps what the earlier payloads said, and lets the later one win',
 });
 
 test('a route is the exact key, then the longest prefix', async t => {
-    t.same(matchByKey({'chat.': 1, 'chat.prompt.': 2}, 'chat.prompt.ask'), {key: 'chat.prompt.', value: 2}, 'the longest prefix wins');
-    t.same(matchByKey({'chat.prompt.ask': 3, 'chat.': 1}, 'chat.prompt.ask'), {key: 'chat.prompt.ask', value: 3}, 'an exact key beats a prefix');
-    t.equal(matchByKey({'chat.': 1}, 'chart.find'), undefined, 'a prefix only matches on a dot boundary');
-    t.equal(matchByKey(undefined, 'chat.prompt.ask'), undefined, 'a file with no routes matches nothing');
+    t.same(
+        matchByKey({'chat.': 1, 'chat.prompt.': 2}, 'chat.prompt.ask'),
+        {key: 'chat.prompt.', value: 2},
+        'the longest prefix wins',
+    );
+    t.same(
+        matchByKey({'chat.prompt.ask': 3, 'chat.': 1}, 'chat.prompt.ask'),
+        {key: 'chat.prompt.ask', value: 3},
+        'an exact key beats a prefix',
+    );
+    t.equal(
+        matchByKey({'chat.': 1}, 'chart.find'),
+        undefined,
+        'a prefix only matches on a dot boundary',
+    );
+    t.equal(
+        matchByKey(undefined, 'chat.prompt.ask'),
+        undefined,
+        'a file with no routes matches nothing',
+    );
 });
 
 test('a default payload is the prefix defaults under the method own', async t => {
@@ -111,16 +171,26 @@ test('a default payload is the prefix defaults under the method own', async t =>
 });
 
 test('the server is the flag, the route, the default, the target, or the only one', async t => {
-    t.equal(resolveServer(rc, {method: 'chat.prompt.ask'}).alias, 'chat', 'the longest route names the server');
-    t.equal(resolveServer(rc, {method: 'access.user.find'}).alias, 'local', 'another prefix names another server');
+    t.equal(
+        resolveServer(rc, {method: 'chat.prompt.ask'}).alias,
+        'chat',
+        'the longest route names the server',
+    );
+    t.equal(
+        resolveServer(rc, {method: 'access.user.find'}).alias,
+        'local',
+        'another prefix names another server',
+    );
     t.equal(
         resolveServer(rc, {method: 'chat.prompt.ask', alias: 'local'}).alias,
         'local',
         '--server overrides the route',
     );
     t.equal(
-        resolveServer({...rc, route: undefined, default: {server: 'bare'}}, {method: 'chat.prompt.ask'})
-            .entry.url,
+        resolveServer(
+            {...rc, route: undefined, default: {server: 'bare'}},
+            {method: 'chat.prompt.ask'},
+        ).entry.url,
         'https://bare.example',
         'a method with no route falls back to default.server',
     );
@@ -133,7 +203,8 @@ test('the server is the flag, the route, the default, the target, or the only on
         'a file with one server needs no route',
     );
     t.equal(
-        resolveServer({...rc, route: undefined}, {method: 'x.y.z', target: 'http://one-off'}).entry.url,
+        resolveServer({...rc, route: undefined}, {method: 'x.y.z', target: 'http://one-off'}).entry
+            .url,
         'http://one-off',
         '--target calls a gateway the file never mentions',
     );
@@ -163,8 +234,16 @@ test('a route the gateway serves without auth has its params sent in the clear',
     t.equal(plainOf(withPlain, 'chat.prompt.ask'), true, 'a listed prefix covers the method');
     t.equal(plainOf(withPlain, 'chat.in.receive'), true, 'and so does a shorter one');
     t.equal(plainOf(withPlain, 'chat.account.find'), false, 'a method nobody listed is encrypted');
-    t.equal(plainOf(withPlain, 'chat.prompted.find'), false, 'a prefix only matches on a dot boundary');
-    t.equal(plainOf({...rc, plain: true}, 'chat.account.find'), true, 'true keeps asking for every method');
+    t.equal(
+        plainOf(withPlain, 'chat.prompted.find'),
+        false,
+        'a prefix only matches on a dot boundary',
+    );
+    t.equal(
+        plainOf({...rc, plain: true}, 'chat.account.find'),
+        true,
+        'true keeps asking for every method',
+    );
     t.equal(plainOf(rc, 'chat.prompt.ask'), false, 'a file that says nothing encrypts');
 });
 
@@ -185,4 +264,84 @@ test('credentials come from the server, then the file, then the environment', as
         'with no file the environment answers, which is how proxy worked before the file',
     );
     t.same(credentialsOf({}, {}, {}), {}, 'nothing configured means no credentials');
+});
+
+/** 32 bytes as 64 hex characters, the shape the doc requires of the master key. */
+const KEY = 'a'.repeat(64);
+
+/** A throwaway directory holding one rc file with the given password line. */
+function rcWith(password: string): {dir: string; clean: () => void} {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-callrc-'));
+    writeFileSync(
+        join(dir, CALL_RC),
+        [
+            'server:',
+            '  chat:',
+            '    url: https://chat.example',
+            '    username: dev',
+            `    password: ${password}`,
+            'plan:',
+            '  invite: [U0CDLAENGKW]',
+            '',
+        ].join('\n'),
+    );
+    return {dir, clean: () => rmSync(dir, {recursive: true, force: true})};
+}
+
+test('a sealed password opens with the master key', async t => {
+    const password = 'correct horse';
+    const sealed = `\${decrypt('${cbc(KEY).encrypt(password).toString('hex')}')}`;
+    const {dir, clean} = rcWith(sealed);
+    t.teardown(clean);
+
+    const loaded = loadCallRc(dir, {BLONG_MASTER_KEY: KEY});
+
+    t.equal(loaded?.config.server?.chat?.password, password, 'the plaintext is what the call uses');
+    t.same(loaded?.config.plan?.invite, ['U0CDLAENGKW'], 'and nothing else in the file moved');
+});
+
+test('a sealed password without the key names the path and the variable', async t => {
+    const {dir, clean} = rcWith(`\${decrypt('${'ab'.repeat(32)}')}`);
+    t.teardown(clean);
+
+    t.throws(
+        () => loadCallRc(dir, {}),
+        /\.blong_callrc\.server\.chat\.password is sealed and BLONG_MASTER_KEY is not set/,
+        'the sentence a person can act on',
+    );
+});
+
+test('a plain password needs no key and a key of the wrong shape is refused', async t => {
+    const plain = rcWith('testPassword');
+    t.teardown(plain.clean);
+    t.equal(
+        loadCallRc(plain.dir, {})?.config.server?.chat?.password,
+        'testPassword',
+        'nothing to open, nothing to require',
+    );
+
+    const {dir, clean} = rcWith(`\${decrypt('${'ab'.repeat(32)}')}`);
+    t.teardown(clean);
+    t.throws(
+        () => loadCallRc(dir, {BLONG_MASTER_KEY: 'a'.repeat(32)}),
+        /BLONG_MASTER_KEY must be 64 hex characters/,
+        'a 32-character key is the block size, not the key',
+    );
+    t.throws(
+        () => loadCallRc(dir, {BLONG_MASTER_KEY: 'z'.repeat(64)}),
+        /BLONG_MASTER_KEY must be 64 hex characters/,
+        'nor is a key that is not hex',
+    );
+});
+
+test('a sealed value that is not hex ciphertext is refused', async t => {
+    const base64 = Buffer.from('not hex at all!').toString('base64');
+    const {dir, clean} = rcWith(`\${decrypt('${base64}')}`);
+    t.teardown(clean);
+
+    t.throws(
+        () => loadCallRc(dir, {BLONG_MASTER_KEY: KEY}),
+        /is sealed with a value that is not hex ciphertext/,
+        'base64 answers an empty string in the cipher, so it is refused before it reaches one',
+    );
 });

@@ -225,6 +225,14 @@ with no route falls to `default.server`, then to the file's `target`, then to th
 file declares. A call that cannot tell says so and names the servers it could have picked, rather
 than guessing.
 
+A credential may be sealed in the file — the `${decrypt('…')}` template
+`blong-kustomize secret seal` writes — and both commands open it with `BLONG_MASTER_KEY`, the same
+renderer the loader applies to a deployment's configuration ([the master
+key](configuration.md#the-master-key)). The file is read with `yaml` rather than through
+`blong-config`, which depends on this package and would close a build cycle. A sealed value with no
+key, a key that is not 64 hex characters, or ciphertext that is not hex is an error naming the path:
+a template sent as a password is a login the gateway rejects with no clue why.
+
 `plain` exists because the gateway decodes MLE only on a route that requires auth: an encrypted body
 on a public route arrives at the handler as an opaque string, and the validation failure then blames
 the caller for properties the payload carried (@@F-710). A method listed there is sent as JSON
