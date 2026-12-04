@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.3](https://github.com/feasibleone/blong/compare/blong-lib-v1.12.2...blong-lib-v1.12.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* improve ticket mirroring, improve handlers ([48c134b](https://github.com/feasibleone/blong/commit/48c134bc3d4d2deff92fce55985e1e34258e2b66))
+
 ## [1.12.2](https://github.com/feasibleone/blong/compare/blong-lib-v1.12.1...blong-lib-v1.12.2) (2026-12-04)
 
 

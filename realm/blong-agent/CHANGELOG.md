@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/feasibleone/blong/compare/blong-agent-v0.6.2...blong-agent-v0.6.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* improve ticket mirroring, improve handlers ([48c134b](https://github.com/feasibleone/blong/commit/48c134bc3d4d2deff92fce55985e1e34258e2b66))
+
 ## [0.6.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.6.1...blong-agent-v0.6.2) (2026-12-04)
 
 

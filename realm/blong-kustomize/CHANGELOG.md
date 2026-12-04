@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.6](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.5...blong-kustomize-v0.14.6) (2026-12-04)
+
+
+### Bug Fixes
+
+* improve ticket mirroring, improve handlers ([48c134b](https://github.com/feasibleone/blong/commit/48c134bc3d4d2deff92fce55985e1e34258e2b66))
+
 ## [0.14.5](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.4...blong-kustomize-v0.14.5) (2026-12-04)
 
 
