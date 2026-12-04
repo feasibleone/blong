@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
     blong.feasible.one/attempt-retention: "5"
-    blong.feasible.one/spec-hash: 96a0eb28067ebcfa
+    blong.feasible.one/spec-hash: 89aa1898bfd9f124
     blong.feasible.one/suite-version: PLACEHOLDER
     blong.feasible.one/volume-identity: PLACEHOLDER
   name: blong-suite-migrate
@@ -28,6 +28,12 @@ spec:
             - /opt/deploy/suite/suite/blong-suite/index.ts
             - upgrade
             - release
+          env:
+            - name: BLONG_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: BLONG_MASTER_KEY
+                  name: blong-master-key
           image: PLACEHOLDER
           name: migrate
           resources:

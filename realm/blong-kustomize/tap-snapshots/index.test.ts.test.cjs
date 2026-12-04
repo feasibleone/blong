@@ -114,10 +114,10 @@ Object {
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > aChangedJobIsANewJob > jobNames 1`] = `
 Object {
   "file": "deployer/migrate.yaml",
-  "first": "shop-migrate-9.9.9-00cc20c1",
-  "otherEntry": "shop-migrate-9.9.9-659a07dd",
-  "otherVersion": "shop-migrate-9.9.10-7a6ac581",
-  "regenerated": "shop-migrate-9.9.9-00cc20c1",
+  "first": "shop-migrate-9.9.9-fd0dc33d",
+  "otherEntry": "shop-migrate-9.9.9-3a17aeaa",
+  "otherVersion": "shop-migrate-9.9.10-7a127b7a",
+  "regenerated": "shop-migrate-9.9.9-fd0dc33d",
 }
 `
 
@@ -1217,10 +1217,10 @@ Object {
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > theAttemptNameIgnoresHowTheIntentsWereSpelled > attemptNames 1`] = `
 Object {
-  "debug": "-migrate-9.9.9-c420b00d",
-  "legacy": "-migrate-9.9.9-21cd426e",
-  "omitted": "-migrate-9.9.9-21cd426e",
-  "spelled": "-migrate-9.9.9-21cd426e",
+  "debug": "-migrate-9.9.9-44d5dc7c",
+  "legacy": "-migrate-9.9.9-20c58a04",
+  "omitted": "-migrate-9.9.9-20c58a04",
+  "spelled": "-migrate-9.9.9-20c58a04",
 }
 `
 

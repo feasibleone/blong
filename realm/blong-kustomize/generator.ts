@@ -428,6 +428,20 @@ const credentialsEnvFrom = (plan: IDeploymentPlan): unknown[] =>
         .filter(service => service.credentialsSecret)
         .map(service => ({secretRef: {name: service.credentialsSecret, optional: true}}));
 
+/**
+ * The key a configuration decrypts its sealed values with, as an environment entry.
+ *
+ * Mandatory on purpose: without it a sealed value is the literal template text, so a process would
+ * start with a credential that cannot work and say nothing about why (`@@D-1023`). The tenant creates
+ * the Secret with `blong-kustomize provision`, from the `.master_key` beside its rc — never from an
+ * exported key — and every container that renders that rc needs the entry: the deployment *and* the
+ * migration Job, which runs the same suite entry before anything is served (`@@F-918`).
+ */
+const masterKeyEnv = (): Record<string, unknown> => ({
+    name: MASTER_KEY_ENV,
+    valueFrom: {secretKeyRef: {name: MASTER_KEY_SECRET, key: MASTER_KEY_ENV}},
+});
+
 const deploymentResource = (
     plan: IDeploymentPlan,
     deployment: IDeployment,
@@ -510,20 +524,9 @@ const deploymentResource = (
                                 },
                                 ...(deployment.env ?? []),
                                 // The key a configuration decrypts its sealed values with
-                                // (`@@D-1023`). Mandatory on purpose: without it a sealed value is
-                                // the literal template text, so a process would start with a
-                                // credential that cannot work and say nothing about why. The tenant
-                                // creates it with `blong-kustomize provision`, from the
-                                // `.master_key` beside its rc — never from an exported key.
-                                {
-                                    name: MASTER_KEY_ENV,
-                                    valueFrom: {
-                                        secretKeyRef: {
-                                            name: MASTER_KEY_SECRET,
-                                            key: MASTER_KEY_ENV,
-                                        },
-                                    },
-                                },
+                                // (`@@D-1023`): the same entry every workload that renders the rc
+                                // needs, the migration Job included.
+                                masterKeyEnv(),
                             ],
                             ports: [
                                 {name: 'rpc', containerPort: 8091, protocol: 'TCP'},
@@ -1601,6 +1604,13 @@ const migrationContainer = (plan: IDeploymentPlan): Record<string, unknown> => (
     name: 'migrate',
     image: image(plan),
     args: migrationArgs(plan),
+    // The step runs the suite entry, so it renders the same rc the deployment mounts — a sealed
+    // value there is `${decrypt(…)}` until the key is in scope, and without it the renderer throws
+    // `decrypt is not defined` before any schema work starts (`@@F-918`). The Secret is the tenant's
+    // and exists before the first pass, which is why this and not the deployment's whole
+    // environment: an entry that names a Secret the tree has not created yet would hold the Job in
+    // `CreateContainerConfigError` instead.
+    env: [masterKeyEnv()],
     volumeMounts: [suiteVolume(plan).mount, ...releaseRc().mounts],
     resources: containerResources(),
 });

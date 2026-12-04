@@ -1,4 +1,4 @@
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -255,6 +255,31 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                     'blong-kustomize',
                     'the namespace falls back to the name',
                 );
+                // A directory is not a tree. A generation run that stopped halfway leaves
+                // `system/kustomize/base` behind with nothing in it, and a detection that only asked
+                // whether the folder existed sent the pass at a tree `kubectl kustomize` cannot
+                // build — which is how this realm's own package stopped being "a package with no
+                // tenant to provision". What says a tree is a tree is the kustomization in it.
+                const halfway = mkdtempSync(join(tmpdir(), 'provision-half-'));
+                try {
+                    mkdirSync(join(halfway, 'system', 'kustomize', 'base'), {recursive: true});
+                    assert.equal(
+                        detectSuite(halfway).tree,
+                        undefined,
+                        'an empty base folder is not a tree',
+                    );
+                    writeFileSync(
+                        join(halfway, 'system', 'kustomize', 'base', 'kustomization.yaml'),
+                        'resources: []\n',
+                    );
+                    assert.match(
+                        detectSuite(halfway).tree ?? '',
+                        /system\/kustomize\/base$/,
+                        'while one holding a kustomization is',
+                    );
+                } finally {
+                    rmSync(halfway, {recursive: true, force: true});
+                }
             },
             async function initWritesTheTenantsFileAndNoSampleOfIt(assert: IAssert) {
                 // A file to copy is a step, and the copy is where a value gets forgotten: what a

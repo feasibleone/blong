@@ -82,11 +82,18 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
             {
                 name: '--force',
-                description: 'Rewrite the manifests; the rc file and the key are kept.',
+                description:
+                    'Rewrite the derived manifests; the rc file, the declaration and the key are ' +
+                    'kept.',
             },
             {
                 name: '--force-rc',
                 description: 'Rewrite an existing rc file too — it holds the answers.',
+            },
+            {
+                name: '--force-declaration',
+                description:
+                    'Rewrite the declaration too — it holds the hosts and what a release named.',
             },
             {
                 name: '--new-key',
@@ -111,12 +118,28 @@ export const COMMANDS: readonly IHelpCommand[] = [
         verbs: [
             {
                 name: 'seal',
-                summary: 'Seal the rc file only',
+                summary: 'Seal the new values in the rc file, and nothing else',
                 details:
-                    'Safe on every run: a value already sealed is left alone, a file with nothing to seal ' +
-                    'is not rewritten, and a value left empty is reported rather than sealed, because an ' +
-                    'empty value would override a default.',
+                    'The step after editing the rc: a value marked `# seal` — or held under a name that ' +
+                    'is a secret by convention (`password`, `token`, `secret`, `key`…) — is replaced ' +
+                    "with the envelope, and the file's other values, comments and order are left as " +
+                    'they are. Safe on every run: a value already sealed is left alone, a file with ' +
+                    'nothing to seal is not rewritten, and a value left empty is reported rather than ' +
+                    'sealed, because an empty value would override a default. A name this tool does ' +
+                    'not know — `auth`, say — needs the marker: `github.auth: <token>   # seal`.',
                 options: [{name: '--namespace=NS', description: 'The tenant namespace.'}],
+            },
+            {
+                name: 'rc',
+                summary: 'Seal the rc file and publish it as the Secret the workloads mount',
+                details:
+                    'What a config change needs, and only that: the values are sealed as `seal` does, ' +
+                    "then the folder's own `secretGenerator` output is applied for the rc Secret alone. " +
+                    'The declaration, the grants and everything a reconcile pass owns are not touched, ' +
+                    'so a new config entry does not return the deployment to a draft awaiting a ' +
+                    'release. The processes read the file at load — the command prints the one that ' +
+                    'restarts them.',
+                options: [{name: '--namespace=NS', description: 'The tenant namespace.'}, KUBECTL],
             },
             {
                 name: 'apply',

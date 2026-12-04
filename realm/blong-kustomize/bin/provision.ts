@@ -23,7 +23,7 @@ import {
     writeFileSync,
 } from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {parseDocument} from 'yaml';
+import {parseAllDocuments, parseDocument} from 'yaml';
 
 import {
     masterKeyFrom,
@@ -91,6 +91,9 @@ const readJson = (file: string): Record<string, unknown> | undefined => {
     }
 };
 
+/** Whether a folder is a tree a pass can apply: one `kubectl kustomize` can build. */
+const isTree = (folder: string): boolean => existsSync(join(folder, 'kustomization.yaml'));
+
 /**
  * Walk up from a folder for the package that owns it, and read what it says about its deployment.
  *
@@ -122,7 +125,10 @@ export const detectSuite = (
                 root: folder,
                 name,
                 namespace: flags.namespace ?? declared ?? name,
-                ...(existsSync(tree) ? {tree} : {}),
+                // A directory is not a tree: a generation run that stopped halfway leaves empty
+                // folders behind, and taking one for a tree sends the pass at a folder `kubectl
+                // kustomize` cannot build. The kustomization is what says it is one.
+                ...(isTree(tree) ? {tree} : {}),
                 ...(existsSync(provision) ? {provision} : {}),
                 package: true,
             };
@@ -147,7 +153,7 @@ export const detectSuite = (
         root,
         name,
         namespace: flags.namespace ?? declared ?? name,
-        ...(existsSync(tree) ? {tree} : {}),
+        ...(isTree(tree) ? {tree} : {}),
         ...(existsSync(provision) ? {provision} : {}),
         package: false,
     };
@@ -304,6 +310,8 @@ export interface IProvisionFlags {
     allowSample?: boolean;
     newKey?: boolean;
     forceRc?: boolean;
+    /** Rewrite the tenant's declaration — its hosts and what a release named — with a fresh draft. */
+    forceDeclaration?: boolean;
     noDeclaration?: boolean;
     /** The namespaces a pass's services run in, when the folder cannot say — repeatable. */
     servicesNamespace?: string[];
@@ -348,6 +356,7 @@ export const flagsOf = (argv: Record<string, unknown>): IProvisionFlags => ({
     ...(argv.force === true ? {force: true} : {}),
     ...(argv.new === true ? {newKey: true} : {}),
     ...(argv['force-rc'] === true ? {forceRc: true} : {}),
+    ...(argv['force-declaration'] === true ? {forceDeclaration: true} : {}),
     // `--no-…` is not available: minimist reads it as the negation of `…` (`{declaration: false}`),
     // which is a different flag from the one a caller thinks they wrote.
     ...(argv['without-declaration'] === true ? {noDeclaration: true} : {}),
@@ -887,11 +896,25 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
     // real declaration would put two of them in the namespace, and the one that converged first
     // names an artifact nobody published @@D-1030.
     if (flags.noDeclaration !== true) {
-        write(
-            join(provision, 'blongdeployment.yaml'),
-            declaration(root, context, namespace, suite),
-            force,
-        );
+        // The declaration is the tenant's answer in a way the other manifests are not: it carries
+        // the hosts a deployment serves on and whatever a release last named, and a fresh draft
+        // replaces both with `PLACEHOLDER` and `draft: true`. `--force` is about the derived files
+        // (namespace, grants, kustomization); this one is kept the way the rc file is, because a
+        // regenerate-and-apply that took it back leaves a cluster that cannot generate a tree until
+        // the hosts are typed in again (`@@F-918`).
+        const declarationFile = join(provision, 'blongdeployment.yaml');
+        if (flags.forceDeclaration === true || !existsSync(declarationFile)) {
+            write(
+                declarationFile,
+                declaration(root, context, namespace, suite),
+                flags.forceDeclaration === true,
+            );
+        } else {
+            say(
+                `  ${declarationFile} exists; left as it is (--force-declaration rewrites the ` +
+                    'hosts and the release it names)',
+            );
+        }
     }
     const {extras} = grantNamespaces(provision, flags, namespace);
     for (const [path, text] of Object.entries(namespaceResources(namespace, extras, suite))) {
@@ -1118,6 +1141,85 @@ const apply = (context: ISuiteContext, flags: IProvisionFlags): number => {
     return 0;
 };
 
+/**
+ * The names the folder's `secretGenerator` gives the rc Secret.
+ *
+ * Read from the kustomization rather than assumed, because the generator is where the name lives
+ * and a tenant who renamed it would otherwise be told about a Secret that does not exist.
+ */
+const rcSecretNames = (kustomization: string): string[] => {
+    const document = parseDocument(kustomization);
+    if (document.errors.length) {
+        throw new Error(`${kustomization}: ${document.errors[0].message}`);
+    }
+    const parsed = document.toJS() as {
+        secretGenerator?: Array<{name?: string; files?: string[]}>;
+    };
+    return (parsed.secretGenerator ?? [])
+        .filter(generator =>
+            (generator.files ?? []).some(entry => entry.endsWith('blong_releaserc')),
+        )
+        .map(generator => String(generator.name ?? ''))
+        .filter(Boolean);
+};
+
+/**
+ * `provision rc` — publish the rc file as the Secret the workloads mount, and nothing else.
+ *
+ * The rc is the one file a tenant keeps editing after the deployment exists: a new config entry, a
+ * rotated token. Applying the whole folder with it re-applies the declaration, which returns
+ * `spec.version` and the artifact to a draft until the next release — so a config change used to need
+ * a release to undo the apply it just did (`@@F-918`). This builds the folder's own
+ * `secretGenerator` output and applies only the rc Secret, which leaves the declaration, the grants
+ * and everything a pass owns alone.
+ */
+const rcApply = (context: ISuiteContext, flags: IProvisionFlags): number => {
+    const folder = context.provision ?? join(context.root, PROVISION_DIR);
+    const kustomization = join(folder, 'kustomization.yaml');
+    const rcFile = join(folder, 'rc', 'blong_releaserc');
+    if (!existsSync(kustomization) || !existsSync(rcFile)) {
+        throw new Error(
+            `no rc file at ${rcFile}: \`blong-kustomize init\` writes one beside the folder's ` +
+                'kustomization, and this verb publishes that file.',
+        );
+    }
+    const names = rcSecretNames(readFileSync(kustomization, 'utf8'));
+    if (!names.length) {
+        throw new Error(
+            `${kustomization} declares no \`secretGenerator\` for \`blong_releaserc\`: one writes the ` +
+                'Secret these workloads mount, and without it there is nothing to publish.',
+        );
+    }
+    const build = spawnSync('kubectl', ['kustomize', folder], {encoding: 'utf8'});
+    if (build.error) throw new Error(`kubectl kustomize: ${build.error.message}`);
+    if (build.status !== 0) {
+        throw new Error(`kubectl kustomize ${folder} failed: ${build.stderr.trim()}`);
+    }
+    const selected = parseAllDocuments(build.stdout)
+        .map(document => document.toJS() as {kind?: string; metadata?: {name?: string}})
+        .filter(
+            object =>
+                object?.kind === 'Secret' && names.includes(String(object.metadata?.name ?? '')),
+        );
+    if (!selected.length) {
+        throw new Error(
+            `the folder builds no Secret named ${names.join(', ')} — it is what the workloads mount ` +
+                'and the names came from its own `secretGenerator`.',
+        );
+    }
+    const code = kubectl(['apply', '-f', '-'], {
+        input: selected.map(object => JSON.stringify(object)).join('\n'),
+        dryRun: flags.dryRun === true,
+    });
+    if (code !== 0) return code;
+    const namespace = tenantNamespace(context, flags);
+    say(
+        '  applied — the rc is read at load, so restart the processes for it to be read: ' +
+            `kubectl -n ${namespace} delete pod -l app.kubernetes.io/name=${flags.suite ?? context.name}`,
+    );
+    return 0;
+};
+
 const restore = (context: ISuiteContext, flags: IProvisionFlags): number => {
     if (!flags.dump) {
         throw new Error(
@@ -1279,6 +1381,13 @@ export const provision = (
             return apply(scope, flags);
         case 'seal':
             return seal(scope, flags);
+        case 'rc':
+            // Sealed first, always: the folder's rc is what the workloads mount, and a plaintext
+            // value under a name that is a secret by convention — or marked `# seal` because it is
+            // one (`ticket.github.auth` is not a name this tool knows) — would be published as it
+            // is. Sealing is idempotent, so the verb is safe to run on a file that is already done.
+            seal(scope, flags);
+            return rcApply(scope, flags);
         case 'apply':
             ensureMasterKey(
                 tenantNamespace(scope, flags),

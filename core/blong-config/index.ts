@@ -152,13 +152,15 @@ function load({
 
     // The key a sealed value opens with: `decrypt` is the pair an earlier version's files hold
     // (`${decrypt('…')}`), `open` the authenticated envelope this one writes (`${open('v1.…')}`).
+    // A process with no key gets the same three names throwing the sentence that says so — a value
+    // sealed in the file it was asked to render must not fail as `decrypt is not defined`.
     const masterKey = process.env.BLONG_MASTER_KEY;
 
     return !context && !masterKey
         ? merge(configs, mergeOptions)
         : renderAll(merge(configs, mergeOptions), {
               ...context,
-              ...(masterKey && secretRenderContext(masterKey)),
+              ...secretRenderContext(masterKey),
           });
 }
 

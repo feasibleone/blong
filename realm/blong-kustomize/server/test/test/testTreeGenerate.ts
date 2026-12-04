@@ -2890,6 +2890,27 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     'while no positional follows a flag, whose value minimist would read it as',
                 );
 
+                // The file that Job reads holds sealed values — the database password beside the
+                // ticket token and the webhook secret a tenant pastes in sealed — and rendering it
+                // needs the key. The deployment pod always carried `BLONG_MASTER_KEY`; the Job did
+                // not, so sealing the rc made every pass fail in the step with `decrypt is not
+                // defined` before any schema work began (`@@F-918`).
+                const envOf = (suite: Record<string, unknown>): string[] => {
+                    const tree = plan(suite);
+                    const job = tree.get(jobOf(tree)) as {
+                        spec?: {
+                            template?: {spec?: {containers?: Array<{env?: Array<{name?: string}>}>}};
+                        };
+                    };
+                    return (job.spec?.template?.spec?.containers?.[0]?.env ?? []).map(
+                        entry => entry.name ?? '',
+                    );
+                };
+                assert.ok(
+                    envOf({}).includes('BLONG_MASTER_KEY'),
+                    'the migration Job is given the key its mounted rc is sealed with',
+                );
+
                 // Every container the tree ships is sized, not only the ones a suite serves: a
                 // container with no `resources` is BestEffort, and the steps around the processes —
                 // the fill, seed and migration Jobs — had none while the processes beside them had

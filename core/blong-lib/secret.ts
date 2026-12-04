@@ -224,8 +224,26 @@ export interface ISecretRenderContext extends ICipher {
  * stateful, and a call that builds another one pays for an OpenSSL context to move sixteen bytes. The
  * state is invisible to a reader, because every value carries its own prefix and the block the IV
  * touches is the one discarded — so pooling them is a cost saving, not a format change.
+ *
+ * A process with no key gets the same three names, each of which throws the sentence that says what
+ * is missing. They are spread into the render context *under* the real ones rather than left out: an
+ * absent `decrypt` reaches the template engine as `decrypt is not defined`, which names a function
+ * nobody wrote instead of the key nobody exported (@@F-918).
  */
-export const secretRenderContext = (key: string): ISecretRenderContext => {
+export const secretRenderContext = (key?: string): ISecretRenderContext => {
+    if (!key) {
+        const missing = (what: string) => (): never => {
+            throw new Error(
+                `${MASTER_KEY_ENV} is not set, so a configuration value sealed with ${what}(…) ` +
+                    'cannot be opened: that function needs the key. Export the one that sealed it — ' +
+                    'the tenant folder’s `system/provision/.master_key`, for example ' +
+                    `\`export ${MASTER_KEY_ENV}=$(cat system/provision/.master_key)\` when the run ` +
+                    'is local, and the `blong-master-key` Secret of its namespace when it is in a ' +
+                    'cluster — and load the configuration again.',
+            );
+        };
+        return {encrypt: missing('encrypt'), decrypt: missing('decrypt'), open: missing('open')};
+    }
     if (!KEY.test(key)) throw new Error(`${MASTER_KEY_ENV} is not 64 hex characters (32 bytes)`);
     const raw = Buffer.from(key, 'hex');
     // Born once: the iv the cipher is created with, and the buffer its random prefix is drawn into.

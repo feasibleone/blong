@@ -18,6 +18,7 @@ import {
     secretIsSealed,
     secretOpenEnvelope,
     secretRandom,
+    secretRenderContext,
     secretSeal,
     secretSealEnvelope,
 } from './secret.ts';
@@ -140,6 +141,31 @@ await test('a value written by the package this cipher replaced still opens', as
         () => cipherPair(key).decrypt('9df6fba5'),
         /not a whole number of cipher blocks/,
         'a ciphertext that is not whole blocks is refused, not half-read',
+    );
+});
+
+await test('a context without a key names the key rather than the function', async t => {
+    // Spread into the render context without a key, these three are what a sealed value meets — and
+    // the sentence has to be about the key that is missing, not about a `decrypt` function the
+    // template engine cannot find (`F-918`). It names both places a key lives, because the same
+    // loader runs on a developer's machine and in a cluster.
+    const keyless = secretRenderContext(undefined);
+    for (const name of ['encrypt', 'decrypt', 'open'] as const) {
+        const message = refusal(() => keyless[name]('anything'));
+        t.match(message, /BLONG_MASTER_KEY is not set/, `${name} says the key is missing`);
+        t.match(
+            message,
+            new RegExp(`sealed with ${name}\\(…\\)`),
+            `${name} says which function the value names`,
+        );
+        t.match(message, /needs the key/, 'and that the key is what opens it');
+        t.match(message, /system\/provision\/\.master_key/, 'the local copy of the key is named');
+        t.match(message, /blong-master-key/, 'and the Secret a cluster keeps it in');
+    }
+    t.match(
+        refusal(() => secretRenderContext('').decrypt('ab')),
+        /BLONG_MASTER_KEY is not set/,
+        'an empty key is the same as none — it throws before answering',
     );
 });
 

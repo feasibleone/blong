@@ -35,12 +35,11 @@ const context = {
     suite: 'blong',
     user: process.env.USER || os.userInfo().username || 'unknown',
     host: process.env.HOSTNAME || os.hostname() || 'unknown',
-    ...(masterKey && {
-        // The pair an earlier version's files hold (`${decrypt('…')}`) and the function this one
-        // writes (`${open('v1.…')}`): an authenticated envelope, so a wrong key throws rather than
-        // handing the component bytes (`@@F-907` `@@D-1091`).
-        ...secretRenderContext(masterKey),
-    }),
+    // The pair an earlier version's files hold (`${decrypt('…')}`) and the function this one writes
+    // (`${open('v1.…')}`): an authenticated envelope, so a wrong key throws rather than handing the
+    // component bytes (`@@F-907` `@@D-1091`). With no key they are present and throwing, so a sealed
+    // value names the missing key instead of `decrypt is not defined` (`@@F-918`).
+    ...secretRenderContext(masterKey),
 };
 
 const loadConfig: IPlatformApi['loadConfig'] = async (baseConfig, parentConfig, loadedConfigs) => {

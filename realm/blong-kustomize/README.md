@@ -346,6 +346,24 @@ $EDITOR system/provision/rc/blong_releaserc  # answer what the deployment needs
 npx @feasibleone/blong-kustomize provision  # seal, apply the folder, apply the declaration
 ```
 
+The rc file is a live file, not a setup artefact: a deployment gains config entries — the ticket
+realm's token and webhook secret, a rotated password — and adding one does not need a release and
+must not disturb the declaration:
+
+```bash
+$EDITOR system/provision/rc/blong_releaserc   # add the entries; a value that is a secret gets
+                                              #   `# seal` unless its name already says so
+npx @feasibleone/blong-kustomize provision rc # seal, then apply the rc Secret alone
+kubectl -n <namespace> delete pod -l app.kubernetes.io/name=<suite>   # the rc is read at load
+```
+
+`provision rc` is the verb for that: it runs the seal step (`ticket.github.auth` is not a name this
+tool knows, so it is the marker that seals it) and applies the folder's own `secretGenerator` output
+for the rc Secret, leaving the declaration, the grants and everything a pass owns untouched. Calling
+`provision` instead re-applies the declaration too, which returns a released deployment to a draft
+awaiting an artifact — the thing to avoid unless the namespace, the grants or the declaration itself
+changed.
+
 `init` writes one folder, ignored whole, holding the namespace, `grants/`, the rc file, the master
 key, the declaration as a draft, and a `kustomization.yaml` that lists them — so `provision` is one
 `kubectl kustomize | kubectl apply` of a folder a reader can inspect, and a case where it fails is a
@@ -353,11 +371,14 @@ file to fix rather than a command to re-run blind (@@D-1025 @@D-1027). It detect
 it stands in, and answers a generic folder without one. `--set <path>=<value>` supplies an answer up
 front (the CI runbook does this for the test database's credentials), and `--without-declaration`
 leaves the declaration to whoever makes it. Re-running it is safe by construction: `--force`
-rewrites the manifests and keeps the rc file and the key, `--force-rc` replaces the answers too, and
-`--new-key` mints another key — which makes every value sealed with the old one unreadable, so it is
-the one flag to reach for deliberately (@@D-1030). The key it writes is `BLONG_MASTER_KEY` when that
-is exported and a random one otherwise, because a folder that named a different key from the one the
-shell exports would be refused on every run.
+rewrites the derived manifests and keeps the rc file, the declaration and the key; `--force-rc`
+replaces the tenant's answers and `--force-declaration` its hosts and the release it names — the
+declaration is kept because rewriting it with a fresh draft is what once replaced a live
+deployment's hosts with `PLACEHOLDER` (`@@F-918`); and `--new-key` mints another key, which makes
+every value sealed with the old one unreadable, so it is the one flag to reach for deliberately
+(@@D-1030). The key it writes is a random one, never a copy of an exported `BLONG_MASTER_KEY`: the
+file is what `provision` seals with and the Secret is applied from it, so the environment cannot
+disagree with it.
 
 The grant is not one pair, because a pass does not read one namespace: it finds what the suite owns
 by label, so it reads the namespace its services run in whether or not they still do. `init` reads
