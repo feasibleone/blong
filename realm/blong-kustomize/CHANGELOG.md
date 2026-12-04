@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.4](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.3...blong-kustomize-v0.14.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* authenticated envelope ([2a12bb9](https://github.com/feasibleone/blong/commit/2a12bb9b8d23d08cbc90896f65a45ab4ce8a595a))
+
 ## [0.14.3](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.2...blong-kustomize-v0.14.3) (2026-11-30)
 
 

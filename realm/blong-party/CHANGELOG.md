@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.1](https://github.com/feasibleone/blong/compare/blong-party-v1.21.0...blong-party-v1.21.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* ci failures ([d24789c](https://github.com/feasibleone/blong/commit/d24789c376f54b44cb326adc9318286e1476d2c1))
+
 ## [1.21.0](https://github.com/feasibleone/blong/compare/blong-party-v1.20.0...blong-party-v1.21.0) (2026-11-30)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.3](https://github.com/feasibleone/blong/compare/blong-gateway-v1.10.2...blong-gateway-v1.10.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* ci failures ([d24789c](https://github.com/feasibleone/blong/commit/d24789c376f54b44cb326adc9318286e1476d2c1))
+
 ## [1.10.2](https://github.com/feasibleone/blong/compare/blong-gateway-v1.10.1...blong-gateway-v1.10.2) (2026-11-23)
 
 
