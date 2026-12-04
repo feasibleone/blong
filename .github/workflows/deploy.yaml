@@ -639,22 +639,25 @@ jobs:
 
             - name: Zip it and hash it
               id: zip
+              env:
+                  VERSIONED_NAME: ${{ steps.record.outputs.versioned }}
+                  ALIAS_NAME: ${{ steps.record.outputs.alias }}
               run: |
                   set -euo pipefail
                   cd "$RUNNER_TEMP/deploy-operator"
                   # The operator runs this directory: the realm's entry (`operator-entry.ts`), the
                   # framework it carries and the link script's relative links — which is what makes
                   # the cache it is unpacked into readable from wherever it is mounted (D-476).
-                  zip -qr "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}" .
-                  cp "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}" \
-                     "$RUNNER_TEMP/${{ steps.record.outputs.alias }}"
-                  digest=$(sha256sum "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}" | awk '{print $1}')
+                  zip -qr "$RUNNER_TEMP/$VERSIONED_NAME" .
+                  cp "$RUNNER_TEMP/$VERSIONED_NAME" \
+                     "$RUNNER_TEMP/$ALIAS_NAME"
+                  digest=$(sha256sum "$RUNNER_TEMP/$VERSIONED_NAME" | awk '{print $1}')
                   # The digest travels as an asset rather than as a sentence in the release body,
                   # because it is read by a script: `deploy.sh` fetches it so the operator's cache and
                   # volume identity follow the artifact rather than its version (D-469), and nothing
                   # has to download and hash the zip to find out what it is.
-                  echo "$digest  ${{ steps.record.outputs.versioned }}" \
-                      > "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}.sha256"
+                  echo "$digest  $VERSIONED_NAME" \
+                      > "$RUNNER_TEMP/$VERSIONED_NAME.sha256"
                   echo "digest=$digest" >> "$GITHUB_OUTPUT"
                   echo "sha256=$digest"
 
