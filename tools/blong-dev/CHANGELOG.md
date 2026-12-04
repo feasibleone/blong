@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.25.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.24.2...blong-dev-v1.25.0) (2026-12-04)
+
+
+### Features
+
+* blong-ticket ([d6e94b7](https://github.com/feasibleone/blong/commit/d6e94b77909d61b1c501a05539ee366e851dfa00))
+
+
+### Bug Fixes
+
+* blong-ticket ([0168f00](https://github.com/feasibleone/blong/commit/0168f00169d3c0f6f10df1275dc5d2e254b0bef6))
+
 ## [1.24.2](https://github.com/feasibleone/blong/compare/blong-dev-v1.24.1...blong-dev-v1.24.2) (2026-12-03)
 
 
