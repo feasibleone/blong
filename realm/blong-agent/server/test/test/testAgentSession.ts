@@ -91,60 +91,6 @@ export default handler(context => {
                     assert.ok(Array.isArray(found.sessions), 'agent.session.find answers a list');
                 },
 
-                async function aPagedReadAnswersThePageAndItsSize(assert: IAssert) {
-                    // The browse page's own shape (`@@D-1054`): the rows under `sessions`, the size of
-                    // the whole result under `pagination`, and an order the server applied.
-                    const found = (await agentSessionFind(
-                        {
-                            paging: {pageSize: 5, pageNumber: 1, count: true},
-                            orderBy: [{field: 'updatedAt', dir: 'DESC'}],
-                        },
-                        $meta,
-                    )) as {
-                        sessions?: Array<Record<string, unknown>>;
-                        pagination?: {recordsTotal?: number; pageNumber?: number};
-                        next?: string;
-                    };
-                    assert.ok(
-                        Array.isArray(found.sessions) && (found.sessions?.length ?? 0) > 0,
-                        'a paged read answers the page it was asked for',
-                    );
-                    assert.ok(
-                        (found.pagination?.recordsTotal ?? 0) >= (found.sessions?.length ?? 0),
-                        'and the size of the whole result beside it',
-                    );
-                    assert.equal(found.next, undefined, 'a paged read has no cursor');
-                    const dates = (found.sessions ?? []).map(session =>
-                        Date.parse(String(session.updatedAt ?? '')),
-                    );
-                    assert.ok(
-                        dates.every((date, index) => index === 0 || dates[index - 1]! >= date),
-                        'the order the table asked for is the order it got',
-                    );
-                    // The header filters: a status is matched exactly, so every row carries it.
-                    const filtered = (await agentSessionFind(
-                        {
-                            paging: {pageSize: 50, pageNumber: 1, count: true},
-                            filterBy: {status: 'done'},
-                        },
-                        $meta,
-                    )) as {
-                        sessions?: Array<Record<string, unknown>>;
-                        pagination?: {recordsTotal?: number};
-                    };
-                    assert.ok(
-                        (filtered.sessions ?? []).every(
-                            session => String(session.status) === 'done',
-                        ),
-                        'a column filter narrows the page to the value it names',
-                    );
-                    assert.ok(
-                        (filtered.pagination?.recordsTotal ?? 0) <=
-                            (found.pagination?.recordsTotal ?? 0),
-                        'and the count is filtered with it',
-                    );
-                },
-
                 async function aTickClaimsARunsAndCheckpointsEveryStep(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
                     const tick = (await agentWorkerTick(
@@ -384,6 +330,60 @@ export default handler(context => {
                             'A follow-up turn',
                         ),
                         'the follow-up is part of the transcript',
+                    );
+                },
+
+                async function aPagedReadAnswersThePageAndItsSize(assert: IAssert) {
+                    // The browse page's own shape (`@@D-1054`): the rows under `sessions`, the size of
+                    // the whole result under `pagination`, and an order the server applied.
+                    const found = (await agentSessionFind(
+                        {
+                            paging: {pageSize: 5, pageNumber: 1, count: true},
+                            orderBy: [{field: 'updatedAt', dir: 'DESC'}],
+                        },
+                        $meta,
+                    )) as {
+                        sessions?: Array<Record<string, unknown>>;
+                        pagination?: {recordsTotal?: number; pageNumber?: number};
+                        next?: string;
+                    };
+                    assert.ok(
+                        Array.isArray(found.sessions) && (found.sessions?.length ?? 0) > 0,
+                        'a paged read answers the page it was asked for',
+                    );
+                    assert.ok(
+                        (found.pagination?.recordsTotal ?? 0) >= (found.sessions?.length ?? 0),
+                        'and the size of the whole result beside it',
+                    );
+                    assert.equal(found.next, undefined, 'a paged read has no cursor');
+                    const dates = (found.sessions ?? []).map(session =>
+                        Date.parse(String(session.updatedAt ?? '')),
+                    );
+                    assert.ok(
+                        dates.every((date, index) => index === 0 || dates[index - 1]! >= date),
+                        'the order the table asked for is the order it got',
+                    );
+                    // The header filters: a status is matched exactly, so every row carries it.
+                    const filtered = (await agentSessionFind(
+                        {
+                            paging: {pageSize: 50, pageNumber: 1, count: true},
+                            filterBy: {status: 'done'},
+                        },
+                        $meta,
+                    )) as {
+                        sessions?: Array<Record<string, unknown>>;
+                        pagination?: {recordsTotal?: number};
+                    };
+                    assert.ok(
+                        (filtered.sessions ?? []).every(
+                            session => String(session.status) === 'done',
+                        ),
+                        'a column filter narrows the page to the value it names',
+                    );
+                    assert.ok(
+                        (filtered.pagination?.recordsTotal ?? 0) <=
+                            (found.pagination?.recordsTotal ?? 0),
+                        'and the count is filtered with it',
                     );
                 },
             ]),

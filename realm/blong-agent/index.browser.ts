@@ -102,8 +102,8 @@ export default browser(blong => ({
                         // this entry (`@@T-886`).
                         menu: [
                             {
-                                id: 'work',
-                                title: 'Work',
+                                id: 'ticket',
+                                title: 'Ticket',
                                 items: [
                                     {
                                         title: 'Board',

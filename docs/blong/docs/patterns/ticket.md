@@ -172,9 +172,9 @@ export default adapter<IComponentK8sContribution>(() => ({
 - `k8sPorts` and `k8sIngresses` are both halves of a webhook and neither exists without the other:
   the port the process opens, and the path that reaches it from outside.
 
-A delivery is the fast path. `orchestrator/syncSchedule.ts` is the slow one: a pass every
-`intervalMs` that pulls each enabled mirror since its oldest `syncedAt`, because a webhook the
-cluster never delivered must not leave a ticket stale forever.
+A delivery is the fast path. `orchestrator/schedule.ts` is the slow one: a pass every `intervalMs`
+that pulls each enabled mirror since its oldest `syncedAt`, because a webhook the cluster never
+delivered must not leave a ticket stale forever.
 
 ## The real round trip
 
@@ -325,7 +325,7 @@ The realm reads its deployment's settings from the suite's config block, never f
 | `ticket.github.baseUrl`          | the API host, so a fake can stand in for GitHub    |
 | `ticket.githubWebhook.secret`    | the HMAC key the signature is checked against      |
 | `ticket.githubWebhook.selfLogin` | the login whose own deliveries change nothing      |
-| `ticket.syncSchedule.intervalMs` | how often a mirror is pulled when no delivery came |
+| `ticket.schedule.intervalMs`     | how often a mirror is pulled when no delivery came |
 
 ## Tests
 

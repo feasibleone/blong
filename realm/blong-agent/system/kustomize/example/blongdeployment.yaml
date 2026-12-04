@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 5771d55e4a78b474
+    blong.feasible.one/spec-hash: dfb66f672695eac5
   name: blong-agent
   namespace: blong-agent
 spec:
@@ -35,8 +35,6 @@ spec:
       servicePort: 8096
       tls:
         secretName: chat-hook-tls
-    # The mirror's webhook shares the hooks' host — one Ingress, one certificate — and keeps the
-    # port its own, because the viber path beside it already listens on 8096.
     ticketGithub:
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -45,7 +43,7 @@ spec:
       pathType: Prefix
       servicePort: 8097
       tls:
-        secretName: chat-hook-tls
+        secretName: ticket-hook-tls
   minFrameworkVersion: "1"
   portal:
     web:

@@ -18,6 +18,8 @@ resources:
   - services/chat.yaml
   - services/core.yaml
   - services/login.yaml
+  - services/schedule.yaml
+  - services/ticket.yaml
   - services/viewer.yaml
   - services/web-http.yaml
   - volumes/blong-agent-harness.yaml

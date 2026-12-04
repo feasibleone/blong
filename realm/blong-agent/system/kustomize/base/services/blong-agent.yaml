@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: cf5b91667f128c34
+    blong.feasible.one/spec-hash: 46cdb1c4a15b5b50
   name: blong-agent
 spec:
   ports:
@@ -18,6 +18,10 @@ spec:
       port: 8080
       protocol: TCP
       targetPort: http
+    - name: ticket-github
+      port: 8097
+      protocol: TCP
+      targetPort: ticket-github
     - name: viewer-log-udp
       port: 9999
       protocol: UDP

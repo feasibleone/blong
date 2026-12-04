@@ -47,7 +47,7 @@ test('the browse list and the transcript of a session', async ({portal}) => {
 
     // The header starts from the projection the row carries, so the folded summary is on the page
     // before a single frame arrives (`@@T-800`).
-    await expect(view.locator('[data-metric="turns"]')).toContainText('2');
+    await expect(view.locator('[data-metric="turns"]')).toContainText('4');
     await expect(view).toHaveAttribute('data-stream', 'open', {timeout: 30_000});
 
     // Every kind in the script has a section, and the page drew them: the counts are the view's own
@@ -65,7 +65,7 @@ test('the browse list and the transcript of a session', async ({portal}) => {
     ];
     await expect(view.locator('.agent-tools')).toHaveCount(2);
     await expect(view.locator('.agent-section-tool')).toHaveCount(1);
-    await expect(firstRun.locator('.agent-section-title')).toContainText('Used 3 tools');
+    await expect(firstRun.locator('.agent-section-title')).toContainText('bash ×2, edit');
     // The time is the sum of what the tools reported — 45004 + 180 + 420 — and it is over half a
     // minute, which the page marks (`@@T-827`).
     await expect(firstRun.locator('.agent-section-time').first()).toContainText('45.6s');
@@ -311,5 +311,5 @@ test('the portal carries the tickets this deployment works', async ({portal}) =>
     await expect(portal.page.locator('.blong-subject-object-browse').last()).toBeVisible();
     // The board is a page rather than a model, so no model generates its entry: this suite's own
     // menu names it, and the group it sits in is the evidence that the block reached the bar.
-    await expect(portal.page.locator('.blong-portal-menubar')).toContainText('Work');
+    await expect(portal.page.locator('.blong-portal-menubar')).toContainText('Ticket');
 });

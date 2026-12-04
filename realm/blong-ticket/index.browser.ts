@@ -1,4 +1,3 @@
-import unchanged from '@feasibleone/blong';
 import {browser} from '@feasibleone/blong';
 import pkg from './package.json' with {type: 'json'};
 
@@ -36,8 +35,8 @@ export default browser(blong => ({
                         title: 'Blong Ticket',
                         menu: [
                             {
-                                id: 'work',
-                                title: 'Work',
+                                id: 'ticket',
+                                title: 'Ticket',
                                 items: [
                                     {
                                         title: 'Board',
@@ -82,8 +81,8 @@ export default browser(blong => ({
                     portal: {
                         menu: [
                             {
-                                id: 'work',
-                                title: 'Work',
+                                id: 'ticket',
+                                title: 'Ticket',
                                 items: [
                                     {
                                         title: 'Board',

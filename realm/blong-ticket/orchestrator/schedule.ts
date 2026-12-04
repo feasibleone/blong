@@ -1,7 +1,7 @@
 import {orchestrator} from '@feasibleone/blong';
 
 /**
- * `orchestrator/syncSchedule.ts` — the clock the mirror is read on (`@@T-874`).
+ * `orchestrator/schedule.ts` — the clock the mirror is read on (`@@T-874`).
  *
  * A delivery GitHub never sent — a deployment that was down, a hook the owner has not created yet —
  * is repaired by the next pull, and this is what makes there be a next one. The interval is the
@@ -10,15 +10,15 @@ import {orchestrator} from '@feasibleone/blong';
  * It is a port rather than a timer in a handler for the same reason the worker's clock is: a reload
  * replaces handlers, and a schedule started inside one would leave a second timer behind.
  */
-export interface ISyncScheduleConfig {
+export interface IScheduleConfig {
     intervalMs?: number;
 }
 
-export default orchestrator<ISyncScheduleConfig>(({remote}) => ({
+export default orchestrator<IScheduleConfig>(({remote}) => ({
     activation: {
         default: {
             type: 'dispatch',
-            namespace: 'syncSchedule',
+            namespace: 'schedule',
             intervalMs: 0,
         },
         // A test drives `ticket.sync.pull` by hand; a deployment names its interval in its rc file.
@@ -28,7 +28,7 @@ export default orchestrator<ISyncScheduleConfig>(({remote}) => ({
         super.connect();
         const started = super.start();
         const self = this as unknown as {
-            config?: ISyncScheduleConfig;
+            config?: IScheduleConfig;
             syncTimer?: ReturnType<typeof setInterval>;
         };
         const intervalMs = Number(self.config?.intervalMs ?? 0);

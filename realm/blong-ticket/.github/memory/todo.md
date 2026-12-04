@@ -289,18 +289,17 @@ Planned in [#343](https://github.com/feasibleone/blong/issues/343).
 mirror's scope and, per ticket: updates the assignee rows and `externalState` (remote-owned), maps
 closed→`done` and reopened→`todo` unless a lease is live, and three-way merges
 title/description/tags against `syncBaselineJSON` — unchanged on one side takes the other, changed
-on both keeps the remote value and appends a `conflict` event with the local one.
-`ticketSyncSchedule.ts` runs the pull every `intervalMs` through the schedule orchestrator, and
-`ticket.sync.pull` remains callable for a test and a person. Verify: with the mock issue changed
-remotely the ticket follows; with both sides changed the remote value lands and one `conflict` event
-holds the local one.
+on both keeps the remote value and appends a `conflict` event with the local one. `schedule.ts` runs
+the pull every `intervalMs` through the schedule orchestrator, and `ticket.sync.pull` remains
+callable for a test and a person. Verify: with the mock issue changed remotely the ticket follows;
+with both sides changed the remote value lands and one `conflict` event holds the local one.
 
 ticket.sync.pull merges title, description and tags three ways against the baseline (unchanged side
 takes the other, both-changed keeps remote and writes a conflict event), makes assignees and the
 external state the mirror's, maps closed to done and reopened to todo unless a lease is live, and
 lists each enabled mirror's issues since the oldest syncedAt when no ticket is named.
-orchestrator/syncSchedule.ts runs it on intervalMs (0 off). The workflow seed now allows todo ->
-done for a remote close.
+orchestrator/schedule.ts runs it on intervalMs (0 off). The workflow seed now allows todo -> done
+for a remote close.
 
 ### T-875 — Receive a GitHub issue event and pull that one ticket
 
@@ -349,8 +348,8 @@ issue closed with its status label.
 > _2026-12-03 · realm/blong-ticket · done_
 
 `meta/model/ticketTicketModel.ts` (from `kukum model add --subject=ticket --object=ticket`) declares
-`details: [{object: 'tag'}, {object: 'assignee'}]` and a browse whose default view is
-the **backlog** — every ticket whose `sprintId` is null, whatever its state — with state, type, tag,
+`details: [{object: 'tag'}, {object: 'assignee'}]` and a browse whose default view is the
+**backlog** — every ticket whose `sprintId` is null, whatever its state — with state, type, tag,
 assignee and sprint filters and an `updatedAt` descending sort. The sprint filter is what lists a
 sprint's work, which is the list the board is drawn from. The open page shows the ticket, its tags
 and its assignees. Add `browser/orchestrator/subject/init.ts` with namespace `ticket`; without it
@@ -441,9 +440,9 @@ The suite's own backend (the one the Playwright webServer starts) serves the gat
 trip can run through blong-dev call --server local against it rather than a deployment (T-893).
 
 The token is in .blong_devrc sealed (decrypt with BLONG_MASTER_KEY), the repository is the mirror
-seed row scope feasibleone/blong, and the account is kalinkrustev. Proven by the round trip:
-issue #346 carries a comment and the status labels the realm wrote, authored by the token account
-(see D-1083 and D-1084).
+seed row scope feasibleone/blong, and the account is kalinkrustev. Proven by the round trip: issue
+`#346` carries a comment and the status labels the realm wrote, authored by the token account (see
+D-1083 and D-1084).
 
 ### T-897 — Add a sender-independent echo test on the issue's updated_at
 
@@ -504,8 +503,8 @@ call that expects a refusal.
 Answered rather than fixed: the routes are protected. Probed against a dev gateway —
 ticket.mirror.find, ticket.mirror.merge, ticket.ticket.find and ticket.event.find all answer 401
 unauthenticated — and read the rule that decides: the authorization hook refuses any method whose id
-is not among the caller credentials.actions, and ticket.mirror.* appears in none of the three ticket
-capability lists, so its id is in nobody actions and every authenticated caller gets
+is not among the caller credentials.actions, and ticket.mirror.\* appears in none of the three
+ticket capability lists, so its id is in nobody actions and every authenticated caller gets
 gateway.notAllowed. The mleUndecoded that started this todo is a body-parsing hook running before
 authorization: a route with no auth config does not decode MLE, so an encrypting client is told
 about its encoding instead of its capability. Recorded as F-911 — the error should name the missing

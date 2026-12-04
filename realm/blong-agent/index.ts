@@ -185,7 +185,7 @@ export default server(() => ({
                 // edits from the pull.
                 // Ten minutes: a delivery is the fast path, and this is what catches a webhook the
                 // cluster never delivered — a dropped packet must not leave a ticket stale forever.
-                syncSchedule: {intervalMs: 600_000},
+                schedule: {intervalMs: 600_000},
             },
             // The account store the deployment keeps: the portal adds an account, the next maintenance
             // pass serves it. It lives here rather than in `default` because a test or simulator run

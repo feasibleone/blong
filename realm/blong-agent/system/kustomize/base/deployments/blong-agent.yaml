@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 3787e9a47381b034
+    blong.feasible.one/spec-hash: 0c5f54f957d5749d
   name: blong-agent
 spec:
   replicas: 1
@@ -29,6 +29,8 @@ spec:
         blong.feasible.one/namespace-chat: "true"
         blong.feasible.one/namespace-core: "true"
         blong.feasible.one/namespace-login: "true"
+        blong.feasible.one/namespace-schedule: "true"
+        blong.feasible.one/namespace-ticket: "true"
     spec:
       containers:
         - args:
@@ -43,6 +45,9 @@ spec:
             - --access.adapter
             - --access.orchestrator
             - --access.gateway
+            - --ticket.adapter
+            - --ticket.orchestrator
+            - --ticket.gateway
             - --agent.adapter
             - --agent.orchestrator
             - --agent.gateway
@@ -83,6 +88,9 @@ spec:
               protocol: TCP
             - containerPort: 8080
               name: http
+              protocol: TCP
+            - containerPort: 8097
+              name: ticket-github
               protocol: TCP
             - containerPort: 9999
               name: viewer-log-udp
