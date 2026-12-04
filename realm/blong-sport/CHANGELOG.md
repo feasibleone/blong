@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.1...blong-sport-v0.16.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* migration job missing master key ([d03d7c4](https://github.com/feasibleone/blong/commit/d03d7c4017859289361ae9d68a46036ee81115f8))
+
 ## [0.16.1](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.0...blong-sport-v0.16.1) (2026-12-04)
 
 

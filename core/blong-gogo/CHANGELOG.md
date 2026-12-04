@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.60.2](https://github.com/feasibleone/blong/compare/blong-gogo-v1.60.1...blong-gogo-v1.60.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* migration job missing master key ([d03d7c4](https://github.com/feasibleone/blong/commit/d03d7c4017859289361ae9d68a46036ee81115f8))
+
 ## [1.60.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.60.0...blong-gogo-v1.60.1) (2026-12-04)
 
 

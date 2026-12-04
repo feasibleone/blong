@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.2](https://github.com/feasibleone/blong/compare/blong-lib-v1.12.1...blong-lib-v1.12.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* migration job missing master key ([d03d7c4](https://github.com/feasibleone/blong/commit/d03d7c4017859289361ae9d68a46036ee81115f8))
+
 ## [1.12.1](https://github.com/feasibleone/blong/compare/blong-lib-v1.12.0...blong-lib-v1.12.1) (2026-12-04)
 
 
