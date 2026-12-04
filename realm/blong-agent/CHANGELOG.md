@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.5.0...blong-agent-v0.6.0) (2026-12-04)
+
+
+### Features
+
+* blong-ticket ([d6e94b7](https://github.com/feasibleone/blong/commit/d6e94b77909d61b1c501a05539ee366e851dfa00))
+
+
+### Bug Fixes
+
+* blong-ticket ([0168f00](https://github.com/feasibleone/blong/commit/0168f00169d3c0f6f10df1275dc5d2e254b0bef6))
+* ci failures ([6bf5298](https://github.com/feasibleone/blong/commit/6bf52985480f3f86d4d3d45b721865fdebd1d384))
+
 ## [0.5.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.4.0...blong-agent-v0.5.0) (2026-12-02)
 
 
