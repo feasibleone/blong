@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.3](https://github.com/feasibleone/blong/compare/blong-login-v1.14.2...blong-login-v1.14.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* authenticated envelope ([2a12bb9](https://github.com/feasibleone/blong/commit/2a12bb9b8d23d08cbc90896f65a45ab4ce8a595a))
+
 ## [1.14.2](https://github.com/feasibleone/blong/compare/blong-login-v1.14.1...blong-login-v1.14.2) (2026-11-20)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.0...blong-sport-v0.16.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* ci failures ([d24789c](https://github.com/feasibleone/blong/commit/d24789c376f54b44cb326adc9318286e1476d2c1))
+
 ## [0.16.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.15.2...blong-sport-v0.16.0) (2026-11-30)
 
 
