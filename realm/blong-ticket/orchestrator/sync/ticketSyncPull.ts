@@ -1,6 +1,6 @@
 import {type IMeta} from '@feasibleone/blong';
-
-import {handler} from './handlerGroup.ts';
+import {handler} from '@feasibleone/blong';
+import {sqlDateTime} from '@feasibleone/blong-lib';
 
 /**
  * `ticket.sync.pull` — take what the mirror says into the ticket (`@@T-874`).
@@ -61,18 +61,17 @@ const iso = (value: unknown): string | undefined => {
 
 export default handler(
     ({
-        lib: {sqlDateTime},
         handler: {
-            ticketTicketGet,
-            ticketTicketFind,
-            ticketTicketEdit,
-            ticketMirrorGet,
-            ticketMirrorFind,
-            ticketEventAdd,
-            ticketEventFind,
-            ticketEventSync,
-            ticketAssigneeSync,
-            ticketSyncRecord,
+            'db/ticketTicketGet': ticketTicketGet,
+            'db/ticketTicketFind': ticketTicketFind,
+            'db/ticketTicketChange': ticketTicketEdit,
+            'db/ticketMirrorGet': ticketMirrorGet,
+            'db/ticketMirrorFind': ticketMirrorFind,
+            'db/ticketEventAdd': ticketEventAdd,
+            'db/ticketEventFind': ticketEventFind,
+            'db/ticketEventSync': ticketEventSync,
+            'db/ticketAssigneeSync': ticketAssigneeSync,
+            'db/ticketSyncRecord': ticketSyncRecord,
             githubIssueGet,
             githubIssueReceive,
             githubIssueFind,

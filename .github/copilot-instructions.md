@@ -435,6 +435,33 @@ Suite             — top-level entry point, glues realms, defines deployment co
                     └── Handler  — single function in a single file
 ```
 
+**A handler group is two folders deep** — `<layer>/<group>/<handler>.ts` relative to the realm folder
+(`adapter/db/`, `orchestrator/ticket/`, `gateway/order/`). Its component is `<realm><Group>`, where
+the realm name is **the name of the function in the suite's `children` array**, and the handler's
+wire name is the semantic triple in the file name:
+
+```text
+realm/blong-ticket/orchestrator/ticket/ticketTicketAdd.ts  → ticket.ticket.add
+realm/blong-ticket/orchestrator/sync/ticketSyncPush.ts     → ticket.sync.push
+realm/blong-ticket/adapter/db/ticketTicketFind.ts          → ticket.ticket.find
+```
+
+**A realm has one dispatcher for its namespace.** The default is blong-server's shared subject
+orchestrator: the realm contributes `orchestrator/subject/init.ts` naming its namespace, and every
+`<realm>.*` call is forwarded to the `db` adapter. A realm declares its own
+`orchestrator/<realm>Dispatch.ts` (`extends: 'orchestrator.dispatch'`, `destination: 'db'`) only where
+the shared one cannot express what it needs — a port with a lifecycle of its own (blong-agent's
+`agentDispatch` starts and stops the worker clock and opens a wake subscription), a namespace whose
+methods must be answered by the orchestrator layer instead of forwarded to `db` (blong-ticket's mirror
+push reads through `db/` and posts through the github adapter), or a genuinely different routing.
+Otherwise the shared orchestrator is smaller and is what a new realm starts with — it is the choice
+for a realm that only persists. Whichever a realm picks, its own dispatcher names the groups it serves
+(`imports: ['ticket.ticket', 'ticket.sync']`); a wildcard belongs to a shared orchestrator, which has
+to pick up whatever any realm contributes — on a port that serves one realm a pattern instead quiet
+sweeps in any folder that ends the same way, so the port answers methods nobody wrote for it
+(`@@F-796`). See **blong-orchestrator** → _Configuration Properties_ and **blong-layer** → _Handler
+Groups Are Two Folders Deep_.
+
 ## [SKILLS_DELEGATOR]
 
 > **Must call the `skill` tool for matching tasks** — check the table before implementing. The skill

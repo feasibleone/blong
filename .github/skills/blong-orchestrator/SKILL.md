@@ -185,10 +185,30 @@ export default library(
 `namespace`, `imports`, `destination`, `logLevel` — see the Dispatch `activation` above. Extras:
 
 - `imports` / `validations` accept **regex** to match many groups: `imports: [/^realmname\./]`,
-  `validations: [/^realmname\.\w+\.validation$/]`. **Reach for the pattern only when the port
-  gathers groups from several realms** (the `srv` subject orchestrator, the test dispatch ports); a
-  dispatch port that serves one realm names its groups — `imports: ['realmname.entity1']` — because
-  an unnamed tail elsewhere in the suite would otherwise land on it (`@@F-796`).
+  `validations: [/^realmname\.\w+\.validation$/]`.
+
+**A pattern is the form for a port that gathers groups from several realms** — `srv` subject, the
+test dispatch ports, blong-browser's orchestrator — because it has to pick up whatever any realm
+contributes. A dispatch port that serves one realm **names its groups**:
+
+```typescript
+activation: {
+    default: {
+        namespace: 'realmname',
+        imports: ['realmname.entity1', 'realmname.entity2'],
+        validations: ['realmname.entity1.validation'],
+        destination: 'db',
+    },
+}
+```
+
+A tail pattern in that position reads as the intended form — it happens to match the realm's own
+folders, so it works — and it quietly sweeps in any other folder that ends the same way, including one
+nobody wrote for this port: the group is attached, the port answers methods it does not own, and
+nothing warns (`@@F-796`). Naming the groups costs one line per group and buys two things: adding a
+group becomes a visible edit rather than a silent match, and the list says which groups this port is
+for. When you copy an example that legitimately uses a pattern, check which of the two shapes you are
+copying.
 
 ### Schedule-Specific Properties
 

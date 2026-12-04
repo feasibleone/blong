@@ -64,6 +64,19 @@ export function mergeWithSymbols<T extends object, U extends object>(
 
 export const ulid: ReturnType<typeof monotonicFactory> = monotonicFactory();
 
+/**
+ * A date as the `YYYY-MM-DD HH:mm:ss` a MySQL `DATETIME` column takes.
+ *
+ * The generic builder converts the dates it discovers from a schema; a value a handler writes its
+ * own SQL column with goes straight through, so the conversion belongs beside the value. It is here
+ * rather than in one realm's db layer because both layers of a realm need it — the adapter that
+ * builds the row and the orchestrator that compares a remote revision with a stored one — and a
+ * helper shared by two layers may not live in either (`@@F-916`).
+ */
+export function sqlDateTime(value: string | undefined | null): string | null {
+    return value ? new Date(value).toISOString().slice(0, 19).replace('T', ' ') : null;
+}
+
 function isSafeKey(key: string): boolean {
     return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
 }

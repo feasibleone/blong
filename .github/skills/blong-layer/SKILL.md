@@ -25,7 +25,9 @@ description:
 - **[REUSE_SERVER]** Realms reuse blong-server's subject orchestrator + db adapter. Do NOT create a
   realm-local `adapter/db.ts` or a dispatch orchestrator unless a genuinely different
   routing/adapter is needed (e.g. a realm-local Redis adapter like
-  `realm/blong-gateway/adapter/meter.ts`).
+  `realm/blong-gateway/adapter/meter.ts`) — or unless a method must be answered by the realm's
+  orchestrator layer, which the shared subject orchestrator cannot do: it forwards the namespace to
+  `db` and the call never reaches `orchestrator/`. See **Handler Groups Are Two Folders Deep**.
 - **One handler per file** — file = exported fn = semantic triple.
 - **Import order:** error → adapter → orchestrator → gateway → test.
 - **No direct cross-handler imports.** Load groups via `imports` in the adapter/orchestrator.
@@ -174,25 +176,62 @@ export default adapter(blong => ({
 ### Orchestrator Layer Definition
 
 Realms normally REUSE blong-server's `subject` orchestrator (namespace `subject`, destination `db`)
-via `orchestrator/subject/init.ts`. A realm-local dispatch orchestrator is only needed for a
-genuinely different routing shape (e.g. `blong-login/orchestrator/loginDispatch.ts`):
+via `orchestrator/subject/init.ts` — it is the default and the smaller choice, and a realm that only
+persists never needs another. A realm declares its own dispatch orchestrator where the shared one
+cannot express what it needs:
+
+- **a lifecycle of its own** — `realm/blong-agent`'s `agentDispatch` implements `start`/`stop`/`ready`
+  for the worker clock and the wake subscription;
+- **methods the orchestrator layer must answer** — the shared one forwards `<realm>.*` to `db`, so a
+  handler in `orchestrator/` is loaded and never reached; `realm/blong-ticket`'s `ticketDispatch`
+  carries the mirror's push, which reads through `db/` and posts through the github adapter;
+- **a genuinely different routing shape** (`blong-login/orchestrator/loginDispatch.ts`).
+
+The symptom of the second case is worth recognising, because nothing warns about it:
+`Knex Error: no operation for <predicate> in <realm>.<object>.<predicate>` — the call arrived at the
+knex adapter, which has no table for it, and the orchestrator handler never ran.
 
 ```typescript
-// orchestrator/loginDispatch.ts - self-contained dispatch orchestrator (rarely needed)
+// orchestrator/ticketDispatch.ts - the realm's own port, when it needs one
 import {orchestrator} from '@feasibleone/blong';
 
-export default orchestrator(blong => ({
+export default orchestrator(() => ({
     extends: 'orchestrator.dispatch',
-
     activation: {
         default: {
+            namespace: 'ticket',
+            imports: ['ticket.ticket', 'ticket.sync'],
             destination: 'db',
-            namespace: ['login'],
-            imports: [/^login\./],
         },
     },
 }));
 ```
+
+Everything the port does not implement is forwarded, so the table methods keep working. A shared
+orchestrator matches its groups by pattern (`imports: [/\.subject$/]`), because it has to pick up
+whatever any realm contributes; a realm's own port names its groups, so a group added beside them is
+not served until it is listed — which is the point of the list.
+
+### Handler Groups Are Two Folders Deep
+
+A handler sits at `<layer>/<group>/<name>.ts` relative to the realm folder — `adapter/db/`,
+`orchestrator/ticket/`, `gateway/order/`. The group's component is `<realm><Group>`, where the realm
+name is **the name of the function in the suite's `children` array** (`async function ticket()` →
+`ticket`), and the handler's wire name is the semantic triple in the file name:
+
+```text
+realm/blong-ticket/orchestrator/ticket/ticketTicketAdd.ts  → ticket.ticket.add
+realm/blong-ticket/orchestrator/sync/ticketSyncPush.ts     → ticket.sync.push
+realm/blong-ticket/adapter/db/ticketTicketFind.ts          → ticket.ticket.find
+```
+
+A dispatcher names its groups explicitly (`imports: ['ticket.ticket', 'ticket.sync']`); a wildcard
+(`imports: [/\.subject$/]`) belongs to a shared orchestrator, which must pick up whatever any realm
+contributes. A group added beside the listed ones is not served until it is named — which is the
+point of the list. The cost of a pattern on a port that serves one realm is the reverse: it reads as
+the intended form, works while it happens to match, and quietly attaches any other folder that ends
+the same way, so the port answers methods nobody wrote for it and nothing warns (`@@F-796`;
+**blong-orchestrator** → _Configuration Properties_ states the same rule for `validations`).
 
 ### Realm Entry Point (Only When Needed)
 

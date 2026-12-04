@@ -354,7 +354,8 @@ must not disturb the declaration:
 $EDITOR system/provision/rc/blong_releaserc   # add the entries; a value that is a secret gets
                                               #   `# seal` unless its name already says so
 npx @feasibleone/blong-kustomize provision rc # seal, then apply the rc Secret alone
-kubectl -n <namespace> delete pod -l app.kubernetes.io/name=<suite>   # the rc is read at load
+kubectl -n <namespace> delete pod \
+  -l app.kubernetes.io/name=<suite>,app.kubernetes.io/instance=<suite>   # the rc is read at load
 ```
 
 `provision rc` is the verb for that: it runs the seal step (`ticket.github.auth` is not a name this
@@ -374,7 +375,7 @@ leaves the declaration to whoever makes it. Re-running it is safe by constructio
 rewrites the derived manifests and keeps the rc file, the declaration and the key; `--force-rc`
 replaces the tenant's answers and `--force-declaration` its hosts and the release it names — the
 declaration is kept because rewriting it with a fresh draft is what once replaced a live
-deployment's hosts with `PLACEHOLDER` (`@@F-918`); and `--new-key` mints another key, which makes
+deployment's hosts with `PLACEHOLDER` (`@@D-1095`); and `--new-key` mints another key, which makes
 every value sealed with the old one unreadable, so it is the one flag to reach for deliberately
 (@@D-1030). The key it writes is a random one, never a copy of an exported `BLONG_MASTER_KEY`: the
 file is what `provision` seals with and the Secret is applied from it, so the environment cannot

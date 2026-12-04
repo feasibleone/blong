@@ -123,6 +123,23 @@ scope (`owner/repo`), the external number's prefix and whether it is enabled. Th
 | local   | the ticket's own columns, as they are now            |
 | remote  | the issue as the driver read it                      |
 
+Two configuration values decide whether that happens at all, and a deployment states both:
+
+```yaml
+ticket:
+    mirror:
+        enabled: true # the seed ships the row off; this writes it on at every seed pass
+        default: github # the mirror a ticket names when its caller names none
+```
+
+The seed ships the row disabled because an adapter with no token must not reach GitHub by accident,
+so a deployment that has one says so — without `enabled` the seed writes `false` back over a row
+somebody turned on by hand. `default` is what makes the portal work: its New form has no mirror
+field, so a ticket a person creates would otherwise stay local. An `add` pushes as it creates — the
+answer carries the issue's number — while an `edit` does not: the caller that changed the ticket is
+the one that pushes it, because a page that saves without knowing the mirror exists is a mirror that
+drifts.
+
 A field only one side changed takes that side's value. A field **both** sides changed and changed to
 different values is a **conflict**: the pull writes an `event` row with `eventKind: 'conflict'` and
 keeps the local value, so a person decides rather than a rule they cannot see. Assignees and state
@@ -195,9 +212,10 @@ a handful of calls, and each part of it has a reason.
 cd realm/blong-ticket
 node --run blong-watch -- microservice integration playwright dev --gateway.port=8080
 
-# 3. enable the mirror AFTER the server is up: the boot seed merges the row and
-#    writes `mirrorEnabled: false` back, so a row enabled earlier is silently
-#    disabled again and the push answers `mirror-disabled`
+# 3. enable the mirror AFTER the server is up: the seed ships the row disabled, so a dev run with
+#    no token cannot reach GitHub by accident. A deployment says so in its own configuration and
+#    the seed writes that answer instead:
+#      ticket: {mirror: {enabled: true, default: github}}
 blong-dev sql --database blong-ticket-kalin \
   "update ticket_mirror set mirrorEnabled = 1 where mirrorId = 'github'"
 
@@ -205,7 +223,6 @@ blong-dev sql --database blong-ticket-kalin \
 blong-dev call ticket.ticket.add --server local \
   --payload.ticket.ticketTitle="…" --payload.ticket.ticketTypeId=issue \
   --payload.ticket.mirrorId=github
-blong-dev call ticket.sync.push --server local --payload.ticketId=<id>
 blong-dev call ticket.event.add --server local --payload.ticketId=<id> \
   --payload.eventKind=comment --payload.eventText="…"
 blong-dev call ticket.ticket.edit --server local --payload.ticketId=<id> \

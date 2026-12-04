@@ -435,7 +435,7 @@ const credentialsEnvFrom = (plan: IDeploymentPlan): unknown[] =>
  * start with a credential that cannot work and say nothing about why (`@@D-1023`). The tenant creates
  * the Secret with `blong-kustomize provision`, from the `.master_key` beside its rc — never from an
  * exported key — and every container that renders that rc needs the entry: the deployment *and* the
- * migration Job, which runs the same suite entry before anything is served (`@@F-918`).
+ * migration Job, which runs the same suite entry before anything is served (`@@D-1095`).
  */
 const masterKeyEnv = (): Record<string, unknown> => ({
     name: MASTER_KEY_ENV,
@@ -1606,7 +1606,7 @@ const migrationContainer = (plan: IDeploymentPlan): Record<string, unknown> => (
     args: migrationArgs(plan),
     // The step runs the suite entry, so it renders the same rc the deployment mounts — a sealed
     // value there is `${decrypt(…)}` until the key is in scope, and without it the renderer throws
-    // `decrypt is not defined` before any schema work starts (`@@F-918`). The Secret is the tenant's
+    // `decrypt is not defined` before any schema work starts (`@@D-1095`). The Secret is the tenant's
     // and exists before the first pass, which is why this and not the deployment's whole
     // environment: an entry that names a Secret the tree has not created yet would hold the Job in
     // `CreateContainerConfigError` instead.

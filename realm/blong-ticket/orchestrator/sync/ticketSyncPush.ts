@@ -1,6 +1,6 @@
 import {type IMeta} from '@feasibleone/blong';
-
-import {handler} from './handlerGroup.ts';
+import {handler} from '@feasibleone/blong';
+import {sqlDateTime} from '@feasibleone/blong-lib';
 
 /**
  * `ticket.sync.push` — make the mirror hold what the ticket says (`@@T-872` `@@T-873`).
@@ -61,17 +61,16 @@ const externalStateOf = (stateId: string): 'open' | 'closed' =>
 
 export default handler(
     ({
-        lib: {sqlDateTime},
         handler: {
-            ticketTicketGet,
-            ticketMirrorGet,
-            ticketEventFind,
-            ticketEventSync,
+            'db/ticketTicketGet': ticketTicketGet,
+            'db/ticketMirrorGet': ticketMirrorGet,
+            'db/ticketEventFind': ticketEventFind,
+            'db/ticketEventSync': ticketEventSync,
+            'db/ticketSyncRecord': ticketSyncRecord,
             githubIssueSend,
             githubIssueAdd,
             githubIssueEdit,
             githubIssueCommentAdd,
-            ticketSyncRecord,
         },
     }) => {
         /**

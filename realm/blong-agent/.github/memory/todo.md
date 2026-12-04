@@ -340,8 +340,8 @@ failed: the provider refuses the next turn because the runtime did not echo the 
 `reasoning_content` back with the conversation. A run of the same prompt on the same account had
 completed earlier, so a model or runtime that switched into a thinking mode is the plausible cause.
 
-What the provider's own documentation adds, checked 2026-12-02: for `deepseek-flash` thinking is
-**enabled by default** at effort `high`, the toggle is a request-body parameter the runtime would
+What the provider's own documentation adds, checked 2026-12-02: for `deepseek-flash` thinking
+is **enabled by default** at effort `high`, the toggle is a request-body parameter the runtime would
 have to send (`{"thinking": {"type": "disabled"}}`, alongside `reasoning_effort`), and for any
 request that carries `tools` the `reasoning_content` of every earlier turn must be passed back "even
 for turns where the model did not perform a tool call", or the API answers 400. So the trigger is
@@ -517,9 +517,9 @@ placeholders. The realm's own catch compared `code` where a declared error carri
 two share one table, plus `resolveReference`, `inspectLine` and `inspectStore`, with the store
 opened read-only because resolving a reference must not be what evicts an entry.
 
-- verify: `cd realm/blong-agent && blong-dev test` passes, 48 assertions; the tick is covered to
-  96.96% of statements. What remains is the ticket's optional chat channel and one range at the end
-  of the claim path — pass-through reads of optional fixture data, not logic.
+- verify: `cd realm/blong-agent && blong-dev test` passes, 48 assertions; the tick is covered
+  to 96.96% of statements. What remains is the ticket's optional chat channel and one range at the
+  end of the claim path — pass-through reads of optional fixture data, not logic.
 
 ### T-532 — Register the agent package in rush.json
 

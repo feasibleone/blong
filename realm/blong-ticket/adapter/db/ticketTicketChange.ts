@@ -25,7 +25,7 @@ import {handler} from './handlerGroup.ts';
  *
  * The workflow check (`@@T-863`) wraps this handler once it lands.
  */
-export interface ITicketEditParams {
+export interface ITicketChangeParams {
     /** The master record an Open page saves; its `ticketId` names the ticket. */
     ticket?: {
         ticketId: string;
@@ -65,7 +65,7 @@ const PATCH_FIELDS = [
 
 /** What changes: the narrow patch when it is given, else the fields of the form's record. */
 const patchOf = (
-    params: ITicketEditParams,
+    params: ITicketChangeParams,
 ): Partial<Record<(typeof PATCH_FIELDS)[number], unknown>> => {
     const source = params.patch ?? params.ticket ?? {};
     return Object.fromEntries(
@@ -81,8 +81,8 @@ export default handler(
         lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowAllows},
         errors: {ticketNotFound, ticketTransitionInvalid},
     }) => ({
-        async ticketTicketEdit(
-            params: ITicketEditParams,
+        async ticketTicketChange(
+            params: ITicketChangeParams,
             $meta: IMeta,
         ): Promise<{ticket: Record<string, unknown>; tag: Array<Record<string, unknown>>}> {
             const qb = this.config?.context?.queryBuilder;
@@ -90,7 +90,7 @@ export default handler(
             const now = sqlDateTime(new Date().toISOString())!;
             const ticketId = String(params.ticket?.ticketId ?? params.ticketId ?? '');
             const key = idBuf(ticketId);
-            const patch = patchOf(params) as ITicketEditParams['patch'];
+            const patch = patchOf(params) as ITicketChangeParams['patch'];
 
             return qb.transaction(async trx => {
                 const current = (await trx('ticket_ticket').where({ticketId: key}).first()) as

@@ -38,7 +38,7 @@ const context = {
     // The pair an earlier version's files hold (`${decrypt('…')}`) and the function this one writes
     // (`${open('v1.…')}`): an authenticated envelope, so a wrong key throws rather than handing the
     // component bytes (`@@F-907` `@@D-1091`). With no key they are present and throwing, so a sealed
-    // value names the missing key instead of `decrypt is not defined` (`@@F-918`).
+    // value names the missing key instead of `decrypt is not defined` (`@@D-1095`).
     ...secretRenderContext(masterKey),
 };
 

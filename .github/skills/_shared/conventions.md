@@ -149,7 +149,14 @@ export default orchestrator.dispatch({
 Rule: orchestrators coordinate business logic across adapters; namespace becomes a Kubernetes
 service in microservice mode. **Realms normally REUSE blong-server's `subject` orchestrator** (which
 forwards to the `db` destination) — they only add `orchestrator/subject/init.ts` with a `namespace`.
-A realm-local dispatch orchestrator is only needed for a genuinely different routing shape.
+A realm-local dispatch orchestrator is only needed where that one cannot express what the realm
+needs: a lifecycle of its own (`start`/`stop`/`ready`, as `blong-agent`'s `agentDispatch` has), a
+method the orchestrator layer has to answer rather than forward to `db` (`blong-ticket`'s
+`ticketDispatch`), or a genuinely different routing. Its `imports` name the groups it serves
+(`['realm.entity']`); a pattern is the form for a port that gathers groups from several realms, and
+on a single-realm port it also claims any folder with the same tail (`@@F-796`). Full reasoning:
+**blong-layer** → _Handler Groups Are Two Folders Deep_ and **blong-orchestrator** → _Configuration
+Properties_.
 
 ---
 

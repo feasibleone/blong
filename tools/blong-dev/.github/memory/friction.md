@@ -618,10 +618,10 @@ touched" is the instruction that did it.
 
 `blong-dev ci failures --run 685 --full` was started twice and killed at 900 seconds both times,
 having written nothing at all: the output file was zero bytes and `dev/ci/` still held only the
-older run `667`. The reason is the size of the artifact it fetches — the run's `reports` artifact is
-106.7 MB — and the way the command waits for it: no line is printed before the download, no progress
-while it runs, and the cache directory is created only once the unpack succeeds, so a slow network
-looks exactly like a hang and a second attempt starts from zero.
+older run `667`. The reason is the size of the artifact it fetches — the run's `reports` artifact
+is 106.7 MB — and the way the command waits for it: no line is printed before the download, no
+progress while it runs, and the cache directory is created only once the unpack succeeds, so a slow
+network looks exactly like a hang and a second attempt starts from zero.
 
 The diagnosis was not blocked, because the bundle and the job log answer most of it, but the one
 question the artifact exists to answer — the raw stream beside a failure the bundle could only name
@@ -941,8 +941,8 @@ docs storybook --only feedback/sport works.
 
 > _2026-10-31 · tools/blong-dev · resolved_
 
-audit reports 92 references inside memory bodies that name an id nothing holds, while refs
---dangling reports none, and both are described as the check that every reference resolves. The
+audit reports 92 references inside memory bodies that name an id nothing holds, while
+refs --dangling reports none, and both are described as the check that every reference resolves. The
 difference is scope: refs scans the source, the docs and the skills, and audit also reads the bodies
 of the entries themselves, so a memory file that cites an id it pruned, purged or renumbered is
 invisible to the gate and visible to the audit. The 92 are old enough that none names an entry this

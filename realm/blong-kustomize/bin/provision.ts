@@ -901,7 +901,7 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
         // replaces both with `PLACEHOLDER` and `draft: true`. `--force` is about the derived files
         // (namespace, grants, kustomization); this one is kept the way the rc file is, because a
         // regenerate-and-apply that took it back leaves a cluster that cannot generate a tree until
-        // the hosts are typed in again (`@@F-918`).
+        // the hosts are typed in again (`@@D-1095`).
         const declarationFile = join(provision, 'blongdeployment.yaml');
         if (flags.forceDeclaration === true || !existsSync(declarationFile)) {
             write(
@@ -1169,7 +1169,7 @@ const rcSecretNames = (kustomization: string): string[] => {
  * The rc is the one file a tenant keeps editing after the deployment exists: a new config entry, a
  * rotated token. Applying the whole folder with it re-applies the declaration, which returns
  * `spec.version` and the artifact to a draft until the next release — so a config change used to need
- * a release to undo the apply it just did (`@@F-918`). This builds the folder's own
+ * a release to undo the apply it just did (`@@D-1095`). This builds the folder's own
  * `secretGenerator` output and applies only the rc Secret, which leaves the declaration, the grants
  * and everything a pass owns alone.
  */
@@ -1213,9 +1213,13 @@ const rcApply = (context: ISuiteContext, flags: IProvisionFlags): number => {
     });
     if (code !== 0) return code;
     const namespace = tenantNamespace(context, flags);
+    const suite = flags.suite ?? context.name;
+    // Both labels, because the jobs carry the suite's name too and a restart is not theirs to take:
+    // a migration or fill Job's pod is named by the attempt, so it keeps `instance` for itself.
     say(
         '  applied — the rc is read at load, so restart the processes for it to be read: ' +
-            `kubectl -n ${namespace} delete pod -l app.kubernetes.io/name=${flags.suite ?? context.name}`,
+            `kubectl -n ${namespace} delete pod -l ` +
+            `app.kubernetes.io/name=${suite},app.kubernetes.io/instance=${suite}`,
     );
     return 0;
 };

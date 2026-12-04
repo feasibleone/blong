@@ -99,10 +99,15 @@ export default handler(context => {
                 async function aFieldChangedOnBothSidesKeepsTheRemoteValue(assert: IAssert) {
                     await setMirror(true);
                     const {ticketId, issueNumber} = await mirroredTicket(`Conflict ${Date.now()}`);
+                    // An edit pushes what it changed, so a divergence is what a push that could not
+                    // run leaves behind: the mirror is turned off for the local edit and back on
+                    // before the pull, which is the state a conflict is decided in.
+                    await setMirror(false);
                     await ticketTicketEdit(
                         {ticketId, patch: {ticketTitle: 'The local title'}},
                         $meta,
                     );
+                    await setMirror(true);
                     editRemote(issueNumber, {title: 'The remote title'});
                     const pulled = (await ticketSyncPull({ticketId}, $meta)) as {
                         conflicts?: number;

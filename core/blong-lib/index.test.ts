@@ -1,5 +1,17 @@
 import {test} from 'tap';
-import {MAX_PROGRESS_INTERVAL_MS, mergeWithSymbols, withProgress} from './index.ts';
+import {MAX_PROGRESS_INTERVAL_MS, mergeWithSymbols, sqlDateTime, withProgress} from './index.ts';
+
+test('sqlDateTime', t => {
+    t.equal(
+        sqlDateTime('2026-12-04T16:26:41.000Z'),
+        '2026-12-04 16:26:41',
+        'an ISO instant becomes the form a DATETIME column takes',
+    );
+    t.equal(sqlDateTime(undefined), null, 'an absent value stays absent');
+    t.equal(sqlDateTime(null), null, 'and a null one does too');
+    t.equal(sqlDateTime(''), null, 'as does an empty string');
+    t.end();
+});
 
 test('deepMerge', t => {
     t.test('merges two flat objects', t => {

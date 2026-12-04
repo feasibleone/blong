@@ -22,6 +22,19 @@ export interface ITicketMirrorMergeParams {
     }>;
 }
 
+/**
+ * What a deployment says about the mirror.
+ *
+ * The seed ships the row off, because a dev run has no token and the adapter should not reach
+ * GitHub by accident. A deployment that has one says so in its own configuration — under this port's
+ * own slice (`ticket.db`), which is the block a db handler reads — and the seed writes that answer.
+ * Otherwise every boot would write `false` back over a row somebody enabled by hand, which is how a
+ * mirror that worked yesterday is off today (`@@F-916`).
+ */
+export interface ITicketMirrorConfig {
+    mirror?: {enabled?: boolean};
+}
+
 export default handler(() => ({
     async ticketMirrorMerge(
         params: ITicketMirrorMergeParams,
@@ -29,7 +42,10 @@ export default handler(() => ({
     ): Promise<{merged: number}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
-        const rows = params?.mirror ?? [];
+        const enabled = (this.config as ITicketMirrorConfig | undefined)?.mirror?.enabled;
+        const rows = (params?.mirror ?? []).map(row =>
+            enabled === undefined ? row : {...row, mirrorEnabled: enabled},
+        );
         if (rows.length > 0) await qb('ticket_mirror').insert(rows).onConflict('mirrorId').merge();
         return {merged: rows.length};
     },

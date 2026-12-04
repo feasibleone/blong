@@ -2894,7 +2894,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 // ticket token and the webhook secret a tenant pastes in sealed — and rendering it
                 // needs the key. The deployment pod always carried `BLONG_MASTER_KEY`; the Job did
                 // not, so sealing the rc made every pass fail in the step with `decrypt is not
-                // defined` before any schema work began (`@@F-918`).
+                // defined` before any schema work began (`@@D-1095`).
                 const envOf = (suite: Record<string, unknown>): string[] => {
                     const tree = plan(suite);
                     const job = tree.get(jobOf(tree)) as {
