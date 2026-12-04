@@ -1,7 +1,7 @@
 import {mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {afterAll, expect, it} from 'vitest';
+import {afterAll, expect, it, vi} from 'vitest';
 
 import {defineBlongConfig} from './config.js';
 
@@ -53,11 +53,18 @@ it('resolves a realm test dir from the suite, and names its own project', () => 
 it('builds no projects for a realm the suite does not declare', () => {
     const cwd = process.cwd();
     process.chdir(fixture.suite);
+    // The missing realm is this test's subject, and the resolver says so on the console; the
+    // warning is asserted below rather than left in the run's output.
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
         // `blong-browser` itself does not declare it either, so a resolution base
         // taken from this module finds nothing — which is what the bug looked like.
         expect(defineBlongConfig({realmPackages: ['@fixture/absent']}).projects).toBeUndefined();
+        expect(warned).toHaveBeenCalledWith(
+            expect.stringContaining('Could not resolve test dir for @fixture/absent'),
+        );
     } finally {
+        warned.mockRestore();
         process.chdir(cwd);
     }
 });

@@ -6,7 +6,7 @@ import type {IWidgetProps} from '@feasibleone/blong';
 import {useState} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 import {FormStateContext} from '../components/Form/FormContext.js';
-import {act, fireEvent, render, screen} from '../test/render.js';
+import {act, fireEvent, flushEffects, render, screen} from '../test/render.js';
 
 import {AssetWidget} from './AssetWidget.js';
 import {BooleanWidget} from './BooleanWidget.js';
@@ -553,7 +553,7 @@ describe('TableWidget', () => {
         expect(container.textContent).not.toContain('a1');
     });
 
-    it('renders the projected label column without loading any options', () => {
+    it('renders the projected label column without loading any options', async () => {
         const {container} = render(
             <TableWidget
                 {...mkProps({
@@ -571,6 +571,9 @@ describe('TableWidget', () => {
         );
         expect(container.textContent).toContain('Athletics');
         expect(container.textContent).not.toContain('dGhlLWtleQ==');
+        // The widget settles a column after it mounts; a test that ends before that lands
+        // is an update React reports as unwrapped in `act()`.
+        await flushEffects();
     });
 
     it('gives a pick-list column a dropdown filter', () => {
@@ -625,7 +628,7 @@ describe('TableWidget', () => {
         expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('narrows a cell editor list to the row it belongs to', () => {
+    it('narrows a cell editor list to the row it belongs to', async () => {
         const {container} = render(
             <TableWidget
                 {...mkProps({
@@ -664,9 +667,12 @@ describe('TableWidget', () => {
         );
         expect(items).toContain('100 m Sprint');
         expect(items).not.toContain('200 m Butterfly');
+        // Opening the cell editor leaves PrimeReact's overlay work queued; let it land inside
+        // `act()` instead of after the test.
+        await flushEffects();
     });
 
-    it('narrows a cell editor list through a parent declared at the field path', () => {
+    it('narrows a cell editor list through a parent declared at the field path', async () => {
         const {container} = render(
             <TableWidget
                 {...mkProps({
@@ -707,6 +713,7 @@ describe('TableWidget', () => {
         );
         expect(items).toContain('100 m Sprint');
         expect(items).not.toContain('200 m Butterfly');
+        await flushEffects();
     });
 
     it('narrows the cell list of a row that is being added, once its sibling is picked', () => {

@@ -10,8 +10,8 @@
  * seeds are in the database (`meta/db/bg-coreLabelSeed.yaml`,
  * `bg-coreTranslationSeed.yaml`), or the committed pictures are English.
  */
-import {expect, test} from '@feasibleone/blong-browser/playwright';
 import {openPages} from '@feasibleone/blong-browser/playwright/pages';
+import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
 import {BG_MODELS_SEED as SEED} from './bgModels.seed.js';
 
 /**
@@ -19,6 +19,10 @@ import {BG_MODELS_SEED as SEED} from './bgModels.seed.js';
  * cannot answer become empty seed lines, which a translator then fills. The seed
  * is declared in `playwright.config.ts` as well — the runner reads it there, and a
  * `test.use()` option never reaches the runner (`F-607`).
+ *
+ * The shared session serves this file like any other: it re-boots its context when the
+ * language differs from the standing one, and the collector is reset at the start of
+ * each test, so a report names the keys *that* test rendered.
  */
 test.use({
     blongLanguage: 'bg',
@@ -83,11 +87,13 @@ openPages(test, expect, {
     /**
      * Six pages per test.
      *
-     * A test's largest cost is its boot — a fresh context fetches the app, draws the login
-     * screen and signs in before the first click, ten seconds on a CI runner — so one page
-     * per test spent 23 boots photographing 23 tables, and the file 46 boots for a suite of
-     * pictures (`@@D-748`). Each page is still captured under its own baseline, and the tab
-     * is closed again between them, so no picture changed.
+     * Grouping was introduced when a test's largest cost was its boot — a fresh context
+     * fetched the app, drew the login screen and signed in before the first click, ten
+     * seconds on a CI runner — so one page per test spent 23 boots photographing 23
+     * tables (`@@D-748`). The session is shared now, so these groups pay no boot at all;
+     * they stay because a group is one tab at a time in one test, which is a clearer
+     * failure than 22 tests that each say nothing about the other 21. Each page is still
+     * captured under its own baseline, and the tab is closed again between them.
      */
     groupSize: 6,
     methods: models.map(object => ({

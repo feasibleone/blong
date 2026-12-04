@@ -1,10 +1,8 @@
-import {
-    createCipheriv,
-    createDecipheriv,
-    createHash,
-    randomBytes,
-    randomFillSync,
-} from 'node:crypto';
+// A namespace import, not named bindings: this module is reachable from a browser build through
+// `blong-config`, and Vite destructures a named import of an externalized builtin *at module load* —
+// which throws before any code that would use it runs. The members are touched inside the functions
+// below, which only a process holding a master key calls (`@@F-917`).
+import * as nodeCrypto from 'node:crypto';
 
 import {parseDocument, type Document} from 'yaml';
 
@@ -100,10 +98,10 @@ export const masterKeyFrom = (env: Record<string, string | undefined> = process.
 };
 
 /** A new master key: 32 random bytes, hex. Written once and never rotated by a later run. */
-export const masterKeyGenerate = (): string => randomBytes(32).toString('hex');
+export const masterKeyGenerate = (): string => nodeCrypto.randomBytes(32).toString('hex');
 
 /** A random value — a password, a token — of the given byte length, hex. */
-export const secretRandom = (bytes = 32): string => randomBytes(bytes).toString('hex');
+export const secretRandom = (bytes = 32): string => nodeCrypto.randomBytes(bytes).toString('hex');
 
 /**
  * The pair alone, for a caller that seals or opens one value and has no template to render.
@@ -128,7 +126,11 @@ export const secretEncrypt = (key: string, plaintext: string): string =>
  */
 export const secretFingerprint = (key: string): string => {
     if (!KEY.test(key)) throw new Error(`${MASTER_KEY_ENV} is not 64 hex characters (32 bytes)`);
-    return createHash('sha256').update(Buffer.from(key, 'hex')).digest('hex').slice(0, 8);
+    return nodeCrypto
+        .createHash('sha256')
+        .update(Buffer.from(key, 'hex'))
+        .digest('hex')
+        .slice(0, 8);
 };
 
 /**
@@ -140,8 +142,8 @@ export const secretFingerprint = (key: string): string => {
  */
 export const secretSealEnvelope = (key: string, plaintext: string): string => {
     const fingerprint = secretFingerprint(key);
-    const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'hex'), iv);
+    const iv = nodeCrypto.randomBytes(12);
+    const cipher = nodeCrypto.createCipheriv('aes-256-gcm', Buffer.from(key, 'hex'), iv);
     const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     return [
         'v1',
@@ -180,7 +182,7 @@ export const secretOpenEnvelope = (key: string, envelope: string): string => {
         );
     }
     try {
-        const decipher = createDecipheriv(
+        const decipher = nodeCrypto.createDecipheriv(
             'aes-256-gcm',
             Buffer.from(key, 'hex'),
             Buffer.from(iv, 'hex'),
@@ -228,8 +230,8 @@ export const secretRenderContext = (key: string): ISecretRenderContext => {
     const raw = Buffer.from(key, 'hex');
     // Born once: the iv the cipher is created with, and the buffer its random prefix is drawn into.
     const prefix = Buffer.alloc(BLOCK);
-    const cipher = createCipheriv('aes-256-cbc', raw, randomBytes(BLOCK));
-    const decipher = createDecipheriv('aes-256-cbc', raw, Buffer.alloc(BLOCK));
+    const cipher = nodeCrypto.createCipheriv('aes-256-cbc', raw, nodeCrypto.randomBytes(BLOCK));
+    const decipher = nodeCrypto.createDecipheriv('aes-256-cbc', raw, Buffer.alloc(BLOCK));
     // The form pads with spaces, so the cipher must not look for a padding block of its own. With it
     // off, `update` answers every block it is given and `final()` is never called — which is what
     // lets one instance serve every value, in and out.
@@ -240,7 +242,7 @@ export const secretRenderContext = (key: string): ISecretRenderContext => {
             const rest = body.length % BLOCK;
             // Redrawn each call rather than the one buffer being reused as-is: the prefix is what
             // makes two seals of one plaintext differ.
-            randomFillSync(prefix);
+            nodeCrypto.randomFillSync(prefix);
             return Buffer.concat([
                 cipher.update(prefix),
                 cipher.update(

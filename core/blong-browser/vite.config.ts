@@ -14,8 +14,8 @@ export default defineConfig({
     build: {
         lib: {
             entry: {
-                'blong-browser': resolve(__dirname, 'src/index.ts'),
-                storybook: resolve(__dirname, 'src/storybook.ts'),
+                'blong-browser': resolve(import.meta.dirname, 'src/index.ts'),
+                storybook: resolve(import.meta.dirname, 'src/storybook.ts'),
             },
             formats: ['es'],
         },
@@ -47,7 +47,7 @@ export default defineConfig({
     },
     resolve: {
         alias: {
-            '@': resolve(__dirname, 'src'),
+            '@': resolve(import.meta.dirname, 'src'),
         },
     },
 });

@@ -299,51 +299,56 @@ test.describe('Party user profile', () => {
      *
      * A `.png` declared `image/jpeg` is the cheapest refusal to reach from a browser: the extension is
      * known, the type is a real one, and the pair is not a pair (`blob.contentTypeMismatch`).
+     *
+     * In its own `describe` because the refusal is this test's subject and the browser reports it —
+     * the 415 on `blob/upload/prepare` — so the expectation belongs to the test that provokes it,
+     * not to the file (`@@D-1093`).
      */
-    test('refuses a file the store will not keep, and leaves nothing behind', async ({
-        page,
-        portal,
-    }) => {
-        test.setTimeout(120_000);
+    test.describe('a file the store will not keep', () => {
+        test.use({blongExpectedBrowserErrors: ['rpc/blob/upload/prepare']});
 
-        await expect(portal.page.locator('.blong-portal-menubar')).toBeVisible();
-        await storePhoto(page, null);
-        await page.reload();
-        await expect(portal.page.locator('.blong-portal-menubar')).toBeVisible();
+        test('is refused, and leaves nothing behind', async ({page, portal}) => {
+            test.setTimeout(120_000);
 
-        await page.locator('.blong-account-menu__avatar').click();
-        await page
-            .locator('.blong-account-menu__menu .p-menuitem-link', {hasText: 'Profile'})
-            .click();
-        const profile = page.locator('.access-profile');
-        await expect(profile).toBeVisible();
+            await expect(portal.page.locator('.blong-portal-menubar')).toBeVisible();
+            await storePhoto(page, null);
+            await page.reload();
+            await expect(portal.page.locator('.blong-portal-menubar')).toBeVisible();
 
-        const box = profile.locator('.access-profile__avatar .blong-blob-image-edit');
-        await box.getByRole('button', {name: 'Change photograph'}).click();
-        const dialog = page.locator('.p-dialog').filter({hasText: 'Photograph'});
-        await expect(dialog).toBeVisible();
-        await dialog.locator('input[type="file"]').setInputFiles({
-            name: 'refused.png',
-            mimeType: 'image/jpeg',
-            buffer: TINY_PNG,
+            await page.locator('.blong-account-menu__avatar').click();
+            await page
+                .locator('.blong-account-menu__menu .p-menuitem-link', {hasText: 'Profile'})
+                .click();
+            const profile = page.locator('.access-profile');
+            await expect(profile).toBeVisible();
+
+            const box = profile.locator('.access-profile__avatar .blong-blob-image-edit');
+            await box.getByRole('button', {name: 'Change photograph'}).click();
+            const dialog = page.locator('.p-dialog').filter({hasText: 'Photograph'});
+            await expect(dialog).toBeVisible();
+            await dialog.locator('input[type="file"]').setInputFiles({
+                name: 'refused.png',
+                mimeType: 'image/jpeg',
+                buffer: TINY_PNG,
+            });
+
+            // The dialog says so where the person is looking, and the box keeps the initials it had.
+            await expect(dialog.locator('.blong-blob-image-dialog__failure')).toBeVisible({
+                timeout: 30_000,
+            });
+            await expect(box.locator('img')).toHaveCount(0);
+            await dialog
+                .locator('.blong-blob-image-dialog__footer')
+                .getByRole('button', {name: 'Close'})
+                .click();
+            await expect(dialog).toBeHidden();
+
+            // Nothing reached the store under that name.
+            const kept = await blobRecords(page, 'party');
+            expect(kept.map(record => record.originalFilename)).not.toContain('refused.png');
+
+            // And the person still has no photograph.
+            expect(await storedPhoto(page)).toBeNull();
         });
-
-        // The dialog says so where the person is looking, and the box keeps the initials it had.
-        await expect(dialog.locator('.blong-blob-image-dialog__failure')).toBeVisible({
-            timeout: 30_000,
-        });
-        await expect(box.locator('img')).toHaveCount(0);
-        await dialog
-            .locator('.blong-blob-image-dialog__footer')
-            .getByRole('button', {name: 'Close'})
-            .click();
-        await expect(dialog).toBeHidden();
-
-        // Nothing reached the store under that name.
-        const kept = await blobRecords(page, 'party');
-        expect(kept.map(record => record.originalFilename)).not.toContain('refused.png');
-
-        // And the person still has no photograph.
-        expect(await storedPhoto(page)).toBeNull();
     });
 });

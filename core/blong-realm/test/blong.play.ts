@@ -253,13 +253,18 @@ test('every run of a kind is drawn together', async ({portal}) => {
 // calling `portal.login` again looks for a login form a logged-in portal no longer
 // shows — which is what a first attempt at this test did.
 test.describe('a role without the capability', () => {
-    // The refusal is this spec's subject, so the line the browser reports for the
-    // direct call below are declared expected: it stays in `portal.browserErrors`
-    // without being echoed as if it were news.
+    // The refusal is this spec's subject, so the lines the browser reports for the
+    // direct call below are declared expected: they stay in `portal.browserErrors`
+    // without being echoed as if they were news.
+    //
+    // Two lines, because the browser reports a refused call twice: the handler proxy's
+    // own `[blong] … failed` message, and the network line for the 403 that carried it —
+    // and the network line names no error type, only the URL. Declaring only the first
+    // left the second in every run's log (`@@D-1093`).
     test.use({
         blongUsername: 'testViewer',
         blongPassword: 'testPassword',
-        blongExpectedBrowserErrors: ['Authorization denied'],
+        blongExpectedBrowserErrors: ['Authorization denied', 'rpc/blong/flow/find'],
     });
 
     test('is not offered, and is refused when called', async ({portal}) => {

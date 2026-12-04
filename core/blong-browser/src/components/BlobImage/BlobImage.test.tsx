@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {flushEffects, render, screen, waitFor} from '../../test/render.js';
+import {act, flushEffects, render, screen, waitFor} from '../../test/render.js';
 import {BlobImage} from './BlobImage.js';
 
 /**
@@ -120,7 +120,9 @@ describe('BlobImage', () => {
             },
         );
         const image = await screen.findByTestId('picture');
-        image.dispatchEvent(new Event('error'));
+        // The fallback is a state update on the handler the event calls: firing outside `act()`
+        // leaves React reporting the update instead of the assert seeing it.
+        act(() => image.dispatchEvent(new Event('error')));
         await waitFor(() => {
             expect(screen.getByTestId('picture').tagName).toBe('SPAN');
         });

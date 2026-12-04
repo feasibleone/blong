@@ -36,9 +36,12 @@ export default defineConfig({
     },
     resolve: {
         alias: {
-            '@': resolve(__dirname, 'src'),
+            // `import.meta.dirname` rather than `__dirname`: the config is loaded by
+            // Vite, whose default config loader is becoming the native one, and the
+            // CJS globals that loader does not provide were a warning on every run.
+            '@': resolve(import.meta.dirname, 'src'),
             // The blob contract, from source — the same file the browser build aliases.
-            '@feasibleone/blong/blob': resolve(__dirname, '../blong/blob.ts'),
+            '@feasibleone/blong/blob': resolve(import.meta.dirname, '../blong/blob.ts'),
         },
     },
 });

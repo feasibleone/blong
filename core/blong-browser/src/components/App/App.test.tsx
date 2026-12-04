@@ -92,11 +92,30 @@ describe('App', () => {
         it('leaves the page up when the issue fails', async () => {
             // A cookie that never arrived breaks the pictures; a page that does not paint breaks the
             // session it was going to vouch for.
-            const dispatch = scopeDispatch('reject');
-            const {container} = tlRender(<App handlerProxy={makeHandlerProxy(dispatch)} />);
-            await flushEffects();
-            expect(issued(dispatch)).toBe(1);
-            expect(container.querySelector('.blong-portal')).toBeInTheDocument();
+            //
+            // The failure is this test's subject, and an undeclared failure is logged twice by the
+            // app — the handler proxy names the call, the store names the dialog — so the console is
+            // captured and the lines are asserted instead of printed.
+            const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            try {
+                const dispatch = scopeDispatch('reject');
+                const {container} = tlRender(<App handlerProxy={makeHandlerProxy(dispatch)} />);
+                await flushEffects();
+                expect(issued(dispatch)).toBe(1);
+                expect(container.querySelector('.blong-portal')).toBeInTheDocument();
+                expect(logged, 'the failed issue is named').toHaveBeenCalledWith(
+                    expect.stringContaining('[blong] blob.scope.issue failed'),
+                    expect.anything(),
+                );
+                expect(logged, 'the dialog it raised is named too').toHaveBeenCalledWith(
+                    expect.stringContaining('[blong] error dialog'),
+                    expect.anything(),
+                    expect.anything(),
+                    expect.anything(),
+                );
+            } finally {
+                logged.mockRestore();
+            }
         });
     });
 

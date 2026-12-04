@@ -15,11 +15,14 @@ import {expect, test} from '@feasibleone/blong-browser/playwright';
  * not a mechanism.
  */
 test.use({
-    // The first spec below provokes these two lines on purpose and then asserts they
-    // were collected. Declaring them keeps them out of the run's log; the failure path
-    // of the second spec — a page error — is deliberately *not* declared, because
-    // printing it is that spec's whole point.
-    blongExpectedBrowserErrors: ['[test] deliberate console error', 'unreachable-probe'],
+    // Both specs below provoke their messages on purpose and assert they were collected.
+    // Declaring them keeps them out of the run's log — including the page error, whose
+    // evidence is the failure message asserted below rather than a printed line.
+    blongExpectedBrowserErrors: [
+        '[test] deliberate console error',
+        'unreachable-probe',
+        '[test] deliberate page error',
+    ],
 });
 
 test('browser errors are collected with enough context to place them', async ({portal}) => {
@@ -53,5 +56,22 @@ test('a page that throws fails the test, and says why in the output', async ({po
     // This wait aborts as soon as the page throws, rather than waiting out its
     // timeout: an uncaught exception means every element that follows is missing
     // for the same reason, and saying that once beats saying it once per element.
-    await portal.waitForTableData();
+    //
+    // The rejection is caught so the reason it carries is stated here, in the file
+    // that is about the reason. What this spec makes red is the teardown: a page that
+    // threw must fail the test, and `test.fail` above turns the fixture's own failure
+    // into an unexpected pass if that ever stops happening. A regression in the wait —
+    // it timing out instead of naming the throw — leaves the run green, because an
+    // expected failure is still a failure; the assertion is there so a reader of the
+    // trace sees which half broke.
+    const failure = await portal.waitForTableData().then(
+        () => undefined,
+        (error: Error) => error,
+    );
+    expect(failure?.message, 'the wait fails on the page error, not on a timeout').toContain(
+        '[test] deliberate page error',
+    );
+    expect(failure?.message, 'the failure carries what the browser collected').toContain(
+        '[browser errors]',
+    );
 });

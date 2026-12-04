@@ -279,9 +279,11 @@ jobs:
             # `extractor-metadata.json` — and costs two seconds; the second one, after the build,
             # is what puts the fresh `dist` trees in it (@@D-830).
             - name: Deploy the scenario, to read what it carries
+              env:
+                  SCENARIO: ${{ matrix.scenario }}
               run: |
                   node common/scripts/install-run-rush.js deploy \
-                      --scenario ${{ matrix.scenario }} \
+                      --scenario "$SCENARIO" \
                       --target-folder "$RUNNER_TEMP/deploy" \
                       --overwrite
 
@@ -301,9 +303,11 @@ jobs:
                   node common/scripts/install-run-rush.js build "${args[@]}"
 
             - name: Deploy the scenario
+              env:
+                  SCENARIO: ${{ matrix.scenario }}
               run: |
                   node common/scripts/install-run-rush.js deploy \
-                      --scenario ${{ matrix.scenario }} \
+                      --scenario "$SCENARIO" \
                       --target-folder "$RUNNER_TEMP/deploy" \
                       --overwrite
 
@@ -323,9 +327,11 @@ jobs:
             - name: Attach it to the release
               env:
                   GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ needs.resolve.outputs.tag }}
+                  ARTIFACT: ${{ matrix.artifact }}
               run: |
-                  gh release upload "${{ needs.resolve.outputs.tag }}" \
-                      "$RUNNER_TEMP/${{ matrix.artifact }}" \
+                  gh release upload "$TAG" \
+                      "$RUNNER_TEMP/$ARTIFACT" \
                       --clobber
 
             # The operator's gateway is the only door this workflow opens, and the deployment's own
@@ -346,6 +352,7 @@ jobs:
                   ARTIFACT_DIGEST: ${{ steps.zip.outputs.digest }}
                   FRAMEWORK_IMAGE: ${{ needs.resolve.outputs.framework_image }}
                   FRAMEWORK_VERSION: ${{ needs.resolve.outputs.framework_version }}
+                  ALIAS: ${{ matrix.alias }}
               run: |
                   set -euo pipefail
                   if [ -z "$DEPLOY_ENDPOINT" ] || [ -z "$DEPLOY_TOKEN" ]; then
@@ -362,7 +369,7 @@ jobs:
                   # `jq -n --arg`, never a shell-interpolated body: a token or an URL with a quote
                   # in it must not be able to change the JSON.
                   body=$(jq -n \
-                      --arg id "deploy-${GITHUB_RUN_ID}-${{ matrix.alias }}" \
+                      --arg id "deploy-${GITHUB_RUN_ID}-${ALIAS}" \
                       --arg token "$DEPLOY_TOKEN" \
                       --arg suite "$SUITE" \
                       --arg namespace "$NAMESPACE" \
@@ -448,6 +455,7 @@ jobs:
                   NAMESPACE: ${{ matrix.namespace }}
                   VERSION: ${{ steps.converge.outputs.version }}
                   DEPLOY_TIMEOUT: ${{ vars.DEPLOY_TIMEOUT || '900' }}
+                  ALIAS: ${{ matrix.alias }}
               run: |
                   set -uo pipefail
                   if [ -z "$DEPLOY_ENDPOINT" ] || [ -z "$DEPLOY_TOKEN" ]; then
@@ -462,7 +470,7 @@ jobs:
                   deadline=$((SECONDS + DEPLOY_TIMEOUT))
                   while :; do
                       body=$(jq -n \
-                          --arg id "status-${GITHUB_RUN_ID}-${{ matrix.alias }}" \
+                          --arg id "status-${GITHUB_RUN_ID}-${ALIAS}" \
                           --arg token "$DEPLOY_TOKEN" \
                           --arg suite "$SUITE" \
                           --arg namespace "$NAMESPACE" \
@@ -610,9 +618,11 @@ jobs:
             # lists the projects the operator scenario ships — and costs a second; the second one,
             # after the build, is what puts the fresh `dist` trees in it (@@D-830).
             - name: Deploy the operator scenario, to read what it carries
+              env:
+                  SCENARIO: ${{ steps.record.outputs.scenario }}
               run: |
                   node common/scripts/install-run-rush.js deploy \
-                      --scenario ${{ steps.record.outputs.scenario }} \
+                      --scenario "$SCENARIO" \
                       --target-folder "$RUNNER_TEMP/deploy-operator" \
                       --overwrite
 
@@ -631,9 +641,11 @@ jobs:
                   node common/scripts/install-run-rush.js build "${args[@]}"
 
             - name: Deploy the operator scenario
+              env:
+                  SCENARIO: ${{ steps.record.outputs.scenario }}
               run: |
                   node common/scripts/install-run-rush.js deploy \
-                      --scenario ${{ steps.record.outputs.scenario }} \
+                      --scenario "$SCENARIO" \
                       --target-folder "$RUNNER_TEMP/deploy-operator" \
                       --overwrite
 
@@ -664,11 +676,14 @@ jobs:
             - name: Attach them to the release
               env:
                   GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ needs.resolve.outputs.tag }}
+                  VERSIONED_NAME: ${{ steps.record.outputs.versioned }}
+                  ALIAS_NAME: ${{ steps.record.outputs.alias }}
               run: |
-                  gh release upload "${{ needs.resolve.outputs.tag }}" \
-                      "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}" \
-                      "$RUNNER_TEMP/${{ steps.record.outputs.versioned }}.sha256" \
-                      "$RUNNER_TEMP/${{ steps.record.outputs.alias }}" \
+                  gh release upload "$TAG" \
+                      "$RUNNER_TEMP/$VERSIONED_NAME" \
+                      "$RUNNER_TEMP/$VERSIONED_NAME.sha256" \
+                      "$RUNNER_TEMP/$ALIAS_NAME" \
                       --clobber
 
             # The operator is the only writer of Deployments, and the runner has no cluster access,

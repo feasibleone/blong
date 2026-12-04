@@ -53,7 +53,7 @@ open (31)
 - `F-912` · core/blong-browser — A story's play function reads an empty canvas before the decorator
   mounts
 
-resolved (33)
+resolved (34)
 
 - `F-086` · core/blong-browser — `?inline` CSS is denied under Vitest but loads in the real app
 - `F-087` · core/blong-browser — Model pages never populated their pivot-table dropdowns
@@ -96,6 +96,7 @@ resolved (33)
 - `F-694` · core/blong-browser — A menu chain opened without a wait leaves the leaf hidden
 - `F-695` · core/blong-browser — A menu group id comes from the renderer, never from the method
 - `F-864` · core/blong-browser — A repeated font-face is added, not replaced
+- `F-916` · core/blong-browser — The app cannot boot locally: node:crypto from blong-lib/secret.ts
 
 <!-- /memory:index -->
 
@@ -1069,3 +1070,25 @@ header it serves it with, not the dev page.
 
 Worked around by stripping the vendor faces at build time and by moving the guard onto the CSS
 object model, which no longer depends on the page being served with a policy; recorded as @@D-1033.
+
+### F-916 — The app cannot boot locally: node:crypto from blong-lib/secret.ts
+
+> _2026-12-04 · core/blong-browser · resolved_
+
+No Playwright run works in this working tree, and it is not the change under test. The app fails at
+boot in the browser with 'Module node:crypto has been externalized for browser compatibility' at
+`core/blong-lib/secret.ts`, and the same graph makes `core/blong-browser/src/browserBundle.test.ts`
+fail with 'crypto <- core/blong-lib/ secret.ts' against an allow-list that permits crypto only from
+`ut-function.cbc` and `blong-mle/src/crypto.ts`. Both reproduce with `vite.config.ts` and
+`vitest.config.ts` restored from HEAD, so the tree is red independently of any browser edit, while
+CI run #742 of `Build` was green on the same commit. The hypothesis is a local install that predates
+a resolution change — `core/blong-lib` exports its sources, so nothing hides the module from Vite —
+and a fresh `rush install` (or `rush rebuild`) is the first thing to try. Until it is fixed, a
+browser or fixture change cannot be verified locally at all: the honest report is "typechecked and
+linted, first execution is in CI", which is what this session had to say about the shared-session
+change.
+
+Resolved elsewhere on 2026-12-04: blong-lib/secret.ts now imports node:crypto as a namespace, so
+Vite no longer destructures an externalized builtin at module load; the app boots,
+browserBundle.test.ts is green and this session ran sport, gateway, realm and party specs locally.
+The 'rush install' hypothesis was wrong — the fault was the named import.

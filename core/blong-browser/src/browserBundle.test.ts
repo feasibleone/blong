@@ -100,8 +100,11 @@ const ALLOWED_BUILTINS: Record<string, {importers: RegExp[]; reason: string}> = 
         reason: 'invariants in the layer registry and in the EIP chain',
     },
     crypto: {
-        importers: [/\/ut-function\.cbc\/index\.js$/, /\/blong-mle\/src\/crypto\.ts$/],
-        reason: 'the cbc helper and the MLE codec choose an implementation at runtime',
+        importers: [/\/blong-lib\/secret\.ts$/, /\/blong-mle\/src\/crypto\.ts$/],
+        reason:
+            'the sealed-value pair and the MLE codec: both are shared through modules the browser ' +
+            'bundles (`blong-config`, a codec) and each touches the builtin only inside a function ' +
+            'a browser never calls — `secret.ts` imports it as a namespace for exactly that reason',
     },
     events: {
         importers: [/\/blong-chain\/index\.ts$/],
