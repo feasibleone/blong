@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.5](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.4...blong-kustomize-v0.14.5) (2026-12-04)
+
+
+### Bug Fixes
+
+* migration job missing master key ([d03d7c4](https://github.com/feasibleone/blong/commit/d03d7c4017859289361ae9d68a46036ee81115f8))
+
 ## [0.14.4](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.3...blong-kustomize-v0.14.4) (2026-12-04)
 
 
