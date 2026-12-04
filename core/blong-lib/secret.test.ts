@@ -12,13 +12,18 @@ import {
     sealedPaths,
     secretDecrypt,
     secretEncrypt,
+    secretEnvelopeExpression,
     secretExpression,
+    secretFingerprint,
     secretIsSealed,
+    secretOpenEnvelope,
     secretRandom,
     secretSeal,
+    secretSealEnvelope,
 } from './secret.ts';
 
 const key = 'a'.repeat(64);
+const otherKey = 'b'.repeat(64);
 
 /** The message of a refusal: `t.throws` here cannot take the pattern, so the text is matched. */
 const refusal = (fn: () => unknown): string => {
@@ -48,34 +53,124 @@ await test('the master key is 32 bytes of hex, and a wrong one is refused', asyn
     t.equal(secretRandom(16).length, 32, 'a random value is hex of the bytes it was asked for');
 });
 
-await test('a sealed value is hex ciphertext in the expression the renderer resolves', async t => {
+await test('a sealed value is an authenticated envelope the renderer opens', async t => {
     const sealed = secretSeal(key, 'pass word');
     t.ok(secretIsSealed(sealed), 'the file form is recognised');
     // The renderer is what resolves it at load; its only part in the form is the expression, so the
-    // pair it is given is what this checks against (`renderAll(`${sealed}`, {...cbc(key)})`).
+    // envelope it wraps is what this checks.
+    const opened = /\$\{open\('(v1\.[^']*)'\)\}$/.exec(sealed);
+    t.ok(opened, 'the expression names `open` and holds a v1 envelope');
+    const envelope = opened?.[1] ?? '';
+    t.equal(secretOpenEnvelope(key, envelope), 'pass word', 'and the envelope opens to the value');
     t.equal(
-        cipherPair(key).decrypt(sealed.slice("${decrypt('".length, -2)),
-        'pass word',
-        'and the cipher resolves the value it wraps',
+        envelope.split('.')[1],
+        secretFingerprint(key),
+        'the envelope says which key sealed it, in the clear',
     );
     // Both forms are read: the expression a file holds and the bare ciphertext somebody pastes.
     t.equal(
         secretDecrypt(key, secretEncrypt(key, 's3cr3t')),
         's3cr3t',
-        'a bare ciphertext decrypts',
+        'a bare legacy ciphertext still decrypts',
     );
-    t.equal(secretDecrypt(key, sealed), 'pass word', 'and so does the expression');
-    // Two encryptions of one plaintext differ by design (a fresh IV each time), so the expression is
-    // checked against the ciphertext it was given rather than against a second seal.
-    const ciphertext = secretEncrypt(key, 'x');
+    t.equal(secretDecrypt(key, sealed), 'pass word', 'and so does the envelope expression');
+    t.equal(secretDecrypt(key, secretSealEnvelope(key, 'bare')), 'bare', 'and a bare envelope');
+    const legacy = `\${decrypt('${secretEncrypt(key, 'old')}')}`;
+    t.ok(secretIsSealed(legacy), 'the legacy expression is still recognised as sealed');
+    t.equal(secretDecrypt(key, legacy), 'old', 'and still opens — files in the field hold it');
     t.equal(
-        secretExpression(ciphertext),
-        `\${decrypt('${ciphertext}')}`,
-        'the expression is the ciphertext in the call the renderer resolves',
+        cipherPair(key).decrypt(secretEncrypt(key, 'old')),
+        'old',
+        'the CBC pair the renderer spreads still opens that expression at load',
+    );
+    // Two seals of one plaintext differ by design (a fresh nonce each time), so the expression is
+    // checked against the envelope it was given rather than against a second seal.
+    const bare = secretSealEnvelope(key, 'x');
+    t.equal(
+        secretEnvelopeExpression(bare),
+        `\${open('${bare}')}`,
+        'the expression is the envelope in the call the renderer resolves',
+    );
+    t.equal(
+        secretExpression(secretEncrypt(key, 'x')).startsWith("${decrypt('"),
+        true,
+        'the legacy expression is still available for a value written by an older tool',
     );
     const sealedOnce = secretSeal(key, 'x');
-    t.ok(secretIsSealed(sealedOnce), 'and sealing wraps the ciphertext in that call');
+    t.ok(secretIsSealed(sealedOnce), 'and sealing wraps the envelope in that call');
     t.equal(secretDecrypt(key, sealedOnce), 'x', 'which decrypts back');
+});
+
+await test('a value written by the package this cipher replaced still opens', async t => {
+    // Captured from `ut-function.cbc` before it was removed: the form is not standard, so these are
+    // the values a file in the field holds, and opening them is the whole point of reproducing its
+    // layout. Each was sealed with `key` above.
+    t.equal(
+        cipherPair(key).decrypt('9df6fba54ec2534ce8f95ce3d31153a4720b21774eff1f856fc11e78f73bceb9'),
+        'pass word',
+        'a padded plaintext opens',
+    );
+    t.equal(
+        cipherPair(key).decrypt('ee00ff7a2a37e8d301bd22f773a60938f4b1da2225fc55450663b3971bc764fd'),
+        '1234567890abcdef',
+        'and one that needed no padding',
+    );
+    t.equal(cipherPair(key).decrypt('9a9850ba3c40c0feb2fca130fe3afdb5'), '', 'and an empty one');
+    // `blong-login` wraps this ciphertext in base64 and hands the bytes back on the next request, so
+    // the Buffer spelling is a real input and not a convenience.
+    const token = cipherPair(key).encrypt('{"refresh":1}').toString('base64');
+    t.equal(
+        cipherPair(key).decrypt(Buffer.from(token, 'base64')),
+        '{"refresh":1}',
+        'and a Buffer, in and out of base64',
+    );
+    // What makes that work, and what keeps a value this module writes readable by the old package: a
+    // 16-byte prefix before the plaintext, and a space pad to a whole number of 16-byte blocks.
+    t.equal(
+        cipherPair(key).encrypt('1234567890abcdef').length,
+        32,
+        'a plaintext of one block writes two: the prefix and itself',
+    );
+    t.equal(
+        cipherPair(key).encrypt('a').length,
+        32,
+        'and a short one is padded up to the same two',
+    );
+    t.throws(
+        () => cipherPair(key).decrypt('9df6fba5'),
+        /not a whole number of cipher blocks/,
+        'a ciphertext that is not whole blocks is refused, not half-read',
+    );
+});
+
+await test('the envelope refuses another key, a change, and a version it cannot read', async t => {
+    const sealed = secretSealEnvelope(key, 'token');
+    t.match(
+        refusal(() => secretOpenEnvelope(otherKey, sealed)),
+        new RegExp(
+            `sealed with key ${secretFingerprint(key)}, and the key in hand is ${secretFingerprint(otherKey)}`,
+        ),
+        'a wrong key names both fingerprints rather than returning rubbish',
+    );
+    const [version, fingerprint, iv, tag, ciphertext] = sealed.split('.');
+    const flipped = `${ciphertext.slice(0, -1)}${ciphertext.endsWith('0') ? '1' : '0'}`;
+    const changed = [version, fingerprint, iv, tag, flipped].join('.');
+    t.not(changed, sealed, 'the change is real, whatever the last digit happened to be');
+    t.match(
+        refusal(() => secretOpenEnvelope(key, changed)),
+        /did not authenticate/,
+        'a changed ciphertext fails the tag instead of opening',
+    );
+    t.match(
+        refusal(() => secretOpenEnvelope(key, sealed.replace('v1.', 'v2.'))),
+        /speaks 'v1'/,
+        'an envelope from a newer writer is refused with the version it names',
+    );
+    t.match(
+        refusal(() => secretOpenEnvelope(key, secretEncrypt(key, 'legacy'))),
+        /v1\.<key>\.<iv>\.<tag>\.<ciphertext>/,
+        'and a legacy ciphertext is not mistaken for an envelope',
+    );
 });
 
 await test('base64 is refused because cbc would answer an empty string', async t => {
@@ -158,6 +253,22 @@ await test('a value is sealed when it asks, or when its name says so', async t =
     const empty = sealMarked('a:\n  password: ""\n', key);
     t.same(empty.missing, ['a.password'], 'an empty value is reported');
     t.equal(empty.text.includes('decrypt'), false, 'and nothing is written for it');
+});
+
+await test('a template this tool did not write is reported, not sealed inside itself', async t => {
+    const yaml = [
+        'a:',
+        '  password: ${env.DB_PASSWORD}',
+        `  token: ${secretSeal(key, 'one')}`,
+        '',
+    ].join('\n');
+    const marked = sealMarked(yaml, key);
+    t.same(marked.templated, ['a.password'], 'a foreign template is reported, not encrypted');
+    t.equal(marked.text, yaml, 'and the file is left exactly as it was');
+    const sealed = sealYaml(yaml, ['a.password', 'a.token'], key);
+    t.same(sealed.templated, ['a.password'], 'a named path that is a template is reported too');
+    t.same(sealed.already, ['a.token'], 'while the envelope already in the file is left alone');
+    t.equal(sealed.text, yaml, 'so nothing is written');
 });
 
 await test('a reader can list what a file hides without opening it', async t => {

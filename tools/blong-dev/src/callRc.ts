@@ -27,17 +27,19 @@
  * server nor a routable method falls back to `default.server`, then to `target`, then to the one
  * server the file declares.
  *
- * A credential may be sealed: the value is `${decrypt('<hex>')}` and the plaintext is only there when
- * `BLONG_MASTER_KEY` is set, exactly as the loader renders an rc file for a deployment
- * (`@@doc:patterns/configuration#the-master-key`). The file is read with `yaml` rather than through
- * `@feasibleone/blong-config` because that package depends on this one — importing it would close a
- * build cycle (`@@D-1077`) — so the two lines of rendering it needs (`cbc` and the sealed form) live
- * here, and a sealed value without the key is an error rather than a literal that fails at the
- * gateway later.
+ * A credential may be sealed in either form `blong-kustomize secret seal` has written — the
+ * authenticated envelope `${open('v1.…')}` and, before it, `${decrypt('<hex>')}` — and the plaintext
+ * is only there when `BLONG_MASTER_KEY` is set, exactly as the loader renders an rc file for a
+ * deployment (`@@doc:patterns/configuration#the-master-key`). The file is read with `yaml` rather
+ * than through `@feasibleone/blong-config` because that package depends on this one — importing it
+ * would close a build cycle (`@@D-1077`) — and `@feasibleone/blong-lib`, which owns both forms,
+ * depends on this one too. So the readers live here, reproducing the library's layout (`@@D-1092`);
+ * the envelope is authenticated, so a copy that drifted would throw on the fingerprint or the tag
+ * rather than hand a credential over.
  */
+import {createDecipheriv, createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
-import cbc from 'ut-function.cbc';
 import {parse as parseYaml} from 'yaml';
 
 import {findUp} from './utils/findConfig.ts';
@@ -45,41 +47,115 @@ import {findUp} from './utils/findConfig.ts';
 /** The file name, found upward from the working directory. */
 export const CALL_RC = '.blong_callrc';
 
-/** A sealed value as `blong-kustomize secret seal` writes it. */
+/** The block size of `aes-256-cbc`, and the length of the random prefix the old form carries. */
+const BLOCK = 16;
+
+/** A sealed value as `blong-kustomize secret seal` wrote it before the envelope (`@@F-907`). */
 const SEALED = /^\$\{decrypt\('(.*)'\)\}$/;
+
+/** A sealed value in the authenticated form, wrapped in the expression the renderer resolves. */
+const AUTH_SEALED = /^\$\{open\('(v1\.[^']*)'\)\}$/;
+
+/** The envelope itself: version, sealing key's fingerprint, iv, tag, ciphertext. */
+const ENVELOPE = /^v1\.([0-9a-fA-F]{8})\.([0-9a-fA-F]{24})\.([0-9a-fA-F]{32})\.([0-9a-fA-F]*)$/;
+
+/** Whether a value is sealed, in either form, so a plain one is left alone. */
+const isSealed = (value: string): boolean => SEALED.test(value) || AUTH_SEALED.test(value);
 
 /** The key is 32 bytes written as 64 hex characters; anything else cannot open a value. */
 const MASTER_KEY = /^[0-9a-f]{64}$/i;
 
+/** The short fingerprint an envelope carries, and a refusal names. */
+const fingerprintOf = (key: string): string =>
+    createHash('sha256').update(Buffer.from(key, 'hex')).digest('hex').slice(0, 8);
+
+/**
+ * The reader a file is opened with: both forms, one key, one legacy cipher.
+ *
+ * The legacy layout is the old `ut-function.cbc` package's — a random 16-byte prefix, the plaintext
+ * padded with spaces to a 16-byte multiple, and a reader that discards the block the IV touches — and
+ * its decipher is built once for the file, as the old package built it once for the process. The
+ * envelope is AES-256-GCM with the sealing key's fingerprint in the clear, so opening it with another
+ * key names both rather than returning bytes; a ciphertext that was changed fails its tag.
+ */
+const sealedOpener = (key: string): ((value: string) => string) => {
+    const mine = fingerprintOf(key);
+    const decipher = createDecipheriv('aes-256-cbc', Buffer.from(key, 'hex'), Buffer.alloc(BLOCK));
+    // The old form pads with spaces, so the cipher must not look for a padding block of its own.
+    decipher.setAutoPadding(false);
+    return value => {
+        const authenticated = AUTH_SEALED.exec(value);
+        if (authenticated) {
+            const parsed = ENVELOPE.exec(authenticated[1]);
+            if (!parsed) {
+                throw new Error(
+                    'a sealed value is v1.<key>.<iv>.<tag>.<ciphertext>, all hex after the version',
+                );
+            }
+            const [, sealedWith, iv, tag, ciphertext] = parsed;
+            if (sealedWith !== mine) {
+                throw new Error(
+                    `sealed with key ${sealedWith}, and the key in hand is ${mine} — this is a ` +
+                        'different key, so it is refused rather than opened to rubbish',
+                );
+            }
+            const reader = createDecipheriv(
+                'aes-256-gcm',
+                Buffer.from(key, 'hex'),
+                Buffer.from(iv, 'hex'),
+            );
+            reader.setAuthTag(Buffer.from(tag, 'hex'));
+            try {
+                return Buffer.concat([
+                    reader.update(Buffer.from(ciphertext, 'hex')),
+                    reader.final(),
+                ]).toString('utf8');
+            } catch {
+                throw new Error(
+                    `the envelope sealed with key ${sealedWith} did not authenticate: it, or the ` +
+                        'value inside it, was changed after it was sealed',
+                );
+            }
+        }
+        const legacy = SEALED.exec(value);
+        if (!legacy) return value;
+        const raw = String(legacy[1]);
+        if (!/^[0-9a-f]+$/i.test(raw) || raw.length % (2 * BLOCK)) {
+            throw new Error('sealed with a value that is not hex ciphertext');
+        }
+        // The first block the stream answers is the iv's own; the plaintext starts after it.
+        return decipher.update(Buffer.from(raw, 'hex')).toString('utf8', BLOCK).trim();
+    };
+};
+
 /**
  * Replace every sealed value in the file with its plaintext.
  *
- * `decrypt` is undefined when no key is configured, which is what makes the failure a sentence
- * naming the path instead of a login rejected by a gateway for a credential that never existed.
+ * `open` is undefined when no key is configured, which is what makes the failure a sentence naming
+ * the path instead of a login rejected by a gateway for a credential that never existed.
  */
-function openSealed<T>(value: T, decrypt: ((hex: string) => string) | undefined, path: string): T {
+function openSealed<T>(value: T, open: ((sealed: string) => string) | undefined, path: string): T {
     if (typeof value === 'string') {
-        const match = SEALED.exec(value);
-        if (!match) return value;
-        if (!decrypt) {
+        if (!isSealed(value)) return value;
+        if (!open) {
             throw new Error(
                 `${path} is sealed and BLONG_MASTER_KEY is not set — export the key that sealed it, ` +
                     'or `blong-kustomize secret open --file .blong_callrc` to read it back',
             );
         }
-        const hex = String(match[1]);
-        if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 16) {
-            throw new Error(`${path} is sealed with a value that is not hex ciphertext`);
+        try {
+            return open(value) as T;
+        } catch (error) {
+            throw new Error(`${path}: ${(error as Error).message}`);
         }
-        return decrypt(hex) as T;
     }
     if (Array.isArray(value)) {
-        return value.map((item, index) => openSealed(item, decrypt, `${path}[${index}]`)) as T;
+        return value.map((item, index) => openSealed(item, open, `${path}[${index}]`)) as T;
     }
     if (value !== null && typeof value === 'object' && value.constructor === Object) {
         const result: Record<string, unknown> = {};
         for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-            result[key] = openSealed(item, decrypt, `${path}.${key}`);
+            result[key] = openSealed(item, open, `${path}.${key}`);
         }
         return result as T;
     }
@@ -159,8 +235,8 @@ export function loadCallRc(
             `BLONG_MASTER_KEY must be 64 hex characters (32 bytes) — ${path} cannot be opened with it`,
         );
     }
-    const decrypt = masterKey ? cbc(masterKey, true).decrypt : undefined;
-    return {path, config: openSealed(parsed ?? {}, decrypt, CALL_RC) as ICallRc};
+    const open = masterKey ? sealedOpener(masterKey) : undefined;
+    return {path, config: openSealed(parsed ?? {}, open, CALL_RC) as ICallRc};
 }
 
 /**

@@ -45,10 +45,13 @@ with a warning only when nothing configured one.
 
 ## The master key
 
-`BLONG_MASTER_KEY` is what a configuration keeps its secrets with, and it is the reason an rc file
-may be read by anyone. It is 32 random bytes written as 64 hex characters — the length `aes-256-cbc`
-takes — and it lives in exactly two places: the environment of the process that loads the
-configuration, and the Secret a tenant keeps for it (`blong-master-key`, in the tenant's namespace).
+The master key is what a configuration keeps its secrets with, and it is the reason an rc file may
+be read by anyone. It is 32 random bytes written as 64 hex characters — the length `aes-256` takes —
+and it lives in exactly two places: the Secret a tenant keeps for it (`blong-master-key`, in the
+tenant's namespace) and the `.master_key` file beside the tenant's rc. The environment of the
+loading process is filled from the Secret; the file is what provisioning seals with, and it is the
+only source provisioning reads — a shell that exports another tenant's key is a shell whose
+`provision` would otherwise seal the wrong file with it.
 
 A value that is a secret is written as a template, not as text:
 
@@ -57,15 +60,25 @@ srv:
     db:
         knex:
             connection:
-                password: ${decrypt('a3f95e2d…')}
+                password: ${open('v1.ab12cd34.…')}
 ```
 
-The renderer that runs after the merge has the cipher's pair in scope, so `decrypt` resolves the
+The renderer that runs after the merge has the cipher functions in scope, so `open` resolves the
 value at load and the component receives the plaintext. Before that point the file holds ciphertext,
 which is what makes `cat` of an rc file, `kubectl get secret -o yaml`, or a coding agent reading a
 repository safe: what is there cannot be used.
 
-Four details are worth stating because each of them costs an afternoon:
+**Two forms are read, one is written.** `${open('…')}` is an authenticated envelope: AES-256-GCM,
+with the fingerprint of the key that sealed it in the clear. Opening it with another key throws and
+names both fingerprints, and a value that was changed after sealing fails its authentication tag
+instead of opening. The earlier form, `${decrypt('<hex>')}`, is an unauthenticated CBC ciphertext
+and is still opened, because files in the field hold it — but nothing seals in it any more. A wrong
+key on an old value produces bytes rather than an error, which is why the new form exists. Both are
+implemented in `core/blong-lib/secret.ts`, with no cipher package behind them. The CBC pair
+reproduces `ut-function.cbc`'s layout byte for byte — a random 16-byte prefix, space padding to a
+block boundary, and a reader that discards the block the IV touches — so a value sealed before that
+package was dropped still opens. Four details are worth stating because each of them costs an
+afternoon:
 
 - **The ciphertext is hex.** `cbc.decrypt` answers an empty string for a base64 blob rather than
   failing, so a base64 value yields a configuration that starts and holds an empty password. The
@@ -83,16 +96,21 @@ The tooling that keeps a file in this shape is `blong-kustomize`, which runs fro
 
 ```bash
 blong-kustomize secret key --new                      # mint a key, to pipe into a Secret
-blong-kustomize secret seal --file rc --paths=a.b.c   # plaintext -> ${decrypt('…')}, in place
+blong-kustomize secret seal --file rc --paths=a.b.c   # plaintext -> ${open('v1.…')}, in place
 blong-kustomize secret list --file rc                 # which paths are sealed, without opening one
 blong-kustomize secret open --file rc                 # the plaintext, for a reader who holds the key
 blong-kustomize secret value --random=32              # a fresh random secret, sealed
 ```
 
-`provision tenant` is what puts the key in the cluster: it creates `blong-master-key` in the
-tenant's namespace from `BLONG_MASTER_KEY` when the tenant has none, and leaves an existing one
-alone — rotating a key makes every ciphertext that used it unreadable, which is a decision for
-whoever holds the data.
+The `secret` verbs report which key they used — the folder's `.master_key`, else `BLONG_MASTER_KEY`
+— and its fingerprint, never the key. `secret seal` leaves a value that is already sealed alone, and
+refuses to seal a template it did not write, because sealing an expression inside another hands the
+renderer template text where a password belongs.
+
+`provision` is what puts the key in the cluster: the folder's own `secretGenerator` applies
+`blong-master-key` from the `.master_key` beside the rc, and the pass refuses to apply when the
+namespace already holds a different key — naming both fingerprints — because rotating a key makes
+every ciphertext that used it unreadable, which is a decision for whoever holds the data.
 
 ## Intents and use cases
 

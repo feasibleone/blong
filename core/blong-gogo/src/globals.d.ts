@@ -76,14 +76,6 @@ declare module 'rc' {
     export = rc;
 }
 
-declare module 'ut-function.cbc' {
-    function cbc(key: string | Buffer, validate?: boolean): {
-        encrypt(data: string | Buffer): Buffer;
-        decrypt(data: string | Buffer): string;
-    };
-    export default cbc;
-}
-
 declare module 'ut-function.template' {
     function template(obj: object, context: object): object;
     export default template;

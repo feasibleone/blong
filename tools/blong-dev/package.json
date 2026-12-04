@@ -30,12 +30,10 @@
         "strip-json-comments": "^5.0.3",
         "tap": "^21.6.3",
         "typescript": "^6.0.3",
-        "ut-function.cbc": "^1.1.6",
         "yaml": "^2.8.3"
     },
     "devDependencies": {
         "@types/cacache": "^20.0.1",
-        "@types/node": "^24",
-        "@types/ut-function.cbc": "file:./types/ut-function.cbc"
+        "@types/node": "^24"
     }
 }

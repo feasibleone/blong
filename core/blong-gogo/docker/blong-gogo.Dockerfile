@@ -36,7 +36,6 @@ COPY core/blong-chain/package.json ./core/blong-chain/
 COPY core/blong-config/package.json ./core/blong-config/
 COPY core/blong-template/package.json ./core/blong-template/
 COPY tools/blong-dev/package.json ./tools/blong-dev/
-COPY tools/blong-dev/types/ut-function.cbc/ ./tools/blong-dev/types/ut-function.cbc/
 COPY core/blong-lib/package.json ./core/blong-lib/
 COPY core/blong-gogo/package.json ./core/blong-gogo/
 COPY core/config-hot-reload/package.json ./core/config-hot-reload/
@@ -49,7 +48,6 @@ COPY core/blong-kopi/package.json ./core/blong-kopi/
 COPY realm/blong-commander/package.json ./realm/blong-commander/
 COPY tools/blong-log/package.json ./tools/blong-log/
 COPY realm/blong-login/package.json ./realm/blong-login/
-COPY realm/blong-login/types/ut-function.cbc/ ./realm/blong-login/types/ut-function.cbc/
 COPY core/blong-openapi/package.json ./core/blong-openapi/
 COPY realm/blong-test/package.json ./realm/blong-test/
 COPY realm/blong-ticket/package.json ./realm/blong-ticket/

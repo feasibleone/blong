@@ -325,6 +325,9 @@ importers:
 
   ../../core/blong-config:
     dependencies:
+      '@feasibleone/blong-lib':
+        specifier: workspace:^1.0.0
+        version: link:../blong-lib
       '@feasibleone/blong-template':
         specifier: workspace:*
         version: link:../blong-template
@@ -337,9 +340,6 @@ importers:
       strip-json-comments:
         specifier: ^5.0.3
         version: 5.0.3
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
       ut-function.merge:
         specifier: ^1.5.6
         version: 1.5.6
@@ -600,9 +600,6 @@ importers:
       ut-dns-discovery:
         specifier: ^6.2.3
         version: 6.2.3
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
       ut-function.merge:
         specifier: ^1.5.6
         version: 1.5.6
@@ -804,9 +801,6 @@ importers:
       ulidx:
         specifier: ^2.4.1
         version: 2.4.1
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
       ut-function.merge:
         specifier: ^1.5.6
         version: 1.5.6
@@ -1638,9 +1632,6 @@ importers:
       typebox:
         specifier: ^1.1.5
         version: 1.1.8
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2149,15 +2140,15 @@ importers:
 
   ../../realm/blong-login:
     dependencies:
+      '@feasibleone/blong-lib':
+        specifier: workspace:^1.0.0
+        version: link:../../core/blong-lib
       jose:
         specifier: ^6.2.1
         version: 6.2.2
       typebox:
         specifier: ^1.1.5
         version: 1.1.8
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
     devDependencies:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
@@ -2177,9 +2168,6 @@ importers:
       '@types/node':
         specifier: ^24
         version: 24.12.0
-      '@types/ut-function.cbc':
-        specifier: file:./types/ut-function.cbc
-        version: file:../../realm/blong-login/types/ut-function.cbc
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2990,9 +2978,6 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
-      ut-function.cbc:
-        specifier: ^1.1.6
-        version: 1.1.6
       yaml:
         specifier: ^2.8.3
         version: 2.8.3
@@ -3000,9 +2985,6 @@ importers:
       '@types/cacache':
         specifier: ^20.0.1
         version: 20.0.1
-      '@types/ut-function.cbc':
-        specifier: file:./types/ut-function.cbc
-        version: file:../../tools/blong-dev/types/ut-function.cbc
 
   ../../tools/blong-graph:
     dependencies:
@@ -7829,12 +7811,6 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
-  '@types/ut-function.cbc@file:../../realm/blong-login/types/ut-function.cbc':
-    resolution: {directory: ../../realm/blong-login/types/ut-function.cbc, type: directory}
-
-  '@types/ut-function.cbc@file:../../tools/blong-dev/types/ut-function.cbc':
-    resolution: {directory: ../../tools/blong-dev/types/ut-function.cbc, type: directory}
-
   '@types/ut-function.merge@file:../../core/blong/types/ut-function.merge':
     resolution: {directory: ../../core/blong/types/ut-function.merge, type: directory}
 
@@ -9258,8 +9234,8 @@ packages:
     resolution: {integrity: sha512-VqCUuhcd1iB+dsv8gxPttb5iZh/D0iubSP21g36KXdEuf6I5JiioesUVjpCdHV9MZRUfVFlvwtIUyPfxo5trtw==}
     engines: {node: '>=4.8'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   crypt@0.0.2:
@@ -15131,9 +15107,6 @@ packages:
     resolution: {integrity: sha512-IJoqpdkNJNmKc2+vRHfF5wTh/AXDZaxDUCb4JoUy+cdTQ3DGKdYmeiVeFE+IDlP7D8Qdj7Gf+0f7emhMdvPCUw==}
     hasBin: true
 
-  ut-function.cbc@1.1.6:
-    resolution: {integrity: sha512-Ops+KKMHAoRxxqZO4qm/lkVSh/UrrmRpugNs8W3Mg7ZSkKItYe43/s4wxOz8t5wqkVcfAeGoHHRt4qJD5D6FEA==}
-
   ut-function.equals@1.1.3:
     resolution: {integrity: sha512-G/0XywPFwioHuXGxibHis9HllYWzdxDnXrDmxEmDVqf+w8Np3enMkOzZSo+D7wf8heUWqKVqDAtpQkpfiBi0Mg==}
 
@@ -20152,7 +20125,7 @@ snapshots:
       ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.2.1(supports-color@10.2.2)
@@ -22224,10 +22197,6 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
-  '@types/ut-function.cbc@file:../../realm/blong-login/types/ut-function.cbc': {}
-
-  '@types/ut-function.cbc@file:../../tools/blong-dev/types/ut-function.cbc': {}
-
   '@types/ut-function.merge@file:../../core/blong/types/ut-function.merge': {}
 
   '@types/vscode@1.110.0': {}
@@ -23773,7 +23742,7 @@ snapshots:
       shebang-command: 1.2.0
       which: 1.3.1
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -24808,7 +24777,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.8
       ajv: 6.14.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
@@ -24928,7 +24897,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -24941,7 +24910,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
@@ -25285,12 +25254,12 @@ snapshots:
 
   foreground-child@2.0.0:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 3.0.7
 
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   foreground-child@4.0.3:
@@ -26338,7 +26307,7 @@ snapshots:
   istanbul-lib-processinfo@2.0.3:
     dependencies:
       archy: 1.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       istanbul-lib-coverage: 3.2.2
       p-map: 3.0.0
       rimraf: 3.0.2
@@ -30985,8 +30954,6 @@ snapshots:
       pump: 3.0.4
       speedometer: 1.1.0
       unordered-set: 1.1.0
-
-  ut-function.cbc@1.1.6: {}
 
   ut-function.equals@1.1.3: {}
 

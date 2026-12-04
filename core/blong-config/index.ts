@@ -1,8 +1,8 @@
+import {secretRenderContext} from '@feasibleone/blong-lib/secret';
 import {renderAll} from '@feasibleone/blong-template';
 import minimist from 'minimist';
 import rc from 'rc';
 import stripJsonComments from 'strip-json-comments';
-import cbc from 'ut-function.cbc';
 import merge from 'ut-function.merge';
 import yaml from 'yaml';
 
@@ -150,11 +150,15 @@ function load({
 
     configs.unshift(baseConfig);
 
-    return !context && !process.env.BLONG_MASTER_KEY
+    // The key a sealed value opens with: `decrypt` is the pair an earlier version's files hold
+    // (`${decrypt('…')}`), `open` the authenticated envelope this one writes (`${open('v1.…')}`).
+    const masterKey = process.env.BLONG_MASTER_KEY;
+
+    return !context && !masterKey
         ? merge(configs, mergeOptions)
         : renderAll(merge(configs, mergeOptions), {
               ...context,
-              ...(process.env.BLONG_MASTER_KEY && cbc(process.env.BLONG_MASTER_KEY)),
+              ...(masterKey && secretRenderContext(masterKey)),
           });
 }
 

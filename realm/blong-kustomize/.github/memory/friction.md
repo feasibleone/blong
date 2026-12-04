@@ -110,7 +110,7 @@ open (72)
   role was stale
 - `F-872` · realm/blong-kustomize — A cross-product rule made the escalation verb look redundant
 
-resolved (45)
+resolved (46)
 
 - `F-371` · realm/blong-kustomize — The browser login fails while the same handler authenticates the
   token
@@ -172,6 +172,8 @@ resolved (45)
   hand, and a failed Job sticks
 - `F-855` · realm/blong-kustomize — A folder rename left a path-prefix routing rule pointing at
   nothing
+- `F-907` · realm/blong-kustomize — Two master keys on one machine, and unauthenticated sealing
+  hides the wrong one
 
 <!-- /memory:index -->
 
@@ -2093,6 +2095,28 @@ that finds the ones it missed — the tests that rendered single files stayed gr
 
 isServicePlumbing reads grants/ now, and the composed tree plus the split-layout tests cover the
 routing
+
+### F-907 — Two master keys on one machine, and unauthenticated sealing hides the wrong one
+
+> _2026-12-03 · realm/blong-kustomize · resolved_
+
+Two keys live on this machine and nothing tells them apart. The shell exports `BLONG_MASTER_KEY`
+with the dev key that opens `.blong_devrc`, while the tenant folder holds its own `.master_key` and
+the cluster's `blong-master-key` Secret holds it too; `masterKey()` prefers the environment, so the
+provisioning pass compared the dev key with the cluster's and refused with a message that names the
+key rather than the file it came from. The worse half is that the rc file had already been sealed
+with the dev key, and seal/decrypt is **unauthenticated**: `k secret open` with the wrong key exits
+zero and prints binary rubbish, so the tenant rc "opened" under the cluster key and looked fine
+while the deployment would have sent that rubbish to GitHub as its token. A length or a printability
+check is what separates a real open from a wrong key, and that is what finally settled it — the
+tenant key yields a 93-character token and the dev key yields 86 bytes of noise. Lesson: before
+trusting a sealed value, seal a known probe with one key and open it with the other; and run
+provisioning with `BLONG_MASTER_KEY` unset so the folder's own key is used.
+
+Provisioning reads only the tenant system/provision/.master_key now (init mints it and never copies
+an exported key), the cluster conflict names both fingerprints and the file, and sealed values are
+authenticated — a wrong key throws instead of printing bytes. Verified by opening the blong-agent rc
+with its own key, with the dev key (refused), and by a load through blong-config.
 
 ## Retired
 

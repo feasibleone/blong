@@ -48,7 +48,7 @@ open (28)
 - `T-847` · realm/blong-kustomize — Apply the narrowed grant after the new operator image is
   deployed
 
-done (26)
+done (27)
 
 - `T-279` · realm/blong-kustomize — The operator reports obsolete objects and never deletes them
 - `T-277` · realm/blong-kustomize — The plan resolves no databases, so the init script creates none
@@ -83,6 +83,7 @@ done (26)
 - `T-839` · realm/blong-kustomize — The failure diagnostics collect the backends, not the workloads
   that failed
 - `T-846` · realm/blong-kustomize — Move the suite identity from the tree into provision
+- `T-898` · realm/blong-kustomize — Sealed values should fail loudly under the wrong key
 
 <!-- /memory:index -->
 
@@ -953,6 +954,26 @@ changed. Changing it touches `generator.ts` (three objects leave the tree), `bin
 guard test, the install tree and the README.
 
 done: the identity moved into the draft
+
+### T-898 — Sealed values should fail loudly under the wrong key
+
+> _2026-12-03 · realm/blong-kustomize · done_
+
+Make sealed values self-identifying, because decryption cannot fail today. The cipher has no
+authentication tag, so a wrong key produces bytes rather than an error, and every consumer —
+`secret open`, `secret list`, the config renderer, a provisioning pass that compares keys — has to
+guess from the shape of the output. Anything read with the wrong key then travels as a credential: a
+token that is 86 bytes of noise rather than 93 printable characters is only visible to a human who
+looks. Two changes make the failure loud: wrap the value in an authenticated envelope (AES-GCM, or
+an HMAC beside the ciphertext) so a wrong key throws, and record a short fingerprint of the key
+inside that envelope so `k secret open` can say "sealed with key ab12cd34, the environment holds
+ef56ab78" before it tries. Until then, `secret seal` should at least refuse to seal a value that is
+already `${decrypt(...)}`, and the provisioning refusal should name which of the environment and
+`.master_key` supplied the key it compared.
+
+Implemented: `${open('v1.<key>.<iv>.<tag>.<ct>')}` with AES-256-GCM and the sealing key fingerprint
+in the clear, read by blong-config and loadServer; `${decrypt(...)}` still opens. `secret seal`
+leaves anything already sealed or already a template alone. See @@D-1091.
 
 ## Retired
 

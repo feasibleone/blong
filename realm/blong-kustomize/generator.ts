@@ -513,8 +513,8 @@ const deploymentResource = (
                                 // (`@@D-1023`). Mandatory on purpose: without it a sealed value is
                                 // the literal template text, so a process would start with a
                                 // credential that cannot work and say nothing about why. The tenant
-                                // creates it with `blong-kustomize provision tenant`, from the key in
-                                // its own environment.
+                                // creates it with `blong-kustomize provision`, from the
+                                // `.master_key` beside its rc — never from an exported key.
                                 {
                                     name: MASTER_KEY_ENV,
                                     valueFrom: {
@@ -2257,7 +2257,13 @@ const crdResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
                                     // what a declaration the release has not promoted yet holds.
                                     phase: {
                                         type: 'string',
-                                        enum: ['Pending', 'Progressing', 'Ready', 'Failed', 'Draft'],
+                                        enum: [
+                                            'Pending',
+                                            'Progressing',
+                                            'Ready',
+                                            'Failed',
+                                            'Draft',
+                                        ],
                                     },
                                     deployments: {
                                         type: 'array',

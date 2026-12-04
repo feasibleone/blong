@@ -17,14 +17,6 @@ declare module 'rc' {
     export = rc;
 }
 
-declare module 'ut-function.cbc' {
-    function cbc(key: string | Buffer, validate?: boolean): {
-        encrypt(data: string | Buffer): Buffer;
-        decrypt(data: string | Buffer): string;
-    };
-    export default cbc;
-}
-
 declare module 'ut-function.merge' {
     export default function merge<T, S1>(target: T, source: S1): T & S1;
     export default function merge<T, S1, S2>(target: T, source1: S1, source2: S2): T & S1 & S2;

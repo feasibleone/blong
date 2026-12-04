@@ -1,10 +1,10 @@
 import {library} from '@feasibleone/blong';
-import cbc from 'ut-function.cbc';
+import {cipherPair, type ICipher} from '@feasibleone/blong-lib/secret';
 
-export default library<{keys: {refresh: string; refreshCbc: ReturnType<typeof cbc>}}>(
+export default library<{keys: {refresh: string; refreshCbc: ICipher}}>(
     ({
         config: {
-            keys: {refresh, refreshCbc = cbc(refresh)},
+            keys: {refresh, refreshCbc = cipherPair(refresh)},
         },
         handler: {errorLoginRefreshTokenExpired},
     }) => ({

@@ -16,7 +16,6 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {test} from 'tap';
-import cbc from 'ut-function.cbc';
 
 import {
     CALL_RC,
@@ -269,6 +268,14 @@ test('credentials come from the server, then the file, then the environment', as
 /** 32 bytes as 64 hex characters, the shape the doc requires of the master key. */
 const KEY = 'a'.repeat(64);
 
+/**
+ * `correct horse`, sealed with `KEY` by `ut-function.cbc` — the shape a file in the field holds.
+ *
+ * Fixed rather than produced here: the package that wrote it is gone, and the one thing this test
+ * has to prove is that a value written *before* that removal still opens.
+ */
+const SEALED_CORRECT_HORSE = '57ee51561e5ea88c93741f8f89f490fbe5033a3806b307ba7f0f6f079ae21ee2';
+
 /** A throwaway directory holding one rc file with the given password line. */
 function rcWith(password: string): {dir: string; clean: () => void} {
     const dir = mkdtempSync(join(tmpdir(), 'blong-callrc-'));
@@ -290,7 +297,7 @@ function rcWith(password: string): {dir: string; clean: () => void} {
 
 test('a sealed password opens with the master key', async t => {
     const password = 'correct horse';
-    const sealed = `\${decrypt('${cbc(KEY).encrypt(password).toString('hex')}')}`;
+    const sealed = `\${decrypt('${SEALED_CORRECT_HORSE}')}`;
     const {dir, clean} = rcWith(sealed);
     t.teardown(clean);
 
@@ -341,7 +348,42 @@ test('a sealed value that is not hex ciphertext is refused', async t => {
 
     t.throws(
         () => loadCallRc(dir, {BLONG_MASTER_KEY: KEY}),
-        /is sealed with a value that is not hex ciphertext/,
+        /sealed with a value that is not hex ciphertext/,
         'base64 answers an empty string in the cipher, so it is refused before it reaches one',
+    );
+});
+
+test('an authenticated envelope opens with the master key', async t => {
+    // `blong-kustomize secret seal` writes this form now: `correct horse` under `KEY`, as the
+    // library sealed it. Fixed for the same reason as the legacy fixture — the check is that this
+    // reader agrees with the one that wrote it.
+    const {dir, clean} = rcWith(
+        "${open('v1.e0e77a50.fda1adf961d2f259aa30f816.07b068fc08f2d01c1073df54f92e1717.d0033c08904a2a59a51f9b2f2a')}",
+    );
+    t.teardown(clean);
+
+    t.equal(
+        loadCallRc(dir, {BLONG_MASTER_KEY: KEY})?.config.server?.chat?.password,
+        'correct horse',
+        'the envelope resolves to the value the library sealed',
+    );
+});
+
+test('an envelope sealed with another key names both fingerprints', async t => {
+    // Sealed with `b`.repeat(64) (fingerprint 4ca14526) and read with `KEY` (e0e77a50).
+    const {dir, clean} = rcWith(
+        "${open('v1.4ca14526.fda1adf961d2f259aa30f816.07b068fc08f2d01c1073df54f92e1717.d0033c08904a2a59a51f9b2f2a')}",
+    );
+    t.teardown(clean);
+
+    t.throws(
+        () => loadCallRc(dir, {BLONG_MASTER_KEY: KEY}),
+        /sealed with key 4ca14526, and the key in hand is e0e77a50/,
+        'a wrong key is diagnosed, not returned as bytes',
+    );
+    t.throws(
+        () => loadCallRc(dir, {BLONG_MASTER_KEY: KEY}),
+        /\.blong_callrc\.server\.chat\.password: /,
+        'and the path of the credential leads the message',
     );
 });

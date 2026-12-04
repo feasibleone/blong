@@ -34,7 +34,7 @@ open (22)
 - `T-760` · tools/blong-dev — A release re-serialises front matter it did not change
 - `T-845` · tools/blong-dev — memory renumber leaves ledger lines that block memory check
 
-done (14)
+done (15)
 
 - `T-346` · tools/blong-dev — Name the projects that ran no tests in the CI report
 - `T-358` · tools/blong-dev — Render the killing signal in the failure message
@@ -52,6 +52,7 @@ done (14)
 - `T-879` · tools/blong-dev — Publish a plan as a ticket when its tracker names blong-ticket
 - `T-881` · tools/blong-dev — Prove a plan publishes, syncs and reads back as a ticket
 - `T-880` · tools/blong-dev — Keep a ticket-backed plan in step through sync and status
+- `T-900` · tools/blong-dev — blong-dev call should open the authenticated envelope
 
 <!-- /memory:index -->
 
@@ -587,6 +588,25 @@ prints the ticket line from the front matter without a network call: `# ticket: 
 warns when a blong-ticket plan has no ticketId, and plan claim/release keep working on the claim
 marker alone — no issue is needed. Verify: plan.test.ts shows a synced plan posting one edit with
 the new body, and plan status printing the ticket line.
+
+### T-900 — blong-dev call should open the authenticated envelope
+
+> _2026-12-04 · tools/blong-dev · done_
+
+`blong-dev call` and `blong-dev proxy` read `.blong_callrc` with their own copy of the sealed form,
+and refuse the authenticated `${open('v1.…')}` envelope that `blong-kustomize secret seal` now
+writes (the refusal names the path and the command that reads it, rather than sending the expression
+as a password). Teaching them to open it needs `secretDecrypt` from `@feasibleone/blong-lib`, which
+cannot be declared here yet: blong-lib lists blong-dev as a devDependency, so rush update reports
+the cycle `blong-dev -> blong-lib -> blong-dev`. The fix is to move the `ci-lint`/`ci-test` scripts
+of core/blong-lib off blong-dev, or to let blong-dev read the envelope through a helper the two
+share, and then replace the local SEALED regex in `src/callRc.ts` with the library call.
+
+Done by the second route: src/callRc.ts now opens both forms itself — the legacy CBC reader and the
+AES-256-GCM envelope, with the sealing key fingerprint checked before the tag — so the refusal is
+gone and an envelope sealed with another key names both fingerprints. It stays a local copy rather
+than importing @feasibleone/blong-lib, because the cycle can only be broken by taking ci-test off
+blong-dev, which would cost blong-lib its .ci-report slice; see @@D-1092.
 
 ## Retired
 

@@ -32,6 +32,7 @@ import {
     sealedPaths,
     sealMarked,
     sealYaml,
+    secretFingerprint,
     secretRandom,
     secretSeal,
 } from '@feasibleone/blong-lib/secret';
@@ -63,6 +64,9 @@ const PROVISION_DIR = join('system', 'provision');
 
 /** The tenant's own copy of the master key, beside its rc file: 0600, and ignored with the folder. */
 export const MASTER_KEY_FILE = '.master_key';
+
+/** What a master key is: 32 bytes, spelled as 64 hex characters. */
+const KEY = /^[0-9a-fA-F]{64}$/;
 
 export interface ISuiteContext {
     /** The folder the commands work from. */
@@ -175,23 +179,21 @@ const secretExists = (namespace: string, name: string): boolean =>
     }).status === 0;
 
 /**
- * Write the tenant's master key into its namespace, from the environment, once.
- *
- * The value never reaches a command line: the Secret is built as YAML and piped through stdin, so it
- * is not in `ps` and not in a shell history. A key that already exists is left alone — rotating it
- * makes every ciphertext in the rc file unreadable, which is a decision for whoever holds the data, not
- * for a provisioning step.
- */
-/**
- * Whether the cluster's key is the one this folder seals with, or nothing when it holds none.
+ * Whether the cluster's key is the one this folder seals with, or the two fingerprints when it is
+ * not.
  *
  * The key is applied by the folder's own `secretGenerator`, which is what makes one command the whole
  * of a tenant's half — and what makes this check necessary: an apply would happily replace a key the
  * namespace already uses, and every value in the rc file would then decrypt to nothing. So a
  * mismatch is a refusal, with the three ways out named, rather than an apply nobody asked for
- * (D-1029).
+ * (D-1029). The fingerprints go in the message because two keys on one machine are otherwise
+ * indistinguishable, and a message that names neither sends a reader looking for the wrong one
+ * (`@@F-907`).
  */
-const keyConflict = (namespace: string, key: string): boolean => {
+const keyConflict = (
+    namespace: string,
+    key: string,
+): {held: string; folder: string} | undefined => {
     const read = spawnSync(
         'kubectl',
         [
@@ -205,9 +207,13 @@ const keyConflict = (namespace: string, key: string): boolean => {
         ],
         {encoding: 'utf8'},
     );
-    if (read.status !== 0) return false;
+    if (read.status !== 0) return;
     const held = Buffer.from(read.stdout.trim(), 'base64').toString('utf8').trim();
-    return held.length > 0 && held !== key;
+    if (held.length === 0 || held === key) return;
+    return {
+        held: KEY.test(held) ? secretFingerprint(held) : 'a value that is not a key',
+        folder: secretFingerprint(key),
+    };
 };
 
 const ensureMasterKey = (
@@ -218,7 +224,8 @@ const ensureMasterKey = (
 ): void => {
     if (secretExists(namespace, MASTER_KEY_SECRET) === false) return;
     const key = masterKey(context?.root ?? process.cwd());
-    if (!keyConflict(namespace, key)) {
+    const conflict = keyConflict(namespace, key);
+    if (!conflict) {
         say(`  ${MASTER_KEY_SECRET} in ${namespace} matches this folder's key`);
         return;
     }
@@ -226,17 +233,21 @@ const ensureMasterKey = (
         // Said out loud rather than reported as a match: the apply is about to replace a key the
         // namespace uses, and the values sealed with the old one stop decrypting.
         say(
-            `  ${MASTER_KEY_SECRET} in ${namespace} will be replaced by --force — re-seal the rc file ` +
-                'with this folder’s key, and restart the workloads that read it',
+            `  ${MASTER_KEY_SECRET} in ${namespace} will be replaced by --force (${conflict.held} ` +
+                `→ ${conflict.folder}) — re-seal the rc file with this folder’s key, and restart ` +
+                'the workloads that read it',
         );
         return;
     }
     throw new Error(
-        `${namespace} already holds a ${MASTER_KEY_SECRET} with a different key, and applying this ` +
-            'folder would replace it — every value the rc file sealed with the old key would decrypt ' +
-            'to nothing. Three ways out: seal again with the cluster’s key (EXPORT it, then ' +
-            '`blong-kustomize provision seal`), point this folder at that key, or pass ' +
-            '`--new-key --force` to rotate deliberately and re-seal the rc file with the new one.' +
+        `${namespace} already holds a ${MASTER_KEY_SECRET} sealed with key ${conflict.held}, and ` +
+            `this folder's ${join(PROVISION_DIR, MASTER_KEY_FILE)} holds ${conflict.folder} — ` +
+            'applying this folder would replace it, and every value the rc file sealed with the ' +
+            'old key would decrypt to nothing. An exported BLONG_MASTER_KEY is not consulted: the ' +
+            'file beside the rc is the key. Three ways out: seal again with the cluster’s key ' +
+            '(write it into that file, then `blong-kustomize provision seal`), mint a new key for ' +
+            'both sides, or pass `--new-key --force` to rotate deliberately and re-seal the rc ' +
+            'file with the new one.' +
             (dryRun ? ' (dry run: nothing was applied)' : ''),
     );
 };
@@ -382,33 +393,58 @@ const write = (file: string, content: string, force: boolean): boolean => {
 /**
  * `init` — the two files a tenant edits, in a suite or in an empty folder.
  *
- * It writes the manifests that create the namespace and the rc Secret, and an rc file whose secrets are
- * already sealed when the master key is in the environment. Nothing is invented that a tenant has to
- * discover later: every value it cannot know is a placeholder with the sentence that explains it.
+ * It writes the manifests that create the namespace and the rc Secret, the rc file itself, and the
+ * master key the rc is sealed with — minted here, so the folder is the tenant's from the first run
+ * and no exported key can be mistaken for its own (`@@F-907`). Nothing is invented that a tenant has
+ * to discover later: every value it cannot know is a placeholder with the sentence that explains it.
  */
 /**
- * The master key this tenant holds.
+ * The master key this tenant holds, and the only one it seals with: the file `init` writes.
  *
- * `BLONG_MASTER_KEY` wins — it is what a process reads and what a pipeline exports — and the file
- * `init` writes is the tenant's own copy for a machine that has neither: the same value ends up in the
- * `blong-master-key` Secret, which is the canonical place for it, and this one exists only so that
- * provisioning and sealing work without a second step. It is written 0600 inside a folder that is
- * ignored whole, and never printed.
+ * `BLONG_MASTER_KEY` is deliberately not read (`@@F-907`). A shell that exports a key — a
+ * developer's own, the one that opens another tenant's rc — is a shell whose `provision` would seal
+ * this tenant's values with it and then compare them with the cluster's, and nothing in the message
+ * said which key came from where. The file is the tenant's answer and the same bytes the
+ * `blong-master-key` Secret is applied from, so it is the only source; a folder without one is told
+ * so rather than quietly sealed with a key from somewhere else. It is written 0600 inside a folder
+ * that is ignored whole, and never printed.
  */
 export const masterKey = (root: string = process.cwd()): string => {
-    try {
-        return masterKeyFrom();
-    } catch (missing) {
-        const file = join(root, PROVISION_DIR, MASTER_KEY_FILE);
-        if (existsSync(file)) {
-            const key = readFileSync(file, 'utf8').trim();
-            if (!/^[0-9a-fA-F]{64}$/.test(key)) {
-                throw new Error(`${file} does not hold a 64-character hex key`);
-            }
-            return key;
-        }
-        throw missing;
+    const file = join(root, PROVISION_DIR, MASTER_KEY_FILE);
+    if (!existsSync(file)) {
+        throw new Error(
+            `no master key at ${file}. The key this tenant seals with is the file ` +
+                '`blong-kustomize init` writes beside the rc, and it is the same bytes as the ' +
+                `${MASTER_KEY_SECRET} Secret in the namespace. An exported ${MASTER_KEY_ENV} is ` +
+                'deliberately not read here: a shell that exports another tenant’s key would seal ' +
+                'this file with it. Write the key the namespace holds into that file, or run ' +
+                '`blong-kustomize init` for a new tenant.',
+        );
     }
+    const key = readFileSync(file, 'utf8').trim();
+    if (!KEY.test(key)) throw new Error(`${file} does not hold a 64-character hex key`);
+    return key;
+};
+
+/**
+ * The key a `secret` verb reads with, and where it came from.
+ *
+ * `secret` works on any file, including one that lives in no tenant folder — the repository's own
+ * rc, a config a colleague exported — so it falls back to the environment when the folder holds no
+ * file. What it never does is fall back silently: the caller prints the source, because a value read
+ * with the wrong key is exactly the failure these verbs make visible (`@@F-907`).
+ */
+export const secretKey = (root: string = process.cwd()): {key: string; source: string} => {
+    const file = join(root, PROVISION_DIR, MASTER_KEY_FILE);
+    if (existsSync(file)) {
+        const key = readFileSync(file, 'utf8').trim();
+        if (!KEY.test(key)) throw new Error(`${file} does not hold a 64-character hex key`);
+        return {key, source: file};
+    }
+    return {
+        key: masterKeyFrom(),
+        source: `${MASTER_KEY_ENV} (no ${join(PROVISION_DIR, MASTER_KEY_FILE)} under ${resolve(root)})`,
+    };
 };
 
 /**
@@ -888,7 +924,9 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
             '# A secret is sealed before it is applied: `blong-kustomize provision` seals every value',
             '# under a name that is a secret by convention (`password`, `token`, `secret`, `key`…) and',
             '# every value marked with `# seal` after it. Sealing replaces the plaintext with',
-            "# ${decrypt('…')}, which the renderer resolves at load with BLONG_MASTER_KEY.",
+            "# ${open('v1.…')}, an authenticated envelope the renderer opens at load with",
+            '# BLONG_MASTER_KEY. A value that does not open with the key in the namespace throws',
+            '# instead of arriving as rubbish, and a value already sealed is left alone.',
             'srv:',
             '  db:',
             '    knex:',
@@ -931,23 +969,13 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
     }
     if (!existsSync(keyFile) || flags.newKey === true) {
         mkdirSync(dirname(keyFile), {recursive: true});
-        // The environment's key wins where it is set, and the file is what the folder seals with —
-        // so writing a random one beside an exported one leaves a folder that `provision` refuses
-        // on every run, comparing two keys that were never meant to differ.
-        const fromEnvironment = (() => {
-            try {
-                return masterKeyFrom();
-            } catch {
-                return undefined;
-            }
-        })();
+        // Minted here and nowhere else: an exported BLONG_MASTER_KEY is not copied into the folder,
+        // because the file is what `provision` seals with and the two would disagree silently
+        // (`@@F-907`). A tenant that holds a key already writes it into this file.
         // No trailing newline: `secretGenerator` copies the file's bytes into the Secret's value, so a
-        // newline would be part of the key and every sealed value would fail to decrypt with it.
-        writeFileSync(keyFile, fromEnvironment ?? masterKeyGenerate(), {mode: 0o600});
-        say(
-            `  wrote ${keyFile} (0600, ignored with the folder)` +
-                (fromEnvironment ? ', from BLONG_MASTER_KEY' : ''),
-        );
+        // newline would be part of the key and every sealed value would fail to open with it.
+        writeFileSync(keyFile, masterKeyGenerate(), {mode: 0o600});
+        say(`  wrote ${keyFile} (0600, ignored with the folder)`);
     } else {
         say(`  ${keyFile} exists; left as it is (--new-key mints another)`);
     }
@@ -991,7 +1019,13 @@ const seal = (context: ISuiteContext, flags: IProvisionFlags): number => {
         );
     }
     const text = readFileSync(rcFile, 'utf8');
-    const result = sealMarked(text, masterKey(context.root));
+    // The folder's own key, never the environment's: this is the file the cluster's pods open, and
+    // it is sealed with the bytes the `blong-master-key` Secret is applied from (`@@F-907`).
+    const key = masterKey(context.root);
+    say(
+        `  key ${secretFingerprint(key)} from ${join(context.root, PROVISION_DIR, MASTER_KEY_FILE)}`,
+    );
+    const result = sealMarked(text, key);
     // A dry run reports what it would seal and writes nothing: the file is the tenant's, and a
     // command that edits it while claiming to change nothing is the kind of surprise that costs a
     // credential.
@@ -1000,6 +1034,7 @@ const seal = (context: ISuiteContext, flags: IProvisionFlags): number => {
     for (const path of result.marked) say(`  ${would} ${path} (marked)`);
     for (const path of result.known) say(`  ${would} ${path} (a secret by name)`);
     for (const path of result.missing) say(`  empty, left as it is: ${path}`);
+    for (const path of result.templated) say(`  a template, left as it is: ${path}`);
     if (!result.marked.length && !result.known.length) say('  nothing to seal in the rc file');
     return 0;
 };
@@ -1278,40 +1313,51 @@ export const secret = (
                 out(masterKeyGenerate());
                 return 0;
             }
-            // Not printed: a key on stdout is a key in a log. What it answers is whether it is usable.
-            masterKey(root);
-            say(`${MASTER_KEY_ENV} is present and 64 hex characters; --new mints another`);
+            // Not printed: a key on stdout is a key in a log. What it answers is whether it is
+            // usable, and which of the two sources it came from.
+            const {key, source} = secretKey(root);
+            say(
+                `${source} holds a 64-character hex key (${secretFingerprint(key)}); --new mints ` +
+                    'another',
+            );
             return 0;
         }
         case 'value': {
+            const {key, source} = secretKey(root);
+            say(`  key ${secretFingerprint(key)} from ${source}`);
             if (flags.random !== undefined) {
                 const bytes = typeof flags.random === 'number' ? flags.random : 32;
-                out(secretSeal(masterKey(root), secretRandom(bytes)));
+                out(secretSeal(key, secretRandom(bytes)));
                 return 0;
             }
             if (flags.value === undefined)
                 throw new Error('pass --value=STRING or --random[=BYTES]');
-            out(secretSeal(masterKey(root), flags.value));
+            out(secretSeal(key, flags.value));
             return 0;
         }
         case 'seal': {
             if (!flags.file) throw new Error('pass --file=FILE');
+            const {key, source} = secretKey(root);
+            say(`  key ${secretFingerprint(key)} from ${source}`);
             const file = resolve(flags.file);
             const text = readFileSync(file, 'utf8');
             const paths = flags.paths ?? [];
-            const result = sealYaml(text, paths, masterKey(root));
+            const result = sealYaml(text, paths, key);
             if (result.text !== text) writeFileSync(file, result.text);
             for (const path of result.sealed) say(`sealed ${path}`);
             for (const path of result.already) say(`already sealed ${path}`);
+            for (const path of result.templated) say(`a template, left as it is: ${path}`);
             for (const path of result.missing) say(`not a string, or not there: ${path}`);
             if (!paths.length) say('nothing named: pass --paths=a.b,c.d');
             return 0;
         }
         case 'open': {
             if (!flags.file) throw new Error('pass --file=FILE');
+            const {key, source} = secretKey(root);
+            say(`  key ${secretFingerprint(key)} from ${source}`);
             const text = readFileSync(resolve(flags.file), 'utf8');
             const paths = flags.paths ?? sealedPaths(text);
-            const result = openYaml(text, paths, masterKey(root));
+            const result = openYaml(text, paths, key);
             for (const entry of result.opened) out(`${entry.path}=${entry.value}`);
             for (const path of result.missing) say(`not a string, or not there: ${path}`);
             for (const path of result.plain) say(`not sealed: ${path}`);

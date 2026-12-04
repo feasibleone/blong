@@ -53,10 +53,11 @@ export const COMMANDS: readonly IHelpCommand[] = [
             'together, the rc file the tenant edits, and a master key. The grants follow the ' +
             'declaration: a tenant that brings services gets the namespace they run in, and a pair of ' +
             'grant objects in it, because a pass reads that namespace as well as its own. The key is ' +
-            '`BLONG_MASTER_KEY` when that is exported and a random one otherwise, written 0600 inside ' +
-            'the folder and ignored with it. In a suite the folder names the package; in an empty ' +
-            'folder it names the directory, because a tenant that installed the CLI with npx has no ' +
-            'checkout to sit beside.',
+            'minted here — a random 32 bytes, never a copy of an exported `BLONG_MASTER_KEY`, which ' +
+            'would make two keys indistinguishable — written 0600 inside the folder and ignored with ' +
+            'it. A tenant that already holds a key writes it into that file. In a suite the folder ' +
+            'names the package; in an empty folder it names the directory, because a tenant that ' +
+            'installed the CLI with npx has no checkout to sit beside.',
         options: [
             {
                 name: '--suite=NAME',
@@ -99,7 +100,8 @@ export const COMMANDS: readonly IHelpCommand[] = [
         details:
             "With no verb it is the whole of a tenant's half: every value in the rc file that is marked " +
             '`# seal` — or held under a name that is a secret by convention — is replaced with ' +
-            '`${decrypt(…)}`, the master key is created in the namespace if it is not there, and the ' +
+            '`${open(…)}`, an authenticated envelope, the master key is created in the namespace if ' +
+            'it is not there, and the ' +
             'folder is applied: namespace, grants, declaration and rc Secret, in the order the ' +
             "kustomization lists them. Everything else a deployment needs is the operator's. The " +
             'grants are re-derived from the declaration first, so a tenant that added a service since ' +
@@ -173,19 +175,23 @@ export const COMMANDS: readonly IHelpCommand[] = [
     },
     {
         name: 'secret',
-        summary: 'Encrypt and decrypt configuration values with BLONG_MASTER_KEY',
+        summary: 'Seal and open configuration values with the tenant master key',
         details:
-            "A configuration holds `${decrypt('<hex>')}` and the renderer resolves it at load. This is " +
-            'what makes an rc file — or `kubectl get secret -o yaml` — safe to read: what it holds is ' +
-            'ciphertext. The key is 64 hex characters, read from `BLONG_MASTER_KEY`, which is never ' +
-            'printed by this command.',
+            "A configuration holds `${open('v1.…')}` — an authenticated envelope the renderer opens at " +
+            "load — or the earlier `${decrypt('<hex>')}`, which is still read because files in the field " +
+            'hold it. This is what makes an rc file — or `kubectl get secret -o yaml` — safe to read: ' +
+            'what it holds is ciphertext. The key is 64 hex characters: the folder’s ' +
+            '`system/provision/.master_key` where there is one, else `BLONG_MASTER_KEY`, and the ' +
+            'source is printed with its fingerprint, never the key itself. Opening with the wrong key ' +
+            'throws rather than printing bytes.',
         verbs: [
             {
                 name: 'key',
-                summary: 'Check the key in the environment, or mint a new one',
+                summary: 'Check the key in scope, or mint a new one',
                 details:
                     '`--new` prints a fresh key to stdout so it can be piped into a Secret; without it ' +
-                    'the command only validates the one in the environment and never echoes it.',
+                    'the command reports which source holds the key and its fingerprint, and never ' +
+                    'echoes the key.',
                 options: [{name: '--new', description: 'Print a new 32-byte key, hex.'}],
             },
             {
@@ -203,8 +209,9 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'seal',
                 summary: 'Encrypt the values at the given paths of a YAML file, in place',
                 details:
-                    'A path that is missing or already sealed is reported and left alone, so the call is ' +
-                    'idempotent and a typo cannot invent a value.',
+                    'A path that is missing, already sealed, or already a template is reported and left ' +
+                    'alone, so the call is idempotent, a typo cannot invent a value, and an expression ' +
+                    'is never sealed inside another.',
                 options: [
                     {name: '--file=FILE', description: 'The YAML file to rewrite.'},
                     {

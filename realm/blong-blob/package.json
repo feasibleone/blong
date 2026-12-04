@@ -37,8 +37,7 @@
         "cacache": "^20.0.4",
         "sharp": "^0.34.4",
         "tinyglobby": "^0.2.17",
-        "typebox": "^1.1.5",
-        "ut-function.cbc": "^1.1.6"
+        "typebox": "^1.1.5"
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",

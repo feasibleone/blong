@@ -1,4 +1,5 @@
 import type {IPlatformApi} from '@feasibleone/blong';
+import {secretRenderContext} from '@feasibleone/blong-lib/secret';
 import * as lukaotVocabulary from '@feasibleone/lukaot';
 import {watch} from 'chokidar';
 import type {Dirent} from 'fs';
@@ -9,7 +10,6 @@ import {createRequire} from 'node:module';
 import os from 'node:os';
 import {hrtime} from 'node:process';
 import {basename, dirname, extname, join, relative, resolve} from 'path';
-import cbc from 'ut-function.cbc';
 import merge from 'ut-function.merge';
 import ConfigRuntime from './ConfigRuntime.ts';
 import './globals.d.ts';
@@ -27,12 +27,20 @@ const scan = async (...path: string[]): Promise<Dirent[]> =>
         a < b ? -1 : a > b ? 1 : 0,
     );
 
+/** The key a configuration's sealed values open with, from the environment the deployment sets. */
+const masterKey = process.env.BLONG_MASTER_KEY;
+
 const context = {
     platform: 'server',
     suite: 'blong',
     user: process.env.USER || os.userInfo().username || 'unknown',
     host: process.env.HOSTNAME || os.hostname() || 'unknown',
-    ...(process.env.BLONG_MASTER_KEY && cbc(process.env.BLONG_MASTER_KEY)),
+    ...(masterKey && {
+        // The pair an earlier version's files hold (`${decrypt('…')}`) and the function this one
+        // writes (`${open('v1.…')}`): an authenticated envelope, so a wrong key throws rather than
+        // handing the component bytes (`@@F-907` `@@D-1091`).
+        ...secretRenderContext(masterKey),
+    }),
 };
 
 const loadConfig: IPlatformApi['loadConfig'] = async (baseConfig, parentConfig, loadedConfigs) => {

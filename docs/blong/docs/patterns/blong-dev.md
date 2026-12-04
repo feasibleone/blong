@@ -225,13 +225,15 @@ with no route falls to `default.server`, then to the file's `target`, then to th
 file declares. A call that cannot tell says so and names the servers it could have picked, rather
 than guessing.
 
-A credential may be sealed in the file — the `${decrypt('…')}` template
-`blong-kustomize secret seal` writes — and both commands open it with `BLONG_MASTER_KEY`, the same
-renderer the loader applies to a deployment's configuration ([the master
-key](configuration.md#the-master-key)). The file is read with `yaml` rather than through
-`blong-config`, which depends on this package and would close a build cycle. A sealed value with no
-key, a key that is not 64 hex characters, or ciphertext that is not hex is an error naming the path:
-a template sent as a password is a login the gateway rejects with no clue why.
+A credential may be sealed in the file — either form `blong-kustomize secret seal` writes, the
+authenticated `${open('v1.…')}` envelope and the earlier `${decrypt('…')}` — and both commands open
+it with `BLONG_MASTER_KEY`, the same renderer the loader applies to a deployment's configuration
+([the master key](configuration.md#the-master-key)). The file is read with `yaml` rather than through
+`blong-config`, which depends on this package and would close a build cycle; the readers for the two
+forms live beside that read, because `blong-lib`, which owns them, depends on this package too. A
+sealed value with no key, a key that is not 64 hex characters, ciphertext that is not hex, or an
+envelope sealed with another key is an error naming the path — plus both fingerprints for that last
+one: a template sent as a password is a login the gateway rejects with no clue why.
 
 `plain` exists because the gateway decodes MLE only on a route that requires auth: an encrypted body
 on a public route arrives at the handler as an opaque string, and the validation failure then blames

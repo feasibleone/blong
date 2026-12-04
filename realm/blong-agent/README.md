@@ -234,10 +234,12 @@ blong-kustomize provision                 # seals what is secret, creates the ke
 ```
 
 `blong-kustomize provision` with no verb is the whole of a tenant's half: every value marked
-`# seal` — or held under a name that is a secret by convention — is replaced with `${decrypt('…')}`,
-the `blong-master-key` Secret is created from the tenant's key when the namespace has none, and the
-folder is applied in the order its kustomization lists: namespace, grants, declaration, rc Secret.
-The verbs (`seal`, `apply`, `verify`, `restore`) exist for the parts a reader wants on their own.
+`# seal` — or held under a name that is a secret by convention — is replaced with `${open('v1.…')}`,
+an authenticated envelope that opens with the tenant's key and throws on any other, the
+`blong-master-key` Secret is applied from the `.master_key` beside the rc when the namespace has
+none (never from an exported key), and the folder is applied in the order its kustomization lists:
+namespace, grants, declaration, rc Secret. The verbs (`seal`, `apply`, `verify`, `restore`) exist
+for the parts a reader wants on their own.
 
 What the page owes a reader is the _why_ of that shape, because it is the part a command cannot
 state:
