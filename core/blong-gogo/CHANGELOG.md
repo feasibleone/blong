@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.61.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.60.3...blong-gogo-v1.61.0) (2026-12-05)
+
+
+### Features
+
+* improve ticket sync and display ([4fdb42a](https://github.com/feasibleone/blong/commit/4fdb42ae21703fc0b7f1ece983272cbaf1b7b589))
+
 ## [1.60.3](https://github.com/feasibleone/blong/compare/blong-gogo-v1.60.2...blong-gogo-v1.60.3) (2026-12-04)
 
 

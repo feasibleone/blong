@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.53.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.52.2...blong-docs-v1.53.0) (2026-12-05)
+
+
+### Features
+
+* improve ticket sync and display ([4fdb42a](https://github.com/feasibleone/blong/commit/4fdb42ae21703fc0b7f1ece983272cbaf1b7b589))
+
 ## [1.52.2](https://github.com/feasibleone/blong/compare/blong-docs-v1.52.1...blong-docs-v1.52.2) (2026-12-04)
 
 
