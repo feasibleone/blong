@@ -25,6 +25,11 @@ open (11)
 - `F-915` · realm/blong-ticket — A second activation block fails unless the adapter declares its
   keys
 
+resolved (1)
+
+- `F-919` · realm/blong-ticket — A page method needs a gateway route and a capability, not only a
+  handler
+
 <!-- /memory:index -->
 
 ## Open
@@ -215,3 +220,20 @@ example, and the shape they declare is a hand-kept copy of
 `core/blong-gogo/src/adapter/server/webhook.ts`.
 
 ## Resolved
+
+### F-919 — A page method needs a gateway route and a capability, not only a handler
+
+> _2026-12-05 · realm/blong-ticket · resolved_
+
+Adding ticket.ticket.remove needed three things, not one: the db handler, the capability in
+meta/db/accessAuthorizationMerge.yaml, and a gateway/ticket/ticketTicketRemove.ts validation.
+Without the validation file the gateway has no route for the method, so the page's encrypted call is
+refused as gateway.mleUndecoded before any handler runs, and the same happened a second time after
+only the capability was added. The trap is that cleanupModel in the Playwright helper passes while
+the delete fails: it breaks out of the loop when the row count does not drop and asserts nothing, so
+a red feature looked green. The lesson is to check the gateway route (validation file) and the
+capability together whenever a page gains a method, and to read the WebServer log for
+gateway.mleUndecoded rather than trusting a passing cleanup.
+
+ticketTicketRemove now has gateway validation, the capability and the handler, and a Playwright test
+asserts the row leaves the table.

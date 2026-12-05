@@ -117,34 +117,52 @@ A ticket is mirrored when `mirrorId` names a row of `ticket.mirror`. The mirror 
 scope (`owner/repo`), the external number's prefix and whether it is enabled. The push writes
 `externalId` and `externalUpdatedAt` back onto the ticket, and the pull compares three versions:
 
-| Version | Where it lives                                       |
-| ------- | ---------------------------------------------------- |
-| base    | `syncJSON` on the ticket — what the last pass agreed |
-| local   | the ticket's own columns, as they are now            |
-| remote  | the issue as the driver read it                      |
+| Version | Where it lives                                               |
+| ------- | ------------------------------------------------------------ |
+| base    | `syncBaselineJSON` on the ticket — what the last pass agreed |
+| local   | the ticket's own columns, as they are now                    |
+| remote  | the issue as the driver read it                              |
 
 Two configuration values decide whether that happens at all, and a deployment states both:
 
 ```yaml
 ticket:
     mirror:
-        enabled: true # the seed ships the row off; this writes it on at every seed pass
+        enabled: true # a deployment's row is provisioned with the mirror; this writes its flag
         default: github # the mirror a ticket names when its caller names none
 ```
 
-The seed ships the row disabled because an adapter with no token must not reach GitHub by accident,
-so a deployment that has one says so — without `enabled` the seed writes `false` back over a row
-somebody turned on by hand. `default` is what makes the portal work: its New form has no mirror
-field, so a ticket a person creates would otherwise stay local. An `add` pushes as it creates — the
-answer carries the issue's number — while an `edit` does not: the caller that changed the ticket is
-the one that pushes it, because a page that saves without knowing the mirror exists is a mirror that
-drifts.
+A mirror row is deployment data, not a seed: its scope names a repository a deployment chooses for
+itself, so the fixture that names the test repository lives in `meta/dbTest/` and a release database
+starts without one. `default` is what makes the portal work: its New form has no mirror field, so a
+ticket a person creates would otherwise stay local. An `add` pushes as it creates — the answer
+carries the issue's number — and an `edit` pushes what it changed, so a page that saves a ticket
+without knowing the mirror exists cannot leave the mirror behind.
+
+Every issue a push creates carries the mirror's **sync tag** — `blong:sync` unless the row's
+`mirrorConfigJSON` names another:
+
+```json
+{"syncTag": "acme:tracked"}
+```
+
+The tag is the marker that says the issue belongs to this realm. An issue that carries it and that
+no ticket names is **imported**: the full pull, and a delivery for it, create the ticket with the
+issue's title, body, labels and assignees. An issue without it is somebody else's and is left alone.
+A delete travels both ways: an issue deleted on the mirror deletes its ticket, and a ticket deleted
+here deletes its issue — a local-only delete would leave an issue still carrying the marker, which
+the next pull would import as a new ticket. The mirror hears first; a failed deletion keeps the
+ticket so it can be retried. GitHub's REST API has **no** endpoint that deletes an issue (a
+`DELETE /repos/{owner}/{repo}/issues/{number}` answers 404 for every issue, which is why the first
+attempt always failed), so the adapter uses the GraphQL `deleteIssue` mutation with the issue's node
+id, read by number first when the ticket does not already hold one.
 
 A field only one side changed takes that side's value. A field **both** sides changed and changed to
 different values is a **conflict**: the pull writes an `event` row with `eventKind: 'conflict'` and
 keeps the local value, so a person decides rather than a rule they cannot see. Assignees and state
 are remote-owned — the issue tracker is the authority on whether work happened — and the pull takes
-those without asking.
+those without asking. The assignees the mirror owns are the ones it named; a row a person added on
+the Open page (a name and a kind, no external identity) is a local assignment and survives a pull.
 
 `syncAttempts` and `lastError` on the ticket are the push's memory: a delivery that failed is
 retried on the next pass, and the failure is a column a reader can see rather than a line in a log.
@@ -167,7 +185,7 @@ export default adapter<IComponentK8sContribution>(() => ({
             // 8097, because the agent deployment serves the chat realm's viber hook on 8096 in the
             // same process and two listeners on one port is a process that does not start.
             server: {port: 8097},
-            destination: 'ticket.sync.pull',
+            destination: 'ticket.sync.receive',
             secret: '',
             selfLogin: '',
             k8sPorts: {ticketGithub: {port: 8097}},
@@ -182,21 +200,30 @@ export default adapter<IComponentK8sContribution>(() => ({
 - `selfLogin` is the login the token belongs to. A delivery caused by the mirror's own push is
   ignored, which is what stops a push from starting a pull that pushes again.
 - `mode: 'server'` acknowledges as soon as the payload is understood, because GitHub wants an answer
-  inside ten seconds and the pull may read an issue over the network. A test configures `reply` to
+  inside ten seconds and the work may read an issue over the network. A test configures `reply` to
   observe the chain's answer instead.
+- The destination is `ticket.sync.receive`, which decides what a delivery means: an issue a ticket
+  names is pulled, an issue that carries the sync tag and no ticket names is imported, and a delete
+  removes the ticket.
 - The five subscription events are `issues` and `issue_comment`; anything else is acknowledged and
   dropped.
 - `k8sPorts` and `k8sIngresses` are both halves of a webhook and neither exists without the other:
   the port the process opens, and the path that reaches it from outside.
 
 A delivery is the fast path. `orchestrator/schedule.ts` is the slow one: a pass every `intervalMs`
-that pulls each enabled mirror since its oldest `syncedAt`, because a webhook the cluster never
-delivered must not leave a ticket stale forever.
+that pulls each enabled mirror since its oldest `syncedAt` — and imports every unseen issue that
+carries the sync tag — because a webhook the cluster never delivered must not leave a ticket stale
+(or missing) forever.
 
 ## The real round trip
 
 The fake proves the protocol; only the real repository proves the wiring. The run is one server and
 a handful of calls, and each part of it has a reason.
+
+A stand-in also has to name itself. The fake learns the port the kernel gives it and writes that
+host into every issue address it answers with, so a ticket it mirrored never carries a `github.com`
+link that resolves to nothing: the port in the address is the one fact that says the row came from a
+fake, and it survives in the table after the run.
 
 ```bash
 # 1. the token, once per machine — `.gitignore` covers `.blong_*`
@@ -204,11 +231,12 @@ a handful of calls, and each part of it has a reason.
 
 # 2. the server. The order is the mechanism, not a preference:
 #    the rc file is named after the LAST intent, so `dev` must be last for the
-#    token to be read; `playwright` must come before it, because the
-#    `integration` block lists the test watch groups and `playwright` empties
-#    them — an integration run not followed by it pushes every group's tickets
-#    to the real repository on boot. `--gateway.port` because `dev` asks for an
-#    ephemeral one.
+#    token to be read; `playwright` must come before it, because `playwright`
+#    empties the test watch list. The mirror test groups are not in the
+#    `integration` list at all — a backend start activates it, and they push to
+#    whichever GitHub the config names, which on a dev run is the real API.
+#    They run from the tap entry (`index.test.ts`) against the fake instead.
+#    `--gateway.port` because `dev` asks for an ephemeral one.
 cd realm/blong-ticket
 node --run blong-watch -- microservice integration playwright dev --gateway.port=8080
 
@@ -227,7 +255,7 @@ blong-dev call ticket.event.add --server local --payload.ticketId=<id> \
   --payload.eventKind=comment --payload.eventText="…"
 blong-dev call ticket.ticket.edit --server local --payload.ticketId=<id> \
   --payload.patch.stateId=done
-# `add` pushes as it creates; `edit` does not — every change is followed by a push
+# `add` pushes as it creates; `edit` pushes what it changed
 blong-dev call ticket.sync.push --server local --payload.ticketId=<id>
 blong-dev call ticket.sync.pull --server local --payload.ticketId=<id>
 ```
@@ -296,22 +324,37 @@ The two gestures are two different writes and must not be confused: one is `stat
 
 ## Rendering a ticket
 
-The pages are generated from `meta/model/ticketTicketModel.ts`, with three things a table cannot
+The pages are generated from `meta/model/ticketTicketModel.ts`, with four things a table cannot
 draw:
 
 - the list opens on the **backlog** (`listParams: {backlog: true}`), newest activity first
-  (`browser.sort`);
-- `details: [{object: 'tag'}, {object: 'assignee'}]` gives the Open page its tags and assignees;
+  (`browser.sort`), and a column header sorts the read (`ticket.ticket.find` honours the `orderBy`
+  the table sends);
+- the tags are one `chips` field (`tagText`) joined with a newline rather than a space, because a
+  mirror label such as `autorelease: pending` holds a space and must stay one pill;
+- `details: [{object: 'assignee'}]` gives the Open page its “Who holds it” card — the mirror's
+  logins and the local names, with the local rows editable;
 - `ticket.event.timeline` is a `component` widget on `ticketId` — the history, drawn by
   `src/pages/ticketTimelinePage.tsx`, with a composer that posts `ticket.event.add`.
 
-A comment is markdown, and it is rendered by `@feasibleone/blong-browser`'s `Markdown` — the same
-reader an agent's answer goes through, so a fence in a comment and a fence in a transcript look the
-same.
+The description is a `markdown` widget: the portal's `Markdown` reader draws it as prose, and a
+click swaps in the textarea holding the markup. The browse page's detail panel is the same reader —
+a selected ticket shows its title, state, tags, rendered description and mirror link. The link is a
+`link` widget that shows the address itself and opens it in a new tab; it is on the Open page too,
+and a local ticket, which has none, does not show the row at all. The panel's other values are plain
+text rather than disabled inputs or a select whose chosen state is bold: a detail panel is a record
+somebody reads, not a form nobody can save.
 
-There is no `ticket.ticket.remove`: a ticket carries a history, a mirror and an agent's work. A
-Playwright spec therefore cannot clean up after itself the way a model spec usually does; it names a
-marker per run instead.
+A mirrored ticket has two identities, and the browse table draws the mirror's as columns of their
+own: `mirrorId` under **Mirror** and `externalId` under **Issue**. The number is then readable as
+data, and a row says which system holds it without a click — an address is evidence of where the
+issue lives, not the way to find out whether there is one.
+
+A ticket is removable from the browse page: the toolbar's Delete calls `ticket.ticket.remove`, which
+deletes the issue on the mirror first (the GraphQL `deleteIssue` mutation) and then the ticket with
+its tags, assignees and history. A mirror delete uses the db handler directly, and removing an id
+that is already gone answers `{removed: false}` rather than an error. The suite's Playwright spec
+therefore cleans up after itself with the marker it created.
 
 ## Plan tickets
 
@@ -344,14 +387,21 @@ The realm reads its deployment's settings from the suite's config block, never f
 | `ticket.githubWebhook.selfLogin` | the login whose own deliveries change nothing      |
 | `ticket.schedule.intervalMs`     | how often a mirror is pulled when no delivery came |
 
+A mirror row's `mirrorConfigJSON` carries its non-secret settings — today the sync tag that marks
+its issues (`{"syncTag": "blong:sync"}`).
+
 ## Tests
 
 Three layers, and each proves something the others cannot:
 
 - **The ticket suite** (`realm/blong-ticket/index.test.ts`) runs the server groups — a ticket is
   added with tags, listed, moved through the workflow, claimed and released, mirrored to an
-  in-memory GitHub fake and pulled back — plus the `backlog` read, the `search` text the browse box
-  sends, and the workflow definition. `node index.test.ts`, 41 assertions.
+  in-memory GitHub fake and pulled back — plus the `backlog` read, the `orderBy` a column header
+  sends, the `search` text the browse box sends, tags that hold a space, the import of a tagged
+  issue, a delete from either side, and the workflow definition. The mirror groups run here and only
+  here: this entry starts the fake and loads the suite with the `tap` intent, while a backend start
+  lists the local groups alone so it cannot push to the real GitHub. `node index.test.ts`, 55
+  subtests.
 - **The board's arithmetic** is a pure module (`src/pages/ticketBoard.ts`) with its own test: the
   columns are the states in order, the lanes are the facet values present, a stray state is named,
   and a drop is refused where the workflow says so.

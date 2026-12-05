@@ -1,0 +1,20 @@
+# The mirror a test ticket is pushed to. A mirror names a repository a deployment chooses for
+# itself, not reference data: a release does not know which repository it should mirror, and seeding
+# this row in every deployment pointed the realm at a repository that belongs to the tests. So the
+# row lives here, where the adapter's `dev`/`ci` activations enable `dbTest` seeds, and a deployment
+# provisions its own (an `upgrade`/release database keeps the row it was given). The token itself
+# belongs to the adapter's activation and is never stored here (`@@D-1099`).
+#
+# `mirrorEnabled` is false in the seed: a dev run has no token and the adapter should not reach
+# GitHub by accident. `syncTag` is the label a pushed issue carries and an unseen issue must carry to
+# be imported; a row without it uses `blong:sync`.
+key: mirrorId
+mirror:
+  - mirrorId: github
+    mirrorKind: github
+    mirrorName: GitHub
+    mirrorScope: feasibleone/blong
+    mirrorConfigJSON: '{"syncTag": "blong:sync"}'
+    mirrorEnabled: false
+    createdAt: '2026-12-03 00:00:00'
+    updatedAt: '2026-12-03 00:00:00'

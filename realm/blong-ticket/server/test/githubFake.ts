@@ -35,14 +35,30 @@ export const fake = {
     comments: [] as IFakeComment[],
     /** Answer 401 to every call, which is what a missing or wrong token produces. */
     unauthorized: false,
+    /**
+     * The address this fake answers on, once it is listening.
+     *
+     * Every issue it issues names this host rather than `github.com`: a stand-in that borrowed the
+     * real host wrote a dead link into each ticket it mirrored, indistinguishable from a genuine
+     * one until somebody followed it (`@@D-1105`).
+     */
+    origin: '',
     // The numbers a previous run wrote stay in the ticket table, and (`mirrorId`, `externalId`) is
     // unique: a fake that restarted at 1 would collide with the tickets the last run mirrored.
     nextIssue: 100_000 + Math.floor(Math.random() * 800_000),
     nextComment: 100_000 + Math.floor(Math.random() * 800_000),
 };
 
-const issueUrl = (issue: IFakeIssue): string =>
-    `https://github.com/feasibleone/blong/issues/${issue.number}`;
+/**
+ * The address of issue `number` on the fake.
+ *
+ * A test that writes an issue into `fake.issues`, or a delivery it hands the webhook, uses this
+ * rather than spelling a host: one helper keeps every link in a run naming the same system.
+ */
+export const fakeIssueUrl = (number: number): string =>
+    `${fake.origin}/feasibleone/blong/issues/${number}`;
+
+const issueUrl = (issue: IFakeIssue): string => fakeIssueUrl(issue.number);
 
 const send = (response: ServerResponse, status: number, body: unknown): void => {
     const text = JSON.stringify(body);
@@ -60,6 +76,15 @@ const readBody = async (request: IncomingMessage): Promise<Record<string, unknow
 const issueOf = (number: number): IFakeIssue | undefined =>
     fake.issues.find(issue => issue.number === number);
 
+/** The GraphQL node id GitHub would issue; the delete mutation takes it rather than the number. */
+const nodeIdOf = (issue: IFakeIssue): string => `I_${issue.number}`;
+
+/** One issue as a REST answer carries it — with the node id a GraphQL mutation needs. */
+const withNodeId = (issue: IFakeIssue): IFakeIssue & {node_id: string} => ({
+    ...issue,
+    node_id: nodeIdOf(issue),
+});
+
 /** One request, answered from the in-memory issues. */
 const answer = async (
     method: string,
@@ -69,6 +94,26 @@ const answer = async (
 ): Promise<void> => {
     if (fake.unauthorized) {
         send(response, 401, {message: 'Bad credentials'});
+        return;
+    }
+    // GitHub's GraphQL endpoint is how an issue is deleted — the REST API has no delete — and it
+    // takes the node id rather than the number (`@@D-1102`).
+    if (path === '/graphql' && method === 'POST') {
+        const query = String(body.query ?? '');
+        const variables = (body.variables ?? {}) as {issueId?: unknown};
+        if (query.includes('deleteIssue')) {
+            const number = Number(String(variables.issueId ?? '').replace(/^I_/, ''));
+            const index = fake.issues.findIndex(issue => issue.number === number);
+            if (index < 0) {
+                send(response, 200, {errors: [{message: 'Could not resolve to a node'}]});
+                return;
+            }
+            fake.issues.splice(index, 1);
+            fake.comments = fake.comments.filter(comment => comment.issueNumber !== number);
+            send(response, 200, {data: {deleteIssue: {clientMutationId: null}}});
+            return;
+        }
+        send(response, 200, {errors: [{message: `Unknown query: ${query}`}]});
         return;
     }
     const parts = path.split('/').filter(Boolean);
@@ -95,11 +140,11 @@ const answer = async (
         };
         issue.html_url = issueUrl(issue);
         fake.issues.push(issue);
-        send(response, 201, issue);
+        send(response, 201, withNodeId(issue));
         return;
     }
     if (method === 'GET' && number === undefined) {
-        send(response, 200, fake.issues);
+        send(response, 200, fake.issues.map(withNodeId));
         return;
     }
     const issue = number === undefined ? undefined : issueOf(number);
@@ -108,7 +153,7 @@ const answer = async (
         return;
     }
     if (method === 'GET' && !commentPath) {
-        send(response, 200, issue);
+        send(response, 200, withNodeId(issue));
         return;
     }
     if (method === 'PATCH' && !commentPath) {
@@ -146,6 +191,15 @@ const answer = async (
         );
         return;
     }
+    if (method === 'DELETE' && !commentPath) {
+        // GitHub answers 204 with no body; a second delete of the same number is the 404 above.
+        const index = fake.issues.indexOf(issue);
+        if (index >= 0) fake.issues.splice(index, 1);
+        fake.comments = fake.comments.filter(comment => comment.issueNumber !== issue.number);
+        response.writeHead(204);
+        response.end();
+        return;
+    }
     send(response, 404, {message: 'Not Found'});
 };
 
@@ -179,8 +233,10 @@ export const startFakeGithub = async (): Promise<{url: string; stop: () => Promi
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
+    // Known only once the kernel has picked the port, and every issue after this names it.
+    fake.origin = `http://127.0.0.1:${port}`;
     return {
-        url: `http://127.0.0.1:${port}`,
+        url: fake.origin,
         stop: () =>
             new Promise<void>((resolve, reject) =>
                 server.close(error => (error ? reject(error) : resolve())),

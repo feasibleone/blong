@@ -15,7 +15,10 @@ import tap, {Test} from 'tap';
 import browserSuite from './browser-test.ts';
 import {pointTicketConfigAt, startFakeGithub} from './server/test/githubFake.ts';
 
-const intents = ['microservice', 'integration', 'dev', ...(process.env.CI ? ['ci'] : [])];
+// `tap` activates the mirror test groups, which this entry runs against a fake: the backend's own
+// `integration` block deliberately does not list them, because a normal dev start points at the real
+// GitHub (`@@D-1104`). It is inserted before the trailing intent, whose name is the rc/env prefix.
+const intents = ['microservice', 'integration', 'tap', 'dev', ...(process.env.CI ? ['ci'] : [])];
 
 // The mirror's driver is the real Octokit and the hook's secret is the run's, so both are named
 // through the configuration system before the suite loads: the fake's address, and the secret the

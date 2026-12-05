@@ -78,7 +78,22 @@ export default model(
                                         ],
                                     },
                                 },
-                                ticketDescription: {title: 'Description'},
+                                // A mirrored ticket has two identities: this realm's `ticketId`,
+                                // which addresses it here, and the mirror's own, which addresses
+                                // the issue. Both are columns of the browse table, so the number a
+                                // link carries is also readable as data, and a person can tell a
+                                // ticket the mirror holds from a local one without following the
+                                // address (`@@D-1105`).
+                                mirrorId: {title: 'Mirror', filter: true, sort: true},
+                                externalId: {title: 'Issue', filter: true, sort: true},
+                                ticketDescription: {
+                                    title: 'Description',
+                                    // Prose until the reader clicks it, the markup while it has
+                                    // the focus: a description is written as markdown and read
+                                    // as text, and one field that is both saves the reader from
+                                    // parsing asterisks.
+                                    widget: {type: 'markdown'},
+                                },
                                 // The tags as one editable list (`@@T-892`): the table's
                                 // unique key is `(ticketId, tagName)`, so a person typing
                                 // `a b` is the natural way to say "these two tags", and a
@@ -86,12 +101,31 @@ export default model(
                                 // text into `ticket_tag` rows on save and joins them on read,
                                 // so this field is a view of them and never a column of its
                                 // own.
+                                //
+                                // The separator is a newline rather than the default space,
+                                // because a mirror label can hold one — `autorelease:
+                                // pending` is one tag, and a space-split turned it into two
+                                // pills (`@@D-1101`).
                                 tagText: {
                                     title: 'Tags',
-                                    widget: {type: 'chips'},
+                                    widget: {type: 'chips', separator: '\n'},
                                 },
                                 sprintId: {title: 'Sprint', filter: true},
                                 updatedAt: {title: 'Updated', sort: true},
+                                // The mirror's own address, drawn as a link on the Open page and
+                                // in the browse detail panel. The address is its own text — the
+                                // mirror id and issue number are what it already says — and a
+                                // local ticket has none, so the field is absent both as a
+                                // selected row (`hideWhenEmpty`) and as a form value
+                                // (`visible`).
+                                externalUrl: {
+                                    title: 'Mirror link',
+                                    widget: {
+                                        type: 'link',
+                                        hideWhenEmpty: true,
+                                        visible: 'ticket.externalUrl',
+                                    },
+                                },
                                 // The history, drawn by the realm's own widget rather than by a
                                 // table: `ticket.event.timeline` reads `ticket.event.find` for the
                                 // events of this id and posts a comment through `ticket.event.add`
@@ -106,7 +140,14 @@ export default model(
                                 // createdAt: {},
                             },
                             widget: {
-                                columns: ['ticketTitle', 'ticketTypeId', 'stateId', 'updatedAt'],
+                                columns: [
+                                    'ticketTitle',
+                                    'ticketTypeId',
+                                    'stateId',
+                                    'mirrorId',
+                                    'externalId',
+                                    'updatedAt',
+                                ],
                                 // The page opens on the backlog: the tickets no sprint holds.
                                 // `listParams` is where a browse table's first read comes from, so
                                 // the list is the board's backlog rather than every ticket the
@@ -171,18 +212,45 @@ export default model(
                             'ticket.ticketTypeId',
                             'ticket.stateId',
                             'ticket.ticketDescription',
+                            // The address of the issue this ticket mirrors, when it has one. It
+                            // sits before the tags so a hidden row cannot leave the last visible
+                            // field with the bottom margin the list reserves for what follows it.
+                            'ticket.externalUrl',
                             'ticket.tagText',
                         ],
                     },
                     // The Open page's details: who holds the ticket. The tags are the chips field
-                    // in the card above, not a detail table (`@@T-892`).
+                    // in the card above, not a detail table (`@@T-892`). The widget names the
+                    // sibling `assignee` array — a `ticket.assignee` path resolves to nothing,
+                    // which is a card drawn empty.
                     details: {
                         label: 'Who holds it',
-                        widgets: ['ticket.assignee'],
+                        widgets: ['assignee'],
                     },
                     history: {
                         label: 'History',
                         widgets: ['ticket.ticketId'],
+                    },
+                    /**
+                     * The browse page's detail panel.
+                     *
+                     * The generated panel shows one name and nothing else, which leaves a list of
+                     * tickets a list of titles. A ticket selected there is read for what a person
+                     * scanning the list needs next: its state, its tags, the rendered description
+                     * and where it lives on the mirror. `WatchFieldRow` reads each value from the
+                     * selected row, so the fields are the ones `ticket.ticket.find` answers.
+                     */
+                    detail: {
+                        label: '',
+                        readOnly: true,
+                        watch: '$.selected.ticket',
+                        widgets: [
+                            '$.edit.ticket.ticketTitle',
+                            '$.edit.ticket.stateId',
+                            '$.edit.ticket.tagText',
+                            '$.edit.ticket.ticketDescription',
+                            '$.edit.ticket.externalUrl',
+                        ],
                     },
                 },
 
@@ -213,8 +281,23 @@ export default model(
                             method: 'component/ticket.ticket.open',
                             params: '${current}',
                         },
+                        {
+                            label: 'Delete',
+                            icon: 'pi pi-trash',
+                            enabled: 'current',
+                            method: 'ticket.ticket.remove',
+                            permission: 'ticketTicketRemove',
+                            confirm: 'Delete this ticket?',
+                            refresh: true,
+                            params: {ticketId: '${ticketId}'},
+                        },
                     ],
                 },
+
+                // A ticket is removable from the browse page. The button asks before it takes a
+                // ticket's history with it; `scan: ''` says the realm has no dependant counter to
+                // ask, so the button does not spend a refused call on one.
+                deletion: {mode: 'prompt', scan: ''},
             };
         },
 );

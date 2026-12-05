@@ -18,6 +18,8 @@ export default handler(
             loginTokenCreate,
             ticketTicketAdd,
             ticketTicketFind,
+            ticketTicketGet,
+            ticketTicketRemove,
             ticketSprintAdd,
             ticketTicketEdit,
         },
@@ -202,6 +204,153 @@ export default handler(
                         $meta,
                     );
                     assert.equal(nothing.length, 0, 'a search nothing carries answers no row');
+                },
+
+                // The browse table sends the column the reader clicked (`@@F-908`).
+                async function anOrderedReadFollowsTheColumn(
+                    assert: IAssert,
+                    {$meta}: {$meta: IMeta},
+                ) {
+                    const marker = `ENT-SORT-${Math.random().toString(36).slice(2, 8)}`;
+                    for (const suffix of ['A', 'B']) {
+                        await ticketTicketAdd(
+                            {
+                                ticket: {
+                                    ticketTitle: `${marker} ${suffix}`,
+                                    ticketTypeId: 'task',
+                                },
+                            },
+                            $meta,
+                        );
+                    }
+                    const descending = (await ticketTicketFind(
+                        {
+                            search: marker,
+                            orderBy: [{field: 'ticketTitle', dir: 'DESC'}],
+                            paging: {pageNumber: 1, pageSize: 10},
+                        },
+                        $meta,
+                    )) as Array<{ticketTitle: string}>;
+                    assert.deepEqual(
+                        descending.map(row => row.ticketTitle),
+                        [`${marker} B`, `${marker} A`],
+                        'the header order is the order the rows come back in',
+                    );
+                    const ascending = (await ticketTicketFind(
+                        {
+                            search: marker,
+                            orderBy: [{field: 'ticketTitle', dir: 'ASC'}],
+                            paging: {pageNumber: 1, pageSize: 10},
+                        },
+                        $meta,
+                    )) as Array<{ticketTitle: string}>;
+                    assert.deepEqual(
+                        ascending.map(row => row.ticketTitle),
+                        [`${marker} A`, `${marker} B`],
+                        'and the other direction reverses it',
+                    );
+                },
+
+                // A tag is a GitHub label, and a label may hold a space (`@@D-1102`).
+                async function aTagWithASpaceRoundTrips(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `ENT-TAGS-${Date.now()}`,
+                                ticketTypeId: 'task',
+                                tagText: 'autorelease: pending\nboard lane',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: {ticketId: string}};
+                    const got = (await ticketTicketGet(
+                        {ticketId: created.ticket.ticketId},
+                        $meta,
+                    )) as {ticket: {tagText: string}; tag: Array<{tagName: string}>};
+                    assert.deepEqual(
+                        got.tag.map(item => item.tagName).sort(),
+                        ['autorelease: pending', 'board lane'],
+                        'the newline separates the tags and the space stays inside one',
+                    );
+                    assert.equal(
+                        got.ticket.tagText,
+                        'autorelease: pending\nboard lane',
+                        'and the chips field reads them back the way it wrote them',
+                    );
+                },
+
+                // The saved value replaces the form's own, so it must carry the tags and the
+                // assignees the form loaded (`@@T-892`).
+                async function aSaveAnswersWithItsTagsAndAssignees(
+                    assert: IAssert,
+                    {$meta}: {$meta: IMeta},
+                ) {
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `ENT-SAVE-${Date.now()}`,
+                                ticketTypeId: 'task',
+                                tagText: 'board lane',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: {ticketId: string}};
+                    const changed = (await ticketTicketEdit(
+                        {
+                            ticketId: created.ticket.ticketId,
+                            ticket: {
+                                ticketId: created.ticket.ticketId,
+                                ticketTitle: 'ENT-SAVE renamed',
+                                tagText: ['board lane', 'autorelease: pending'].join('\n'),
+                            },
+                            assignee: [{assigneeName: 'Local Holder', assigneeKind: 'user'}],
+                        },
+                        $meta,
+                    )) as {
+                        ticket: {tagText?: string};
+                        tag: Array<{tagName: string}>;
+                        assignee: Array<{assigneeName?: string}>;
+                    };
+                    assert.equal(
+                        changed.ticket.tagText,
+                        'autorelease: pending\nboard lane',
+                        'the answer carries the chips text, so the page keeps showing the tags',
+                    );
+                    assert.equal(changed.tag.length, 2, 'and the tag rows');
+                    assert.ok(
+                        changed.assignee.some(item => item.assigneeName === 'Local Holder'),
+                        'and the local assignee the form added',
+                    );
+                },
+
+                // The browse page deletes the selected row (`@@D-1098`).
+                async function aTicketCanBeRemoved(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                    const ticketTitle = `ENT-REMOVE-${Date.now()}`;
+                    const created = (await ticketTicketAdd(
+                        {ticket: {ticketTitle, ticketTypeId: 'task'}},
+                        $meta,
+                    )) as {ticket: {ticketId: string}};
+                    const ticketId = created.ticket.ticketId;
+                    const removed = (await ticketTicketRemove({ticketId}, $meta)) as {
+                        removed?: boolean;
+                    };
+                    assert.equal(removed.removed, true, 'the ticket is removed');
+                    const found = (await ticketTicketFind(
+                        {filterBy: {ticketTitle}, paging: {pageNumber: 1, pageSize: 10}},
+                        $meta,
+                    )) as Array<{ticketId: string}>;
+                    assert.equal(found.length, 0, 'and the list no longer holds it');
+                    let missing = false;
+                    try {
+                        await ticketTicketGet({ticketId}, $meta);
+                    } catch {
+                        missing = true;
+                    }
+                    assert.ok(missing, 'a read of it is the realm’s not-found');
+                    const again = (await ticketTicketRemove({ticketId}, $meta)) as {
+                        removed?: boolean;
+                    };
+                    assert.equal(again.removed, false, 'and a second removal is not a failure');
                 },
             ]),
     }),

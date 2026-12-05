@@ -5,9 +5,10 @@ import type {IComponentK8sContribution} from '@feasibleone/blong/types';
  * `adapter/githubWebhook.ts` — the hook GitHub calls when an issue changes (`@@T-875`).
  *
  * The receiving half of `adapter.webhook`: one path, `/ticket/github`, a signature checked before
- * anything is read, and the pull as the destination. `mode: 'server'` acknowledges as soon as the
- * payload is understood, because GitHub wants an answer inside ten seconds and the pull may read an
- * issue over the network; a test configures `reply` to observe the chain's answer.
+ * anything is read, and `ticket.sync.receive` as the destination — it decides whether the delivery
+ * pulls a ticket, imports an issue or follows a deletion (`@@D-1102`). `mode: 'server'` acknowledges
+ * as soon as the payload is understood, because GitHub wants an answer inside ten seconds and the
+ * work may read an issue over the network; a test configures `reply` to observe the chain's answer.
  *
  * The secret and the account the token belongs to are the deployment's, from configuration — never
  * the source and never a mirror row.
@@ -52,7 +53,8 @@ export default adapter<
             // is one process that does not start (`@@D-1087`).
             server: {port: 8097},
             response: {code: 200, body: 'OK'},
-            destination: 'ticket.sync.pull',
+            // A delivery is a pull, an import or a removal; the destination decides which.
+            destination: 'ticket.sync.receive',
             imports: [/\.githubWebhook$/],
             secret: '',
             /** The login the token belongs to: its own deliveries must change nothing. */

@@ -64,6 +64,7 @@ export type WidgetType =
     | 'navigator'
     | 'json'
     | 'code'
+    | 'markdown'
     | 'divider'
     | 'label'
     | 'link'
@@ -202,6 +203,13 @@ export interface IWidgetConfig {
     useGrouping?: boolean;
     /** Mask pattern (mask widget) */
     mask?: string;
+    /**
+     * The text that joins a `chips` field's items into one string value — and
+     * splits it back on the next read. A space is the default, which is right
+     * for single words; a tag that reads `autorelease: pending` needs one that
+     * cannot appear inside an item, so `'\n'` is the usual choice (`@@T-892`).
+     */
+    separator?: string;
     /** Column definitions for table widget */
     columns?: string[] | Record<string, IFieldConfig>;
     /** Pivot config for static or dynamic pivots */
@@ -228,6 +236,15 @@ export interface IWidgetConfig {
     valueField?: string;
     /** Render this widget in read-only display mode regardless of card/form edit-ability */
     readOnly?: boolean;
+    /**
+     * Drop the field from a master-detail card when the selected row has no value
+     * for it.
+     *
+     * A detail panel lists what a record *is*; a label beside nothing is a row that
+     * tells the reader only that the field exists. A mirror link that no local
+     * ticket carries is absent rather than empty (`@@D-1099`).
+     */
+    hideWhenEmpty?: boolean;
     /**
      * Suppress the field's own label, where the layout already says what it is.
      *

@@ -1,13 +1,10 @@
 /**
  * `ticket.ticket` CRUD — Browse, Create, Edit full-stack tests.
  *
- * There is no cleanup test here, and that is the difference from a usual model
- * spec: a ticket is not deleted. The browse button that would do it belongs to
- * `ticket.ticket.remove`, which this realm does not have — a ticket carries a
- * history, a mirror and an agent's work, and forgetting one is a decision the
- * API does not offer (`@@D-1081`). The rows a run creates therefore stay, which
- * is why each run names its own marker: the create and edit tests search for the
- * marker they made, so an older run's rows cannot answer for this one.
+ * The browse page can delete a ticket (`@@D-1098`), so the suite sweeps up the
+ * rows it creates after its captures: the cleanup test runs last (tests execute
+ * in declaration order) and deletes everything carrying this run's marker, which
+ * is also the rows the browse capture was of.
  *
  * TROUBLESHOOTING: if create/edit fails at login while browse passes, check the
  * Playwright trace (under `.playwright` results) for a 502 on
@@ -17,7 +14,12 @@
  * see the blong-playwright skill → "Login Flake Triage" for the full triage.
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright';
-import {browseModel, createAndEditModel} from '@feasibleone/blong-browser/playwright/model';
+import {
+    browseModel,
+    cleanupModel,
+    createAndEditModel,
+} from '@feasibleone/blong-browser/playwright/model';
+import {fillBrowseSearch} from '@feasibleone/blong-browser/playwright/pages';
 
 test.use({blongPermissions: true});
 
@@ -46,6 +48,28 @@ test.describe('Ticket', () => {
     ];
 
     /**
+     * The description every row in these pictures carries.
+     *
+     * A description is markdown, and a screenshot of one that is a single plain
+     * sentence proves nothing about the reader: this one has a heading, bold text,
+     * a link, inline code, a list and a short TypeScript fence, so the create and
+     * open pages and the browse detail panel all show the rendering rather than a
+     * string of asterisks.
+     */
+    const markdown = [
+        '### What to do',
+        '',
+        'A **short** description with a [link](https://example.com/tickets) and `inline code`.',
+        '',
+        '- read the payload',
+        '- move the ticket',
+        '',
+        '```ts',
+        'const lane = tags[0]; // board',
+        '```',
+    ].join('\n');
+
+    /**
      * The rows the browse capture is of.
      *
      * The page opens on the backlog, and the backlog of a dev database holds
@@ -59,7 +83,7 @@ test.describe('Ticket', () => {
             await portal.call('ticket.ticket.add', {
                 ticket: {
                     ticketTitle: `${marker}-${suffix}`,
-                    ticketDescription: 'A row this run seeded for the browse picture.',
+                    ticketDescription: markdown,
                     ticketTypeId: 'task',
                     tagText: 'board lane',
                 },
@@ -87,8 +111,12 @@ test.describe('Ticket', () => {
         fields: {
             'ticket.ticketTitle': `${marker}-101`,
             'ticket.ticketTypeId': 'task',
+            // A markdown description: the widget shows it rendered, and the click the helper makes
+            // is the same one a reader makes before typing (`@@D-1101`).
+            'ticket.ticketDescription': markdown,
             // The tags are one chips field rather than a detail table: the widget joins them with
-            // a space, and the realm splits that text into `ticket_tag` rows (`@@T-892`).
+            // a newline, so a tag may hold a space, and the realm splits that text into `ticket_tag`
+            // rows (`@@T-892`).
             'ticket.tagText': 'widget sample',
         },
         // The chips field appends what a reader types to the chips already there, so a spec that
@@ -100,6 +128,38 @@ test.describe('Ticket', () => {
         search: `${marker}-101`,
         // The edit and open pages carry the same volatile values as the list — the marker in the
         // title, and the history card's actor and moment — so the same patterns mask them (`@@T-892`).
+        redact: volatile,
+    });
+
+    // The browse page's Delete button removes a ticket and the row leaves the table (`@@D-1098`).
+    test('deletes a ticket from the browse page', async ({portal}) => {
+        const title = `${marker}-DEL`;
+        await portal.call('ticket.ticket.add', {
+            ticket: {ticketTitle: title, ticketTypeId: 'task'},
+        });
+        await portal.menuClick('ticket.ticket.browse');
+        await portal.waitForTableData();
+        await fillBrowseSearch(portal.page, marker, '/rpc/ticket/ticket/find');
+        await portal.waitForTableData();
+        const row = portal.page.locator('.p-datatable-tbody tr', {hasText: title}).first();
+        await row.waitFor({state: 'visible'});
+        await row.click();
+        await portal.page.getByTestId('action-ticket-ticket-remove').click();
+        const confirm = portal.page.locator('.p-confirm-dialog-accept');
+        await confirm.waitFor({state: 'visible'});
+        await confirm.click();
+        await portal.waitForTableData();
+        await expect(portal.page.locator('.p-datatable-tbody')).not.toContainText(title);
+    });
+
+    // It runs after the captures so the rows they were taken of exist, and it sweeps up
+    // everything this run created.
+    cleanupModel(test, expect, {
+        subject: 'ticket',
+        object: 'ticket',
+        search: marker,
+        removeMethod: 'ticket.ticket.remove',
+        title: 'delete ticket',
         redact: volatile,
     });
 });

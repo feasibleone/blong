@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake} from '../githubFake.ts';
+import {fake, fakeIssueUrl} from '../githubFake.ts';
 
 /**
  * The mirror read back into the ticket (`@@T-874`).
@@ -15,6 +15,7 @@ export default handler(context => {
     const {
         ticketTicketAdd,
         ticketTicketGet,
+        ticketTicketFind,
         ticketTicketEdit,
         ticketEventFind,
         ticketMirrorMerge,
@@ -31,6 +32,7 @@ export default handler(context => {
                         mirrorKind: 'github',
                         mirrorName: 'GitHub',
                         mirrorScope: 'feasibleone/blong',
+                        mirrorConfigJSON: null,
                         mirrorEnabled,
                         createdAt: '2026-12-03 00:00:00',
                         updatedAt: '2026-12-03 00:00:00',
@@ -165,9 +167,7 @@ export default handler(context => {
                         body: 'Typed on GitHub, which is the other half of the conversation.',
                         updated_at: new Date().toISOString(),
                         user: {login: 'a-person'},
-                        html_url:
-                            `https://github.com/feasibleone/blong/issues/${issueNumber}` +
-                            '#issue-comment-1',
+                        html_url: `${fakeIssueUrl(issueNumber)}#issue-comment-1`,
                     });
                     const pulled = (await ticketSyncPull({ticketId}, $meta)) as {
                         comments?: number;
@@ -193,6 +193,110 @@ export default handler(context => {
                     );
                     await ticketSyncPull({ticketId}, $meta);
                     assert.equal((await comments()).length, 1, 'and a second pull adds nothing');
+                },
+
+                // A person opens an issue on the mirror, tags it with the realm's marker and
+                // expects a ticket here (`@@D-1102`). The full pull is the path that repairs a
+                // delivery nobody received.
+                async function aTaggedIssueIsImportedByTheFullPull(assert: IAssert) {
+                    await setMirror(true);
+                    const number = fake.nextIssue++;
+                    fake.issues.push({
+                        number,
+                        title: 'Opened on GitHub, not here',
+                        body: 'The body the issue carries.',
+                        state: 'open',
+                        labels: [{name: 'blong:sync'}, {name: 'from-github'}],
+                        assignees: [{login: 'octocat'}],
+                        updated_at: new Date().toISOString(),
+                        html_url: fakeIssueUrl(number),
+                        comments: 0,
+                    });
+                    await ticketSyncPull({}, $meta);
+                    const found = (await ticketTicketFind(
+                        {filterBy: {mirrorId: 'github', externalId: String(number)}},
+                        $meta,
+                    )) as Array<Record<string, unknown>>;
+                    assert.equal(found.length, 1, 'the tagged issue became one ticket');
+                    const ticketId = String(found[0].ticketId);
+                    const {ticket, tag} = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket: Record<string, unknown>;
+                        tag: Array<Record<string, unknown>>;
+                    };
+                    assert.equal(
+                        ticket.ticketTitle,
+                        'Opened on GitHub, not here',
+                        'with the issue’s title',
+                    );
+                    assert.equal(ticket.externalId, String(number), 'and its identity');
+                    assert.deepEqual(
+                        tag.map(item => item.tagName),
+                        ['from-github'],
+                        'its labels are the tags, without the mirror marker',
+                    );
+                    // A second pull must not import it a second time.
+                    await ticketSyncPull({}, $meta);
+                    const again = (await ticketTicketFind(
+                        {filterBy: {mirrorId: 'github', externalId: String(number)}},
+                        $meta,
+                    )) as Array<Record<string, unknown>>;
+                    assert.equal(again.length, 1, 'and a second pull imports nothing');
+                },
+
+                async function anUntaggedIssueIsNotImported(assert: IAssert) {
+                    await setMirror(true);
+                    const number = fake.nextIssue++;
+                    fake.issues.push({
+                        number,
+                        title: 'Somebody else’s issue',
+                        body: '',
+                        state: 'open',
+                        labels: [{name: 'unrelated'}],
+                        assignees: [],
+                        updated_at: new Date().toISOString(),
+                        html_url: fakeIssueUrl(number),
+                        comments: 0,
+                    });
+                    await ticketSyncPull({}, $meta);
+                    const found = (await ticketTicketFind(
+                        {filterBy: {mirrorId: 'github', externalId: String(number)}},
+                        $meta,
+                    )) as Array<Record<string, unknown>>;
+                    assert.equal(found.length, 0, 'an issue without the marker stays untouched');
+                },
+
+                // The mirror owns its assignees, not every assignee: a person added locally
+                // survives the pull that brings the mirror’s own (`@@D-1102`).
+                async function aLocalAssigneeSurvivesThePull(assert: IAssert) {
+                    await setMirror(true);
+                    const {ticketId, issueNumber} = await mirroredTicket(`Assigned ${Date.now()}`);
+                    await ticketTicketEdit(
+                        {
+                            ticketId,
+                            assignee: [{assigneeName: 'Local Holder', assigneeKind: 'user'}],
+                        },
+                        $meta,
+                    );
+                    const issue = fake.issues.find(item => item.number === issueNumber);
+                    if (issue) {
+                        issue.assignees = [{login: 'octocat'}];
+                        issue.updated_at = new Date().toISOString();
+                    }
+                    await ticketSyncPull({ticketId}, $meta);
+                    const {assignee} = (await ticketTicketGet({ticketId}, $meta)) as {
+                        assignee: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        assignee.some(item => item.assigneeName === 'Local Holder'),
+                        'the local assignment is still there',
+                    );
+                    const external = assignee.find(item => item.externalAssigneeId === 'octocat');
+                    assert.ok(external, 'and the mirror’s is added');
+                    assert.equal(
+                        external?.assigneeName,
+                        'octocat',
+                        'a mirror login is the name until somebody gives it one',
+                    );
                 },
             ]),
     };

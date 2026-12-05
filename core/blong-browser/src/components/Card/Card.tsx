@@ -771,6 +771,38 @@ function CustomEditorRow({
 }
 
 /**
+ * The widgets a read-only card draws as text.
+ *
+ * A widget missing from this set is one whose *appearance is the value* — the
+ * markdown renderer, the chips of tags, a link, a table — and draws itself.
+ */
+const PLAIN_VALUE = new Set([
+    'input',
+    'textArea',
+    'number',
+    'integer',
+    'bigint',
+    'select',
+    'dropdown',
+    'date',
+    'dateTime',
+    'time',
+    'boolean',
+]);
+
+/** What a read-only card shows for a control: the option's label, or the value itself. */
+function plainValueOf(schema: IEnrichedFieldSchema, value: unknown): string {
+    if (value === undefined || value === null || value === '') return '';
+    if (schema.type === 'boolean') return value ? 'Yes' : 'No';
+    const options = schema.widget?.options;
+    if (Array.isArray(options)) {
+        const chosen = options.find(option => String(option.value) === String(value));
+        if (chosen?.label !== undefined) return String(chosen.label);
+    }
+    return String(value);
+}
+
+/**
  * WatchFieldRow — renders a single field from a master-detail (watch) card.
  *
  * Reads from the selected table row and writes back via setValue.
@@ -822,7 +854,8 @@ function WatchFieldRow({
         itemsProps?.[fieldName] ?? schema?.properties?.[fieldName];
     if (!fieldSchema) return null;
 
-    const WidgetComponent = widgetRegistry.get(resolveWidgetType(fieldSchema, fieldName));
+    const widgetType = resolveWidgetType(fieldSchema, fieldName);
+    const WidgetComponent = widgetRegistry.get(widgetType);
     if (!WidgetComponent) return null;
 
     const hasLabel =
@@ -834,7 +867,49 @@ function WatchFieldRow({
     const currentVal = hasFormData
         ? (watchedArray as Record<string, unknown>[])[selection.index]?.[fieldName]
         : selection.row?.[fieldName];
+    // A field the model says to hide when there is nothing to show: the panel lists what the
+    // record is, not which fields it could have had. A `display` field is that by nature — it is
+    // a fact the server owns, and a label beside nothing is only a promise that it might exist.
+    const displayOnly = fieldSchema.widget?.type === 'display';
+    if (
+        (fieldSchema.widget?.hideWhenEmpty || displayOnly) &&
+        (currentVal === undefined || currentVal === null || currentVal === '')
+    )
+        return null;
     const widgetKey = `${fieldName}-${selection.index}-${String(currentVal)}`;
+
+    /**
+     * A read-only card shows values, not controls.
+     *
+     * The detail panel of a browse page is the place a person reads a record; a
+     * disabled input around the title and a select whose chosen state is drawn
+     * bold both read as a form nobody can save. A plain value control is
+     * therefore the value as text — the option's label where the model declared
+     * one, `Yes`/`No` for a boolean — while a widget that *is* the value (the
+     * rendered markdown, the chips of tags, the link) still draws itself
+     * (`@@D-1103`).
+     */
+    if (cardReadOnly && PLAIN_VALUE.has(widgetType)) {
+        return (
+            <div className={`field grid${isLast ? ' mb-0' : ''}`}>
+                {hasLabel && (
+                    <label className="col-12 md:col-4">
+                        <Text>{fieldSchema.title ?? fieldName}</Text>
+                    </label>
+                )}
+                <div
+                    className={`flex align-items-center relative col-12${hasLabel ? ' md:col-8' : ''}`}
+                >
+                    <span
+                        className="blong-watch-value"
+                        data-testid={fieldName}
+                    >
+                        {plainValueOf(fieldSchema, currentVal)}
+                    </span>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className={`field grid${isLast ? ' mb-0' : ''}`}>

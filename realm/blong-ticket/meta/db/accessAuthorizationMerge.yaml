@@ -44,7 +44,7 @@ role:
   Ticket Customer: ticketView,loginCapability
   Ticket Guest: ticketView,loginCapability
 capability:
-  ticketManage: ticketTicketAdd,ticketTicketFind,ticketTicketGet,ticketTicketEdit,ticketNextClaim,ticketTicketClaim,ticketTicketRelease,ticketEventAdd,ticketEventFind,ticketSprintAdd,ticketSprintEdit,ticketSprintFind,ticketWorkflowGet,ticketSyncPush,ticketSyncPull,subject.object.schema
+  ticketManage: ticketTicketAdd,ticketTicketFind,ticketTicketGet,ticketTicketEdit,ticketTicketRemove,ticketNextClaim,ticketTicketClaim,ticketTicketRelease,ticketEventAdd,ticketEventFind,ticketSprintAdd,ticketSprintEdit,ticketSprintFind,ticketWorkflowGet,ticketSyncPush,ticketSyncPull,subject.object.schema
   ticketMaintain: ticketTicketAdd,ticketTicketFind,ticketTicketGet,ticketTicketEdit,ticketNextClaim,ticketTicketClaim,ticketTicketRelease,ticketEventAdd,ticketEventFind,ticketSprintAdd,ticketSprintEdit,ticketSprintFind,ticketWorkflowGet,ticketSyncPush,ticketSyncPull,subject.object.schema
   ticketView: ticketTicketFind,ticketTicketGet,ticketEventFind,ticketSprintFind,ticketWorkflowGet,subject.object.schema
 

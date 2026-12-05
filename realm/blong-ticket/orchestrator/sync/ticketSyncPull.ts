@@ -1,6 +1,7 @@
-import {type IMeta} from '@feasibleone/blong';
-import {handler} from '@feasibleone/blong';
+import {handler, type IMeta} from '@feasibleone/blong';
 import {sqlDateTime} from '@feasibleone/blong-lib';
+
+import {mirrorTagOf, mirrorTags} from '../../mirrorTag.ts';
 
 /**
  * `ticket.sync.pull` — take what the mirror says into the ticket (`@@T-874`).
@@ -14,6 +15,10 @@ import {sqlDateTime} from '@feasibleone/blong-lib';
  * One ticket or all of them: with a `ticketId` a pull is one issue (the webhook's path), without one
  * it lists each enabled mirror's issues updated since the oldest `syncedAt` it knows. A ticket whose
  * ticket's issue was not touched needs nothing.
+ *
+ * An issue that carries the mirror's sync tag and has no ticket here is imported (`@@D-1102`): the
+ * pull is what makes a ticket created on GitHub appear in the realm, which is also what repairs a
+ * webhook delivery that never arrived.
  */
 export interface ITicketSyncPullParams {
     ticketId?: string;
@@ -51,7 +56,8 @@ const same = (left: unknown, right: unknown): boolean =>
 
 const statusOf = (labels: string[]): string[] =>
     labels.filter(label => !label.startsWith('status:'));
-const tagsOf = (labels: string[]): string[] => statusOf(labels).sort();
+const tagsOf = (labels: string[], syncTag: string): string[] =>
+    mirrorTags(statusOf(labels), syncTag).sort();
 
 const iso = (value: unknown): string | undefined => {
     if (value === undefined || value === null || value === '') return undefined;
@@ -72,6 +78,7 @@ export default handler(
             'db/ticketEventSync': ticketEventSync,
             'db/ticketAssigneeSync': ticketAssigneeSync,
             'db/ticketSyncRecord': ticketSyncRecord,
+            ticketSyncImport,
             githubIssueGet,
             githubIssueReceive,
             githubIssueFind,
@@ -105,6 +112,7 @@ export default handler(
             ticketId: string,
             issue: Record<string, unknown>,
             scope: {owner: string; repo: string; issueNumber: number},
+            syncTag: string,
             $meta: IMeta,
         ): Promise<{merged: number; conflicts: number; comments: number}> => {
             const found = (await ticketTicketGet({ticketId}, $meta)) as {
@@ -166,9 +174,12 @@ export default handler(
             if (description.conflict)
                 await conflict('description', description.local, description.value);
 
-            const localTags = tagsOf((found.tag ?? []).map(tag => String(tag.tagName ?? '')));
-            const remoteTags = tagsOf(remote.labels);
-            const baselineTags = tagsOf(baseline.labels ?? []);
+            const localTags = tagsOf(
+                (found.tag ?? []).map(tag => String(tag.tagName ?? '')),
+                syncTag,
+            );
+            const remoteTags = tagsOf(remote.labels, syncTag);
+            const baselineTags = tagsOf(baseline.labels ?? [], syncTag);
             const localMoved = !same(localTags, baselineTags);
             const remoteMoved = !same(remoteTags, baselineTags);
             let tag: Array<{tagName: string}> | undefined;
@@ -289,6 +300,7 @@ export default handler(
             | {
                   issue: Record<string, unknown>;
                   scope: {owner: string; repo: string; issueNumber: number};
+                  syncTag: string;
               }
             | undefined
         > {
@@ -305,7 +317,7 @@ export default handler(
                 string,
                 unknown
             >;
-            return {issue, scope: {owner, repo, issueNumber}};
+            return {issue, scope: {owner, repo, issueNumber}, syncTag: mirrorTagOf(mirror)};
         }
 
         return {
@@ -321,7 +333,13 @@ export default handler(
                     )) as {ticket: Record<string, unknown>};
                     const found = await issueFor(ticket, $meta);
                     if (!found) return result;
-                    const one = await pullTicket(params.ticketId, found.issue, found.scope, $meta);
+                    const one = await pullTicket(
+                        params.ticketId,
+                        found.issue,
+                        found.scope,
+                        found.syncTag,
+                        $meta,
+                    );
                     return {pulled: 1, ...one};
                 }
 
@@ -341,7 +359,6 @@ export default handler(
                         $meta,
                     )) as Array<Record<string, unknown>>;
                     const mirrored = tickets.filter(ticket => ticket.externalId);
-                    if (mirrored.length === 0) continue;
                     const since = oldest(mirrored);
                     let issues: Array<Record<string, unknown>>;
                     try {
@@ -352,16 +369,44 @@ export default handler(
                     } catch {
                         continue;
                     }
+                    const syncTag = mirrorTagOf(mirror);
                     const byNumber = new Map(
                         mirrored.map(ticket => [String(ticket.externalId), ticket] as const),
                     );
                     for (const issue of issues) {
+                        // The issues endpoint answers pull requests too.
+                        if (issue.pull_request) continue;
+                        const issueNumber = Number(issue.number);
+                        const coordinates = {owner, repo, issueNumber};
                         const ticket = byNumber.get(String(issue.number));
-                        if (!ticket) continue;
+                        if (!ticket) {
+                            // An issue this realm has never seen: the sync tag is what makes it
+                            // ours to import, and one without it belongs to somebody else's
+                            // workflow (`@@D-1102`).
+                            if (!hasLabel(issue, syncTag)) continue;
+                            const imported = (await ticketSyncImport(
+                                {mirrorId: String(mirror.mirrorId), ...coordinates, issue},
+                                $meta,
+                            )) as {ticketId?: string; imported?: boolean};
+                            if (!imported?.imported || !imported.ticketId) continue;
+                            const one = await pullTicket(
+                                imported.ticketId,
+                                issue,
+                                coordinates,
+                                syncTag,
+                                $meta,
+                            );
+                            result.pulled += 1;
+                            result.merged += one.merged;
+                            result.conflicts += one.conflicts;
+                            result.comments += one.comments;
+                            continue;
+                        }
                         const one = await pullTicket(
                             String(ticket.ticketId),
                             issue,
-                            {owner, repo, issueNumber: Number(issue.number)},
+                            coordinates,
+                            syncTag,
                             $meta,
                         );
                         result.pulled += 1;
@@ -384,3 +429,9 @@ const oldest = (tickets: Array<Record<string, unknown>>): string | undefined => 
         .sort();
     return dated[0];
 };
+
+/** Whether a listing's issue carries a label — the list answers `{name}` objects or strings. */
+const hasLabel = (issue: Record<string, unknown>, label: string): boolean =>
+    ((issue.labels ?? []) as Array<string | {name?: unknown}>).some(item =>
+        typeof item === 'string' ? item === label : String(item?.name ?? '') === label,
+    );

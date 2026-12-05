@@ -19,12 +19,22 @@ import {handler} from './handlerGroup.ts';
  *   the ticket. A page that posted a shape the handler refused could be filled in and never saved,
  *   which is what the Playwright spec found (`@@T-892`).
  *
- * `assignee` arrives with that form shape and is **not** applied here: an assignee row names a
- * `core.resource` id, and who holds a ticket is written by `ticket.assignee.sync` — the agent's and
- * the mirror's path. A table showing names cannot rewrite that without inventing the id.
+ * `assignee` arrives with that form shape too: a row the mirror owns keeps its
+ * `externalAssigneeId` and is left alone, while a row a person added — a name and a
+ * kind, no external identity — is the local assignment, and the set of those is
+ * replaced. Who the mirror says is assigned is `ticket.assignee.sync`'s to write.
  *
  * The workflow check (`@@T-863`) wraps this handler once it lands.
  */
+export interface ITicketAssigneeInput {
+    ticketAssigneeId?: string;
+    assigneeResourceId?: string;
+    externalAssigneeId?: string;
+    externalAssigneeName?: string;
+    assigneeName?: string;
+    assigneeKind?: string;
+}
+
 export interface ITicketChangeParams {
     /** The master record an Open page saves; its `ticketId` names the ticket. */
     ticket?: {
@@ -35,7 +45,7 @@ export interface ITicketChangeParams {
         stateId?: string;
         sprintId?: string | null;
         mirrorId?: string | null;
-        /** The tags as one space-separated string — the chips field's view of them (`@@T-892`). */
+        /** The tags as one string — the chips field's view of them (`@@T-892`). */
         tagText?: string | null;
     };
     ticketId?: string;
@@ -49,8 +59,11 @@ export interface ITicketChangeParams {
         tagText?: string | null;
     };
     tag?: Array<{tagName: string}>;
-    /** Accepted from the form and ignored — see the note above. */
-    assignee?: Array<Record<string, unknown>>;
+    /**
+     * The Open page's assignee table. The mirror's rows are kept as they are, and
+     * the local ones (a name a person gave, no external identity) become the set.
+     */
+    assignee?: ITicketAssigneeInput[];
 }
 
 /** The fields a form may change, in the order the update writes them. */
@@ -84,7 +97,11 @@ export default handler(
         async ticketTicketChange(
             params: ITicketChangeParams,
             $meta: IMeta,
-        ): Promise<{ticket: Record<string, unknown>; tag: Array<Record<string, unknown>>}> {
+        ): Promise<{
+            ticket: Record<string, unknown>;
+            tag: Array<Record<string, unknown>>;
+            assignee: Array<Record<string, unknown>>;
+        }> {
             const qb = this.config?.context?.queryBuilder;
             if (!qb) throw new Error('Database not available');
             const now = sqlDateTime(new Date().toISOString())!;
@@ -154,7 +171,8 @@ export default handler(
                 const tagNames =
                     tagText !== undefined
                         ? String(tagText ?? '')
-                              .split(/\s+/)
+                              .split(/\r?\n/)
+                              .map(tagName => tagName.trim())
                               .filter(Boolean)
                         : params.tag !== undefined
                           ? (params.tag ?? [])
@@ -171,18 +189,73 @@ export default handler(
                     if (tagRows.length > 0) await trx('ticket_tag').insert(tagRows);
                 }
 
+                // The assignee table: the mirror's rows (they carry `externalAssigneeId`) are
+                // its own and stay, and what a person typed becomes the local set. Deleting only
+                // the local rows means a save cannot take away an assignment a pull wrote.
+                if (params.assignee !== undefined) {
+                    await trx('ticket_assignee')
+                        .where({ticketId: key})
+                        .whereNull('externalAssigneeId')
+                        .delete();
+                    const local = (params.assignee ?? [])
+                        .filter(
+                            item =>
+                                !item.externalAssigneeId &&
+                                String(item.assigneeName ?? '').trim() !== '',
+                        )
+                        .map(item => ({
+                            ticketAssigneeId: item.ticketAssigneeId
+                                ? idBuf(String(item.ticketAssigneeId))
+                                : idBuf(ulid()),
+                            ticketId: key,
+                            assigneeResourceId: null,
+                            externalAssigneeId: null,
+                            externalAssigneeName: null,
+                            assigneeName: String(item.assigneeName).trim(),
+                            assigneeKind: item.assigneeKind ?? 'user',
+                            assignedAt: now,
+                        }));
+                    if (local.length > 0) await trx('ticket_assignee').insert(local);
+                }
+
                 const ticket = (await trx('ticket_ticket')
                     .where({ticketId: key})
                     .first()) as Record<string, unknown>;
                 const tag = (await trx('ticket_tag').where({ticketId: key})) as Array<
                     Record<string, unknown>
                 >;
+                const assignee = (await trx('ticket_assignee').where({ticketId: key})) as Array<
+                    Record<string, unknown>
+                >;
+                // A tag set has no order of its own; sorting it keeps two reads of one ticket
+                // alike (`@@T-892`).
+                const names = tag
+                    .map(item => String(item.tagName ?? ''))
+                    .filter(Boolean)
+                    .sort();
                 return {
-                    ticket: {...ticket, ticketId: idStr(ticket.ticketId)},
-                    tag: tag.map(item => ({
+                    // The saved value replaces the form's own, so it must carry every shape the
+                    // form loaded: the record with its chips text, the tag rows and the assignee
+                    // rows (`@@T-892`).
+                    ticket: {
+                        ...ticket,
+                        ticketId: idStr(ticket.ticketId),
+                        tagText: names.join('\n'),
+                    },
+                    tag: [...tag]
+                        .sort((left, right) =>
+                            String(left.tagName ?? '').localeCompare(String(right.tagName ?? '')),
+                        )
+                        .map(item => ({
+                            ...item,
+                            tagId: idStr(item.tagId),
+                            ticketId: idStr(item.ticketId),
+                        })),
+                    assignee: assignee.map(item => ({
                         ...item,
-                        tagId: idStr(item.tagId),
+                        ticketAssigneeId: idStr(item.ticketAssigneeId),
                         ticketId: idStr(item.ticketId),
+                        assigneeResourceId: idStr(item.assigneeResourceId),
                     })),
                 };
             });

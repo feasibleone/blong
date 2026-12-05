@@ -36,20 +36,31 @@ export default handler(({lib: {idBuf, idStr}, errors: {ticketNotFound}}) => ({
         const assignee = (await qb('ticket_assignee').where({ticketId: key})) as Array<
             Record<string, unknown>
         >;
+        // Tags are a set — the table's key is `(ticketId, tagName)` — so the order is the read's
+        // own, and sorting it keeps the chips field from reordering itself between two reads.
+        const names = tag
+            .map(row => String(row.tagName ?? ''))
+            .filter(Boolean)
+            .sort();
+        const sorted = [...tag].sort((left, right) =>
+            String(left.tagName ?? '').localeCompare(String(right.tagName ?? '')),
+        );
         return {
             // The tags twice, on purpose: `tag` is the rows a caller may read, and `tagText` is
-            // the same list as one space-separated string, which is what the model's chips field
+            // the same list as one newline-separated string, which is what the model's chips field
             // edits (`@@T-892`). A page that had to join them itself would be a second place the
-            // separator is decided.
+            // separator is decided; a newline rather than a space because a mirror label such as
+            // `autorelease: pending` holds a space and is still one tag.
             ticket: {
                 ...ticket,
                 ticketId: idStr(ticket.ticketId),
-                tagText: tag
-                    .map(row => String(row.tagName ?? ''))
-                    .filter(Boolean)
-                    .join(' '),
+                tagText: names.join('\n'),
             },
-            tag: tag.map(row => ({...row, tagId: idStr(row.tagId), ticketId: idStr(row.ticketId)})),
+            tag: sorted.map(row => ({
+                ...row,
+                tagId: idStr(row.tagId),
+                ticketId: idStr(row.ticketId),
+            })),
             assignee: assignee.map(row => ({
                 ...row,
                 ticketAssigneeId: idStr(row.ticketAssigneeId),

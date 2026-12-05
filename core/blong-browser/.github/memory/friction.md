@@ -53,7 +53,7 @@ open (31)
 - `F-912` · core/blong-browser — A story's play function reads an empty canvas before the decorator
   mounts
 
-resolved (34)
+resolved (36)
 
 - `F-086` · core/blong-browser — `?inline` CSS is denied under Vitest but loads in the real app
 - `F-087` · core/blong-browser — Model pages never populated their pivot-table dropdowns
@@ -97,6 +97,8 @@ resolved (34)
 - `F-695` · core/blong-browser — A menu group id comes from the renderer, never from the method
 - `F-864` · core/blong-browser — A repeated font-face is added, not replaced
 - `F-916` · core/blong-browser — The app cannot boot locally: node:crypto from blong-lib/secret.ts
+- `F-920` · core/blong-browser — An empty display field in a watch card still drew its label
+- `F-921` · core/blong-browser — The shared markdown renderer emitted token classes nothing coloured
 
 <!-- /memory:index -->
 
@@ -1092,3 +1094,33 @@ Resolved elsewhere on 2026-12-04: blong-lib/secret.ts now imports node:crypto as
 Vite no longer destructures an externalized builtin at module load; the app boots,
 browserBundle.test.ts is green and this session ran sport, gateway, realm and party specs locally.
 The 'rush install' hypothesis was wrong — the fault was the named import.
+
+### F-920 — An empty display field in a watch card still drew its label
+
+> _2026-12-05 · core/blong-browser · resolved_
+
+The browse detail panel's rows come from WatchFieldRow in Card.tsx, which resolves a field through
+the watched array's items.properties and then the model's schema properties. A hideWhenEmpty flag
+declared on the model's property widget did not remove the row in a Playwright run (the field still
+rendered its label with an empty DisplayWidget), and the cause was not established. The fix that
+worked is a rule in WatchFieldRow: a display-only widget with no value is not drawn, because a
+display field is a server-owned fact and a label beside nothing only says the field could exist. A
+model that wants a second such field hidden can still set hideWhenEmpty. When a model-side widget
+option appears not to reach a card, check whether the browser merged the model schema over the
+server schema before blaming the option.
+
+WatchFieldRow drops a display-only field whose value is empty, and also honours hideWhenEmpty; the
+browse capture shows no empty mirror rows.
+
+### F-921 — The shared markdown renderer emitted token classes nothing coloured
+
+> _2026-12-05 · core/blong-browser · resolved_
+
+highlightLines emits spans with `.tok-<kind>` classes, but markdown.css had no rules for them: only
+the agent session stylesheet coloured tokens, under its own `.agent-code` prefix. So a fence in a
+ticket comment, the ticket timeline or the markdown widget rendered flat, and the Playwright capture
+of the description showed plain text. The renderer is shared, so its default stylesheet is what must
+colour the kinds; a host with classPrefix keeps its own rules. Added a light palette and a
+`.blong-app-dark` override scoped to `.blong-md-code`. Lesson: when a shared renderer emits a class
+vocabulary, the default stylesheet owns the palette, and a host-specific palette is an override
+rather than the only definition.

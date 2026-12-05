@@ -80,6 +80,8 @@ export default adapter<IConfig>(({utError}) => {
                 perPage?: number;
                 /** The issue operations' own params (`@@doc:patterns/ticket#mirroring-three-columns-of-truth`). */
                 issueNumber?: number;
+                /** The issue's GraphQL node id, when the caller already holds it. */
+                issueId?: string;
                 title?: string;
                 state?: 'open' | 'closed' | 'all';
                 labels?: string[];
@@ -107,7 +109,10 @@ export default adapter<IConfig>(({utError}) => {
                     return error as ReturnType<(typeof _errors)[keyof typeof _errors]>;
                 }
                 const e = error as {status?: number; message?: string};
-                if (e.status === 404) return _errors['github.notFound'](error);
+                // A 410 is a resource that was deleted where the caller may read the repository:
+                // for a removal it is the same answer as a 404, and for a read it is gone rather
+                // than missing.
+                if (e.status === 404 || e.status === 410) return _errors['github.notFound'](error);
                 if (e.status === 401) return _errors['github.unauthorized'](error);
                 if (e.status === 403) return _errors['github.forbidden'](error);
                 if (e.status === 422) {
@@ -126,6 +131,7 @@ export default adapter<IConfig>(({utError}) => {
                         owner,
                         repo,
                         issueNumber,
+                        issueId,
                         title,
                         body,
                         state,
@@ -267,6 +273,38 @@ export default adapter<IConfig>(({utError}) => {
                                     per_page: perPage,
                                 });
                                 return response.data;
+                            }
+                            case 'delete':
+                            case 'remove': {
+                                // GitHub's REST API has no endpoint that deletes an issue; the
+                                // GraphQL `deleteIssue` mutation is the only API that removes one,
+                                // and it takes the issue's node id. The node id is read first when
+                                // the caller did not hold one, and a gone issue is a 404 or a 410
+                                // there — the outcome this wanted, which the caller maps to
+                                // "already deleted" (`@@D-1102`).
+                                if (!issueNumber && !issueId) {
+                                    throw this.error(
+                                        _errors['github.missingParameter']({
+                                            parameter: 'issueNumber',
+                                        }),
+                                        $meta,
+                                    );
+                                }
+                                let nodeId = issueId;
+                                if (!nodeId) {
+                                    const found = await octokit!.rest.issues.get({
+                                        owner,
+                                        repo,
+                                        issue_number: issueNumber!,
+                                    });
+                                    nodeId = found.data.node_id;
+                                }
+                                await octokit!.graphql(
+                                    'mutation DeleteIssue($issueId: ID!) {' +
+                                        ' deleteIssue(input: {issueId: $issueId}) { clientMutationId } }',
+                                    {issueId: nodeId},
+                                );
+                                return {success: true};
                             }
                             default:
                                 throw this.error(_errors['github.invalid']({operation}), $meta);

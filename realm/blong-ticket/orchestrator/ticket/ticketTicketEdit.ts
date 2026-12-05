@@ -19,10 +19,15 @@ export default handler(
         async ticketTicketEdit(
             params: ITicketEditParams,
             $meta: IMeta,
-        ): Promise<{ticket: Record<string, unknown>; tag: Array<Record<string, unknown>>}> {
+        ): Promise<{
+            ticket: Record<string, unknown>;
+            tag: Array<Record<string, unknown>>;
+            assignee: Array<Record<string, unknown>>;
+        }> {
             const changed = (await ticketTicketChange(params, $meta)) as {
                 ticket: Record<string, unknown>;
                 tag: Array<Record<string, unknown>>;
+                assignee: Array<Record<string, unknown>>;
             };
             if (!changed.ticket.mirrorId) return changed;
             try {
@@ -30,7 +35,15 @@ export default handler(
                     {ticketId: String(changed.ticket.ticketId)},
                     $meta,
                 )) as {ticket?: Record<string, unknown>};
-                return {...changed, ticket: pushed?.ticket ?? changed.ticket};
+                // The push answers the row it recorded, which does not carry the chips text the
+                // form saved: a page that replaced its value with this answer would empty the
+                // tags until it was reopened (`@@T-892`).
+                return {
+                    ...changed,
+                    ticket: pushed?.ticket
+                        ? {...pushed.ticket, tagText: changed.ticket.tagText}
+                        : changed.ticket,
+                };
             } catch {
                 // The push records its own failure on the row; a throw here is a defect and must
                 // not undo a change the transaction committed.

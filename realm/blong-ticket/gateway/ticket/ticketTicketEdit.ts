@@ -12,9 +12,9 @@ import {validation} from '@feasibleone/blong';
  * from the page then fails with `gateway.mleUndecoded` instead of reaching this file (`@@F-903`).
  * Extra properties are allowed all the same, because TypeBox only forbids them when asked to.
  *
- * `assignee` is accepted and not applied: an assignee row names a `core.resource` id, and who holds
- * a ticket is written by `ticket.assignee.sync`. The form sends the array back, so refusing it
- * would refuse every save.
+ * `assignee` is the Open page's assignee table. The mirror's rows carry an `externalAssigneeId`
+ * and are left as they are; a row with a name and no external identity is a local assignment the
+ * save replaces (`@@D-1102`). The form sends the array back, so refusing it would refuse every save.
  */
 export default validation(
     async ({lib: {type}}) =>
@@ -54,6 +54,9 @@ export default validation(
                 result: type.Object({
                     ticket: type.Unknown(),
                     tag: type.Array(type.Unknown()),
+                    // The save's answer replaces the form's value, so the assignee table it loaded
+                    // comes back too (`@@T-892`).
+                    assignee: type.Optional(type.Array(type.Unknown())),
                 }),
             };
         },

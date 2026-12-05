@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake} from '../githubFake.ts';
+import {fake, fakeIssueUrl} from '../githubFake.ts';
 /**
  * The mirror, as a push sees it (`@@T-872`).
  *
@@ -20,6 +20,7 @@ export default handler(context => {
         ticketSyncPush,
         ticketTicketClaim,
         ticketTicketRelease,
+        ticketTicketRemove,
     } = context.handler;
     const $meta = {} as IMeta;
 
@@ -32,7 +33,31 @@ export default handler(context => {
                         mirrorKind: 'github',
                         mirrorName: 'GitHub',
                         mirrorScope: 'feasibleone/blong',
+                        // A test starts from "no tag configured", so the default applies unless it
+                        // names one.
+                        mirrorConfigJSON: null,
                         mirrorEnabled,
+                        createdAt: '2026-12-03 00:00:00',
+                        updatedAt: '2026-12-03 00:00:00',
+                    },
+                ],
+            },
+            $meta,
+        );
+    };
+
+    /** The row with a tag config, which is how a deployment names its own marker. */
+    const setMirrorTag = async (syncTag: string): Promise<void> => {
+        await ticketMirrorMerge(
+            {
+                mirror: [
+                    {
+                        mirrorId: 'github',
+                        mirrorKind: 'github',
+                        mirrorName: 'GitHub',
+                        mirrorScope: 'feasibleone/blong',
+                        mirrorConfigJSON: JSON.stringify({syncTag}),
+                        mirrorEnabled: true,
                         createdAt: '2026-12-03 00:00:00',
                         updatedAt: '2026-12-03 00:00:00',
                     },
@@ -62,6 +87,11 @@ export default handler(context => {
                     )) as {ticket: Record<string, unknown>};
                     assert.ok(created.ticket.externalId, 'the add answers the external id');
                     assert.equal(
+                        created.ticket.externalUrl,
+                        fakeIssueUrl(Number(created.ticket.externalId)),
+                        'and the address it stores names the fake, not the real host',
+                    );
+                    assert.equal(
                         created.ticket.syncState,
                         'synced',
                         'and the ticket says the mirror holds it',
@@ -77,8 +107,8 @@ export default handler(context => {
                     );
                     assert.deepEqual(
                         issue?.labels.map(label => label.name),
-                        ['plan', 'status:todo'],
-                        'the tags are the labels, and the state is the status label',
+                        ['plan', 'status:todo', 'blong:sync'],
+                        'the tags are the labels, the state is a status label, and the issue is marked',
                     );
                     assert.deepEqual(
                         issue?.assignees.map(assignee => assignee.login),
@@ -200,6 +230,95 @@ export default handler(context => {
                         'a ticket with no mirror stays local',
                     );
                     assert.equal(created.ticket.externalId, null, 'and has no external identity');
+                },
+
+                // A ticket deleted here leaves the mirror too: an issue that stayed would carry
+                // the sync tag and be imported again by the next pull (`@@D-1102`).
+                async function aDeletedTicketDeletesItsIssue(assert: IAssert) {
+                    await setMirror(true);
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Gone ${Date.now()}`,
+                                ticketTypeId: 'issue',
+                                mirrorId: 'github',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const issueNumber = Number(created.ticket.externalId);
+                    assert.ok(
+                        fake.issues.some(item => item.number === issueNumber),
+                        'the issue exists before the removal',
+                    );
+                    const removed = (await ticketTicketRemove({ticketId}, $meta)) as {
+                        removed?: boolean;
+                    };
+                    assert.equal(removed.removed, true, 'the ticket is removed');
+                    assert.equal(
+                        fake.issues.some(item => item.number === issueNumber),
+                        false,
+                        'and so is its issue on the mirror',
+                    );
+                    const again = (await ticketTicketRemove({ticketId}, $meta)) as {
+                        removed?: boolean;
+                    };
+                    assert.equal(again.removed, false, 'a second removal is not a failure');
+                },
+
+                // The marker is per mirror: a deployment that shares a repository with another
+                // workflow names its own, and the issue carries that instead of the default
+                // (`@@D-1102`).
+                async function aMirrorConfigNamesItsOwnSyncTag(assert: IAssert) {
+                    await setMirrorTag('acme:tracked');
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Tagged ${Date.now()}`,
+                                ticketTypeId: 'issue',
+                                mirrorId: 'github',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const issue = fake.issues.find(
+                        item => String(item.number) === String(created.ticket.externalId),
+                    );
+                    assert.ok(
+                        issue?.labels.some(label => label.name === 'acme:tracked'),
+                        'the configured tag is the label the issue carries',
+                    );
+                    assert.ok(
+                        !issue?.labels.some(label => label.name === 'blong:sync'),
+                        'and the default is not',
+                    );
+                },
+
+                // A label is the ticket's tag, spaces and all: `autorelease: pending` is one
+                // GitHub label, and the pull must bring it back as one tag (`@@D-1102`).
+                async function aTagWithASpaceIsOneLabel(assert: IAssert) {
+                    await setMirror(true);
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Spaced ${Date.now()}`,
+                                ticketTypeId: 'issue',
+                                mirrorId: 'github',
+                                tagText: 'autorelease: pending\nboard lane',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const issue = fake.issues.find(
+                        item => String(item.number) === String(created.ticket.externalId),
+                    );
+                    const labels = (issue?.labels ?? []).map(label => label.name);
+                    assert.ok(
+                        labels.includes('autorelease: pending'),
+                        'the tag with a space is one label, not two',
+                    );
+                    assert.ok(labels.includes('board lane'), 'and so is the other one');
                 },
             ]),
     };

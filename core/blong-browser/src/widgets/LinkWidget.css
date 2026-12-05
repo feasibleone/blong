@@ -1,0 +1,11 @@
+/* A URL field read as a link: underlined, in the theme's primary colour, and
+   allowed to break so a long issue address does not widen the card. */
+.blong-link {
+    color: var(--primary-color, #4f8ef7);
+    text-decoration: underline;
+    word-break: break-word;
+}
+
+.blong-link-text {
+    word-break: break-word;
+}

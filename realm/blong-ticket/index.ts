@@ -54,7 +54,10 @@ export default server(() => ({
             login: {},
             testRealm: {
                 // Only this realm's server groups may be started from the Test
-                // runs console; the runner refuses every other method.
+                // runs console; the runner refuses every other method. The mirror groups are not
+                // here: a console on a dev server would push to whatever `ticket.github.baseUrl`
+                // names, which is the real API — they run in the tap entry against the fake
+                // (`@@D-1104`).
                 testRun: {
                     serverGroups: [
                         'test.ticket',
@@ -62,16 +65,48 @@ export default server(() => ({
                         'test.event',
                         'test.transition',
                         'test.claim',
-                        'test.mirror',
-                        'test.push',
-                        'test.pull',
-                        'test.webhook',
                         'test.board',
                     ],
                 },
             },
         },
         integration: {
+            // A backend start activates `dev + microservice + integration`, so a list here runs
+            // on every boot. The mirror groups push to the configured GitHub — the real API on a
+            // dev run — and only the tap entry (`index.test.ts`) points the config at a fake, so
+            // they are listed in `tap` instead (`@@D-1104`).
+            watch: {
+                test: [
+                    'test.ticket',
+                    'test.sprint',
+                    'test.event',
+                    'test.transition',
+                    'test.claim',
+                    'test.board',
+                ],
+            },
+            testRealm: {
+                testRun: {
+                    serverGroups: [
+                        'test.ticket',
+                        'test.sprint',
+                        'test.event',
+                        'test.transition',
+                        'test.claim',
+                        'test.board',
+                    ],
+                },
+            },
+        },
+        /**
+         * The tap entry's own block.
+         *
+         * `index.test.ts` starts a GitHub fake and points `ticket.github.baseUrl` at it, then loads
+         * this suite with `tap` active, so these are the groups that may talk to the mirror. The
+         * intent is inserted before the trailing `dev`/`ci`, which is what keeps the rc file and
+         * the env prefix where every other run finds them (`@@D-1104`).
+         */
+        tap: {
             watch: {
                 test: [
                     'test.ticket',
@@ -85,22 +120,6 @@ export default server(() => ({
                     'test.webhook',
                     'test.board',
                 ],
-            },
-            testRealm: {
-                testRun: {
-                    serverGroups: [
-                        'test.ticket',
-                        'test.sprint',
-                        'test.event',
-                        'test.transition',
-                        'test.claim',
-                        'test.mirror',
-                        'test.push',
-                        'test.pull',
-                        'test.webhook',
-                        'test.board',
-                    ],
-                },
             },
         },
         // Playwright drives the UI; the server does not need to run every test

@@ -10,6 +10,14 @@ import {handler} from './handlerGroup.ts';
  * gone there is gone here. The rows are replaced as a set, the way tags are — a detail list is the
  * whole list, not a delta — and the local `assigneeResourceId` of a row that survives is kept, so a
  * linked account is not lost by a pull that only repeats the login.
+ *
+ * Only the rows the mirror owns (the ones with an `externalAssigneeId`) are replaced. A row a
+ * person added on the Open page — a name and a kind, no external identity — is a local
+ * assignment the mirror knows nothing about, and a sync that deleted it would erase the same
+ * assignment on every pull.
+ *
+ * A login is also the row's display name until somebody gives it another one, because a table
+ * showing a blank name beside a mirror identity reads as an empty card (`@@D-1102`).
  */
 export interface ITicketAssigneeSyncParams {
     ticketId: string;
@@ -31,21 +39,28 @@ export default handler(({lib: {sqlDateTime, idBuf}, errors: {ticketNotFound}}) =
             throw ticketNotFound({ticketId: params.ticketId}, $meta);
         const now = sqlDateTime(new Date().toISOString())!;
         const keep = new Map(
-            existing.map(row => [String(row.externalAssigneeId ?? ''), row] as const),
+            existing
+                .filter(row => row.externalAssigneeId)
+                .map(row => [String(row.externalAssigneeId), row] as const),
         );
-        await qb('ticket_assignee').where({ticketId: key}).delete();
+        // The mirror's rows are the ones it may replace; a local assignment stays.
+        await qb('ticket_assignee')
+            .where({ticketId: key})
+            .whereNotNull('externalAssigneeId')
+            .delete();
         const rows = (params.assignee ?? [])
             .filter(item => item?.externalAssigneeId)
             .map(item => {
                 const login = String(item.externalAssigneeId);
                 const previous = keep.get(login);
+                const name = item.assigneeName ?? login;
                 return {
                     ticketAssigneeId: previous?.ticketAssigneeId ?? idBuf(ulid()),
                     ticketId: key,
                     assigneeResourceId: previous?.assigneeResourceId ?? null,
                     externalAssigneeId: login,
                     externalAssigneeName: item.assigneeName ?? login,
-                    assigneeName: previous?.assigneeName ?? null,
+                    assigneeName: previous?.assigneeName ?? name,
                     assigneeKind: previous?.assigneeKind ?? 'external',
                     assignedAt: previous?.assignedAt ?? now,
                 };

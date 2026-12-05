@@ -16,6 +16,15 @@ export default validation(
                     backlog: type.Optional(type.Boolean()),
                     // The browse page's search box, a substring of title or description.
                     search: type.Optional(type.String()),
+                    // The column a reader clicked, as the table sends it: one term per sort key.
+                    orderBy: type.Optional(
+                        type.Array(
+                            type.Object({
+                                field: type.Optional(type.String()),
+                                dir: type.Optional(type.String()),
+                            }),
+                        ),
+                    ),
                     paging: type.Optional(
                         type.Object({
                             pageNumber: type.Optional(type.Number()),

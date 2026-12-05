@@ -152,3 +152,10 @@
     flex: 1 1 auto;
     min-height: 0;
 }
+/* A value a read-only card shows as text: normal weight, and a long value wraps
+   rather than widening the panel. */
+.blong-watch-value {
+    font-weight: 400;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

@@ -1,0 +1,30 @@
+/* A rendered markdown field: prose the reader can click to edit. */
+.blong-markdown {
+    min-height: 1.75rem;
+    padding: 0.25rem 0;
+    border-radius: 0.25rem;
+}
+
+.blong-markdown[role='button'] {
+    cursor: pointer;
+}
+
+/* The focus ring is the browser's, and it is what tells a keyboard reader the
+   prose is the control. */
+.blong-markdown[role='button']:focus-visible {
+    outline: 2px solid var(--primary-color, #6366f1);
+    outline-offset: 2px;
+}
+
+.blong-markdown--readonly {
+    cursor: default;
+}
+
+.blong-markdown-empty {
+    color: var(--text-color-secondary, #6b7280);
+    font-style: italic;
+}
+
+.blong-markdown-input {
+    font-family: var(--font-family-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
+}

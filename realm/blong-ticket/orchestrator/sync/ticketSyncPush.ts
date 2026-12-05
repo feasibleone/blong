@@ -1,6 +1,7 @@
-import {type IMeta} from '@feasibleone/blong';
-import {handler} from '@feasibleone/blong';
+import {handler, type IMeta} from '@feasibleone/blong';
 import {sqlDateTime} from '@feasibleone/blong-lib';
+
+import {mirrorLabels, mirrorTagOf} from '../../mirrorTag.ts';
 
 /**
  * `ticket.sync.push` — make the mirror hold what the ticket says (`@@T-872` `@@T-873`).
@@ -14,6 +15,9 @@ import {sqlDateTime} from '@feasibleone/blong-lib';
  *  - `externalId` set → only the fields that differ from the baseline are sent (a value the pull has
  *    just applied is not echoed back), each unsynced comment event is posted once, the state label
  *    follows the workflow, and `done`/`failed` closes the issue.
+ *
+ * Every issue this pushes carries the mirror's sync tag — the label that says the issue belongs to
+ * this realm, which is also what makes an issue created on the other side importable (`@@D-1102`).
  *
  * Whatever the exchange produced is written to the sync columns rather than thrown, because a mirror
  * that is down must not cost a ticket that was created successfully (`@@D-1072`). The handler is the
@@ -70,6 +74,7 @@ export default handler(
             githubIssueSend,
             githubIssueAdd,
             githubIssueEdit,
+            githubIssueGet,
             githubIssueCommentAdd,
         },
     }) => {
@@ -100,25 +105,32 @@ export default handler(
         /**
          * The ticket after a successful exchange: the identity it learned, the baseline it now
          * matches, and when.
+         *
+         * `issue` is the answer the mirror gave, and it is absent when the exchange changed nothing
+         * on the other side: the revision then stays the stored one rather than being replaced by a
+         * local clock the next delivery could never match (`@@D-1100`).
          */
         async function pushedAnswer(
             ticketId: string,
             mirrorId: string,
-            issue: Record<string, unknown>,
+            issue: Record<string, unknown> | undefined,
             desired: ISyncBaseline,
             $meta: IMeta,
         ): Promise<{ticket: Record<string, unknown>; pushed: boolean}> {
             const now = sqlDateTime(new Date().toISOString())!;
+            const revision = iso(issue?.updated_at);
             const recorded = (await ticketSyncRecord(
                 {
                     ticketId,
                     patch: {
                         mirrorId,
-                        externalId: String(issue.number ?? ''),
-                        externalUrl: issue.html_url ? String(issue.html_url) : null,
-                        externalState: issue.state ? String(issue.state) : 'open',
-                        externalUpdatedAt: sqlDateTime(iso(issue.updated_at)) ?? null,
-                        externalJSON: JSON.stringify(issue),
+                        ...(issue && {
+                            externalId: String(issue.number ?? ''),
+                            externalUrl: issue.html_url ? String(issue.html_url) : null,
+                            externalState: issue.state ? String(issue.state) : 'open',
+                            externalJSON: JSON.stringify(issue),
+                            ...(revision && {externalUpdatedAt: sqlDateTime(revision)}),
+                        }),
                         syncBaselineJSON: JSON.stringify(desired),
                         syncedAt: now,
                         syncState: 'synced',
@@ -180,8 +192,11 @@ export default handler(
                     };
                     // The state is a label, so the board and GitHub agree on where the ticket is. The
                     // set is replaced as a whole, which is how a transition retires the label it left.
-                    const labels = [...payload.labels, `status:${String(ticket.stateId ?? '')}`];
+                    // The mirror's sync tag rides on every issue, which is also the mark a delivery
+                    // on the other side must carry to be imported (`@@D-1102`).
                     const stateId = String(ticket.stateId ?? '');
+                    const syncTag = mirrorTagOf(mirror);
+                    const labels = mirrorLabels(payload.labels, stateId, syncTag);
                     const desired = {
                         ticketTitle: payload.title,
                         ticketDescription: payload.body,
@@ -216,7 +231,17 @@ export default handler(
                     const externalState = externalStateOf(stateId);
                     if (externalState !== String(ticket.externalState ?? 'open'))
                         changing.state = externalState;
-                    if (Object.keys(changing).length > 3) await githubIssueEdit(changing, $meta);
+                    // The answer is the issue as GitHub now holds it, with GitHub's own revision —
+                    // not the local clock. The echo guard compares a delivery's `updated_at` with
+                    // the revision the push stored, and a locally invented instant only matches when
+                    // the two clocks agree to the second, which they do not when the same push also
+                    // posted a comment (`@@D-1100`).
+                    let issued: Record<string, unknown> | undefined;
+                    if (Object.keys(changing).length > 3)
+                        issued = (await githubIssueEdit(changing, $meta)) as Record<
+                            string,
+                            unknown
+                        >;
 
                     // Each unsynced comment is posted once; a comment that is already the mirror's own
                     // carries an `externalEventId` and is skipped by that.
@@ -224,6 +249,7 @@ export default handler(
                         {ticketId: params.ticketId, limit: 200},
                         $meta,
                     )) as {events: Array<Record<string, unknown>>};
+                    let commented = false;
                     for (const event of events) {
                         if (event.eventKind !== 'comment') continue;
                         if (event.externalEventId) continue;
@@ -239,6 +265,7 @@ export default handler(
                                 },
                                 $meta,
                             )) as Record<string, unknown>;
+                            commented = true;
                             await ticketEventSync(
                                 {
                                     eventId,
@@ -265,18 +292,17 @@ export default handler(
                         }
                     }
 
-                    return pushedAnswer(
-                        params.ticketId,
-                        mirrorId,
-                        {
-                            number: issueNumber,
-                            html_url: ticket.externalUrl,
-                            state: externalState,
-                            updated_at: new Date().toISOString(),
-                        },
-                        desired,
-                        $meta,
-                    );
+                    // A comment moves the issue's revision again, so the issue is read once after
+                    // one was posted; without a comment the edit's own answer is the revision, and
+                    // with neither the stored one stands (`@@D-1100`).
+                    if (commented) {
+                        issued = (await githubIssueGet(
+                            {owner: payload.owner, repo: payload.repo, issueNumber},
+                            $meta,
+                        )) as Record<string, unknown>;
+                    }
+
+                    return pushedAnswer(params.ticketId, mirrorId, issued, desired, $meta);
                 } catch (error) {
                     return recordFailure(params.ticketId, mirrorId, failureOf(error), $meta);
                 }

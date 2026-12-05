@@ -23,6 +23,8 @@ import {ImageUploadWidget} from './ImageUploadWidget.js';
 import {ImageWidget} from './ImageWidget.js';
 import {IntegerWidget} from './IntegerWidget.js';
 import {JsonWidget} from './JsonWidget.js';
+import {LinkWidget} from './LinkWidget.js';
+import {MarkdownWidget} from './MarkdownWidget.js';
 import {MaskWidget} from './MaskWidget.js';
 import {MultiSelectTreeTableWidget} from './MultiSelectTreeTableWidget.js';
 import {MultiSelectTreeWidget} from './MultiSelectTreeWidget.js';
@@ -88,6 +90,11 @@ const builtins: Array<[WidgetType, React.ComponentType<IWidgetProps>]> = [
     ['table', TableWidget as React.ComponentType<IWidgetProps>],
     ['navigator', NavigatorWidget as React.ComponentType<IWidgetProps>],
     ['json', JsonWidget as React.ComponentType<IWidgetProps>],
+    // The rendered view of a markdown column: prose until the reader clicks it,
+    // the markup while it has the focus (`@@T-887`).
+    ['markdown', MarkdownWidget as React.ComponentType<IWidgetProps>],
+    // A stored URL, read as a link that opens in a new tab.
+    ['link', LinkWidget as React.ComponentType<IWidgetProps>],
     ['file', FileWidget as React.ComponentType<IWidgetProps>],
     ['image', ImageWidget as React.ComponentType<IWidgetProps>],
     ['imageUpload', ImageUploadWidget as React.ComponentType<IWidgetProps>],

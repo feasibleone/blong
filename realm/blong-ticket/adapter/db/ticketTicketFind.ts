@@ -12,6 +12,16 @@ import {handler} from './handlerGroup.ts';
 export interface ITicketFindParams {
     paging?: {pageNumber?: number; pageSize?: number};
     /**
+     * The order the browse table asked for — `[{field, dir}]`, which is what the
+     * portal sends when a reader clicks a column header.
+     *
+     * A read that ignored it answered every page newest-first, so a header that
+     * drew its arrow, and a page that reloaded, still showed the order the server
+     * had chosen. Only a column this table has is honoured; a term naming anything
+     * else is dropped rather than failing the whole statement (`@@F-908`).
+     */
+    orderBy?: unknown;
+    /**
      * Free text the browse page's search box sends: a substring of the title or the description.
      *
      * The widget puts it on every read it makes, so an adapter that drops it answers the unfiltered
@@ -39,6 +49,55 @@ export interface ITicketFindParams {
         externalId?: string;
     };
 }
+
+/**
+ * The columns a caller may order by — the ones this read selects, so a term
+ * naming anything else (a join alias, a typo) is dropped instead of failing the
+ * statement with `Unknown column` (`@@F-908`).
+ */
+const ORDERABLE = new Set([
+    'ticketTitle',
+    'ticketTypeId',
+    'stateId',
+    'sprintId',
+    'mirrorId',
+    'externalId',
+    'syncState',
+    'createdAt',
+    'updatedAt',
+    'externalUpdatedAt',
+]);
+
+/** One order term, in the shape the portal sends and knex reads. */
+interface IOrderTerm {
+    column: string;
+    order: 'asc' | 'desc';
+}
+
+/** The terms of a caller's `orderBy`, in order, with anything unreadable dropped. */
+const orderOf = (value: unknown): IOrderTerm[] => {
+    if (value === undefined || value === null) return [];
+    const entries = Array.isArray(value) ? value : [value];
+    const terms: IOrderTerm[] = [];
+    for (const entry of entries) {
+        let column: unknown;
+        let direction: unknown;
+        if (typeof entry === 'string') {
+            // `'updatedAt desc'` is knex's own shorthand and a caller may send it.
+            [column, direction] = entry.trim().split(/\s+/);
+        } else if (entry !== null && typeof entry === 'object') {
+            const record = entry as Record<string, unknown>;
+            column = record['column'] ?? record['field'];
+            direction = record['order'] ?? record['dir'];
+        }
+        if (typeof column !== 'string' || !ORDERABLE.has(column)) continue;
+        terms.push({
+            column,
+            order: String(direction ?? 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc',
+        });
+    }
+    return terms;
+};
 
 export default handler(({lib: {idStr}}) => ({
     async ticketTicketFind(
@@ -73,10 +132,13 @@ export default handler(({lib: {idStr}}) => ({
         }
         const pageNumber = Math.max(1, Number(params?.paging?.pageNumber ?? 1));
         const pageSize = Math.max(1, Number(params?.paging?.pageSize ?? 50));
-        const rows = (await query
-            .orderBy('updatedAt', 'desc')
-            .limit(pageSize)
-            .offset((pageNumber - 1) * pageSize)) as Array<Record<string, unknown>>;
+        // The reader's order when one is readable, the console's newest-first default otherwise.
+        const terms = orderOf(params?.orderBy);
+        for (const term of terms.length > 0 ? terms : [{column: 'updatedAt', order: 'desc'}])
+            query.orderBy(term.column, term.order);
+        const rows = (await query.limit(pageSize).offset((pageNumber - 1) * pageSize)) as Array<
+            Record<string, unknown>
+        >;
         // The tags come with the page: a board groups by them, and a row that had to be read again
         // per card would turn one query into a card's worth of them (`@@T-886`).
         const ids = rows.map(row => row.ticketId).filter(Boolean) as string[];
@@ -92,9 +154,18 @@ export default handler(({lib: {idStr}}) => ({
             if (!key) continue;
             tagNames.set(key, [...(tagNames.get(key) ?? []), String(tag.tagName)]);
         }
+        for (const [key, names] of tagNames) tagNames.set(key, names.sort());
         return rows.map(row => {
             const ticketId = idStr(row.ticketId);
-            return {...row, ticketId, tagName: (ticketId ? tagNames.get(ticketId) : []) ?? []};
+            const tagName = (ticketId ? tagNames.get(ticketId) : []) ?? [];
+            return {
+                ...row,
+                ticketId,
+                tagName,
+                // The same list as `tagText`, joined the way the chips field reads it. The browse
+                // detail panel shows the tags from the selected row, and that row is this one.
+                tagText: tagName.join('\n'),
+            };
         });
     },
 }));

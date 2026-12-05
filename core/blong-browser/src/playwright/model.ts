@@ -277,6 +277,9 @@ async function detectWidgetType(page: Page, fieldId: string): Promise<string> {
                 if (cls === 'blong-date') return 'date';
                 if (cls === 'blong-datetime') return 'datetime';
                 if (cls === 'blong-textarea') return 'textarea';
+                // The markdown widget draws rendered prose and swaps in a textarea when it is
+                // activated, so it is neither a text box nor a textarea until it is clicked.
+                if (cls === 'blong-markdown') return 'markdown';
                 if (cls === 'blong-number' || cls === 'blong-integer' || cls === 'blong-bigint')
                     return 'number';
                 if (cls === 'blong-select-wrapper') return 'select';
@@ -327,6 +330,19 @@ export async function fillFields(page: Page, fields: FieldMap): Promise<void> {
             case 'textarea':
                 await page.fill(`textarea[name="${name}"]`, String(spec.value));
                 break;
+            case 'markdown': {
+                // The value is markdown: the field shows it rendered until a click, and the
+                // textarea that holds the source replaces it. Filling and blurring leaves the
+                // page showing the rendered text, which is what a capture is of.
+                const editor = page.locator(`textarea[name="${name}"]`);
+                if ((await editor.count()) === 0) {
+                    await page.locator(`[data-testid="${fieldId}"]`).click();
+                    await editor.waitFor({state: 'visible', timeout: BLONG_ELEMENT_TIMEOUT});
+                }
+                await page.fill(`textarea[name="${name}"]`, String(spec.value));
+                await page.locator(`textarea[name="${name}"]`).blur();
+                break;
+            }
             case 'select': {
                 // PrimeReact SelectButton uses div[role="button"], not <button>
                 await page

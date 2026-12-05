@@ -33,11 +33,11 @@ export interface ITicketStoreParams {
         /** The external ticket's own properties, as JSON; the mirror and a claim may read them. */
         externalJSON?: string;
         /**
-         * The tags as one space-separated string — what the model's chips field edits.
+         * The tags as one string — what the model's chips field edits.
          *
          * It is a second way to say what `tag` says, not a column: the realm splits it into
          * `ticket_tag` rows beside the array, so a page and an API caller write the same table
-         * (`@@T-892`).
+         * (`@@T-892`). One tag per line, because a mirror label may itself contain a space.
          */
         tagText?: string;
     };
@@ -70,7 +70,8 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
         const tag =
             ticket.tagText !== undefined
                 ? String(ticket.tagText ?? '')
-                      .split(/\s+/)
+                      .split(/\r?\n/)
+                      .map(tagName => tagName.trim())
                       .filter(Boolean)
                       .map(tagName => ({tagName}))
                 : (params.tag ?? []);
@@ -158,7 +159,14 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                 syncError: null,
                 createdAt: now,
             });
-            return {ticket: row, tag: tagRows, assignee: assigneeRows};
+            return {
+                // `tagText` is what the chips field put in and what it reads back, so the page
+                // that saved the ticket does not have to join the rows itself — and a form that
+                // replaced its value with this answer keeps showing the tags (`@@T-892`).
+                ticket: {...row, tagText: tagRows.map(item => item.tagName).join('\n')},
+                tag: tagRows,
+                assignee: assigneeRows,
+            };
         });
     },
 }));

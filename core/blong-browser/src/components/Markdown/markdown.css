@@ -44,6 +44,90 @@
     background: var(--surface-ground, rgba(0, 0, 0, 0.05));
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.85rem;
+
+    /*
+     * The fence's palette (`@@T-887`), in two sets for the same reason the agent page has two:
+     * a colour that reads on the light sunken surface disappears on the dark one. The names are
+     * the kinds `highlightLines` emits, and a host that passes its own `classPrefix` gets its own
+     * `*-code` class, so these rules dress this renderer and leave a themed one alone.
+     */
+    --md-tok-comment: #6e7781;
+    --md-tok-string: #1a7f37;
+    --md-tok-number: #8250df;
+    --md-tok-keyword: #cf222e;
+    --md-tok-builtin: #0550ae;
+    --md-tok-variable: #953800;
+    --md-tok-type: #6639ba;
+    --md-tok-tag: #116329;
+    --md-tok-attribute: #0550ae;
+    --md-tok-insert: #1a7f37;
+    --md-tok-deleted: #cf222e;
+    --md-tok-error: #cf222e;
+}
+
+.blong-app-dark .blong-md-code {
+    --md-tok-comment: #8b949e;
+    --md-tok-string: #a5d6ff;
+    --md-tok-number: #79c0ff;
+    --md-tok-keyword: #ff7b72;
+    --md-tok-builtin: #d2a8ff;
+    --md-tok-variable: #ffa657;
+    --md-tok-type: #d2a8ff;
+    --md-tok-tag: #7ee787;
+    --md-tok-attribute: #79c0ff;
+    --md-tok-insert: #7ee787;
+    --md-tok-deleted: #ff7b72;
+    --md-tok-error: #ff7b72;
+}
+
+.blong-md-code .tok-comment {
+    color: var(--md-tok-comment);
+    font-style: italic;
+}
+
+.blong-md-code .tok-string {
+    color: var(--md-tok-string);
+}
+
+.blong-md-code .tok-number {
+    color: var(--md-tok-number);
+}
+
+.blong-md-code .tok-keyword {
+    color: var(--md-tok-keyword);
+}
+
+.blong-md-code .tok-builtin {
+    color: var(--md-tok-builtin);
+}
+
+.blong-md-code .tok-variable {
+    color: var(--md-tok-variable);
+}
+
+.blong-md-code .tok-type {
+    color: var(--md-tok-type);
+}
+
+.blong-md-code .tok-tag {
+    color: var(--md-tok-tag);
+}
+
+.blong-md-code .tok-attribute {
+    color: var(--md-tok-attribute);
+}
+
+.blong-md-code .tok-insert {
+    color: var(--md-tok-insert);
+}
+
+.blong-md-code .tok-deleted {
+    color: var(--md-tok-deleted);
+    text-decoration: line-through;
+}
+
+.blong-md-code .tok-error {
+    color: var(--md-tok-error);
 }
 
 .blong-md-table {

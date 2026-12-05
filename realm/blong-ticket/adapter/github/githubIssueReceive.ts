@@ -15,6 +15,8 @@ export interface IGithubIssueReceiveParams {
         body?: unknown;
         state?: unknown;
         updated_at?: unknown;
+        html_url?: unknown;
+        user?: {login?: unknown} | null;
         labels?: Array<string | {name?: unknown}>;
         assignees?: Array<{login?: unknown}> | null;
         assignee?: {login?: unknown} | null;
@@ -27,6 +29,10 @@ export interface IGithubIssueFields {
     ticketDescription: string;
     externalState: string;
     externalUpdatedAt?: string;
+    /** Where the issue lives, for a ticket that names its mirror. */
+    externalUrl?: string;
+    /** Who opened it on the other side, when the payload names them. */
+    authorLogin?: string;
     labels: string[];
     assignees: string[];
 }
@@ -50,6 +56,8 @@ export default handler(() => ({
             ticketDescription: String(issue.body ?? ''),
             externalState: String(issue.state ?? ''),
             ...(issue.updated_at !== undefined && {externalUpdatedAt: String(issue.updated_at)}),
+            ...(issue.html_url !== undefined && {externalUrl: String(issue.html_url)}),
+            ...(issue.user?.login !== undefined && {authorLogin: String(issue.user.login)}),
             labels,
             assignees,
         };

@@ -53,7 +53,15 @@ export default handler(
                     {ticketId: String(stored.ticket.ticketId)},
                     $meta,
                 )) as {ticket?: Record<string, unknown>};
-                return {...stored, ticket: pushed?.ticket ?? stored.ticket};
+                // The push answers the row it recorded, which does not carry the chips text the
+                // form sent: a page that replaced its value with this answer would empty the tags
+                // until it was reopened (`@@T-892`).
+                return {
+                    ...stored,
+                    ticket: pushed?.ticket
+                        ? {...pushed.ticket, tagText: stored.ticket.tagText}
+                        : stored.ticket,
+                };
             } catch {
                 // The push answers a failure rather than throwing; a throw here is a defect, and
                 // failing the add because of it would lose a ticket the transaction committed.

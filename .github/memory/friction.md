@@ -91,7 +91,7 @@ open (76)
 - `F-886` · docs — Archify routing gates cost eight cycles; automatic routes are the fix
 - `F-887` · docs — Archify: one anchor per node side, so a hand-set route cannot spread
 
-resolved (58)
+resolved (59)
 
 - `F-083` · cross-cutting — The workspace markdown validator mis-resolves two link forms
 - `F-084` · cross-cutting — `[CRITICAL_GUARDRAILS]` headings trip a 'No link definition found'
@@ -158,6 +158,8 @@ resolved (58)
 - `F-851` · cross-cutting — Three runs reported nothing because npx at the repository root was
   prompting
 - `F-856` · cross-cutting — The reference gate skips backticked citations and untracked files
+- `F-922` · cross-cutting — A hidden last field in a Card list leaves the previous row's bottom
+  margin
 
 <!-- /memory:index -->
 
@@ -2285,6 +2287,21 @@ and to reserve backticks for an example; the lesson for the tooling is that "0 d
 only for what it could see, so a run should say how many references it read.
 
 the 51 citations in realm/blong-kustomize are bare now and resolve; the tooling half is T-833
+
+### F-922 — A hidden last field in a Card list leaves the previous row's bottom margin
+
+> _2026-12-05 · cross-cutting · resolved_
+
+A Card's widget list gives the bottom margin to the last entry by index, so a field that hides
+itself (visible / hideWhenEmpty) as the last entry leaves the row before it with the margin the list
+reserves for what follows, and the card grows by that margin with nothing visible in it. The symptom
+was a Playwright snapshot diff of ~20 px on the card's bottom padding, which looks like a rendering
+regression and survives a zoom of the area because there is nothing to see. The lesson: when a list
+gains a conditionally hidden entry, put it before the last always-visible one, and treat a small
+uniform vertical drift in a screenshot as layout arithmetic before hunting for a missing element.
+
+Fixed in the ticket model by listing the conditional link before the tags; the Playwright baselines
+then matched unchanged.
 
 ## Retired
 
