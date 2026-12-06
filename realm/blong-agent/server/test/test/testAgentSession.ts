@@ -65,15 +65,27 @@ export default handler(context => {
         }
         return status;
     };
-    /** The session the previous step left, when no ticket was left to claim. */
+    /**
+     * The session the previous step left, when no ticket was left to claim.
+     *
+     * This host's own session, **and one that can be resumed**: a session with no checkpoint has
+     * nothing to continue from, and the answer path refuses it with `agentCheckpointMissing` — a
+     * fixture another group wrote, a row standing in for a busy host, is not this step's session
+     * even when it is the newest of the host's (`@@F-931`).
+     */
     const latestSessionId = async (): Promise<string | undefined> => {
-        // This host's own session: the ticket group leaves sessions behind under other worker ids, and
-        // a session that belongs elsewhere is one this host cannot suspend or answer.
-        const found = (await agentSessionFind({workerId: thisHost(), limit: 1}, $meta)) as {
+        const found = (await agentSessionFind({workerId: thisHost(), limit: 5}, $meta)) as {
             sessions: Array<Record<string, unknown>>;
         };
-        const session = found.sessions?.[0];
-        return session ? String(session.sessionId) : undefined;
+        for (const session of found.sessions ?? []) {
+            const sessionId = String(session.sessionId ?? '');
+            if (sessionId === '') continue;
+            const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                checkpoint?: Record<string, unknown>;
+            };
+            if (last.checkpoint) return sessionId;
+        }
+        return undefined;
     };
     return {
         testAgentSession: ({name = 'agent session'}: {name?: string} = {}) =>

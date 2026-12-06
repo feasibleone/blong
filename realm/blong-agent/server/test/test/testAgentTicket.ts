@@ -270,6 +270,11 @@ export default handler(context => {
                     await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket a busy host leaves waiting',
                     });
+                    // A host of this step's own. The row below stands in for a host that is already
+                    // at work, and it has no checkpoint: under `thisHost()` it would be the newest
+                    // session another group's `latestSessionId` finds, and answering it fails for
+                    // the want of something to resume (`@@F-931`).
+                    const busyHost = 'host-busy';
                     const busySessionId = randomUUID();
                     await agentSessionAdd(
                         {
@@ -282,7 +287,7 @@ export default handler(context => {
                             engineAdapter: 'engine',
                             engineAccount: 'local',
                             engineMode: 'step',
-                            workerId: thisHost(),
+                            workerId: busyHost,
                             // The persistence layer refuses a session with no workspace, and this
                             // row is never run: the path only has to be one.
                             workspacePath: '/var/lib/blong/workspaces',
@@ -301,7 +306,7 @@ export default handler(context => {
                         assert.ok(ticketId, 'the pool has a ticket this host would take');
                         const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
                         const refusedTick = (await agentWorkerTick(
-                            {workerId: thisHost(), engineAccount: 'local'},
+                            {workerId: busyHost, engineAccount: 'local'},
                             $meta,
                         )) as {claimed?: boolean; reason?: string};
                         assert.equal(
@@ -332,7 +337,7 @@ export default handler(context => {
                         );
                     }
                     const started = (await agentTicketClaim(
-                        {ticketId, workerId: thisHost(), engineAccount: 'local'},
+                        {ticketId, workerId: busyHost, engineAccount: 'local'},
                         $meta,
                     )) as IClaimResult;
                     assert.equal(

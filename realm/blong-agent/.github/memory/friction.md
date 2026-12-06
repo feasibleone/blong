@@ -41,7 +41,7 @@ open (21)
   named
 - `F-925` · realm/blong-agent — A busy host must be a live session, not any row that says running
 
-resolved (15)
+resolved (16)
 
 - `F-651` · realm/blong-agent — A base adapter that skips super.connect leaves start pending
 - `F-653` · realm/blong-agent — An upgrade built a gateway, and the gateway dialled every model
@@ -67,6 +67,8 @@ resolved (15)
   sessions displace its seed
 - `F-902` · realm/blong-agent — A k8s generation run binds the suite's webhook ports
 - `F-897` · realm/blong-agent — The upgrade intent alone writes the unsuffixed database
+- `F-931` · realm/blong-agent — A fixture row under the shared host id broke the newest-session
+  lookup
 
 <!-- /memory:index -->
 
@@ -656,3 +658,23 @@ The intents rationale now says a short-lived intent does its job against whateve
 configured, so an upgrade must be run with the intents the reader uses (dev upgrade). The behaviour
 itself is left alone: an unsuffixed database is the right target for a deployment upgrade, and
 deciding it from the command instead of the configuration would be the riskier change.
+
+### F-931 — A fixture row under the shared host id broke the newest-session lookup
+
+> _2026-12-06 · realm/blong-agent · resolved_
+
+A test group wrote a session row under the same worker id the neighbouring group's fixture helper
+looks up, and the helper took the newest row of the host as its own. The row stood in for a busy
+host, was never run, and therefore had no checkpoint; the helper's consumer resumed it and failed
+with agentCheckpointMissing. Locally the two groups happened to run in an order that hid this, so
+the suite was green while CI was red on the same commit. Two lessons. A fixture row that stands in
+for something else — a busy host, an occupied slot — belongs under an id of its own, never under the
+id of the fixture that is being exercised, because a lookup by that id cannot tell the two apart.
+And a helper that picks the newest row of a host must pick one it can actually use: filter by the
+property its consumer needs (here, a session with a checkpoint) rather than assuming the newest is
+the one that was left behind. Group concurrency defaults to ten in core/blong-chain, so any two
+groups in one package may interleave at any line.
+
+The busy-host fixture now runs under its own worker id, and latestSessionId probes the host's newest
+five sessions for one that has a checkpoint. Agent suite 38/38 tap and 279/279 package, ticket
+65/65, three consecutive local runs green.
