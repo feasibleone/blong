@@ -2,6 +2,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorTagOf, mirrorTags} from '../../mirrorTag.ts';
+import {isTicketStateId, stateIdOf} from '../../stateStatus.ts';
 
 /**
  * `ticket.sync.pull` — take what the mirror says into the ticket (`@@T-874`).
@@ -29,6 +30,8 @@ interface ISyncBaseline {
     ticketDescription?: string;
     labels?: string[];
     assignees?: string[];
+    /** The status name the last exchange left on the issue (`@@D-1109`). */
+    status?: string;
 }
 
 interface IFetchedIssue {
@@ -36,6 +39,8 @@ interface IFetchedIssue {
     ticketTitle: string;
     ticketDescription: string;
     externalState: string;
+    /** The issue's planning status, which is where the ticket is (`@@D-1109`). */
+    statusName?: string;
     externalUpdatedAt?: string;
     labels: string[];
     assignees: string[];
@@ -58,6 +63,19 @@ const statusOf = (labels: string[]): string[] =>
     labels.filter(label => !label.startsWith('status:'));
 const tagsOf = (labels: string[], syncTag: string): string[] =>
     mirrorTags(statusOf(labels), syncTag).sort();
+
+/**
+ * The state an old `status:<stateId>` label names.
+ *
+ * A push wrote that label before the issue had a status field, and an issue that was never touched
+ * since still carries it — so it is read, but only when the issue answers no status of its own
+ * (`@@D-1109`).
+ */
+const legacyStateOf = (labels: string[]): string | undefined => {
+    const label = labels.find(item => item.startsWith('status:'));
+    const stateId = label?.slice('status:'.length).trim();
+    return isTicketStateId(stateId) ? stateId : undefined;
+};
 
 const iso = (value: unknown): string | undefined => {
     if (value === undefined || value === null || value === '') return undefined;
@@ -192,22 +210,38 @@ export default handler(
                 }
             }
 
-            const stateId = String(ticket.stateId ?? '');
+            const localState = String(ticket.stateId ?? '');
             if (!leased(ticket)) {
-                const desired =
-                    remote.externalState === 'closed'
+                // The issue's status is the mirror's word on where the ticket is. A `status:` label
+                // is how a push said it before the field existed, read only when the issue answers
+                // no status; a closed issue with neither closes the ticket as `done`, which is what
+                // GitHub's own closing reason means (`@@D-1109`).
+                const mirrored =
+                    stateIdOf(remote.statusName) ??
+                    legacyStateOf(remote.labels) ??
+                    (remote.externalState === 'closed'
                         ? 'done'
-                        : stateId === 'done' || stateId === 'failed'
+                        : localState === 'done' || localState === 'failed'
                           ? 'todo'
-                          : undefined;
-                if (desired && desired !== stateId) {
-                    patch.stateId = desired;
+                          : undefined);
+                if (mirrored && mirrored !== localState) {
+                    patch.stateId = mirrored;
                     merged += 1;
                 }
             }
 
             if (Object.keys(patch).length > 0 || tag !== undefined) {
-                await ticketTicketEdit({ticketId, patch, ...(tag !== undefined && {tag})}, $meta);
+                await ticketTicketEdit(
+                    {
+                        ticketId,
+                        patch,
+                        ...(tag !== undefined && {tag}),
+                        // The mirror is the authority on where its issue is, so the move is not a
+                        // person's drag and the workflow does not govern it (`@@D-1115`).
+                        ...(patch.stateId !== undefined && {fromMirror: true}),
+                    },
+                    $meta,
+                );
             }
 
             // The comments before the record: a pull that could not read them must not move the
@@ -228,6 +262,7 @@ export default handler(
                             ticketDescription: remote.ticketDescription,
                             labels: remote.labels,
                             assignees: remote.assignees,
+                            ...(remote.statusName && {status: remote.statusName}),
                         }),
                         syncedAt: sqlDateTime(new Date().toISOString())!,
                         syncState: 'synced',

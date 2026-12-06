@@ -18,14 +18,18 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './ticketBoard.css';
 import {
     backlogPatch,
-    BOARD_FACETS,
+    BOARD_LANES,
     boardAllows,
     boardCellsOf,
     boardColumnsOf,
+    boardLaneValuesOf,
+    boardQuery,
     boardSectionsOf,
     dropOnBoardPatch,
     dropOnColumnPatch,
-    type BoardFacet,
+    laneOf,
+    shownOf,
+    type BoardLane,
     type IBoardState,
     type IBoardTicket,
 } from './ticketBoard.js';
@@ -122,16 +126,20 @@ function BoardColumns({
 /**
  * TicketBoardPage — the board itself.
  *
- * The first sprint is the one being worked: `ticket.sprint.find` answers the active sprint first and
- * the rest by `sprintSort`, so opening the page on its first row is opening it on the sprint
- * somebody is actually in (`@@T-891`).
+ * The sprint is a **filter**, not a requirement: the page opens with none chosen and draws every
+ * ticket a sprint holds (`@@T-891`). That is the board a first visit should show — the work in
+ * flight across sprints — and picking a sprint narrows it. The tickets no sprint holds stay in the
+ * backlog beside the grid either way, which is what the backlog is.
  */
 export function TicketBoardPage(): React.ReactElement {
     const {handler} = useBlong();
     const call = handler as unknown as Record<string, ICall | undefined>;
     const [sprints, setSprints] = useState<ISprintRow[]>([]);
     const [sprintId, setSprintId] = useState('');
-    const [facet, setFacet] = useState<BoardFacet>('type');
+    // The lane and the values shown are the reader's choice, and the query string is where they
+    // live: a board is a link somebody sends, and a reload must open the same one (`@@D-1114`).
+    const [lane, setLane] = useState<BoardLane>(() => laneOf(window.location.search));
+    const [shown, setShown] = useState<string[]>(() => shownOf(window.location.search));
     const [tickets, setTickets] = useState<IBoardTicket[]>([]);
     const [workflow, setWorkflow] = useState<IWorkflowRow | undefined>(undefined);
     const [backlog, setBacklog] = useState<IBoardTicket[]>([]);
@@ -150,7 +158,6 @@ export function TicketBoardPage(): React.ReactElement {
                     | undefined;
                 const rows = found?.sprints ?? [];
                 setSprints(rows);
-                setSprintId(current => current || (rows[0]?.sprintId ?? ''));
             } catch (failure) {
                 setError((failure as Error).message);
             }
@@ -166,7 +173,10 @@ export function TicketBoardPage(): React.ReactElement {
                 },
                 {},
             )) as IBoardTicket[] | undefined;
-            const rows = onBoard ?? [];
+            // With no sprint chosen the read is every ticket, so the grid keeps the ones a sprint
+            // holds: the ones it does not are the backlog beside it, and drawing them twice would
+            // make the two views disagree about which list a card belongs to.
+            const rows = (onBoard ?? []).filter(row => sprintId !== '' || Boolean(row.sprintId));
             setTickets(rows);
             const waiting = (await call['ticket.ticket.find']?.(
                 {backlog: true, paging: {pageNumber: 1, pageSize: 500}},
@@ -194,7 +204,16 @@ export function TicketBoardPage(): React.ReactElement {
         () => boardColumnsOf(workflow?.states ?? [], tickets),
         [tickets, workflow],
     );
-    const sections = useMemo(() => boardSectionsOf(tickets, facet), [facet, tickets]);
+    const sections = useMemo(() => boardSectionsOf(tickets, lane, shown), [lane, shown, tickets]);
+    const laneValues = useMemo(() => boardLaneValuesOf(tickets, lane), [lane, tickets]);
+
+    /** Keep the address, and the page's own state, saying the same thing. */
+    const choose = useCallback((nextLane: BoardLane, nextShown: string[]) => {
+        setLane(nextLane);
+        setShown(nextShown);
+        const query = boardQuery(nextLane, nextShown);
+        window.history.replaceState(null, '', `${window.location.pathname}${query}`);
+    }, []);
 
     const patch = useCallback(
         async (ticketId: string, body: Record<string, unknown>) => {
@@ -220,8 +239,14 @@ export function TicketBoardPage(): React.ReactElement {
             if (!payload) return;
             if (payload.kind === 'backlog') {
                 // A ticket the board does not hold yet has no place in its states: it takes the
-                // sprint first, and the next drag is the one that moves it inside the board.
-                if (sprintId) void patch(payload.ticket.ticketId, dropOnBoardPatch(sprintId));
+                // sprint first, and the next drag is the one that moves it inside the board. With
+                // no sprint chosen there is nothing to put it on, so the board says so rather than
+                // guessing which sprint a reader meant.
+                if (!sprintId) {
+                    setError('Choose a sprint to put a ticket on the board.');
+                    return;
+                }
+                void patch(payload.ticket.ticketId, dropOnBoardPatch(sprintId));
                 return;
             }
             const from = payload.ticket.stateId ?? '';
@@ -256,6 +281,10 @@ export function TicketBoardPage(): React.ReactElement {
                         onChange={change => setSprintId(change.target.value)}
                         data-testid="board-sprint"
                     >
+                        {/* No sprint chosen is every sprint: the filter starts cleared, and a
+                            reader who does not care which sprint a card is in still sees the
+                            board. */}
+                        <option value="">All sprints</option>
                         {sprints.map(sprint => (
                             <option
                                 key={sprint.sprintId}
@@ -270,16 +299,45 @@ export function TicketBoardPage(): React.ReactElement {
                 <label className="ticket-board-field">
                     Lanes
                     <select
-                        value={facet}
-                        onChange={change => setFacet(change.target.value as BoardFacet)}
-                        data-testid="board-facet"
+                        value={lane}
+                        onChange={change => choose(change.target.value as BoardLane, [])}
+                        data-testid="board-lane"
                     >
-                        {BOARD_FACETS.map(entry => (
+                        {BOARD_LANES.map(entry => (
                             <option
                                 key={entry.value}
                                 value={entry.value}
                             >
                                 {entry.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="ticket-board-field">
+                    Show
+                    {/*
+                        A native multiple select rather than a widget: the page's other controls are
+                        native and the board needs the same affordance with no dependency. Ticking
+                        nothing means every lane, which is what a board with no choice yet shows.
+                    */}
+                    <select
+                        multiple
+                        size={Math.min(6, Math.max(2, laneValues.length))}
+                        value={shown}
+                        onChange={change =>
+                            choose(
+                                lane,
+                                [...change.target.selectedOptions].map(option => option.value),
+                            )
+                        }
+                        data-testid="board-lane-values"
+                    >
+                        {laneValues.map(value => (
+                            <option
+                                key={value === '' ? '__none__' : value}
+                                value={value}
+                            >
+                                {value === '' ? 'None' : value}
                             </option>
                         ))}
                     </select>

@@ -28,6 +28,13 @@ export interface IActionButtonProps extends IToolbarButton {
     onBusyChange?: (busy: boolean) => void;
     /** External disabled override — disables the button regardless of its configured `enabled` */
     disabled?: boolean;
+    /**
+     * A portal page this button opens, instead of calling a method.
+     *
+     * The params travel to the page as they would to an action, so a row's id opens the record it
+     * names — which is what makes a table cell or a card a way into another page (`@@T-928`).
+     */
+    openPage?: string;
 }
 
 export function ActionButton({
@@ -41,6 +48,7 @@ export function ActionButton({
     enabled = true,
     visible = true,
     menu,
+    openPage,
     params: extraParams,
     successHint,
     refresh,
@@ -74,6 +82,9 @@ export function ActionButton({
     const directMethod = method ?? actionMethod ?? '';
     const testId = directMethod ? `action-${directMethod.replace(/[/.]/g, '-')}` : undefined;
     const {call} = useAction(directMethod, 'mutation', mergedParams);
+    // The page is a page action: `useAction` resolves `component/<page>` for a name the registry
+    // does not hold, which is the same path the menu takes (`@@D-1119`).
+    const pageAction = useAction(openPage ?? '', 'page', mergedParams);
     const {handler} = useBlong();
     const clearError = useAppStore(s => s.clearError);
     const showHint = useAppStore(s => s.showHint);
@@ -252,6 +263,10 @@ export function ActionButton({
     };
 
     const handleClick = () => {
+        if (openPage) {
+            void pageAction.open();
+            return;
+        }
         if (deletion) {
             void runDeletion();
             return;

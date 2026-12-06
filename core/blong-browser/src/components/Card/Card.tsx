@@ -16,7 +16,12 @@ import label from '../../lib/label.js';
 import {Card as PrimeCard, Skeleton} from '../../primereact/index.js';
 import './Card.css';
 
-import type {IEnrichedFieldSchema, IEnrichedSchema, ILogger} from '@feasibleone/blong';
+import type {
+    IEnrichedFieldSchema,
+    IEnrichedSchema,
+    IFieldOverride,
+    ILogger,
+} from '@feasibleone/blong';
 import React, {useCallback, useMemo, useState, type ReactNode} from 'react';
 import {
     Controller,
@@ -33,6 +38,7 @@ import {useDesignMode} from '../../design/useDesignMode.js';
 import {FeedbackPath, useFeedbackNode} from '../../feedback/useFeedbackTarget.js';
 import {useText} from '../../hooks/useText.js';
 import {useBlong} from '../../index.js';
+import {applyFieldOverride} from '../../lib/fieldOverride.js';
 import {buildValidationRules} from '../../schema/validate.js';
 import {widgetRegistry} from '../../widgets/index.js';
 import {useBlongForm, useBlongFormState, type ITableSelection} from '../Form/FormContext.js';
@@ -255,6 +261,7 @@ function FieldRow({
     cardReadOnly,
     isLast,
     columnOverride,
+    override,
     log,
     hideLabel,
 }: {
@@ -263,6 +270,8 @@ function FieldRow({
     cardReadOnly: boolean | undefined;
     isLast: boolean;
     columnOverride?: string[];
+    /** What this card entry changes about the field, over the schema's default. */
+    override?: IFieldOverride;
     log?: ILogger;
     /** Suppress the widget label (single-widget card duplicates its title) */
     hideLabel?: boolean;
@@ -291,7 +300,10 @@ function FieldRow({
     //   - nested field (e.g. 'input.password')  → 'input-password'
     const instanceId = hashIdx >= 0 ? fieldName.slice(hashIdx + 1) : baseName.replace(/\./g, '-');
 
-    const rawSchema: IEnrichedFieldSchema | undefined = resolveFieldSchema(schema, fieldName);
+    const rawSchema: IEnrichedFieldSchema | undefined = applyFieldOverride(
+        resolveFieldSchema(schema, fieldName),
+        override,
+    );
     const dropdownKey = rawSchema?.widget?.dropdown;
     const fieldSchema = useMemo<IEnrichedFieldSchema | undefined>(
         () =>
@@ -815,6 +827,7 @@ function WatchFieldRow({
     selection,
     watchField,
     cardReadOnly,
+    override,
     hideLabel,
 }: {
     rawFieldName: string;
@@ -822,6 +835,8 @@ function WatchFieldRow({
     selection: ITableSelection;
     watchField: string;
     cardReadOnly: boolean | undefined;
+    /** What this card entry changes about the watched field, over the schema's default. */
+    override?: IFieldOverride;
     hideLabel?: boolean;
 }) {
     const stableCtx = useBlongForm();
@@ -841,17 +856,21 @@ function WatchFieldRow({
 
     const {schema, setValue, onChange, handleTableSelect, getValues} = stableCtx;
 
-    const fieldName = rawFieldName.startsWith('$.edit.')
-        ? rawFieldName.split('.').pop()!
-        : rawFieldName;
+    // An entry may carry an id (`property#id`) so the same field can appear twice with different
+    // overrides; the id is the render key, not part of the property's name.
+    const hashIdx = rawFieldName.indexOf('#');
+    const fieldRef = hashIdx >= 0 ? rawFieldName.slice(0, hashIdx) : rawFieldName;
+    const fieldName = fieldRef.startsWith('$.edit.') ? fieldRef.split('.').pop()! : fieldRef;
 
     const itemsProps =
         schema?.properties?.[watchField]?.items?.properties ??
         (schema?.properties?.[watchField]?.properties as
             | Record<string, IEnrichedFieldSchema>
             | undefined);
-    const fieldSchema: IEnrichedFieldSchema | undefined =
-        itemsProps?.[fieldName] ?? schema?.properties?.[fieldName];
+    const fieldSchema: IEnrichedFieldSchema | undefined = applyFieldOverride(
+        itemsProps?.[fieldName] ?? schema?.properties?.[fieldName],
+        override,
+    );
     if (!fieldSchema) return null;
 
     const widgetType = resolveWidgetType(fieldSchema, fieldName);
@@ -1036,6 +1055,7 @@ export function Card({
                             selection={selection}
                             watchField={watchField}
                             cardReadOnly={cardReadOnly}
+                            override={resolved.fieldOverrides?.[rawFieldName]}
                             hideLabel={singleWatchWidget && hasCardTitle}
                         />
                     ))
@@ -1083,6 +1103,7 @@ export function Card({
                             cardReadOnly={cardReadOnly}
                             isLast={isLast}
                             columnOverride={resolved.columnOverrides?.[fieldName]}
+                            override={resolved.fieldOverrides?.[fieldName]}
                             log={log}
                             hideLabel={hideWidgetLabel}
                         />

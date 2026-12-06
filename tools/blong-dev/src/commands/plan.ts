@@ -54,7 +54,6 @@ import {
     stripIssueHeader,
 } from '../plan/planGithub.ts';
 import {planFiles, plansRoot, readActivePlan, writeActivePlan} from '../plan/planLink.ts';
-import {planTicket, ticketFailure} from '../plan/planTicket.ts';
 import {entryLink, issueLinks} from '../plan/planLinks.ts';
 import {
     CLAIM_FIELDS,
@@ -106,6 +105,7 @@ import {
     planSlug,
     provenanceLine,
 } from '../plan/planTasks.ts';
+import {planTicket, ticketFailure} from '../plan/planTicket.ts';
 import {repoRoot} from '../report/reportPaths.ts';
 import {usageHint} from '../usage.ts';
 import {UsageError} from '../utils/usageError.ts';
@@ -618,11 +618,19 @@ function check(
         }
         for (const note of notes) process.stdout.write(`# note: ${note}\n`);
         for (const problem of problems) process.stderr.write(`blong-dev: ${problem}\n`);
+        // Whichever record the front matter holds: a plan published as a ticket names `ticketUrl`
+        // and has no `issueUrl`, and saying "no issue yet" about a plan that is published is a
+        // reader's question answered wrong (`@@T-927`).
+        const published = plan.meta.ticketUrl
+            ? 'ticket linked'
+            : plan.meta.issueUrl
+              ? 'issue linked'
+              : 'no issue yet';
         process.stdout.write(
             `# ${tasks.length} task(s), ${decisions.length} decision(s), ` +
                 `${problems.length} problem(s)` +
                 `${notes.length > 0 ? `, ${notes.length} note(s)` : ''} — ` +
-                `${plan.meta.issueUrl ? 'issue linked' : 'no issue yet'}` +
+                `${published}` +
                 `${plan.meta.conversationId ? `, channel ${plan.meta.channelName}` : ', no channel'}\n`,
         );
     }
@@ -1407,6 +1415,98 @@ export function parseIssueArgument(
 }
 
 /**
+ * The ticket an argument names: a ULID, or the portal address that ends in one.
+ *
+ * A plan published as a ticket stores its `ticketUrl` from the ticket's `externalUrl`, which for a
+ * mirrored ticket is the GitHub issue address — so the ticket branch is chosen from the argument's
+ * shape and from the front matter, never from a URL that looks like an issue's (`@@T-917`).
+ */
+export function parseTicketArgument(argument: string | undefined): string | undefined {
+    const text = (argument ?? '').trim();
+    const url = /\/ticket\/ticket\/open\/(?<id>[0-9a-z]{26})\/?$/i.exec(text);
+    if (url?.groups?.['id'] && isTicketId(url.groups['id'])) return url.groups['id'];
+    return isTicketId(text) ? text : undefined;
+}
+
+/**
+ * Whether a string is a ticket id: twenty-six characters of a ULID's alphabet.
+ *
+ * ULIDs leave out four letters because they read like digits in a printout. The test is written as
+ * "letters and digits, none of those four", and the four are named with `cspell:ignore` beside the
+ * line that spells them, because a bare run of four letters is a word to every spell checker.
+ */
+// cspell:ignore ilou
+const isTicketId = (text: string): boolean => /^[0-9a-z]{26}$/i.test(text) && !/[ilou]/i.test(text);
+
+/**
+ * Rebuild a plan from its ticket and claim it (`@@T-917`).
+ *
+ * The ticket is the source of record for a plan published as one, so claiming it is the same act as
+ * claiming an issue: read the record, write the folder, take the claim. What is different is the
+ * ticket's own half — the host's tag, the state, and the login the work is done as — because a
+ * ticket has a workflow and an assignee where an issue has labels and an assignee.
+ *
+ * A ticket another host already tagged is refused unless `--force`, and a ticket this host tagged is
+ * claimed rather than refused: that is what makes an assignment made in the portal the same act as
+ * one made on GitHub.
+ */
+async function claimFromTicket(
+    root: string,
+    argument: string | undefined,
+    options: Map<string, string>,
+    flags: Set<string>,
+): Promise<void> {
+    if (!argument) fail('name a plan, the issue it is published in, or the ticket');
+    const ticketId = parseTicketArgument(argument);
+    if (!ticketId) {
+        fail(
+            `"${argument}" is neither a plan on this disk, a GitHub issue, nor a ticket — pass a ` +
+                'ticket id or .../ticket/ticket/open/<id> (a bare number needs --repo)',
+        );
+    }
+    const ticket = planTicket({server: options.get('server'), target: options.get('target')});
+    let current: {ticket: Record<string, unknown>; tags: string[]};
+    try {
+        const read = await ticket.ticketRead({ticketId});
+        current = {ticket: read.ticket as Record<string, unknown>, tags: read.tags};
+    } catch (error) {
+        fail(ticketFailure(error));
+    }
+    const title = String(current.ticket.ticketTitle ?? `Ticket ${ticketId}`);
+    const body = String(current.ticket.ticketDescription ?? '');
+    if (body.trim() === '') fail(`ticket ${ticketId} carries no plan body to rebuild from`);
+    const host = hostOf(options);
+    const foreign = current.tags.find(
+        tag => tag.startsWith('plan-host:') && tag !== `plan-host:${host}`,
+    );
+    if (foreign && !on(flags, options, 'force')) {
+        fail(
+            `the ticket is assigned to "${foreign.slice('plan-host:'.length)}" — release it there, ` +
+                'or pass --force to take it here',
+        );
+    }
+    const slug = options.get('slug')?.trim() || slugFromTitle(title);
+    const path = join(plansRoot(root), slug, 'plan.md');
+    if (existsSync(path)) {
+        fail(`plans/${slug}/plan.md already exists — pass --slug <name> to rebuild it elsewhere`);
+    }
+    const meta: IPlanMeta = {
+        slug,
+        title,
+        status: 'approved',
+        tracker: 'blong-ticket',
+        ticketId,
+        ...(current.ticket.externalUrl ? {ticketUrl: String(current.ticket.externalUrl)} : {}),
+        recoveredAt: today(),
+    };
+    mkdirSync(join(plansRoot(root), slug), {recursive: true});
+    writeFileSync(path, planText(meta, body), 'utf8');
+    process.stdout.write(`# ${relative(root, path)} rebuilt from ticket ${ticketId}\n`);
+    await claim(root, readPlan(path), options, flags);
+    process.stdout.write(`# ticket ${ticketId} is in progress\n`);
+}
+
+/**
  * The folder name a plan's title suggests.
  *
  * A recovered plan has no folder name to take: the issue carries a title and nothing else. The part
@@ -1438,12 +1538,12 @@ export function slugFromTitle(title: string): string {
  * travel is said rather than assumed: the support files beside the plan (`plan.prompt.md`,
  * `model.md`) are not in the issue, and a body GitHub truncated comes back partial (`@@T-759`).
  */
-function claimFromIssue(
+async function claimFromIssue(
     root: string,
     argument: string | undefined,
     options: Map<string, string>,
     flags: Set<string>,
-): void {
+): Promise<void> {
     if (!argument) {
         fail('name a plan, or the issue a plan is published in');
     }
@@ -1499,15 +1599,15 @@ function claimFromIssue(
     mkdirSync(join(plansRoot(root), slug), {recursive: true});
     writeFileSync(path, planText(meta, body), 'utf8');
     process.stdout.write(`# ${relative(root, path)} rebuilt from ${url}\n`);
-    claim(root, readPlan(path), options, flags);
+    await claim(root, readPlan(path), options, flags);
 }
 
-function claim(
+async function claim(
     root: string,
     plan: IPlanDocument,
     options: Map<string, string>,
     flags: Set<string>,
-): void {
+): Promise<void> {
     const host = hostOf(options);
     const force = on(flags, options, 'force');
     const remote = issueState(root, plan);
@@ -1544,6 +1644,31 @@ function claim(
     }
     process.stdout.write(`# claimed by ${host}${by ? ` (${by})` : ''} on ${taken.at}\n`);
 
+    // A ticket-backed plan's claim is the ticket's own: the host tag, the state and the login the
+    // work is done as, written in one edit that keeps the tags and assignees it found (`@@D-1113`).
+    const ticketId = patched.meta.ticketId;
+    if (ticketId && !on(flags, options, 'no-issue')) {
+        // The login is the account's when a caller names it — the prompt an agent is given does —
+        // and otherwise the one the token belongs to; an unauthenticated checkout assigns nobody.
+        const login = options.get('login')?.trim() || ghLogin();
+        try {
+            await planTicket({
+                server: options.get('server'),
+                target: options.get('target'),
+            }).ticketClaim({
+                ticketId,
+                host,
+                stateId: 'inProgress',
+                ...(login ? {login} : {}),
+            });
+        } catch (error) {
+            fail(ticketFailure(error));
+        }
+        process.stdout.write(
+            `# ticket ${ticketId} is in progress with plan-host:${host}${login ? `, assigned to ${login}` : ''}\n`,
+        );
+    }
+
     const repo = patched.meta.repo ?? originRepo(root);
     if (number && !on(flags, options, 'no-issue')) {
         if (!repo || !ghAvailable()) {
@@ -1565,12 +1690,12 @@ function claim(
  * entries it created already name the issue once the plan has one, and any that still name the file
  * are rewritten as the file goes. The folder itself stays, with whatever support files it holds.
  */
-function release(
+async function release(
     root: string,
     plan: IPlanDocument,
     options: Map<string, string>,
     flags: Set<string>,
-): void {
+): Promise<void> {
     const host = hostOf(options);
     const force = on(flags, options, 'force');
     const claim = claimOf(plan.meta);
@@ -1588,6 +1713,30 @@ function release(
             '--remove deletes the local plan, and without a published issue nothing of it would ' +
                 'be left — publish it first (`plan init`), or pass --force.',
         );
+    }
+    // A ticket-backed plan hands the work over by moving the ticket: `review` when the plan is
+    // finished, `inProgress` when a session gives it back early. A plan whose tasks are open is not
+    // in review, so that release is refused unless `--force` says it is the early kind
+    // (`@@D-1113`). Written before the local file changes, so a refused call leaves the plan whole.
+    const ticketId = plan.meta.ticketId;
+    if (ticketId && !on(flags, options, 'no-issue')) {
+        const open = plan.tasks.filter(task => !task.checked).length;
+        if (open > 0 && !force) {
+            fail(
+                `the plan has ${open} open task(s) — a release hands a finished plan to review; ` +
+                    'close them (`blong-dev memory close`) or pass --force to give it back as in ' +
+                    'progress',
+            );
+        }
+        try {
+            await planTicket({
+                server: options.get('server'),
+                target: options.get('target'),
+            }).ticketState({ticketId, stateId: force ? 'inProgress' : 'review'});
+        } catch (error) {
+            fail(ticketFailure(error));
+        }
+        process.stdout.write(`# ticket ${ticketId} is ${force ? 'in progress' : 'in review'}\n`);
     }
 
     const slug = plan.meta.slug ?? planSlug(plan.path);
@@ -1668,9 +1817,11 @@ export async function plan(args: string[]): Promise<void> {
             case 'claim': {
                 const local = findPlanFile(root, rest[0]);
                 if (local !== undefined) {
-                    claim(root, readPlan(local), options, flags);
+                    await claim(root, readPlan(local), options, flags);
+                } else if (parseTicketArgument(rest[0]) !== undefined) {
+                    await claimFromTicket(root, rest[0], options, flags);
                 } else {
-                    claimFromIssue(root, rest[0], options, flags);
+                    await claimFromIssue(root, rest[0], options, flags);
                 }
                 return;
             }
@@ -1682,7 +1833,7 @@ export async function plan(args: string[]): Promise<void> {
                             'published issue number',
                     );
                 }
-                release(root, loadAt(local), options, flags);
+                await release(root, loadAt(local), options, flags);
                 return;
             }
             default:

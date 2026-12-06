@@ -68,13 +68,15 @@ export default model(
                                     sort: true,
                                     widget: {
                                         type: 'select',
+                                        // The workflow's own six states, in GitHub's words: a
+                                        // claim is a lease and has no column here (`@@D-1107`).
                                         options: [
+                                            {value: 'backlog', label: 'Backlog'},
                                             {value: 'todo', label: 'To Do'},
-                                            {value: 'claimed', label: 'Claimed'},
                                             {value: 'inProgress', label: 'In Progress'},
                                             {value: 'review', label: 'Review'},
                                             {value: 'done', label: 'Done'},
-                                            {value: 'failed', label: 'Failed'},
+                                            {value: 'failed', label: 'Not Planned'},
                                         ],
                                     },
                                 },
@@ -135,6 +137,19 @@ export default model(
                                     widget: {
                                         type: 'component',
                                         component: 'ticket.event.timeline',
+                                    },
+                                },
+                                // The agent runs of this ticket, read from `agent.session.find` by
+                                // the realm's own widget (`@@T-919`). The field is a mount point, not a
+                                // column: its own value is ignored and the widget is handed the
+                                // ticket id from the form's values, because a card carries one widget
+                                // per field path and `ticketId` already draws the history.
+                                sessionId: {
+                                    title: 'Sessions',
+                                    widget: {
+                                        type: 'component',
+                                        component: 'ticket.session.list',
+                                        params: {ticketId: '${ticket.ticketId}'},
                                     },
                                 },
                                 // createdAt: {},
@@ -211,12 +226,17 @@ export default model(
                             'ticket.ticketTitle',
                             'ticket.ticketTypeId',
                             'ticket.stateId',
-                            'ticket.ticketDescription',
                             // The address of the issue this ticket mirrors, when it has one. It
                             // sits before the tags so a hidden row cannot leave the last visible
                             // field with the bottom margin the list reserves for what follows it.
                             'ticket.externalUrl',
                             'ticket.tagText',
+                            // The agent runs of this ticket, drawn after the fields a person
+                            // edits because it is a read-only card of what happened (`@@T-919`).
+                            // A card is what places a widget, and the field alone would be a
+                            // resolver entry no page drew.
+                            'ticket.sessionId',
+                            'ticket.ticketDescription',
                         ],
                     },
                     // The Open page's details: who holds the ticket. The tags are the chips field
@@ -244,12 +264,21 @@ export default model(
                         label: '',
                         readOnly: true,
                         watch: '$.selected.ticket',
+                        // Each entry names the property and what **this panel** changes about it:
+                        // the schema's title would be a second column of text beside a handful of
+                        // values, and the same property keeps its title everywhere else. An entry
+                        // is an override, not a definition — the key is the property, the object
+                        // the few things this occurrence wants differently (`@@D-1120`).
                         widgets: [
                             '$.edit.ticket.ticketTitle',
                             '$.edit.ticket.stateId',
                             '$.edit.ticket.tagText',
-                            '$.edit.ticket.ticketDescription',
                             '$.edit.ticket.externalUrl',
+                            {
+                                name: '$.edit.ticket.ticketDescription',
+                                id: 'description',
+                                widget: {hideLabel: true},
+                            },
                         ],
                     },
                 },

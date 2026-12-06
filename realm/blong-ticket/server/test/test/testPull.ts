@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake, fakeIssueUrl} from '../githubFake.ts';
+import {fake, fakeCloseIssue, fakeIssueUrl, fakeSetStatus} from '../githubFake.ts';
 
 /**
  * The mirror read back into the ticket (`@@T-874`).
@@ -139,10 +139,7 @@ export default handler(context => {
                     await setMirror(true);
                     const {ticketId, issueNumber} = await mirroredTicket(`Closed ${Date.now()}`);
                     const issue = fake.issues.find(item => item.number === issueNumber);
-                    if (issue) {
-                        issue.state = 'closed';
-                        issue.updated_at = new Date().toISOString();
-                    }
+                    if (issue) fakeCloseIssue(issue);
                     await ticketSyncPull({ticketId}, $meta);
                     const found = (await ticketTicketGet({ticketId}, $meta)) as {
                         ticket: Record<string, unknown>;
@@ -297,6 +294,42 @@ export default handler(context => {
                         'octocat',
                         'a mirror login is the name until somebody gives it one',
                     );
+                },
+
+                // The issue's status is where the ticket is, and the label is what an older push
+                // left behind — read only when the issue answers no status (`@@D-1109`).
+                async function aStatusOnTheMirrorMovesTheTicket(assert: IAssert) {
+                    await setMirror(true);
+                    const {ticketId, issueNumber} = await mirroredTicket(`Status ${Date.now()}`);
+                    const stateOf = async (): Promise<string> =>
+                        String(
+                            (
+                                (await ticketTicketGet({ticketId}, $meta)) as {
+                                    ticket: Record<string, unknown>;
+                                }
+                            ).ticket.stateId ?? '',
+                        );
+                    assert.equal(await stateOf(), 'backlog', 'a new ticket opens at backlog');
+
+                    const issue = fake.issues.find(item => item.number === issueNumber);
+                    if (issue) fakeSetStatus(issue, 'In progress');
+                    await ticketSyncPull({ticketId}, $meta);
+                    assert.equal(await stateOf(), 'inProgress', 'the status is the state');
+
+                    // A title-only change says nothing about where the ticket is.
+                    editRemote(issueNumber, {title: 'The title moved, the state did not'});
+                    await ticketSyncPull({ticketId}, $meta);
+                    assert.equal(await stateOf(), 'inProgress', 'and a title does not reset it');
+
+                    // An issue a repository without statuses wrote: the status object is absent and
+                    // the state is the label the old push left.
+                    if (issue) {
+                        issue.status = null;
+                        issue.labels = [...issue.labels, {name: 'status:review'}];
+                        issue.updated_at = new Date().toISOString();
+                    }
+                    await ticketSyncPull({ticketId}, $meta);
+                    assert.equal(await stateOf(), 'review', 'and the label is read as a fallback');
                 },
             ]),
     };

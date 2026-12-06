@@ -64,6 +64,14 @@ export interface ITicketChangeParams {
      * the local ones (a name a person gave, no external identity) become the set.
      */
     assignee?: ITicketAssigneeInput[];
+    /**
+     * The change comes from the mirror, which is the authority on its own issue's state.
+     *
+     * A pull writes the state the issue carries, and GitHub lets an issue move between any two
+     * statuses — the workflow's transitions are what a person may drag, not what another system may
+     * report, so the move is written without asking the row (`@@D-1115`).
+     */
+    fromMirror?: boolean;
 }
 
 /** The fields a form may change, in the order the update writes them. */
@@ -125,6 +133,7 @@ export default handler(
                     patch?.stateId !== undefined && patch.stateId !== String(current.stateId);
                 if (
                     stateChanged &&
+                    params.fromMirror !== true &&
                     !(await workflowAllows(
                         trx,
                         String(current.workflowId),

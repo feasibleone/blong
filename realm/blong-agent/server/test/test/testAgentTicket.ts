@@ -1,9 +1,11 @@
+import {randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {fake} from '@feasibleone/blong-ticket/testPorts.ts';
+import {promptOf} from '../../../orchestrator/worker/agentWorkerTick.ts';
 import {seedTicket, seedTickets} from '../ticketSeed.ts';
 
 /**
@@ -18,6 +20,22 @@ interface IClaimResult {
     ticket?: {ticketId?: string};
     session?: {sessionId?: string};
 }
+
+/**
+ * The pool the integration intent hands a worker.
+ *
+ * It is the `agentDispatch.ticket` block of `index.ts` — the default's type and assignee merged
+ * with the integration block's tag — repeated here because the step that refuses has to look at the
+ * same pool the tick does, and a peek with different filters would name a different ticket.
+ */
+const TEST_POOL = {ticketTypeId: 'plan', tagName: 'agent-test', assigneeKey: 'blong-bot'};
+
+/** A `ticket.ticket.get` answer, as the tag assertions read it. */
+type ITicketRead = {ticket?: {stateId?: string}; tag?: Array<{tagName?: string}>};
+
+/** The names on a ticket read, sorted, so a set is compared as a set. */
+const tagNames = (read: ITicketRead): string[] =>
+    (read.tag ?? []).map(row => String(row.tagName ?? '')).sort();
 
 const refused = async (run: unknown): Promise<string> => {
     try {
@@ -35,9 +53,13 @@ const refused = async (run: unknown): Promise<string> => {
 export default handler(context => {
     const {group} = context.lib;
     const {
+        agentSessionAdd,
+        agentSessionEdit,
         agentTicketClaim,
         agentTicketRelease,
         agentSessionRun,
+        agentWorkerTick,
+        taskNextPeek,
         ticketTicketAdd,
         ticketTicketGet,
         ticketEventFind,
@@ -152,6 +174,9 @@ export default handler(context => {
                                 ticketDescription: 'The plan body the mirror holds.',
                                 ticketTypeId: 'plan',
                                 workflowId: 'plan',
+                                // Planned for work, so the claim this step proves has a ticket it
+                                // may take (`@@D-1108`).
+                                stateId: 'todo',
                                 mirrorId: 'github',
                             },
                             tag: [{tagName: 'agent-test'}],
@@ -197,14 +222,17 @@ export default handler(context => {
                 },
 
                 async function aReleaseClosesTheTicketOnce(assert: IAssert) {
-                    await seedTicket(ticketTicketAdd, $meta, {
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket to close',
                     });
+                    // The id, not the pool: a ticket an earlier run left free would otherwise be
+                    // the one claimed, and the release below would close somebody else's row
+                    // (`@@F-656`).
                     const claimed = (await agentTicketClaim(
-                        {workerId: 'host-a', engineAccount: 'local'},
+                        {ticketId, workerId: 'host-a', engineAccount: 'local'},
                         $meta,
                     )) as IClaimResult;
-                    const ticketId = String(claimed.ticket?.ticketId);
+                    assert.equal(claimed.ticket?.ticketId, ticketId, 'the ticket this step made');
                     const released = (await agentTicketRelease(
                         {ticketId, workerId: 'host-a', ticketStatus: 'done'},
                         $meta,
@@ -224,6 +252,163 @@ export default handler(context => {
                         code,
                         /notClaimed|notClaimable|not claimed|not claimable/i,
                         'and a worker that does not hold it cannot close it again',
+                    );
+                },
+
+                /**
+                 * A busy host marks the ticket and starts nothing, and the claim that starts the work
+                 * clears the mark (`@@D-1111` `@@D-1116`).
+                 *
+                 * The ticket is read from the pool with the tick's own filters first: the pass that
+                 * refuses looks the same way, so the row it marks and the row this step asserts on
+                 * are the same row by construction, not by whichever ticket an earlier run left
+                 * behind (`@@F-656`). The claim that follows names that id rather than the pool: the
+                 * mark itself moves the row's `updatedAt`, so a pool claim would take whichever
+                 * ticket the queue now ranks first, not the one this step is about.
+                 */
+                async function aBusyHostQueuesTheTicketAndClearsItWhenItCanStart(assert: IAssert) {
+                    await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'Agent ticket a busy host leaves waiting',
+                    });
+                    const busySessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: busySessionId,
+                            // A ticket id is required by the row; this session is about the host,
+                            // not about a ticket, so it names one that only witnesses the turn.
+                            ticketId: `T-${busySessionId.slice(0, 8)}`,
+                            ticketTitle: 'A host already at work',
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'local',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            // The persistence layer refuses a session with no workspace, and this
+                            // row is never run: the path only has to be one.
+                            workspacePath: '/var/lib/blong/workspaces',
+                            workspaceKind: 'local',
+                        },
+                        $meta,
+                    );
+                    const ticketId = String(
+                        (
+                            (await taskNextPeek(TEST_POOL, $meta)) as {
+                                ticket?: {ticketId?: string};
+                            }
+                        ).ticket?.ticketId ?? '',
+                    );
+                    try {
+                        assert.ok(ticketId, 'the pool has a ticket this host would take');
+                        const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
+                        const refusedTick = (await agentWorkerTick(
+                            {workerId: thisHost(), engineAccount: 'local'},
+                            $meta,
+                        )) as {claimed?: boolean; reason?: string};
+                        assert.equal(
+                            refusedTick.claimed,
+                            false,
+                            'a host that is already running a session starts nothing',
+                        );
+                        assert.match(
+                            String(refusedTick.reason),
+                            /already running/,
+                            'and says the host is the reason',
+                        );
+                        const queued = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
+                        assert.ok(
+                            tagNames(queued).includes('queued'),
+                            'the ticket it would have taken is marked queued',
+                        );
+                        assert.equal(
+                            queued.ticket?.stateId,
+                            before.ticket?.stateId,
+                            'and it stays where it was, free for the pass that can start it',
+                        );
+                    } finally {
+                        // The row this step wrote must not hold the host for the steps that follow.
+                        await agentSessionEdit(
+                            {sessionId: busySessionId, patch: {status: 'done'}},
+                            $meta,
+                        );
+                    }
+                    const started = (await agentTicketClaim(
+                        {ticketId, workerId: thisHost(), engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.equal(
+                        started.ticket?.ticketId,
+                        ticketId,
+                        'the claim the first pass makes takes the ticket it was waiting under',
+                    );
+                    const cleared = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
+                    assert.ok(
+                        !tagNames(cleared).includes('queued'),
+                        'and the mark it was waiting under is gone',
+                    );
+                },
+
+                /**
+                 * A peak window is a refusal too, and it is the account's calendar rather than the
+                 * host's state (`@@D-1110`).
+                 */
+                async function aPeakWindowQueuesTheTicketAndStartsNothing(assert: IAssert) {
+                    await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'Agent ticket a peak window leaves waiting',
+                    });
+                    const peeked = (await taskNextPeek(TEST_POOL, $meta)) as {
+                        ticket?: {ticketId?: string};
+                    };
+                    const ticketId = String(peeked.ticket?.ticketId ?? '');
+                    assert.ok(ticketId, 'the pool has a ticket to wait on');
+                    const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
+                    const tick = (await agentWorkerTick(
+                        {workerId: thisHost(), engineAccount: 'peak'},
+                        $meta,
+                    )) as {claimed?: boolean; reason?: string};
+                    assert.equal(
+                        tick.claimed,
+                        false,
+                        'an account inside a peak window starts nothing',
+                    );
+                    assert.match(
+                        String(tick.reason),
+                        /peak window/,
+                        'and says the window is the reason',
+                    );
+                    const queued = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
+                    assert.ok(tagNames(queued).includes('queued'), 'the ticket is marked queued');
+                    assert.equal(
+                        queued.ticket?.stateId,
+                        before.ticket?.stateId,
+                        'and it is not taken out of the pool',
+                    );
+                },
+
+                /**
+                 * The prompt a session starts with is the deployment's template, with the ticket's
+                 * three facts filled in (`@@D-1112`).
+                 */
+                async function theStartPromptIsTheTemplateRendered(assert: IAssert) {
+                    const ticket = {
+                        ticketId: 'T-1',
+                        ticketTitle: 'Fix the mirror',
+                        externalUrl: 'https://example.com/issues/447',
+                        ticketDescription: 'The body a deployment with no template gets.',
+                    };
+                    assert.equal(
+                        promptOf('Take {ticketId}: {ticketTitle} — {ticketUrl}', ticket),
+                        'Take T-1: Fix the mirror — https://example.com/issues/447',
+                        'every placeholder is replaced',
+                    );
+                    assert.equal(
+                        promptOf('   ', ticket),
+                        ticket.ticketDescription,
+                        'an empty template falls back to the ticket description',
+                    );
+                    assert.equal(
+                        promptOf(undefined, {ticketId: 'T-1', ticketTitle: 'Only a title'}),
+                        'Only a title',
+                        'and a ticket with no description falls back to its title',
                     );
                 },
             ]),

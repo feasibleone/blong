@@ -124,6 +124,23 @@ export default adapter<
                     mode: 'step',
                     script: [{text: 'Ready when you are.'}, {text: 'Still here.'}],
                 },
+                // Always inside a peak window, so the worker's refusal is proven against the real
+                // arithmetic rather than a stub. The three windows cover every minute of the day:
+                // the first two are ordinary half-open windows, and the third wraps midnight so the
+                // minute between `23:59` and `00:00` is not a gap a test can land in (`@@D-1110`).
+                peak: {
+                    kind: 'sim',
+                    mode: 'step',
+                    script: [{text: 'A peak window should have stopped this.'}],
+                    peakHours: {
+                        timezone: 'UTC',
+                        windows: [
+                            {from: '00:00', to: '12:00'},
+                            {from: '12:00', to: '23:59'},
+                            {from: '23:59', to: '00:00'},
+                        ],
+                    },
+                },
             },
         },
         // The Copilot harness on servers of our own: one account per runtime, because a session lives

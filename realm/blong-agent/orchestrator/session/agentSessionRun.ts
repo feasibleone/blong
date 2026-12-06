@@ -77,6 +77,7 @@ export default handler(
             agentToolRun,
             agentSessionSuspend,
             agentTicketRelease,
+            taskTicketRenew,
             engineAccountCheck,
             engineStepRun,
             engineSessionRun,
@@ -156,6 +157,40 @@ export default handler(
                 {sessionId: params.sessionId, patch: {status: 'running'}},
                 $meta,
             );
+
+            /**
+             * The hold is renewed while the run is alive (`@@D-1107`).
+             *
+             * "Busy" is a session row that moved recently, and one tool call can take longer than
+             * that window — a build, a test suite, a clone. Without this beat the host would look
+             * idle while it was working, claim a second ticket, and the lease would run out under a
+             * live session: the two things the one-session rule exists to prevent. The row is touched
+             * and the lease extended on the same beat; `unref` keeps the timer from holding the
+             * process open once the run answers.
+             */
+            const beat =
+                settings.heartbeatMs > 0
+                    ? setInterval(() => {
+                          void Promise.resolve(
+                              agentSessionEdit(
+                                  {
+                                      sessionId: params.sessionId,
+                                      patch: {lastActivityAt: new Date().toISOString()},
+                                  },
+                                  $meta,
+                              ),
+                          ).catch(() => undefined);
+                          if (releasable && ticketId && workerId) {
+                              void Promise.resolve(
+                                  taskTicketRenew(
+                                      {ticketId, workerId, leaseMs: settings.leaseMs},
+                                      $meta,
+                                  ),
+                              ).catch(() => undefined);
+                          }
+                      }, settings.heartbeatMs)
+                    : undefined;
+            beat?.unref?.();
 
             let sequence = (
                 (await agentEventFind({sessionId: params.sessionId, limit: 500}, $meta)) as {
@@ -516,9 +551,13 @@ export default handler(
                     maxSteps: settings.maxSteps,
                 });
             } finally {
+                if (beat) clearInterval(beat);
                 // The same key the turns were driven with, so a close forgets this session's cursor and
                 // not another session's of the same account (`@@F-899`).
-                await engineSessionClose({account, sessionKey: params.sessionId, workspacePath}, $meta);
+                await engineSessionClose(
+                    {account, sessionKey: params.sessionId, workspacePath},
+                    $meta,
+                );
             }
         },
     }),

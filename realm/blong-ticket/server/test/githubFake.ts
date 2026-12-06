@@ -13,11 +13,20 @@ export interface IFakeIssue {
     title: string;
     body: string;
     state: 'open' | 'closed';
+    /** The planning status, as GitHub answers it: an object with an id, a name and a category. */
+    status?: {id: number; name: string; category: string} | null;
     labels: Array<{name: string}>;
     assignees: Array<{login: string}>;
     updated_at: string;
     html_url: string;
     comments: number;
+}
+
+/** A status as GitHub answers it: an object with an id, a name and a category. */
+export interface IFakeStatus {
+    id: number;
+    name: string;
+    category: string;
 }
 
 export interface IFakeComment {
@@ -59,6 +68,67 @@ export const fakeIssueUrl = (number: number): string =>
     `${fake.origin}/feasibleone/blong/issues/${number}`;
 
 const issueUrl = (issue: IFakeIssue): string => fakeIssueUrl(issue.number);
+
+/** The repository's planning statuses, as the real one answers them (`planning-statuses`). */
+const FAKE_STATUSES: IFakeStatus[] = [
+    {id: 2, name: 'Backlog', category: 'backlog'},
+    {id: 3, name: 'Todo', category: 'planned'},
+    {id: 4, name: 'In progress', category: 'started'},
+    {id: 8, name: 'In review', category: 'started'},
+    {id: 5, name: 'Done', category: 'completed'},
+    {id: 6, name: 'Not planned', category: 'not_planned'},
+    {id: 7, name: 'Duplicate', category: 'duplicate'},
+];
+
+/** The status a name means, matched the way GitHub matches it: case and extra spaces do not count. */
+const statusByName = (name: unknown): IFakeStatus | undefined => {
+    const wanted = String(name ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+    return FAKE_STATUSES.find(entry => entry.name.toLowerCase() === wanted);
+};
+
+/** The status a bare close or reopen lands on, which is what GitHub does to an issue's status. */
+const DEFAULT_CLOSED = {id: 5, name: 'Done', category: 'completed'};
+const DEFAULT_OPEN = {id: 2, name: 'Backlog', category: 'backlog'};
+
+/** The status whose category closes the issue, which is how a status can close as well as open. */
+const statusCategoryCloses = (status: IFakeStatus): boolean =>
+    status.category === 'completed' ||
+    status.category === 'not_planned' ||
+    status.category === 'duplicate';
+
+/**
+ * What GitHub does when a status is set: the issue follows the category.
+ *
+ * Setting a closing status closes the issue, setting an open one reopens it, and a bare
+ * `state` change moves the status to that category's default — Done for a close, Backlog for a
+ * reopen. All three are what the real API did when probed (`@@D-1106`).
+ */
+const applyStatus = (issue: IFakeIssue, status: IFakeStatus): void => {
+    issue.status = {...status};
+    issue.state = statusCategoryCloses(status) ? 'closed' : 'open';
+};
+
+/**
+ * Close an issue the way the API does: the state closes and the status becomes Done.
+ *
+ * A test that writes an issue into `fake.issues` and then closes it must move both, or the pull
+ * sees a `closed` issue that still claims to be in Todo — which is a state GitHub never produces
+ * (`@@D-1106`).
+ */
+export const fakeCloseIssue = (issue: IFakeIssue): void => {
+    applyStatus(issue, DEFAULT_CLOSED);
+    issue.updated_at = new Date().toISOString();
+};
+
+/** Set an issue's planning status by name, as its own dropdown does. */
+export const fakeSetStatus = (issue: IFakeIssue, name: string): void => {
+    const status = statusByName(name);
+    if (status) applyStatus(issue, status);
+    issue.updated_at = new Date().toISOString();
+};
 
 const send = (response: ServerResponse, status: number, body: unknown): void => {
     const text = JSON.stringify(body);
@@ -132,12 +202,14 @@ const answer = async (
             title: String(body.title ?? ''),
             body: String(body.body ?? ''),
             state: 'open',
+            status: statusByName(body.status) ?? statusByName('Backlog'),
             labels: ((body.labels as string[] | undefined) ?? []).map(name => ({name})),
             assignees: ((body.assignees as string[] | undefined) ?? []).map(login => ({login})),
             updated_at: now,
             html_url: '',
             comments: 0,
         };
+        if (issue.status && statusCategoryCloses(issue.status)) issue.state = 'closed';
         issue.html_url = issueUrl(issue);
         fake.issues.push(issue);
         send(response, 201, withNodeId(issue));
@@ -159,7 +231,15 @@ const answer = async (
     if (method === 'PATCH' && !commentPath) {
         if (body.title !== undefined) issue.title = String(body.title);
         if (body.body !== undefined) issue.body = String(body.body);
-        if (body.state === 'open' || body.state === 'closed') issue.state = body.state;
+        // The status is applied first, so a caller that sends both gets the status's own answer to
+        // the state and then the state it asked for — the real API's order, and the case the mirror
+        // relies on when a status closes an issue (`@@D-1106`).
+        const asked = statusByName(body.status);
+        if (asked) applyStatus(issue, asked);
+        if (body.state === 'open' || body.state === 'closed') {
+            issue.state = body.state;
+            if (!asked) applyStatus(issue, body.state === 'closed' ? DEFAULT_CLOSED : DEFAULT_OPEN);
+        }
         if (Array.isArray(body.labels)) {
             issue.labels = (body.labels as string[]).map(name => ({name}));
         }

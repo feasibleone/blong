@@ -1,6 +1,7 @@
 import {type IMeta} from '@feasibleone/blong';
 import {ulid} from '@feasibleone/blong-lib';
 
+import {QUEUED_TAG} from '../../queueTag.ts';
 import {handler} from './handlerGroup.ts';
 
 /**
@@ -11,10 +12,12 @@ import {handler} from './handlerGroup.ts';
  * update on the row it selected — `where ticketId = ? and stateId = ? and leaseExpiresAt = ?` — so
  * two workers polling at once take one ticket between them rather than two.
  *
- * A ticket is claimable when it is `todo`, or `claimed` with a lease that has run out: the second is
- * how a worker that died returns its work without anybody sweeping the pool. An empty assignee list
- * is claimable by anyone; a list that names somebody is claimable only by the login the caller was
- * given, which is what makes an assignment made on the GitHub page mean something here.
+ * A ticket is claimable when it is `todo`, or when the lease a host took on it has run out: the
+ * second is how a worker that died returns its work without anybody sweeping the pool. A claim
+ * writes the lease and the host, never a state — "somebody has it" is a column, not a status
+ * (`@@D-1107`). An empty assignee list is claimable by anyone; a list that names somebody is
+ * claimable only by the login the caller was given, which is what makes an assignment made on the
+ * GitHub page mean something here.
  */
 export interface ITicketNextClaimParams {
     workerId: string;
@@ -39,11 +42,8 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
 
         const candidatesQuery = qb('ticket_ticket').select('*').orderBy('updatedAt', 'asc');
         candidatesQuery.where(builder => {
-            builder
-                .where('stateId', 'todo')
-                .orWhere(inner =>
-                    inner.where('stateId', 'claimed').andWhere('leaseExpiresAt', '<=', nowSql),
-                );
+            // Planned for work, or a lease that ran out — in whatever state the holder left it.
+            builder.where('stateId', 'todo').orWhere('leaseExpiresAt', '<=', nowSql);
         });
         if (params.ticketTypeId) candidatesQuery.where('ticketTypeId', params.ticketTypeId);
         if (params.tagName) {
@@ -92,7 +92,6 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                     leaseValue === null ? [] : [leaseValue],
                 )
                 .update({
-                    stateId: 'claimed',
                     workerId: params.workerId,
                     leaseExpiresAt,
                     claimedAt: nowSql,
@@ -100,6 +99,8 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                     updatedAt: nowSql,
                 });
             if (updated !== 1) continue;
+            // The wait is over: the mark a busy pass left goes with the claim (`@@D-1116`).
+            await qb('ticket_tag').where({ticketId, tagName: QUEUED_TAG}).delete();
             await qb('ticket_event').insert({
                 eventId: idBuf(ulid()),
                 ticketId,
@@ -107,7 +108,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                 eventText: null,
                 assetJSON: null,
                 fromStateId: String(candidate.stateId),
-                toStateId: 'claimed',
+                toStateId: null,
                 actorResourceId: actorBuf($meta?.auth?.actorId as string | undefined),
                 externalActorId: null,
                 externalActorName: null,

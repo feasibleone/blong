@@ -506,6 +506,7 @@ words:
   - thunks
   - Tidepool
   - Tileable
+  - timezone
   - tinyint
   - TINYTEXT
   - tlnp

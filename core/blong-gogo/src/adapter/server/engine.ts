@@ -359,6 +359,7 @@ export default adapter<IConfig>(api => {
                         tools: [],
                         error: error instanceof Error ? error.message : String(error),
                         ...(account.workspaceRoot && {workspaceRoot: account.workspaceRoot}),
+                        ...(account.githubLogin && {githubLogin: account.githubLogin}),
                     };
                 }
             }
@@ -369,6 +370,12 @@ export default adapter<IConfig>(api => {
                 // Where a kind's workspace lives is a property of the account, not of the kind
                 // (`@@D-978`): a scripted account names one to exercise the remote path too.
                 ...(account.workspaceRoot && {workspaceRoot: account.workspaceRoot}),
+                // The person the work is done as, which a claim writes to the ticket
+                // (`@@D-1113`).
+                ...(account.githubLogin && {githubLogin: account.githubLogin}),
+                // The hours this account's provider charges more, which the worker will not start
+                // work in (`@@D-1110`).
+                ...(account.peakHours && {peakHours: account.peakHours}),
             };
         },
     };

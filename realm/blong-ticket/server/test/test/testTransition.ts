@@ -5,7 +5,7 @@ import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
  *
  * Registers as the `test.transition` group. It proves the two halves of the rule: a move the row
  * does not list is refused with the realm's typed error, and the path the row does list
- * (`todo → claimed → inProgress`) is written.
+ * (`todo → inProgress`) is written.
  */
 export default handler(({lib: {group}, handler: {ticketTicketAdd, ticketTicketEdit}}) => ({
     testTransition: ({name = 'transition flow'}: {name?: string} = {}) =>
@@ -20,7 +20,7 @@ export default handler(({lib: {group}, handler: {ticketTicketAdd, ticketTicketEd
                 return created.ticket;
             },
 
-            // 2. `todo → inProgress` is not in the row and is refused.
+            // 2. `backlog → review` is not in the row and is refused.
             async function refuseSkip(
                 assert: IAssert,
                 {$meta, create}: {$meta: IMeta; create: Promise<{ticketId: string}>},
@@ -28,7 +28,7 @@ export default handler(({lib: {group}, handler: {ticketTicketAdd, ticketTicketEd
                 const ticket = await create;
                 try {
                     await ticketTicketEdit(
-                        {ticketId: ticket.ticketId, patch: {stateId: 'inProgress'}},
+                        {ticketId: ticket.ticketId, patch: {stateId: 'review'}},
                         $meta,
                     );
                     assert.fail('a move the workflow does not list should be refused');
@@ -39,24 +39,24 @@ export default handler(({lib: {group}, handler: {ticketTicketAdd, ticketTicketEd
                     assert.match(text, /ticketTransitionInvalid/, 'the refusal is typed');
                     assert.match(
                         text,
-                        /cannot move from todo to inProgress/,
+                        /cannot move from backlog to review/,
                         'and names both states',
                     );
                 }
                 return ticket;
             },
 
-            // 3. `todo → claimed → inProgress` is in the row and is written.
+            // 3. `backlog → todo → inProgress` is in the row and is written.
             async function acceptPath(
                 assert: IAssert,
                 {$meta, refuseSkip}: {$meta: IMeta; refuseSkip: Promise<{ticketId: string}>},
             ) {
                 const ticket = await refuseSkip;
-                const claimed = await ticketTicketEdit<{ticket: {stateId: string}}>(
-                    {ticketId: ticket.ticketId, patch: {stateId: 'claimed'}},
+                const planned = await ticketTicketEdit<{ticket: {stateId: string}}>(
+                    {ticketId: ticket.ticketId, patch: {stateId: 'todo'}},
                     $meta,
                 );
-                assert.equal(claimed.ticket.stateId, 'claimed', 'the first move is written');
+                assert.equal(planned.ticket.stateId, 'todo', 'the first move is written');
                 const started = await ticketTicketEdit<{ticket: {stateId: string}}>(
                     {ticketId: ticket.ticketId, patch: {stateId: 'inProgress'}},
                     $meta,

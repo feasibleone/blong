@@ -84,6 +84,15 @@ export default adapter<IConfig>(({utError}) => {
                 issueId?: string;
                 title?: string;
                 state?: 'open' | 'closed' | 'all';
+                /**
+                 * The issue's planning status, by name — `In progress`, `Done`, `Not planned`.
+                 *
+                 * REST takes the name (against the deprecated-in-favour-of-nothing GraphQL
+                 * mutation, which takes an id), and the two closing statuses close the issue on their
+                 * own; a caller that sends this with a disagreeing `state` gets both applied, which is
+                 * how the mirror keeps `externalState` and the status in step (`@@D-1106`).
+                 */
+                status?: string;
                 labels?: string[];
                 assignees?: string[];
                 assignee?: string;
@@ -135,6 +144,7 @@ export default adapter<IConfig>(({utError}) => {
                         title,
                         body,
                         state,
+                        status,
                         labels,
                         assignees,
                         assignee,
@@ -171,6 +181,7 @@ export default adapter<IConfig>(({utError}) => {
                                     body,
                                     labels,
                                     assignees,
+                                    ...(status !== undefined && {status}),
                                 });
                                 return response.data;
                             }
@@ -210,6 +221,7 @@ export default adapter<IConfig>(({utError}) => {
                                     // `all` is a filter an issue cannot be set to, whatever the
                                     // listing call accepts.
                                     ...((state === 'open' || state === 'closed') && {state}),
+                                    ...(status !== undefined && {status}),
                                     ...(labels !== undefined && {labels}),
                                     ...(assignees !== undefined && {assignees}),
                                 });

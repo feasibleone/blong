@@ -78,6 +78,9 @@ export default handler(context => {
                                 ticketTitle: `Mirrored ${Date.now()}`,
                                 ticketDescription: 'Pushed when it was created.',
                                 ticketTypeId: 'issue',
+                                // Planned, so the state label and a claim both have something
+                                // to say: a new ticket opens at `backlog`.
+                                stateId: 'todo',
                                 mirrorId: 'github',
                             },
                             tag: [{tagName: 'plan'}],
@@ -107,8 +110,13 @@ export default handler(context => {
                     );
                     assert.deepEqual(
                         issue?.labels.map(label => label.name),
-                        ['plan', 'status:todo', 'blong:sync'],
-                        'the tags are the labels, the state is a status label, and the issue is marked',
+                        ['plan', 'blong:sync'],
+                        'the tags are the labels and the issue is marked',
+                    );
+                    assert.equal(
+                        issue?.status?.name,
+                        'Todo',
+                        'and the state is the issue status, not a label',
                     );
                     assert.deepEqual(
                         issue?.assignees.map(assignee => assignee.login),
@@ -140,6 +148,7 @@ export default handler(context => {
                                 ticket: {
                                     ticketTitle: `Unreachable ${Date.now()}`,
                                     ticketTypeId: 'issue',
+                                    stateId: 'todo',
                                     mirrorId: 'github',
                                 },
                             },
@@ -174,6 +183,8 @@ export default handler(context => {
                                 ticketTitle: `Comment ${Date.now()}`,
                                 ticketDescription: 'The ticket a comment is pushed for.',
                                 ticketTypeId: 'issue',
+                                // Planned, because this step claims it before closing it.
+                                stateId: 'todo',
                                 mirrorId: 'github',
                             },
                         },
@@ -213,9 +224,10 @@ export default handler(context => {
                     await ticketSyncPush({ticketId}, $meta);
                     const issue = fake.issues.find(item => item.number === issueNumber);
                     assert.equal(issue?.state, 'closed', 'a done ticket closes its issue');
-                    assert.ok(
-                        issue?.labels.some(label => label.name === 'status:done'),
-                        'and the state label follows the workflow',
+                    assert.equal(
+                        issue?.status?.name,
+                        'Done',
+                        'and the status follows the workflow',
                     );
                 },
 

@@ -15,8 +15,10 @@ export default handler(
         lib: {group},
         handler: {
             ticketTicketAdd,
+            ticketTicketGet,
             ticketNextClaim,
             ticketTicketClaim,
+            ticketTicketRenew,
             ticketTicketRelease,
             ticketEventFind,
         },
@@ -26,7 +28,9 @@ export default handler(
             const tagName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
             const created = await ticketTicketAdd<{ticket: {ticketId: string}}>(
                 {
-                    ticket: {ticketTitle: `ENT-${tagName}`, ticketTypeId: 'task'},
+                    // Planned for work: the pool hands a worker the tickets that are `todo`, and
+                    // a new ticket opens at `backlog` the way GitHub opens an issue.
+                    ticket: {ticketTitle: `ENT-${tagName}`, ticketTypeId: 'task', stateId: 'todo'},
                     tag: [{tagName}],
                 },
                 $meta,
@@ -65,11 +69,21 @@ export default handler(
                     // 2. The lease that just expired is reclaimed by a second poll.
                     async function expired(assert: IAssert, {$meta}: {$meta: IMeta}) {
                         const {ticketId, tagName} = await newTicket('exp', $meta);
-                        const first = await ticketTicketClaim<{ticket: {stateId: string}}>(
-                            {ticketId, workerId: 'worker-old', leaseMs: 1},
-                            $meta,
+                        const first = await ticketTicketClaim<{
+                            ticket: {stateId: string; workerId?: string};
+                        }>({ticketId, workerId: 'worker-old', leaseMs: 1}, $meta);
+                        // The lease is what a claim takes; the state says what GitHub says, and a
+                        // claim never changes it (`@@D-1107`).
+                        assert.equal(
+                            first.ticket.stateId,
+                            'todo',
+                            'the first claim holds the state',
                         );
-                        assert.equal(first.ticket.stateId, 'claimed', 'the first claim holds it');
+                        assert.equal(
+                            String(first.ticket.workerId ?? ''),
+                            'worker-old',
+                            'and the lease names the worker that took it',
+                        );
                         const reclaimed = await ticketNextClaim<{ticket?: {ticketId: string}}>(
                             {workerId: 'worker-new', tagName, leaseMs: 5_000},
                             $meta,
@@ -162,6 +176,92 @@ export default handler(
                             ticketId,
                             'and it can be claimed again',
                         );
+                    },
+
+                    // 6. The mark a waiting pass left is cleared by the claim that ends the wait
+                    // (`@@D-1116`).
+                    async function aClaimClearsTheQueueMark(
+                        assert: IAssert,
+                        {$meta}: {$meta: IMeta},
+                    ) {
+                        const tagName = `queue-${Date.now()}`;
+                        const created = (await ticketTicketAdd<{ticket: {ticketId: string}}>(
+                            {
+                                ticket: {
+                                    ticketTitle: `ENT-${tagName}`,
+                                    ticketTypeId: 'task',
+                                    stateId: 'todo',
+                                },
+                                tag: [{tagName}, {tagName: 'queued'}],
+                            },
+                            $meta,
+                        )) as {ticket: {ticketId: string}};
+                        const before = (await ticketTicketGet(
+                            {ticketId: created.ticket.ticketId},
+                            $meta,
+                        )) as {
+                            tag?: Array<{tagName?: string}>;
+                        };
+                        assert.deepEqual(
+                            (before.tag ?? []).map(row => String(row.tagName ?? '')).sort(),
+                            [tagName, 'queued'].sort(),
+                            'the mark is on the ticket',
+                        );
+                        await ticketTicketClaim(
+                            {ticketId: created.ticket.ticketId, workerId: 'worker-one'},
+                            $meta,
+                        );
+                        const after = (await ticketTicketGet(
+                            {ticketId: created.ticket.ticketId},
+                            $meta,
+                        )) as {
+                            tag?: Array<{tagName?: string}>;
+                        };
+                        assert.deepEqual(
+                            (after.tag ?? []).map(row => String(row.tagName ?? '')),
+                            [tagName],
+                            'and the claim takes it off, leaving the tags a person chose',
+                        );
+                    },
+
+                    // 7. A lease is renewable by the host that holds it, and by nobody else: a run
+                    // outlives the claim's one minute, and the ticket must stay its own (`@@D-1107`).
+                    async function aLeaseIsRenewedOnlyByItsHolder(
+                        assert: IAssert,
+                        {$meta}: {$meta: IMeta},
+                    ) {
+                        const {ticketId} = await newTicket('renew', $meta);
+                        const claimed = (await ticketTicketClaim(
+                            {ticketId, workerId: 'worker-one', leaseMs: 60_000},
+                            $meta,
+                        )) as {ticket: Record<string, unknown>};
+                        const firstLease = new Date(
+                            String(claimed.ticket.leaseExpiresAt ?? ''),
+                        ).getTime();
+                        const renewed = (await ticketTicketRenew(
+                            {ticketId, workerId: 'worker-one', leaseMs: 600_000},
+                            $meta,
+                        )) as {ticket: Record<string, unknown>};
+                        assert.ok(
+                            new Date(String(renewed.ticket.leaseExpiresAt ?? '')).getTime() >
+                                firstLease,
+                            'the holder extends the lease',
+                        );
+                        assert.equal(
+                            renewed.ticket.stateId,
+                            'todo',
+                            'and no state moves because of it',
+                        );
+                        let refused = '';
+                        try {
+                            await ticketTicketRenew(
+                                {ticketId, workerId: 'worker-two', leaseMs: 600_000},
+                                $meta,
+                            );
+                        } catch {
+                            refused = 'refused';
+                        }
+                        assert.equal(refused, 'refused', 'and nobody else can extend it');
                     },
                 ]),
         };

@@ -48,6 +48,8 @@ interface ITicketRow {
     ticketId?: unknown;
     externalUrl?: unknown;
     stateId?: unknown;
+    ticketTitle?: unknown;
+    ticketDescription?: unknown;
 }
 
 /** One call, with the server the repository's route names. */
@@ -116,6 +118,92 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
         /** `ticket.ticket.get` — the ticket a plan names, when `check` wants to be sure it exists. */
         ticketGet: async (payload: {ticketId: string}): Promise<IPlanTicket> => {
             const row = await ticket('ticket.ticket.get', payload);
+            return {
+                ticketId: String(row.ticketId ?? payload.ticketId),
+                ticketUrl: String(row.externalUrl ?? ''),
+                ...(row.stateId !== undefined && {stateId: String(row.stateId)}),
+            };
+        },
+
+        /**
+         * The ticket a plan is built from, with the two sets a claim has to keep.
+         *
+         * `get` answers the ticket, its tags and its assignees, and both arrays are replaced as a
+         * whole by an edit — so a claim that sent only what it adds would drop the tags a person
+         * put on the ticket and the mirror rows it carries.
+         */
+        ticketRead: async (payload: {
+            ticketId: string;
+        }): Promise<{
+            ticket: ITicketRow;
+            tags: string[];
+            assignees: Array<Record<string, unknown>>;
+        }> => {
+            const answer = (await ticketCall('ticket.ticket.get', payload, options)) as {
+                ticket?: ITicketRow;
+                tag?: Array<{tagName?: unknown}>;
+                assignee?: Array<Record<string, unknown>>;
+            };
+            return {
+                ticket: answer?.ticket ?? {},
+                tags: (answer?.tag ?? []).map(row => String(row.tagName ?? '')).filter(Boolean),
+                assignees: answer?.assignee ?? [],
+            };
+        },
+
+        /**
+         * `ticket.ticket.edit` — what a claim writes: the host's tag, the state, the assignee.
+         *
+         * The state is the only place the work shows as started, and it is what the mirror carries
+         * to the issue's status (`@@D-1113`). The tag is added to the ones the ticket already has,
+         * and the mirror's external assignees are kept beside the login the account acts as, because
+         * the edit replaces both arrays (`@@D-1101`).
+         */
+        ticketClaim: async (payload: {
+            ticketId: string;
+            host: string;
+            stateId?: string;
+            login?: string;
+        }): Promise<IPlanTicket> => {
+            const current = (await ticketCall('ticket.ticket.get', payload, options)) as {
+                ticket?: ITicketRow;
+                tag?: Array<{tagName?: unknown}>;
+                assignee?: Array<Record<string, unknown>>;
+            };
+            const tags = (current?.tag ?? []).map(row => String(row.tagName ?? '')).filter(Boolean);
+            const hostTag = `plan-host:${payload.host}`;
+            const wanted = tags.includes(hostTag) ? tags : [...tags, hostTag];
+            const logins = new Set(
+                (current?.assignee ?? [])
+                    .map(row => String(row.externalAssigneeId ?? ''))
+                    .filter(Boolean),
+            );
+            if (payload.login) logins.add(payload.login);
+            const row = await ticket('ticket.ticket.edit', {
+                ticketId: payload.ticketId,
+                patch: {stateId: payload.stateId ?? 'inProgress'},
+                tag: wanted.map(tagName => ({tagName})),
+                ...(logins.size > 0 && {
+                    assignee: [...logins].map(login => ({
+                        externalAssigneeId: login,
+                        externalAssigneeName: login,
+                        assigneeKind: 'external',
+                    })),
+                }),
+            });
+            return {
+                ticketId: String(row.ticketId ?? payload.ticketId),
+                ticketUrl: String(row.externalUrl ?? ''),
+                ...(row.stateId !== undefined && {stateId: String(row.stateId)}),
+            };
+        },
+
+        /** `ticket.ticket.edit` — the state alone, which is what a release hands over. */
+        ticketState: async (payload: {ticketId: string; stateId: string}): Promise<IPlanTicket> => {
+            const row = await ticket('ticket.ticket.edit', {
+                ticketId: payload.ticketId,
+                patch: {stateId: payload.stateId},
+            });
             return {
                 ticketId: String(row.ticketId ?? payload.ticketId),
                 ticketUrl: String(row.externalUrl ?? ''),

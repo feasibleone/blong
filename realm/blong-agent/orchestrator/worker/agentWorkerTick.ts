@@ -1,11 +1,13 @@
 import {hostname} from 'node:os';
 
+import type {IAgentPeakHours} from '@feasibleone/blong';
 import {handler, type IMeta} from '@feasibleone/blong';
 import {decide} from '@feasibleone/lukaot';
 
 import vocabulary from '../../lukaot/signal.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {inPeakWindow} from './peakWindow.ts';
 
 /**
  * `agent.worker.tick` — one pass: the inbox, then a claim.
@@ -26,22 +28,87 @@ export interface IAgentWorkerTickParams {
 
 const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 
+/**
+ * The states a session of this host is in while it is still spending the host's attention.
+ *
+ * `running` and `awaiting` are a turn in flight; `suspended` is a session parked for an answer, and
+ * `claimed` is a row a moment old — neither is work happening now, and counting them would let one
+ * unanswered question idle a host for ever (`@@D-1111`).
+ */
+const BUSY_STATUSES = new Set(['running', 'awaiting']);
+
+/**
+ * The prompt a session starts with.
+ *
+ * A deployment writes it (`ticket.prompt`) with the three placeholders a model needs to find the
+ * ticket, because the sentences that tell it to run `blong-dev plan claim` belong to the harness
+ * that deploys the realm, not to the realm (`@@D-1112`). A deployment that writes none gets the
+ * ticket's description, which is what this always passed.
+ */
+export const promptOf = (template: string | undefined, ticket: Record<string, unknown>): string => {
+    const description = String(ticket.ticketDescription ?? ticket.ticketTitle ?? '');
+    if (template === undefined || template.trim() === '') return description;
+    return template
+        .replace(/\{ticketId\}/g, String(ticket.ticketId ?? ''))
+        .replace(/\{ticketTitle\}/g, String(ticket.ticketTitle ?? ''))
+        .replace(/\{ticketUrl\}/g, String(ticket.externalUrl ?? ''));
+};
+
 export default handler(
     ({
         lib,
         handler: {
             'db/agentAnswerFind': agentAnswerFind,
             'db/agentSessionGet': agentSessionGet,
+            'db/agentSessionFind': agentSessionFind,
             'db/agentAnswerConsume': agentAnswerConsume,
             agentSessionResume,
             agentTicketClaim,
             agentSessionRun,
+            engineAccountCheck,
+            taskNextPeek,
+            taskTicketEdit,
+            taskTicketRenew,
         },
     }) => ({
         async agentWorkerTick(params: IAgentWorkerTickParams, $meta: IMeta) {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
             const workerId = params.workerId ?? thisHost();
+            /**
+             * Mark the ticket this pass would have taken, so the queue is visible while it waits.
+             *
+             * A peek rather than a claim (`@@D-1116`): the ticket stays free for the pass that can
+             * start it, and the mark is a tag on it — the same one the claim clears when it does.
+             */
+            const markQueued = async (
+                filters: {
+                    ticketTypeId?: string;
+                    tagName?: string;
+                    assigneeKey?: string;
+                    queuedTag?: string;
+                },
+                meta: IMeta,
+            ): Promise<void> => {
+                const queuedTag = filters.queuedTag ?? 'queued';
+                const waiting = (await taskNextPeek(
+                    {
+                        ...(filters.ticketTypeId && {ticketTypeId: filters.ticketTypeId}),
+                        ...(filters.tagName && {tagName: filters.tagName}),
+                        ...(filters.assigneeKey && {assigneeKey: filters.assigneeKey}),
+                    },
+                    meta,
+                )) as {ticket?: Record<string, unknown>; tagName?: string[]};
+                const ticketId = waiting?.ticket ? String(waiting.ticket.ticketId ?? '') : '';
+                if (!ticketId) return;
+                const tags = waiting.tagName ?? [];
+                if (tags.includes(queuedTag)) return;
+                await taskTicketEdit(
+                    {ticketId, tag: [...tags, queuedTag].map(tagName => ({tagName}))},
+                    meta,
+                );
+                port.signal?.agentTicketQueued?.({workerId, ticketId});
+            };
             let resumed = 0;
             const waiting = (await agentAnswerFind({consumed: false, limit: 10}, $meta)) as {
                 answers: Array<Record<string, unknown>>;
@@ -90,6 +157,29 @@ export default handler(
             }
             const account = params.engineAccount ?? settings.engineAccount;
             /**
+             * Extend the leases this host still holds for work it is not running right now.
+             *
+             * A parked session (`suspended`) is not busy — an unanswered question must not idle the
+             * host — but its ticket is still this host's: without a renewal the lease would run out
+             * while a person reads the question, and another host would start work this one will
+             * resume. The run's own heartbeat covers a session that is executing; this covers the one
+             * that is waiting (`@@D-1107`).
+             */
+            const parked = (await agentSessionFind(
+                {workerId, status: 'suspended', limit: 20},
+                $meta,
+            )) as {sessions?: Array<Record<string, unknown>>};
+            for (const session of parked.sessions ?? []) {
+                const ticketId = String(session.ticketId ?? '');
+                if (!ticketId || String(session.source ?? 'ticket') !== 'ticket') continue;
+                await (
+                    taskTicketRenew(
+                        {ticketId, workerId, leaseMs: settings.leaseMs},
+                        $meta,
+                    ) as Promise<unknown>
+                ).catch(() => undefined);
+            }
+            /**
              * Whether to take a ticket, decided where each answer is announced.
              *
              * A decision's rationale belongs to the **next record** in the scope, so it is taken beside
@@ -98,21 +188,51 @@ export default handler(
              * that says what the worker decided (`@@D-933`).
              */
             const decideClaim = (): boolean | undefined =>
-                decide(
-                    vocabulary.decision.agentClaim,
-                    {account: account.length > 0},
-                    [
-                        {
-                            name: 'noAccount',
-                            when: values => values.account === false,
-                            run: () => false,
-                        },
-                        {name: 'claim', when: () => true, run: () => true},
-                    ],
-                );
+                decide(vocabulary.decision.agentClaim, {account: account.length > 0}, [
+                    {
+                        name: 'noAccount',
+                        when: values => values.account === false,
+                        run: () => false,
+                    },
+                    {name: 'claim', when: () => true, run: () => true},
+                ]);
             if (!account) {
                 decideClaim();
                 const reason = 'no engine account is configured';
+                port.signal?.agentWorkerIdle?.({workerId, reason});
+                return {claimed: false, resumed, reason};
+            }
+            // One session at a time, and none inside the hours this account's provider charges more
+            // (`@@D-1110`): a second session spends the token cache the first one warmed, and a
+            // ticket that started at peak pays double for the same work. Both are refusals rather
+            // than failures — the work waits for this host (`@@D-1111`).
+            const accountInfo = (await engineAccountCheck({account}, $meta)) as {
+                peakHours?: IAgentPeakHours;
+            };
+            const running = (await agentSessionFind({workerId, limit: 20}, $meta)) as {
+                sessions?: Array<Record<string, unknown>>;
+            };
+            // A row is this host's work only while it is fresh: a session a killed process left in
+            // `running` would otherwise hold the host for ever, and recovery — not the tick — is
+            // what decides about a stale one (`@@F-812`).
+            const staleBefore = Date.now() - settings.busyTtlMs;
+            const busy = (running.sessions ?? []).some(session => {
+                if (!BUSY_STATUSES.has(String(session.status ?? ''))) return false;
+                const touched = session.updatedAt ?? session.lastActivityAt;
+                if (touched === undefined || touched === null) return true;
+                const at = new Date(String(touched)).getTime();
+                return Number.isNaN(at) ? true : at >= staleBefore;
+            });
+            const peak = inPeakWindow(accountInfo?.peakHours);
+            if (busy || peak) {
+                decideClaim();
+                const reason = busy
+                    ? 'a session is already running on this host'
+                    : 'the account is inside a peak window';
+                // The wait is recorded where the person who assigned the ticket reads it: this pass
+                // looks at the ticket it would have taken and marks it, rather than taking it and
+                // handing it back (`@@D-1116`).
+                await markQueued(settings.ticket, $meta);
                 port.signal?.agentWorkerIdle?.({workerId, reason});
                 return {claimed: false, resumed, reason};
             }
@@ -143,7 +263,7 @@ export default handler(
                 {
                     sessionId,
                     workerId,
-                    prompt: String(ticket.ticketDescription ?? ticket.ticketTitle ?? ''),
+                    prompt: promptOf(settings.ticket?.prompt, ticket),
                     channel: {
                         platform: ticket.platformName ? String(ticket.platformName) : undefined,
                         account: ticket.accountAlias ? String(ticket.accountAlias) : undefined,

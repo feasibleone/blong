@@ -53,7 +53,7 @@ open (31)
 - `F-912` · core/blong-browser — A story's play function reads an empty canvas before the decorator
   mounts
 
-resolved (36)
+resolved (38)
 
 - `F-086` · core/blong-browser — `?inline` CSS is denied under Vitest but loads in the real app
 - `F-087` · core/blong-browser — Model pages never populated their pivot-table dropdowns
@@ -99,6 +99,9 @@ resolved (36)
 - `F-916` · core/blong-browser — The app cannot boot locally: node:crypto from blong-lib/secret.ts
 - `F-920` · core/blong-browser — An empty display field in a watch card still drew its label
 - `F-921` · core/blong-browser — The shared markdown renderer emitted token classes nothing coloured
+- `F-926` · core/blong-browser — A component factory that returns a new closure remounts the widget
+- `F-927` · core/blong-browser — A call to a realm that is not loaded raises a modal dialog over the
+  page
 
 <!-- /memory:index -->
 
@@ -1124,3 +1127,35 @@ colour the kinds; a host with classPrefix keeps its own rules. Added a light pal
 `.blong-app-dark` override scoped to `.blong-md-code`. Lesson: when a shared renderer emits a class
 vocabulary, the default stylesheet owns the palette, and a host-specific palette is an override
 rather than the only definition.
+
+### F-926 — A component factory that returns a new closure remounts the widget
+
+> _2026-12-05 · core/blong-browser · resolved_
+
+A component widget's factory must return a **stable** component. `ComponentWidget` keeps what the
+factory answered in state and renders it, so a factory that returns a fresh closure on every call —
+the natural way to bind a param such as the ticket id — is a new component type on every render.
+React unmounts and remounts the child each time, the mount restarts its read, and the state it sets
+on the previous instance is dropped before it can be drawn: the card logged `found 1` and rendered
+nothing. Return the module's own export where the widget reads its id from `value` (the timeline
+does), and cache the bound component per param where it has to (the sessions card does, keyed by
+ticket id). The mechanism is in `core/blong-browser/src/widgets/ComponentWidget.tsx`, whose effect
+depends on `params` and on `vars` from `getValues()`.
+
+The ticket realm's sessions factory caches the bound component per ticket id; recorded as the lesson
+because the framework's factory contract does not say it.
+
+### F-927 — A call to a realm that is not loaded raises a modal dialog over the page
+
+> _2026-12-05 · core/blong-browser · resolved_
+
+A browser call to a method no loaded realm serves raises the **global error dialog**, and the
+dialog's mask blocks every click on the page: two ticket Playwright specs timed out on `editor-save`
+with "a p-dialog-mask intercepts pointer events" instead of reporting the widget. The handler proxy
+in `core/blong-browser/src/context/BlongContext.tsx` shows a dialog for every non-validation
+failure, and a `catch` in the component does not stop it. Declare the failure the caller expects —
+the proxy skips the dialog for an error named in `$meta.expect`, and the error is still thrown —
+which is `{expect: 'remote.bindingFailed'}` for a route a deployment does not load. The type is what
+the gateway answers for an unbound method; `access.*` and authorization failures can be named the
+same way with a trailing `.*` but were left to raise the dialog, because those are the deployment's
+own mistake.

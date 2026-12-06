@@ -43,6 +43,9 @@ export const seedTicket = async (
             ticket: {
                 ticketTitle: seed.ticketTitle,
                 ticketTypeId: TEST_TICKET_TYPE,
+                // Planned for work: a ticket opens at `backlog` the way an issue does, and the pool
+                // hands a worker the tickets somebody planned (`@@D-1108`).
+                stateId: 'todo',
                 ...(seed.ticketDescription !== undefined && {
                     ticketDescription: seed.ticketDescription,
                 }),

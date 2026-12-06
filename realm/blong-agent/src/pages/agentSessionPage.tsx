@@ -22,8 +22,14 @@
  * and a ticket's comment are the same text to the same reader, so they are one component, and this
  * page keeps only the class prefix that makes its own stylesheet apply.
  */
-import {Markdown, useBlong} from '@feasibleone/blong-browser';
-import {highlightLines, languageLabel, type ICodeToken} from '@feasibleone/blong-browser';
+import {
+    ActionButton,
+    highlightLines,
+    languageLabel,
+    Markdown,
+    useBlong,
+    type ICodeToken,
+} from '@feasibleone/blong-browser';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import './agentSession/agentSession.css';
@@ -729,6 +735,19 @@ function ToolCallRow({
  * They are the answer to "is this going well" while the transcript is what a person is reading, so
  * they stay out of its way rather than sitting above it at heading size.
  */
+/**
+ * The ticket a session works, when it has one.
+ *
+ * A prompt session stands its own id in the column, and a chat session names its channel's; only a
+ * session a ticket opened carries an id that is a ticket (`@@D-1054`).
+ */
+const ticketOf = (row: ISessionRow | undefined): string | undefined =>
+    row?.ticketId &&
+    row.ticketId !== row.sessionId &&
+    (row.source === 'ticket' || row.source === 'issue')
+        ? row.ticketId
+        : undefined;
+
 function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessionEvent[]}) {
     // The clock that makes a running tool's elapsed time move. One tick a second, and only while a
     // tool is out: a bar that re-rendered a settled session would be work nobody asked for.
@@ -771,6 +790,17 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
             <h2 className="agent-session-title">
                 {row?.ticketTitle ?? row?.ticketId ?? 'Session'}
             </h2>
+            {/* The way back to the work: a session a ticket opened can open that ticket, which is
+                the same page-open the menu makes of a page (`@@T-928`). */}
+            {ticketOf(row) !== undefined && (
+                <ActionButton
+                    label="Ticket"
+                    icon="pi pi-external-link"
+                    className="p-button-sm p-button-text agent-session-ticket"
+                    openPage="ticket.ticket.open"
+                    params={{ticketId: ticketOf(row)}}
+                />
+            )}
             <span
                 className="agent-pill"
                 data-status={row?.status}

@@ -22,6 +22,15 @@ export interface IAgentDispatchSettings {
     tickMs?: number;
     /** How long a claim holds before another worker may take the ticket. */
     leaseMs?: number;
+    /**
+     * How recently a session of this host must have moved to count as work in progress.
+     *
+     * The worker runs one session at a time so the next one reuses the token cache, and "one at a
+     * time" has to mean a live row: a process that was killed leaves a `running` session behind, and
+     * a tick that read that as busy would idle the host for ever (`@@D-1111`). Older rows are the
+     * recovery scanner's business.
+     */
+    busyTtlMs?: number;
     /** Renewed well inside the lease, including while a question is parked. */
     heartbeatMs?: number;
     /**
@@ -34,6 +43,23 @@ export interface IAgentDispatchSettings {
         ticketTypeId?: string;
         tagName?: string;
         assigneeKey?: string;
+        /**
+         * What a session started from a ticket is told, with `{ticketId}`, `{ticketTitle}` and
+         * `{ticketUrl}` filled in.
+         *
+         * The sentences that name `blong-dev plan claim` and the blong-plan skill belong to the
+         * harness that deploys this realm, not to the realm — which is what lets the same skill serve
+         * a harness with no agent realm at all (`@@D-1112`). Empty falls back to the ticket's
+         * description.
+         */
+        prompt?: string;
+        /**
+         * The tag that says a ticket is waiting for its host (`@@D-1116`).
+         *
+         * The ticket realm clears the same word when it claims, and cannot be imported to share it:
+         * a realm does not depend on another realm. The default is the ticket realm's constant.
+         */
+        queuedTag?: string;
     };
     /** How long a question waits before the session is suspended instead. */
     questionTimeoutMs?: number;
@@ -136,11 +162,16 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
     engineAccount: config?.engineAccount ?? '',
     tickMs: config?.tickMs ?? 5_000,
     leaseMs: config?.leaseMs ?? 60_000,
+    // A session that has not moved for this long is not work this host is doing: a step, a question
+    // and a resume all touch the row well inside it.
+    busyTtlMs: config?.busyTtlMs ?? 300_000,
     heartbeatMs: config?.heartbeatMs ?? 20_000,
     ticket: {
         ticketTypeId: config?.ticket?.ticketTypeId,
         tagName: config?.ticket?.tagName,
         assigneeKey: config?.ticket?.assigneeKey,
+        prompt: config?.ticket?.prompt,
+        queuedTag: config?.ticket?.queuedTag ?? 'queued',
     },
     questionTimeoutMs: config?.questionTimeoutMs ?? 1_800_000,
     shellEnabled: config?.shellEnabled ?? true,

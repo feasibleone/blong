@@ -325,6 +325,39 @@ blong-dev plan init ticket-ui --tracker blong-ticket --repo feasibleone/blong
   [ticket pattern](../../../docs/blong/docs/patterns/ticket.md).
 - An unknown tracker is refused, rather than falling back to `gh`.
 
+### A ticket plan starts in one of two ways
+
+A plan published as a ticket is worked by an agent, and the agent gets it either way:
+
+- **A person asks for it.** The deployment's prompt sends the session at the ticket — "this ticket
+  is yours; claim it with `blong-dev plan claim <ticket>` and start". The sentences belong to the
+  deployment (`ticket.prompt` in the agent realm), not to this skill: a harness with no agent realm
+  serves the same plan with the same commands.
+- **An assignment arrives.** The ticket carries a `plan-host:<host>` tag — written in the portal's
+  chips field or as a label on GitHub, which the pull carries in as a tag — and that host's worker
+  tick claims the lease when the host is free and the account is off-peak, then starts the session
+  with the same prompt. While it cannot, it tags the ticket `queued` and starts nothing; the mark is
+  what a person reads while the work waits, and the claim removes it.
+
+Both end in the same command:
+
+```bash
+blong-dev plan claim <ticket>   # a ticket id, or …/ticket/ticket/open/<id>
+```
+
+It rebuilds `plans/<slug>/plan.md` from the ticket's description, claims the file for this host, and
+writes the ticket in one edit: state `inProgress`, the `plan-host:<host>` tag, and the account's
+GitHub login as assignee, keeping the tags and assignees it found. From there the plan is worked the
+way any other plan is — one task at a time, every decision and friction recorded with `--plan`.
+
+The ticket API is **not** the tool while the work runs: `claim` and `release` are the only verbs
+that write the ticket's state, so an edit by hand is a second author of the same fact. (Claiming a
+ticket somebody else's `plan-host:` tag holds is refused unless `--force`.)
+
+A plan ticket's **tasks are its definition of done**: `blong-dev plan release` refuses while any is
+open, and otherwise moves the ticket to `review`. A session that has to hand the work back early
+releases it as `inProgress` with `--force` — the one case where review is not the answer.
+
 ## Who works a plan
 
 A plan's folder is gitignored, so it exists on the machine that created it and nowhere else. Two
@@ -359,7 +392,9 @@ what stops that.
   host holds it, and the active pointer is cleared if it named this plan. Release it when the plan
   is finished or when it is suspended for somebody else. `<plan>` is the folder, or the published
   issue number the local plan carries in its front matter — the handle a host that claimed from the
-  issue still has at hand.
+  issue still has at hand. For a plan published as a ticket, the release also **moves the ticket**
+  into `review` — or back to `inProgress` with `--force` — because the ticket's state is what the
+  board and the next host read (`@@D-1113`).
 - **`blong-dev plan release <plan> --remove`** also deletes `plans/<slug>/plan.md` — the folder and
   its support files (`plan.prompt.md`, `model.md`, …) stay — and its header says the issue is the
   source of record. A plan with no issue cannot be removed without `--force`, because nothing would

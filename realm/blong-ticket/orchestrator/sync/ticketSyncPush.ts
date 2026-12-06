@@ -2,6 +2,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorLabels, mirrorTagOf} from '../../mirrorTag.ts';
+import {issueStateOf, statusNameOf} from '../../stateStatus.ts';
 
 /**
  * `ticket.sync.push` — make the mirror hold what the ticket says (`@@T-872` `@@T-873`).
@@ -32,6 +33,8 @@ interface ISyncBaseline {
     ticketDescription?: string;
     labels?: string[];
     assignees?: string[];
+    /** The status name the last exchange left on the issue — what says the state has not moved. */
+    status?: string;
 }
 
 const failureOf = (error: unknown): string => {
@@ -59,9 +62,8 @@ const baselineOf = (value: unknown): ISyncBaseline => {
 const same = (left: unknown, right: unknown): boolean =>
     JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 
-/** `done` and `failed` are a closed issue; anything else is open. */
-const externalStateOf = (stateId: string): 'open' | 'closed' =>
-    stateId === 'done' || stateId === 'failed' ? 'closed' : 'open';
+/** `done` and `failed` are a closed issue; anything else is open, as the table pairs them. */
+const externalStateOf = (stateId: string): 'open' | 'closed' => issueStateOf(stateId) ?? 'open';
 
 export default handler(
     ({
@@ -190,25 +192,28 @@ export default handler(
                         labels: string[];
                         assignees: string[];
                     };
-                    // The state is a label, so the board and GitHub agree on where the ticket is. The
-                    // set is replaced as a whole, which is how a transition retires the label it left.
-                    // The mirror's sync tag rides on every issue, which is also the mark a delivery
-                    // on the other side must carry to be imported (`@@D-1102`).
+                    // The status is the state, said in GitHub's vocabulary: the issue's own field
+                    // rather than a `status:` label, which the pull still reads only for an issue
+                    // an older push wrote (`@@D-1109`). The mirror's sync tag rides on every issue,
+                    // which is also the mark a delivery on the other side must carry to be imported
+                    // (`@@D-1102`).
                     const stateId = String(ticket.stateId ?? '');
                     const syncTag = mirrorTagOf(mirror);
-                    const labels = mirrorLabels(payload.labels, stateId, syncTag);
+                    const labels = mirrorLabels(payload.labels, syncTag);
+                    const status = statusNameOf(stateId);
                     const desired = {
                         ticketTitle: payload.title,
                         ticketDescription: payload.body,
                         labels,
                         assignees: payload.assignees,
+                        ...(status && {status}),
                     };
 
                     if (!ticket.externalId) {
-                        const issue = (await githubIssueAdd({...payload, labels}, $meta)) as Record<
-                            string,
-                            unknown
-                        >;
+                        const issue = (await githubIssueAdd(
+                            {...payload, labels, ...(status && {status})},
+                            $meta,
+                        )) as Record<string, unknown>;
                         return pushedAnswer(params.ticketId, mirrorId, issue, desired, $meta);
                     }
 
@@ -231,6 +236,9 @@ export default handler(
                     const externalState = externalStateOf(stateId);
                     if (externalState !== String(ticket.externalState ?? 'open'))
                         changing.state = externalState;
+                    // The status travels when it moved: a state change is what this side knows about,
+                    // and the baseline is what says the last exchange left it alone.
+                    if (status && status !== baseline.status) changing.status = status;
                     // The answer is the issue as GitHub now holds it, with GitHub's own revision —
                     // not the local clock. The echo guard compares a delivery's `updated_at` with
                     // the revision the push stored, and a locally invented instant only matches when

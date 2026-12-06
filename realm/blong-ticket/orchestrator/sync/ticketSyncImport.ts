@@ -2,6 +2,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorTagOf, mirrorTags} from '../../mirrorTag.ts';
+import {stateIdOf} from '../../stateStatus.ts';
 
 /**
  * `ticket.sync.import` — make a ticket out of an issue this realm did not create (`@@D-1102`).
@@ -73,6 +74,7 @@ export default handler(
                 ticketTitle: string;
                 ticketDescription: string;
                 externalState: string;
+                statusName?: string;
                 externalUpdatedAt?: string;
                 externalUrl?: string;
                 authorLogin?: string;
@@ -91,9 +93,13 @@ export default handler(
                         ticketDescription: remote.ticketDescription,
                         ticketTypeId: 'issue',
                         mirrorId,
-                        // A closed issue is a finished ticket; an open one starts where a ticket
-                        // starts, which is the workflow's own initial state.
-                        ...(remote.externalState === 'closed' && {stateId: 'done'}),
+                        // A mirrored issue arrives in the state its status names; an issue with no
+                        // status (a repository without them) is `done` when closed and otherwise
+                        // starts where a ticket starts (`@@D-1109`).
+                        ...((stateIdOf(remote.statusName) ??
+                            (remote.externalState === 'closed' ? 'done' : undefined)) && {
+                            stateId: stateIdOf(remote.statusName) ?? 'done',
+                        }),
                         ...(remote.authorLogin && {
                             externalAuthorId: remote.authorLogin,
                             externalAuthorName: remote.authorLogin,

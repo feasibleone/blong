@@ -15,6 +15,7 @@ import {
     LIST_GUARD,
     parsePlan,
     parseTaskLine,
+    planText,
     planTitle,
     positionalTitle,
     renderTaskLine,
@@ -458,7 +459,6 @@ test('the front matter an issue carries keeps every key but the claim', async t 
         '---\nslug: demo\nstatus: closed\nclaimed: ms-02\nclaimedAt: 2026-11-23\n' +
             'localRemovedAt: 2026-11-23\nsummary: >-\n    Two lines\n    of summary.\n---\n\n# Demo\n',
     );
-
     const published = frontMatterWithout(doc, [
         'claimed',
         'claimedAt',
@@ -479,5 +479,33 @@ test('the front matter an issue carries keeps every key but the claim', async t 
         '',
         'a plan with no front matter has none',
     );
+    t.end();
+});
+
+/**
+ * The file `blong-dev plan claim <ticket>` writes (`@@T-917`).
+ *
+ * A plan rebuilt from a ticket has no file to copy: its front matter and body are composed from the
+ * ticket, and this is the function that composes them. The assertion is the round trip — what the
+ * command writes is what the parser reads back — because a plan whose `ticketId` the parser could
+ * not see would be a plan the next `claim`/`release` treats as local.
+ */
+test('a plan rebuilt from a ticket is a file the parser reads back', async t => {
+    const meta = {
+        slug: 'the-plan',
+        title: 'The plan',
+        status: 'approved',
+        tracker: 'blong-ticket',
+        ticketId: '01M93VP1NRPQ93ZGTHFRZD64ZE',
+        ticketUrl: 'https://github.com/feasibleone/blong/issues/447',
+        recoveredAt: '2026-12-05',
+    };
+    const body = '## 1. Overview\n\nThe body the ticket holds.';
+    const doc = parsePlan(planText(meta, body));
+    t.equal(doc.meta.slug, 'the-plan', 'the folder name is in the front matter');
+    t.equal(doc.meta.tracker, 'blong-ticket', 'the tracker says where it was published');
+    t.equal(doc.meta.ticketId, '01M93VP1NRPQ93ZGTHFRZD64ZE', 'and the ticket it was rebuilt from');
+    t.equal(doc.meta.recoveredAt, '2026-12-05', 'with the day it was recovered');
+    t.match(bodyWithoutFrontMatter(doc), /The body the ticket holds\./, 'the body is the ticket’s');
     t.end();
 });

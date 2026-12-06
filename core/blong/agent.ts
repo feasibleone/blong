@@ -57,6 +57,22 @@ export interface IAgentEngineAccount {
     maxOutputTokens?: number;
     temperature?: number;
     /**
+     * The GitHub login this account acts as, when it acts as somebody.
+     *
+     * A claim names the account, and the ticket's assignee is a login — on the portal's own column
+     * and, through the mirror, on the issue. The two are one person, so the login belongs beside the
+     * key that pays for the work (`@@D-1113`).
+     */
+    githubLogin?: string;
+    /**
+     * The hours this account's provider charges more, which the worker will not start work in.
+     *
+     * Empty means any hour is fine, which is what every account but a priced one wants: DeepSeek
+     * halves its rate outside `01:00–04:00` and `06:00–10:00` UTC on weekdays, and a deployment
+     * names that calendar here rather than in the realm (`@@D-1110`).
+     */
+    peakHours?: IAgentPeakHours;
+    /**
      * How hard the model thinks, where the provider has a notion of it.
      *
      * Reaches the AI SDK as its own `reasoning` setting, which translates per provider: OpenAI-style
@@ -107,6 +123,19 @@ export interface IAgentEngineAccount {
 
 /** The wire formats a model account may speak (`@@D-723`). */
 export type AgentEngineProvider = 'openai' | 'anthropic' | 'gateway';
+
+/**
+ * When an account's provider charges more.
+ *
+ * `windows` are half-open hours of the day in `timezone` (UTC when absent); `days` narrows them to
+ * weekday names (`Mon`…`Sun`), all seven when absent. A worker inside one of these windows starts no
+ * work — it tags the ticket and waits for a window to close (`@@D-1110`).
+ */
+export interface IAgentPeakHours {
+    windows: Array<{from: string; to: string; days?: string[]}>;
+    days?: string[];
+    timezone?: string;
+}
 
 /** One line of a scripted dialogue. */
 export type IAgentScriptEntry =

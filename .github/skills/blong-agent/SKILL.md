@@ -35,6 +35,41 @@ skill is the map of where each idea lives and what to check before changing it.
 | Persistence                           | `adapter/db/` — sessions, checkpoints, answers, events                                     |
 | The gateway surface                   | `gateway/agent/*.ts` (authenticated by default; `auth: false` opts out)                    |
 
+## Assigning a ticket to a host
+
+A ticket is offered to a host by the `plan-host:<host>` tag — written in the portal's chips field,
+or as a label on GitHub, which the ticket realm's pull carries in as a tag. The worker tick decides
+whether to take it:
+
+- **Busy or peak refuses the start.** A session of this host in `running` or `awaiting` and fresher
+  than `busyTtlMs` is work in progress; a `suspended` session, or a stale `running` one a killed
+  process left, is not — recovery owns that row. `peakHours` on the engine account is the provider's
+  calendar, read in the account's own timezone. Both are refusals, not failures: the work waits for
+  this host.
+- **The hold is renewed while the work runs.** Every `heartbeatMs` the run touches the session's
+  `lastActivityAt` — the column "busy" reads, so a tool call longer than `busyTtlMs` does not let the
+  host look idle — and extends the ticket's lease with `ticket.ticket.renew`, which only the holding
+  worker may call. A **parked** session is not busy by design, so the tick renews this host's
+  `suspended` sessions' leases before it claims: a question waits for a person without a second host
+  starting the same ticket. A finished run clears the timer and `unref`s it. (`@@D-1121`)
+- **The wait is a tag.** A refused pass reads the pool without writing (`task.next.peek`, the same
+  candidate query a claim makes) and adds `queued` to the ticket it would have taken, then announces
+  `agentTicketQueued`. The claim deletes the same tag, so `queued` means "this host may not start
+  yet", never "running". A tag edit moves the ticket's `updatedAt`, so the mark puts it back in the
+  pool's order rather than holding its place.
+- **The start prompt is deployment text.** `ticket.prompt` carries `{ticketId}`, `{ticketTitle}` and
+  `{ticketUrl}`; with no template the ticket's description is used. The sentences that name
+  `blong-dev plan claim` belong to the harness that deploys the realm, not to the realm itself.
+- **The account's GitHub login is the assignee.** `engineAccountCheck` answers `githubLogin`, and
+  `blong-dev plan claim` writes it to the ticket; the claim itself does not.
+
+The card a person reads this on is the ticket realm's: its Open page mounts `ticket.session.list`
+over `agent.session.find` (`src/pages/ticketSessionsPage.tsx`), and the session's own status bar
+opens the `ticket.ticket.open` page its ticket names (`useAction(page, 'page')` in
+`core/blong-browser`). That factory caches the component it binds per ticket id — a new closure per
+call is a new component type on every render, and `ComponentWidget` would remount the card before it
+drew its rows.
+
 ## Rules that are easy to get wrong
 
 - **An orchestrator cannot inject its `db` handlers by bare name.** Prefix the adapter whose
@@ -51,9 +86,9 @@ skill is the map of where each idea lives and what to check before changing it.
   account through the step loop.
 - **A session belongs to a host.** Resume and wake compare `workerId` with `HOSTNAME`; a lookup by
   session should name the worker too. (`@@F-656`)
-- **The wake subscription belongs to the orchestrator, not to the adapter.** `agentDispatch` opens it
-  in `ready()` through `notify.sub.watch` and dispatches `agent.answer.wake` itself; the adapter only
-  carries the channel, and a forwarding adapter method must not come back. (`@@T-816`)
+- **The wake subscription belongs to the orchestrator, not to the adapter.** `agentDispatch` opens
+  it in `ready()` through `notify.sub.watch` and dispatches `agent.answer.wake` itself; the adapter
+  only carries the channel, and a forwarding adapter method must not come back. (`@@T-816`)
 - **The pending checkpoint goes in before the question.** Writing it after the ask makes the
   interruption safe only while the asker survives.
 
@@ -66,8 +101,10 @@ blong ./index.ts dev                          # developer loop
 CI=1 blong ./index.ts integration             # the groups; exits on its own because integration.exit is isCI()
 ```
 
-The groups are `test.agent.ticket`, `test.agent.session`, `test.agent.workspace` and
-`test.agent.recovery`, wired in `config.integration.watch.test`. The sim accounts (`local`,
-`asking`, `slow`, `native`) make the whole loop runnable without a model key; `questionMethod`
+The groups are `test.agent.ticket`, `test.agent.session`, `test.agent.workspace`,
+`test.agent.recovery`, `test.agent.native`, `test.agent.copilot` and `test.agent.feed`, wired in
+`config.integration.watch.test`. The sim accounts (`local`, `asking`, `slow`, `native`, `parking`,
+`chat` and `peak`) make the whole loop runnable without a model key; `peak` is always inside a peak
+window, which is how the refusal is tested against the real calendar arithmetic. `questionMethod`
 points at `test.agent.question.echo` there, because a question with nowhere to go parks for the
 whole timeout.

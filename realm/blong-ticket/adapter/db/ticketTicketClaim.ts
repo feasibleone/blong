@@ -1,6 +1,7 @@
 import {type IMeta} from '@feasibleone/blong';
 import {ulid} from '@feasibleone/blong-lib';
 
+import {QUEUED_TAG} from '../../queueTag.ts';
 import {handler} from './handlerGroup.ts';
 
 /**
@@ -47,8 +48,12 @@ export default handler(
                     : sqlDateTime(new Date(value as string | Date).toISOString());
             const leaseValue = leaseAt(current.leaseExpiresAt);
             const expired = leaseValue !== null && leaseValue <= nowSql;
-            const claimable =
-                current.stateId === 'todo' || (current.stateId === 'claimed' && expired);
+            // A claim is free when nobody holds the lease, and then only where work is planned — or
+            // when a lease that was taken has run out, which is how a worker that died hands its
+            // ticket back (`@@D-1107`). A live lease refuses everybody, including a second caller
+            // for a ticket still in `todo`: the state no longer says who holds it, the lease does.
+            const liveLease = leaseValue !== null && leaseValue > nowSql;
+            const claimable = !liveLease && (current.stateId === 'todo' || expired);
             if (!claimable) {
                 throw ticketNotClaimable(
                     {
@@ -71,7 +76,6 @@ export default handler(
                     leaseValue === null ? [] : [leaseValue],
                 )
                 .update({
-                    stateId: 'claimed',
                     workerId,
                     leaseExpiresAt,
                     claimedAt: nowSql,
@@ -85,6 +89,10 @@ export default handler(
                 );
             }
 
+            // A claim is what the queue was waiting for: the mark that said "not yet" belongs to the
+            // wait, not to the ticket, so it goes with the lease change (`@@D-1116`).
+            await qb('ticket_tag').where({ticketId: key, tagName: QUEUED_TAG}).delete();
+
             await qb('ticket_event').insert({
                 eventId: idBuf(ulid()),
                 ticketId: key,
@@ -92,7 +100,9 @@ export default handler(
                 eventText: null,
                 assetJSON: null,
                 fromStateId: String(current.stateId),
-                toStateId: 'claimed',
+                // A claim moves no state: the lease and the host are the row's columns, and the
+                // timeline says who took it without inventing a column for it (`@@D-1107`).
+                toStateId: null,
                 actorResourceId: actorBuf($meta?.auth?.actorId as string | undefined),
                 externalActorId: null,
                 externalActorName: null,

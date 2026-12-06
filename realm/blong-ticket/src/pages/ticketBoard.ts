@@ -34,37 +34,64 @@ export interface IBoardState {
     stateKind?: string;
 }
 
-/** The facets a reader may cut the board by: the horizontal sections. */
-export type BoardFacet = 'type' | 'assignee' | 'tag' | 'mirror';
+/** The fields a reader may cut the board by: the horizontal lanes. */
+export type BoardLane = 'planHost' | 'type' | 'assignee' | 'tag' | 'mirror';
 
-/** The facets the page offers, in the order its toolbar lists them. */
-export const BOARD_FACETS: Array<{value: BoardFacet; label: string}> = [
+/** The lanes the page offers, in the order its toolbar lists them; the first is the default. */
+export const BOARD_LANES: Array<{value: BoardLane; label: string}> = [
+    {value: 'planHost', label: 'Plan host'},
     {value: 'type', label: 'Ticket type'},
     {value: 'assignee', label: 'Assignee'},
     {value: 'tag', label: 'Tag'},
     {value: 'mirror', label: 'External system'},
 ];
 
-/** A lane of the grid: one facet value, with its tickets still ungrouped by state. */
+/** The tag prefix that says which host a ticket is assigned to.
+ *
+ * It is the same `plan-host:<host>` label `blong-dev plan claim` writes, so the lane a reader picks
+ * is the assignment a worker acts on (`@@D-1114`).
+ */
+export const PLAN_HOST_PREFIX = 'plan-host:';
+
+/**
+ * The states a board does not draw.
+ *
+ * `failed` is GitHub's **Not planned**: the work will not happen, so a column for it would be a
+ * lane of things nobody is going to move, and the board is a picture of the work in flight. The
+ * ticket is still listed in Browse, and a card in that state is not a stray — the board knows the
+ * state and chose not to draw it.
+ */
+export const BOARD_HIDDEN_STATES: ReadonlySet<string> = new Set(['failed']);
+
+/** A lane of the grid: one field value, with its tickets still ungrouped by state. */
 export interface IBoardSection {
-    /** The facet value the lane is for; `''` is the lane of tickets that name none. */
+    /** The lane value; `''` is the lane of tickets that name none in the chosen field. */
     key: string;
     label: string;
     tickets: IBoardTicket[];
 }
 
-/** What a lane's label says for a ticket that names no value in the facet. */
+/** What a lane's label says for a ticket that names no value in the field. */
 export const NONE_LABEL = 'None';
 
 /**
- * The value of a ticket in one facet.
+ * The value of a ticket in one lane.
  *
  * A ticket with several tags appears under each of them: a lane answers "what is in this tag", and a
- * ticket cut in half so it could sit in one lane would answer a question nobody asked. `null` is
- * the no-value case and is spelled `''` so a section never collides with a real value.
+ * ticket cut in half so it could sit in one lane would answer a question nobody asked. `planHost`
+ * reads the tags that carry the prefix and answers the host alone, so the lane says `ms-02` rather
+ * than the label a machine writes. `null` is the no-value case and is spelled `''` so a section
+ * never collides with a real value.
  */
-export function facetValuesOf(ticket: IBoardTicket, facet: BoardFacet): string[] {
-    switch (facet) {
+export function laneValuesOf(ticket: IBoardTicket, lane: BoardLane): string[] {
+    switch (lane) {
+        case 'planHost': {
+            const hosts = (ticket.tagName ?? [])
+                .filter(tag => tag.startsWith(PLAN_HOST_PREFIX))
+                .map(tag => tag.slice(PLAN_HOST_PREFIX.length).trim())
+                .filter(Boolean);
+            return hosts.length > 0 ? hosts : [''];
+        }
         case 'type':
             return [ticket.ticketTypeId ?? ''];
         case 'assignee':
@@ -78,20 +105,47 @@ export function facetValuesOf(ticket: IBoardTicket, facet: BoardFacet): string[]
     }
 }
 
-/** A lane's label: the facet value, or the word a reader expects when there is none. */
+/** A lane's label: the field value, or the word a reader expects when there is none. */
 export const sectionLabelOf = (key: string): string => (key === '' ? NONE_LABEL : key);
 
 /**
- * The board's lanes, newest-touched lane first and alphabetically inside.
+ * Every lane value the tickets name — what the reader's multiselect offers.
  *
- * The lanes are the facet values the sprint's tickets actually have, not every value in the realm: a
- * board with a lane per tag anybody ever used would be mostly empty. The no-value lane goes last,
- * because "None" is the shelf things fall off rather than a category to read first.
+ * Sorted alphabetically with the no-value lane last, because "None" is the shelf things fall off
+ * rather than a category to pick first; a value that only a filtered view would show is not here,
+ * so the list is the board's own vocabulary and not a realm-wide dictionary.
  */
-export function boardSectionsOf(tickets: IBoardTicket[], facet: BoardFacet): IBoardSection[] {
+export function boardLaneValuesOf(tickets: IBoardTicket[], lane: BoardLane): string[] {
+    const values = new Set<string>();
+    for (const ticket of tickets) {
+        for (const value of laneValuesOf(ticket, lane)) values.add(value);
+    }
+    return [...values].sort((left, right) => {
+        if (left === right) return 0;
+        if (left === '') return 1;
+        if (right === '') return -1;
+        return left.localeCompare(right);
+    });
+}
+
+/**
+ * The board's lanes: the values in the chosen field, showing only the ones a reader ticked.
+ *
+ * The lanes are the values the sprint's tickets actually have, not every value in the realm: a board
+ * with a lane per tag anybody ever used would be mostly empty. `shown` narrows that further — a
+ * lane of a host nobody is looking at is noise — and an empty list means every lane, because a
+ * reader who ticked nothing is a reader who has not chosen yet.
+ */
+export function boardSectionsOf(
+    tickets: IBoardTicket[],
+    lane: BoardLane,
+    shown?: Iterable<string>,
+): IBoardSection[] {
+    const wanted = shown === undefined ? undefined : new Set(shown);
     const lanes = new Map<string, IBoardTicket[]>();
     for (const ticket of tickets) {
-        for (const key of facetValuesOf(ticket, facet)) {
+        for (const key of laneValuesOf(ticket, lane)) {
+            if (wanted && wanted.size > 0 && !wanted.has(key)) continue;
             lanes.set(key, [...(lanes.get(key) ?? []), ticket]);
         }
     }
@@ -103,6 +157,33 @@ export function boardSectionsOf(tickets: IBoardTicket[], facet: BoardFacet): IBo
             if (right.key === '') return -1;
             return left.key.localeCompare(right.key);
         });
+}
+
+/** The query string a board's choice makes, so a board is a link a person can send. */
+export function boardQuery(lane: BoardLane, shown: string[]): string {
+    const params = new URLSearchParams();
+    if (lane !== BOARD_LANES[0]?.value) params.set('lane', lane);
+    if (shown.length > 0) params.set('show', [...shown].sort().join(','));
+    const text = params.toString();
+    return text === '' ? '' : `?${text}`;
+}
+
+/** The lane a query string names, or the default. */
+export function laneOf(search: string): BoardLane {
+    const named = new URLSearchParams(search).get('lane');
+    return BOARD_LANES.some(entry => entry.value === named)
+        ? (named as BoardLane)
+        : BOARD_LANES[0]!.value;
+}
+
+/** The values a query string shows, or none — which the sections read as "all of them". */
+export function shownOf(search: string): string[] {
+    const text = new URLSearchParams(search).get('show');
+    if (!text) return [];
+    return text
+        .split(',')
+        .map(value => value.trim())
+        .filter(Boolean);
 }
 
 /** One column of one lane: a state, and the cards sitting in it. */
@@ -125,6 +206,7 @@ export interface IBoardColumn extends IBoardState {
  */
 export function boardColumnsOf(states: IBoardState[], tickets: IBoardTicket[]): IBoardColumn[] {
     return [...states]
+        .filter(state => !BOARD_HIDDEN_STATES.has(state.stateId))
         .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0))
         .map(state => ({
             ...state,
@@ -148,7 +230,15 @@ export function boardCellsOf(
         tickets: section.tickets.filter(ticket => (ticket.stateId ?? '') === column.stateId),
     }));
     const known = new Set(columns.map(column => column.stateId));
-    return {cells, stray: section.tickets.filter(ticket => !known.has(ticket.stateId ?? ''))};
+    return {
+        cells,
+        // A hidden state is not a stray: the board knows it and does not draw it, so a card in it is
+        // left out silently rather than reported as a state the workflow no longer has.
+        stray: section.tickets.filter(
+            ticket =>
+                !known.has(ticket.stateId ?? '') && !BOARD_HIDDEN_STATES.has(ticket.stateId ?? ''),
+        ),
+    };
 }
 
 /**

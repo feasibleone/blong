@@ -63,7 +63,7 @@ export default handler(
                     assert.ok(result.ticket.ticketId, 'ticket add succeeds');
                     assert.equal(
                         result.ticket.stateId,
-                        'todo',
+                        'backlog',
                         'the workflow row decides the initial state',
                     );
                     assert.equal(result.tag?.length, 2, 'two detail rows created');

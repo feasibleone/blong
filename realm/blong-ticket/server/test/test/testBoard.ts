@@ -54,7 +54,7 @@ export default handler(
                     );
                     assert.ok(
                         workflow.transitions.some(
-                            move => move.fromStateId === 'todo' && move.toStateId === 'claimed',
+                            move => move.fromStateId === 'todo' && move.toStateId === 'inProgress',
                         ),
                         'the moves a drop is allowed by come with them',
                     );

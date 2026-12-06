@@ -7,13 +7,14 @@ import type {
     ICardWidgetEntry,
     IEnrichedFieldSchema,
     IEnrichedSchema,
+    IFieldOverride,
     ISplitLayoutConfig,
     ISplitLayoutPanel,
     ITabLayoutConfig,
     LayoutConfig,
 } from '@feasibleone/blong';
-import {useMemo} from 'react';
-export type {FlatLayoutConfig, ISplitLayoutConfig, LayoutConfig} from '@feasibleone/blong';
+import { useMemo } from 'react';
+export type { FlatLayoutConfig, ISplitLayoutConfig, LayoutConfig } from '@feasibleone/blong';
 
 /** Minimal shape of a custom editor that useLayout needs to know about */
 interface IEditorDef {
@@ -32,6 +33,14 @@ export interface IResolvedCard {
      * Key is 'fieldName#id' (e.g. 'table#table1'); value is the column list.
      */
     columnOverrides?: Record<string, string[]>;
+    /**
+     * Per-entry overrides of how a field draws here.
+     *
+     * The schema is the default; an entry object may change part of it for this occurrence — a
+     * panel that names no field, a card that draws a widget differently — and the key is the same
+     * 'fieldName#id' the column overrides use, so two occurrences of one property cannot collide.
+     */
+    fieldOverrides?: Record<string, IFieldOverride>;
 }
 
 /** A resolved tab/step */
@@ -124,6 +133,7 @@ export function useLayout(
         for (const [name, cardCfg] of Object.entries(cardDefs)) {
             let fields: string[];
             const columnOverrides: Record<string, string[]> = {};
+            const fieldOverrides: Record<string, IFieldOverride> = {};
             const widgetList = cardCfg.widgets ?? cardCfg.fields;
             if (Array.isArray(widgetList)) {
                 fields = [];
@@ -131,10 +141,20 @@ export function useLayout(
                     if (typeof entry === 'string') {
                         fields.push(entry);
                     } else {
-                        // ICardWidgetEntry: encode as 'fieldName#id'
-                        const key = `${entry.name}#${entry.id}`;
+                        // ICardWidgetEntry: encode as 'fieldName#id', and keep what this occurrence
+                        // changes about the field — the columns of a table, or its title and widget.
+                        const objectEntry = entry as ICardWidgetEntry;
+                        const key = `${objectEntry.name}#${objectEntry.id}`;
                         fields.push(key);
-                        columnOverrides[key] = (entry as ICardWidgetEntry).widgets;
+                        if (objectEntry.widgets) columnOverrides[key] = objectEntry.widgets;
+                        const override: IFieldOverride = {
+                            ...(objectEntry.title !== undefined && {title: objectEntry.title}),
+                            ...(objectEntry.widget !== undefined && {widget: objectEntry.widget}),
+                            ...(objectEntry.readOnly !== undefined && {
+                                readOnly: objectEntry.readOnly,
+                            }),
+                        };
+                        if (Object.keys(override).length > 0) fieldOverrides[key] = override;
                     }
                 }
             } else if (widgetList && typeof widgetList === 'object') {
@@ -165,6 +185,7 @@ export function useLayout(
                 fields: validFields,
                 config: cardCfg,
                 ...(Object.keys(columnOverrides).length > 0 ? {columnOverrides} : {}),
+                ...(Object.keys(fieldOverrides).length > 0 ? {fieldOverrides} : {}),
             };
         }
 

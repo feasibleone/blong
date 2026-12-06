@@ -56,12 +56,16 @@ export default handler(
                         $meta,
                     );
                 }
-                const allowed = await workflowAllows(
-                    trx,
-                    String(current.workflowId),
-                    String(current.stateId),
-                    target,
-                );
+                // A release whose target is the state the ticket already has moves nothing, so
+                // the workflow is not asked: there is no transition to refuse (`@@D-1107`).
+                const allowed =
+                    target === String(current.stateId) ||
+                    (await workflowAllows(
+                        trx,
+                        String(current.workflowId),
+                        String(current.stateId),
+                        target,
+                    ));
                 if (!allowed) {
                     throw ticketTransitionInvalid(
                         {

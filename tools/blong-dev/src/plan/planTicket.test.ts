@@ -96,3 +96,88 @@ test('the server a plan names overrides the route', async t => {
     assert.deepEqual(calls[0]?.slice(2), ['--server', 'staging'], 'the named server travels');
     t.diagnostic('override honoured');
 });
+
+/**
+ * The claim's own writes (`@@T-917`).
+ *
+ * A claim is one edit that has to keep what it found: the ticket's tags, the mirror's assignees, and
+ * the host's tag beside them. The read is what makes that possible, so both calls are asserted — the
+ * `get` the claim makes and the `edit` it sends.
+ */
+test('a claim reads the sets it must keep, then adds its own', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            const method = args[0]!;
+            const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+            calls.push({method, payload});
+            if (method === 'ticket.ticket.get')
+                return {
+                    ticket: {ticketId: 'T1', ticketTitle: 'The plan', stateId: 'todo'},
+                    tag: [{tagName: 'plan'}, {tagName: 'board'}],
+                    assignee: [{externalAssigneeId: 'octocat'}],
+                };
+            return {ticket: {ticketId: 'T1', stateId: 'inProgress'}};
+        },
+    });
+    const claimed = await api.ticketClaim({ticketId: 'T1', host: 'ms-02', login: 'blong-bot'});
+    assert.equal(calls[0]?.method, 'ticket.ticket.get', 'the claim reads first');
+    assert.equal(calls[1]?.method, 'ticket.ticket.edit', 'and writes once');
+    assert.deepEqual(
+        calls[1]?.payload,
+        {
+            ticketId: 'T1',
+            patch: {stateId: 'inProgress'},
+            tag: [{tagName: 'plan'}, {tagName: 'board'}, {tagName: 'plan-host:ms-02'}],
+            assignee: [
+                {externalAssigneeId: 'octocat', externalAssigneeName: 'octocat', assigneeKind: 'external'},
+                {externalAssigneeId: 'blong-bot', externalAssigneeName: 'blong-bot', assigneeKind: 'external'},
+            ],
+        },
+        'the tags it found, the host, and both logins',
+    );
+    assert.equal(claimed.stateId, 'inProgress', 'and the answer is the moved ticket');
+    t.diagnostic('claim writes composed');
+});
+
+test('a claim on a ticket this host already holds does not repeat its tag', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            calls.push({method: args[0]!, payload: JSON.parse(args[1]!)});
+            if (args[0] === 'ticket.ticket.get')
+                return {
+                    ticket: {ticketId: 'T1'},
+                    tag: [{tagName: 'plan-host:ms-02'}],
+                    assignee: [],
+                };
+            return {ticket: {ticketId: 'T1', stateId: 'inProgress'}};
+        },
+    });
+    await api.ticketClaim({ticketId: 'T1', host: 'ms-02'});
+    const edit = calls[1]?.payload as {tag: Array<{tagName: string}>; assignee?: unknown};
+    assert.deepEqual(edit.tag, [{tagName: 'plan-host:ms-02'}], 'one host tag, not two');
+    assert.equal(edit.assignee, undefined, 'and nobody is assigned when no login is named');
+    t.diagnostic('idempotent claim');
+});
+
+test('a release moves the state and touches nothing else', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            calls.push({method: args[0]!, payload: JSON.parse(args[1]!)});
+            return {ticket: {ticketId: 'T1', stateId: 'review'}};
+        },
+    });
+    const released = await api.ticketState({ticketId: 'T1', stateId: 'review'});
+    assert.deepEqual(
+        calls[0],
+        {method: 'ticket.ticket.edit', payload: {ticketId: 'T1', patch: {stateId: 'review'}}},
+        'a release is the state alone, so the tags stay as they are',
+    );
+    assert.equal(released.stateId, 'review');
+    t.diagnostic('release mapped');
+});

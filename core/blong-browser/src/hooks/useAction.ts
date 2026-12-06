@@ -33,6 +33,17 @@ function isQueryAction(a: ITypedAction): a is IQueryAction {
  * @param actionName - Registered action name (e.g. 'model.coral.fetch')
  * @param params - Static params merged with action-level params
  */
+/**
+ * A page's descriptor: what `component/<page>` answers. The browser's menu opens a page with the
+ * same two facts, so a page is not a second kind of action — it is one this hook can resolve.
+ */
+interface IPageDescriptor {
+    title?: string;
+    component?: (
+        params?: Record<string, unknown>,
+    ) => Promise<React.ComponentType> | React.ComponentType;
+}
+
 export function useAction<TResult = unknown>(
     actionName: string,
     type?: 'page' | 'query' | 'mutation',
@@ -48,11 +59,15 @@ export function useAction<TResult = unknown>(
             actions[actionName] ??
             (actionName &&
                 !actionName.startsWith('component') &&
-                ({
-                    method: actionName,
-                    type: type || 'query',
-                    ...(type === 'mutation' && {mutates: true}),
-                } as ITypedAction)),
+                // A page name is not a method: it is resolved against `component/<name>` when it is
+                // opened, so the fallback stays empty rather than naming a call nobody can make.
+                (type === 'page'
+                    ? undefined
+                    : ({
+                          method: actionName,
+                          type: type || 'query',
+                          ...(type === 'mutation' && {mutates: true}),
+                      } as ITypedAction))),
         [actionName, actions, type],
     );
 
@@ -84,30 +99,54 @@ export function useAction<TResult = unknown>(
     const open = useCallback(
         async (callParams?: Record<string, unknown>) => {
             const resolved = mergedParams(callParams);
-            const componentAction: ITypedAction | undefined =
-                action || (await handler[actionName](resolved, {}));
-            if (componentAction && isComponentAction(componentAction)) {
-                try {
-                    const component = await componentAction.component(resolved);
+            const registered = actions[actionName];
+            try {
+                if (registered && isComponentAction(registered)) {
+                    const component = await registered.component(resolved);
                     const tab: ITab = {
                         id: ulid(),
                         actionName,
                         params: resolved,
-                        title: componentAction.title,
+                        title: registered.title,
                         component,
                     };
                     openTab(tab);
-                } catch (err) {
-                    showError({type: 'error.component.load', message: String(err)});
+                    return;
                 }
-            } else {
+                // A page name the registry knows nothing about is a page: the menu resolves it from
+                // `component/<name>`, and a widget that wants to send a reader somewhere does the
+                // same thing (`@@D-1119`). A toolbar declares the route itself in some models
+                // (`method: 'component/ticket.ticket.open'`), so that spelling is taken as it is.
+                const call = handler as unknown as Record<
+                    string,
+                    ((p: object, m: object) => Promise<unknown>) | undefined
+                >;
+                const route = actionName.startsWith('component/')
+                    ? actionName
+                    : `component/${actionName}`;
+                const descriptor = (await call[route]?.(resolved, {})) as
+                    | IPageDescriptor
+                    | undefined;
+                if (descriptor?.component) {
+                    const tab: ITab = {
+                        id: ulid(),
+                        actionName,
+                        params: resolved,
+                        title: descriptor.title ?? actionName,
+                        component: await descriptor.component(resolved),
+                    };
+                    openTab(tab);
+                    return;
+                }
                 showError({
                     type: 'error.action.notfound',
                     message: `Action "${actionName}" not found`,
                 });
+            } catch (err) {
+                showError({type: 'error.component.load', message: String(err)});
             }
         },
-        [action, actionName, mergedParams, openTab, showError, handler],
+        [actions, actionName, mergedParams, openTab, showError, handler],
     );
 
     // ── Query action ─────────────────────────────────────────────────────
@@ -161,7 +200,7 @@ export function useAction<TResult = unknown>(
     );
 
     // ── Return based on action type ────────────────────────────────────────
-    if (actionName && isComponentAction(action)) {
+    if (actionName && (type === 'page' || isComponentAction(action))) {
         return {call: open, open, loading: false};
     }
 

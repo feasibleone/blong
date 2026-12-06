@@ -381,13 +381,31 @@ export interface IPivotConfig {
 }
 
 /** Object entry in a card's widget list — renders the named array field as a table, showing only the specified columns */
-export interface ICardWidgetEntry {
+/**
+ * How one **occurrence** of a field differs from its schema default.
+ *
+ * The schema says what a property is and how it draws by default; the same property appears in
+ * several places — a card, a detail panel, a table column — and each may want something else: no
+ * title here, a different widget there, a smaller set of columns. A reference is therefore either a
+ * plain name (the default) or an `ICardWidgetEntry`-shaped object that names the property and the
+ * few things this occurrence changes. It is an override, never a second definition: whatever it does
+ * not name comes from the schema.
+ */
+export interface IFieldOverride {
+    /** The label this occurrence draws; `''` means none. */
+    title?: string;
+    /** Widget settings for this occurrence, merged over the schema's (e.g. `{hideLabel: true}`). */
+    widget?: Partial<IWidgetConfig>;
+    readOnly?: boolean;
+}
+
+export interface ICardWidgetEntry extends IFieldOverride {
     /** Field name from the schema (must be a table/array field) */
     name: string;
-    /** Unique render key (allows showing the same field multiple times with different column subsets) */
+    /** Unique render key (allows showing the same field multiple times with different overrides) */
     id: string;
-    /** Column names from the field's items.properties to display */
-    widgets: string[];
+    /** Column names from the field's items.properties to display (a table's case of an override) */
+    widgets?: string[];
 }
 
 /** Field configuration within a card */

@@ -52,18 +52,19 @@ export const mirrorTagOf = (mirror: IMirrorTagSource | null | undefined): string
 };
 
 /**
- * The labels that are a ticket's tags: everything but the sync tag and the
- * `status:` labels the push writes from the workflow.
+ * The labels that are a ticket's tags: everything but the sync tag and any legacy `status:` label.
  *
- * The sync tag is the mirror's marker rather than a tag a person chose, so it is
- * not shown as one; keeping it out of the local tags also keeps the pull's
- * three-way comparison from treating the marker as a local change.
+ * The sync tag is the mirror's marker rather than a tag a person chose, so it is not shown as one;
+ * keeping it out of the local tags also keeps the pull's three-way comparison from treating the
+ * marker as a local change. A `status:` label is what a push wrote before the issue had a status
+ * field of its own: it is still ignored here so an old issue does not grow a phantom tag, and the
+ * pull reads it only when the issue answers no status (`@@D-1109`).
  */
 export const mirrorTags = (labels: string[], syncTag: string): string[] =>
     labels.filter(label => label !== syncTag && !label.startsWith('status:'));
 
-/** The labels a push asks for: the ticket's tags, its state's label and the marker. */
-export const mirrorLabels = (tags: string[], stateId: string, syncTag: string): string[] => {
-    const wanted = [...tags, ...(stateId ? [`status:${stateId}`] : []), syncTag];
+/** The labels a push asks for: the ticket's tags and the marker. The state is the issue's status. */
+export const mirrorLabels = (tags: string[], syncTag: string): string[] => {
+    const wanted = [...tags, syncTag];
     return wanted.filter((label, index) => wanted.indexOf(label) === index);
 };

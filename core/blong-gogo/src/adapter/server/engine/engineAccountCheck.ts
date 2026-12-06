@@ -1,3 +1,4 @@
+import type {IAgentPeakHours} from '@feasibleone/blong/types';
 import {handler} from '@feasibleone/blong/types';
 
 /**
@@ -10,12 +11,24 @@ export default handler(() => ({
     async engineAccountCheck(
         params: {account: string},
         _$meta: unknown,
-    ): Promise<{reachable: boolean; kind: string; mode: string}> {
+    ): Promise<{
+        reachable: boolean;
+        kind: string;
+        mode: string;
+        workspaceRoot?: string;
+        /** The GitHub login the account acts as, when it names one (`@@D-1113`). */
+        githubLogin?: string;
+        /** The hours the account's provider charges more (`@@D-1110`). */
+        peakHours?: IAgentPeakHours;
+    }> {
         const self = this as unknown as {
             engineCheck: (request: {account: string}) => Promise<{
                 reachable: boolean;
                 kind: string;
                 mode: string;
+                workspaceRoot?: string;
+                githubLogin?: string;
+                peakHours?: IAgentPeakHours;
             }>;
         };
         return self.engineCheck(params);

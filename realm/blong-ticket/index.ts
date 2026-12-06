@@ -60,6 +60,7 @@ export default server(() => ({
                 // (`@@D-1104`).
                 testRun: {
                     serverGroups: [
+                        'test.status',
                         'test.ticket',
                         'test.sprint',
                         'test.event',
@@ -77,6 +78,7 @@ export default server(() => ({
             // they are listed in `tap` instead (`@@D-1104`).
             watch: {
                 test: [
+                    'test.status',
                     'test.ticket',
                     'test.sprint',
                     'test.event',
@@ -88,6 +90,7 @@ export default server(() => ({
             testRealm: {
                 testRun: {
                     serverGroups: [
+                        'test.status',
                         'test.ticket',
                         'test.sprint',
                         'test.event',
@@ -109,6 +112,7 @@ export default server(() => ({
         tap: {
             watch: {
                 test: [
+                    'test.status',
                     'test.ticket',
                     'test.sprint',
                     'test.event',
@@ -131,6 +135,7 @@ export default server(() => ({
             testRealm: {
                 testRun: {
                     serverGroups: [
+                        'test.status',
                         'test.ticket',
                         'test.sprint',
                         'test.event',

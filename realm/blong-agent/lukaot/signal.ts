@@ -82,6 +82,11 @@ export default declare({
             level: 'warn',
             message: 'worker {workerId} did not claim: {reason}',
         },
+        /** A ticket this host would have started was marked as waiting (`@@D-1116`). */
+        agentTicketQueued: {
+            level: 'info',
+            message: 'worker {workerId} marked ticket {ticketId} queued',
+        },
     },
     decision: {
         /**
