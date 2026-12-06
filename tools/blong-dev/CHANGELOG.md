@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.26.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.25.2...blong-dev-v1.26.0) (2026-12-06)
+
+
+### Features
+
+* work on ticket flow ([74239e1](https://github.com/feasibleone/blong/commit/74239e19dffc41763f87e7fbc65c4c9ca24869f8))
+
+
+### Bug Fixes
+
+* ticketNextClaim ([8ab0d04](https://github.com/feasibleone/blong/commit/8ab0d04742b9521f2706d26d37c819fee80045b8))
+
 ## [1.25.2](https://github.com/feasibleone/blong/compare/blong-dev-v1.25.1...blong-dev-v1.25.2) (2026-12-04)
 
 

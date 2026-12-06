@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.54.0](https://github.com/feasibleone/blong/compare/blong-v1.53.0...blong-v1.54.0) (2026-12-06)
+
+
+### Features
+
+* work on ticket flow ([74239e1](https://github.com/feasibleone/blong/commit/74239e19dffc41763f87e7fbc65c4c9ca24869f8))
+
 ## [1.53.0](https://github.com/feasibleone/blong/compare/blong-v1.52.0...blong-v1.53.0) (2026-12-05)
 
 

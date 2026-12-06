@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.62.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.61.0...blong-gogo-v1.62.0) (2026-12-06)
+
+
+### Features
+
+* work on ticket flow ([74239e1](https://github.com/feasibleone/blong/commit/74239e19dffc41763f87e7fbc65c4c9ca24869f8))
+
 ## [1.61.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.60.3...blong-gogo-v1.61.0) (2026-12-05)
 
 

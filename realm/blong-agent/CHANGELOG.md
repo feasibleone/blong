@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.6.3...blong-agent-v0.7.0) (2026-12-06)
+
+
+### Features
+
+* work on ticket flow ([74239e1](https://github.com/feasibleone/blong/commit/74239e19dffc41763f87e7fbc65c4c9ca24869f8))
+
+
+### Bug Fixes
+
+* fixture race ([9049f55](https://github.com/feasibleone/blong/commit/9049f55bfac8c5fc2445c8220f9500ceedbdaf41))
+
 ## [0.6.3](https://github.com/feasibleone/blong/compare/blong-agent-v0.6.2...blong-agent-v0.6.3) (2026-12-04)
 
 
