@@ -42,8 +42,23 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
 
         const candidatesQuery = qb('ticket_ticket').select('*').orderBy('updatedAt', 'asc');
         candidatesQuery.where(builder => {
-            // Planned for work, or a lease that ran out — in whatever state the holder left it.
-            builder.where('stateId', 'todo').orWhere('leaseExpiresAt', '<=', nowSql);
+            // Planned for work **and** free — no lease, or one that ran out — or a lease that ran
+            // out in whatever state its holder left the ticket. The two conditions of the first
+            // branch are grouped: `stateId = 'todo' OR lease <= now` would keep a `todo` ticket a
+            // candidate while another worker's live lease is on it, and the conditional update
+            // below cannot notice, because it compares against the value it just read — two
+            // workers would take one ticket (`@@T-864`).
+            builder
+                .where(inner =>
+                    inner
+                        .where('stateId', 'todo')
+                        .andWhere(lease =>
+                            lease
+                                .whereNull('leaseExpiresAt')
+                                .orWhere('leaseExpiresAt', '<=', nowSql),
+                        ),
+                )
+                .orWhere('leaseExpiresAt', '<=', nowSql);
         });
         if (params.ticketTypeId) candidatesQuery.where('ticketTypeId', params.ticketTypeId);
         if (params.tagName) {

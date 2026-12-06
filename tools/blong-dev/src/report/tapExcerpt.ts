@@ -31,6 +31,50 @@ const DEFAULTS = {before: 10, after: 12, maxLineLength: 160} as const;
 /** A TAP failure line, in the form `not ok 3 - name`. */
 const NOT_OK = /^\s*not ok \d+ - (.*)$/;
 
+/**
+ * A line that states the failure in prose: an assertion, the framework's step that failed, or the
+ * `reason:` tap prints under either.
+ *
+ * A suite prints why it failed **when** it fails, and tap writes its summary at the *end* of the
+ * stream, so the two are a stack apart. Build #749's excerpt began at the middle of the stack and
+ * lost `step eachWorkerTakesADifferentTicket failed: …`, the only line naming the test that broke —
+ * the window alone cannot reach it (@@F-930).
+ */
+const REASON_LINE = [
+    /\b[A-Za-z_$][\w.$]*(?:Error|Exception)(?:\s*\[[^\]]*\])?:\s*\S/,
+    /\bstep\s+\S+\s+failed:\s*\S/,
+    /^\s*step:\s*\S/,
+    /^\s*reason:\s*\S/,
+];
+
+/** How far above the window a failure's message is looked for. */
+const MAX_REASON_SCAN = 120;
+
+/** Lines of the message's own block kept — the log line, the structured `step:` and `reason:`, and
+ * the assertion they belong to. */
+const MAX_REASON_LINES = 5;
+
+const isReason = (line: string): boolean => REASON_LINE.some(pattern => pattern.test(line));
+
+/**
+ * A line that opens a step's own failure block: the framework's `… step x failed:` log line, or
+ * tap's `✖ x` marker for the step it just reported.
+ */
+const STEP_FAILED = /^\s*(?:✖\s+\S|.*\bstep\s+\S+\s+failed:)/;
+
+/** A new log record, which ends the block a step's message belongs to. */
+const TIMESTAMPED = /^\s*\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+/**
+ * Whether an excerpt already names the failure in prose, rather than only the stack it died in.
+ *
+ * The published bundle carries a window of its own, generated when it was written; a bundle whose
+ * window is the stack alone sends the reader nowhere, and the artifact can answer (`@@F-930`).
+ */
+export function hasFailureMessage(text: string): boolean {
+    return text.split(/\r?\n/).some(line => isReason(line));
+}
+
 /** Leading indentation of a line, tabs counted as one column. */
 function indentOf(line: string): number {
     return line.length - line.trimStart().length;
@@ -130,6 +174,68 @@ function truncate(line: string, max: number): string {
 }
 
 /**
+ * The failure's message, when it sits above the window about to be shown.
+ *
+ * Two shapes are looked for, nearest first:
+ *
+ * - a **step's own block** — the log line `… step x failed:`, the structured `step:` and `reason:`
+ *   tap prints under it, and the group's `▶`/`✖` markers. It names the failing test, which the
+ *   assertion alone never does;
+ * - a plain **prose line** — `AssertionError: …`, `reason: …` — for a suite that printed no step.
+ *
+ * Blank lines are crossed while looking for a step block, because the run interleaves other
+ * records with it; they end the search for a plain message, because that is where one test's
+ * output stops and another's begins. When the message is further up than the window reaches, the
+ * gap is stated rather than closed silently, so the excerpt never reads as if the parts were
+ * adjacent.
+ *
+ * Exported because the captured stderr needs the same rule: `blong-dev ci` prefers it for a process
+ * that exited without a report entry, and a tail of twenty lines is just as able to lose the line
+ * that names the test (`@@F-930`).
+ */
+export function failureMessageAbove(
+    lines: readonly string[],
+    start: number,
+    maxLineLength: number,
+): string[] {
+    const limit = Math.max(0, start - MAX_REASON_SCAN);
+    for (let index = start - 1; index >= limit; index -= 1) {
+        if (!STEP_FAILED.test(lines[index]!)) continue;
+        const block: string[] = [];
+        for (let next = index; next < start && block.length < MAX_REASON_LINES; next += 1) {
+            const line = lines[next]!;
+            if (next > index && (line.trim() === '' || TIMESTAMPED.test(line))) break;
+            block.push(line);
+        }
+        const gap = start - (index + block.length);
+        return [
+            ...block.map(line => truncate(line.trimEnd(), maxLineLength)),
+            ...(gap > 0 ? [`… ${gap} line(s) skipped`] : []),
+        ];
+    }
+    for (let index = start - 1; index >= limit; index -= 1) {
+        const line = lines[index]!;
+        if (line.trim() === '') return [];
+        if (!isReason(line)) continue;
+        let first = index;
+        while (
+            first > 0 &&
+            index - first + 1 < MAX_REASON_LINES &&
+            lines[first - 1]!.trim() !== '' &&
+            isReason(lines[first - 1]!)
+        ) {
+            first -= 1;
+        }
+        const gap = start - index - 1;
+        return [
+            ...lines.slice(first, index + 1).map(line => truncate(line.trimEnd(), maxLineLength)),
+            ...(gap > 0 ? [`… ${gap} line(s) skipped`] : []),
+        ];
+    }
+    return [];
+}
+
+/**
  * The excerpt around the failure named by `name`, or `undefined` when the stream is empty.
  *
  * `name` is the report's own name for the test (`group › test`), which the stream records
@@ -148,10 +254,14 @@ export function tapExcerpt(
     const from = Math.max(0, (index ?? display.length) - before);
     const to = index === undefined ? display.length : index + after + 1;
     const window = display.slice(from, to).map(line => truncate(line.trimEnd(), maxLineLength));
+    // The message a suite printed when it failed is above the window tap's summary needs; keeping
+    // it is what names the test that broke, and the marker says it is not adjacent (@@F-930).
+    const reason = index === undefined ? [] : failureMessageAbove(display, from, maxLineLength);
     // The stream ends with the run's totals and coverage gates, and a blank line means
     // nothing at either end of an excerpt.
     while (window.length > 0 && window.at(-1)?.trim() === '') window.pop();
     while (window.length > 0 && window[0]?.trim() === '') window.shift();
     const rebased = rebase(window, index === undefined ? 0 : indentOf(display[index]!));
-    return rebased.length > 0 ? rebased.join('\n') : undefined;
+    const excerpt = [...reason, ...rebased];
+    return excerpt.length > 0 ? excerpt.join('\n') : undefined;
 }

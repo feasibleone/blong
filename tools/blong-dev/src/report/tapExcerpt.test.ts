@@ -124,3 +124,61 @@ test('the excerpt is rebased so the failing line reads at column zero', async t 
     t.equal(lines[0], 'not ok 14 - timeout!', 'the line the reader came for');
     t.equal(lines[1], '  ---', 'with the diagnostics still indented under it');
 });
+
+/**
+ * The tail of build #749's `index.test.ts` stream, as the artifact holds it (`@@F-930`).
+ *
+ * The suite printed the step that failed when it failed — the only line naming the test — and tap's
+ * summary came a stack later. A window that only reached ten lines was inside the stack, so the
+ * excerpt named no test at all.
+ */
+const STEP_ASSERTION = [
+    '    2026-12-06T11:57:48.368Z error Watch flow=…/agent ticket#0 step eachWorkerTakesADifferentTicket failed: two workers polling at once never take the same ticket',
+    '      reason: two workers polling at once never take the same ticket',
+    '      AssertionError [ERR_ASSERTION]: two workers polling at once never take the same ticket',
+    '',
+    '      at async Test.run (node:internal/test_runner/test:1409:7)',
+    '      at async TestExecutor.runInScope (/home/runner/work/blong/blong/core/blong-chain/executor.ts:1172:13)',
+    '      at async file:///home/runner/work/blong/blong/common/temp/node_modules/.pnpm/p-queue@9.1.0/node_modules/p-queue/dist/index.js:394:36 {',
+    '        generatedMessage: false,',
+    "        code: 'ERR_ASSERTION',",
+    "        actual: '01M95KF9K6C6ENTBRZ9F3PFTBM',",
+    "        expected: '01M95KF9K6C6ENTBRZ9F3PFTBM',",
+    "        operator: '!=',",
+    "        diff: 'simple'",
+    '      }',
+    '      stdio: pipe',
+    '      cwd: /home/runner/work/blong/blong/realm/blong-agent',
+    'not ok 1 - index.test.ts # time=38891.444ms',
+    '  ---',
+    '  ...',
+].join('\n');
+
+test('the message above the window is kept, and the gap is stated', async t => {
+    const excerpt = tapExcerpt(STEP_ASSERTION, 'index.test.ts');
+
+    t.match(
+        excerpt,
+        /step eachWorkerTakesADifferentTicket failed:/,
+        'the only line that names the test',
+    );
+    t.match(excerpt, /^… 3 line\(s\) skipped$/m, 'the gap between it and the window');
+    t.match(
+        excerpt,
+        /^ {6}at async file:\/\/\/home\/runner/m,
+        'the window still starts where it did',
+    );
+    t.match(excerpt, /^not ok 1 - index\.test\.ts/m, 'and ends on the failure it is about');
+});
+
+test('a message the window already holds is not repeated', async t => {
+    const raw = ['AssertionError [ERR_ASSERTION]: nope', 'not ok 1 - a test'].join('\n');
+    const excerpt = tapExcerpt(raw, 'a test');
+
+    t.equal(
+        (excerpt ?? '').match(/AssertionError/g)?.length,
+        1,
+        'quoted once, by the window itself',
+    );
+    t.notMatch(excerpt, /line\(s\) skipped/, 'and nothing claims to be above it');
+});

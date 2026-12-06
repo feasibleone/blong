@@ -14,6 +14,7 @@
 
 import type {IFailuresJson, IFailuresJsonFailure} from '../report/failuresBundle.ts';
 import {isProblem, type ITestCounts} from '../report/reportTypes.ts';
+import {hasFailureMessage} from '../report/tapExcerpt.ts';
 import {legGapVerdict, verdictFor} from './classify.ts';
 import type {IArtifactEvidence} from './evidence.ts';
 import {RUNNER_STDERR_FILE} from './evidence.ts';
@@ -136,7 +137,6 @@ function applyEvidence(
                     failure.source = 'artifact';
                 }
             }
-            if (failure.evidence) continue;
             const fromRunner = evidence.excerpt(failure);
             const fromStderr = evidence.stderr(pkg.path);
             // A process that exited without a reason in its report is the case the stream cannot
@@ -144,11 +144,24 @@ function applyEvidence(
             // signal killed, which the report names with the signal instead of a code (@@F-549).
             const preferStderr = /exited with (?:code|signal)/i.test(failure.message ?? '');
             const chosen = preferStderr && fromStderr ? fromStderr : (fromRunner ?? fromStderr);
-            if (chosen) {
-                failure.evidence =
-                    fromStderr === chosen && fromRunner !== chosen
-                        ? `from ${RUNNER_STDERR_FILE}:\n${chosen}`
-                        : chosen;
+            const quoted = chosen
+                ? fromStderr === chosen && fromRunner !== chosen
+                    ? `from ${RUNNER_STDERR_FILE}:\n${chosen}`
+                    : chosen
+                : undefined;
+            if (failure.evidence) {
+                // The bundle's own excerpt is a window too, written when the bundle was published,
+                // and it can be the stack alone. The artifact is read to add what the bundle
+                // lacks, so a window that names no failure is replaced by one that does
+                // (@@F-930).
+                if (quoted && hasFailureMessage(quoted) && !hasFailureMessage(failure.evidence)) {
+                    failure.evidence = quoted;
+                    failure.source = 'artifact';
+                }
+                continue;
+            }
+            if (quoted) {
+                failure.evidence = quoted;
                 failure.source = 'artifact';
             }
         }

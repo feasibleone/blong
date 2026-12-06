@@ -65,7 +65,7 @@ open (51)
 - `F-889` · tools/blong-dev — The ci verdict said timeout when the evidence was an assertion
 - `F-914` · tools/blong-dev — An ambient types file inside src is invisible to a consumer
 
-resolved (18)
+resolved (19)
 
 - `F-080` · tools/blong-dev — `blong-dev` CLI not built
 - `F-090` · tools/blong-dev — `blong-dev` was not built, so `npm run ci-lint` could not find it
@@ -85,6 +85,7 @@ resolved (18)
 - `F-859` · tools/blong-dev — memory add hides its required --no-plan flag
 - `F-890` · tools/blong-dev — A retire reason longer than the line failed the file's own check
 - `F-891` · tools/blong-dev — memory close does not tick a task whose plan link wrapped
+- `F-930` · tools/blong-dev — The CI excerpt starts mid-stack and drops the failing step's message
 
 <!-- /memory:index -->
 
@@ -1097,6 +1098,26 @@ keeping a line-scan fallback for a plan the parser refuses; memory close resolve
 resolvePlanFile instead of joining it as a path. New tools/blong-dev/src/plan/planLink.test.ts
 covers a wrapped link, a second tick and a parser-refused plan: 338 tests, 337 pass, 1 skip via
 blong-dev test.
+
+### F-930 — The CI excerpt starts mid-stack and drops the failing step's message
+
+> _2026-12-06 · tools/blong-dev · resolved_
+
+`blong-dev ci failures --run 47643372103 --full` reported the right package, the right test file and
+the raw assertion (`operator: '!='`, both ids equal) — but its excerpt started in the middle of the
+stack, so the failing **step's** message was cut off and the verdict came out `unknown`. The name
+was one grep away in the artifact the command had already unpacked
+(`dev/ci/749/realm/blong-agent/.ci-report/tap.raw.tap` holds
+`step eachWorkerTakesADifferentTicket failed: …`). Two improvements: the excerpt window should keep
+the line the assertion message is on (the last `Error:`/`failed:` line before the stack), and a tap
+leg whose per-step failure is only in the raw stream should be quoted by the same reader that
+already parses that file. Until then, when the verdict is `unknown` and the raw excerpt carries an
+assertion, grep the unpacked artifact for the assertion message before concluding anything.
+
+tapExcerpt keeps the failing step's own block above the window (the `✖` marker and the
+`step:`/`reason:` lines), the same rule is applied to the captured stderr, and a bundle excerpt that
+names no failure is replaced when the artifact has one; run 47643372103 now names the step, the
+assertion and the file:line.
 
 ## Retired
 

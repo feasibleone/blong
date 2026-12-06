@@ -14,13 +14,13 @@
  * (@@D-561).
  */
 
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 import {REPORT_DIR} from '../report/reportPaths.ts';
 import type {IReport} from '../report/reportTypes.ts';
 import {readReport} from '../report/reportWrite.ts';
-import {RAW_TAP_FILE, tapExcerpt} from '../report/tapExcerpt.ts';
+import {failureMessageAbove, RAW_TAP_FILE, tapExcerpt} from '../report/tapExcerpt.ts';
 
 /** File the Storybook leg writes its jest log to, when the package runs one. */
 export const STORYBOOK_LOG = 'storybook.log';
@@ -180,20 +180,23 @@ export function artifactEvidence(dir: string): IArtifactEvidence {
         stderr(pkgPath) {
             const captured = readOnce(streams, join(dir, pkgPath, REPORT_DIR, RUNNER_STDERR_FILE));
             if (captured === undefined) return undefined;
-            const lines = captured
-                .split(/\r?\n/)
-                .map(line =>
-                    line.trimEnd().length > MAX_LINE_CHARS
-                        ? `${line.trimEnd().slice(0, MAX_LINE_CHARS - 1)}…`
-                        : line.trimEnd(),
-                );
+            const lines = captured.split(/\r?\n/).map(line => line.trimEnd());
             while (lines.length > 0 && lines.at(-1)?.trim() === '') lines.pop();
             if (lines.length === 0) return undefined;
-            const kept = lines.slice(-MAX_STDERR_LINES);
+            const kept = lines
+                .slice(-MAX_STDERR_LINES)
+                .map(line =>
+                    line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line,
+                );
+            // The line that names the test is above the tail, not in it: the tail is one stack,
+            // and build #749's `step … failed:` sat above it (@@F-930).
+            const reason = failureMessageAbove(lines, lines.length - kept.length, MAX_LINE_CHARS);
             const head =
-                lines.length > kept.length
-                    ? [`… ${lines.length - kept.length} earlier line(s)`]
-                    : [];
+                reason.length > 0
+                    ? reason
+                    : lines.length > kept.length
+                      ? [`… ${lines.length - kept.length} earlier line(s)`]
+                      : [];
             return [...head, ...kept].join('\n');
         },
         locate(packageName) {

@@ -29,11 +29,12 @@ open (13)
 - `F-924` · realm/blong-ticket — A plan that renames a vocabulary must move the tests in the same
   group
 
-resolved (2)
+resolved (3)
 
 - `F-919` · realm/blong-ticket — A page method needs a gateway route and a capability, not only a
   handler
 - `F-928` · realm/blong-ticket — A page screenshot includes the region nobody seeded, and it drifts
+- `F-929` · realm/blong-ticket — An ungrouped OR in the pool query let two workers take one ticket
 
 <!-- /memory:index -->
 
@@ -293,3 +294,25 @@ carries redaction but not a mask, so the spec composes the two with `redactPageT
 
 The board capture masks the backlog and redacts the marker; the ticket Playwright passes twice in a
 row.
+
+### F-929 — An ungrouped OR in the pool query let two workers take one ticket
+
+> _2026-12-06 · realm/blong-ticket · resolved_
+
+`ticket.next.claim`'s candidate filter was written `stateId = 'todo' OR leaseExpiresAt <= now`,
+which is what the arrow of intent said but not what a claim means: a `todo` ticket with another
+worker's live lease still matched the first branch. The conditional update could not notice either,
+because its guard compares against `leaseExpiresAt` **as it was just read**, and the second poll
+reads the fresh lease the first claim wrote — so the guard matched and the second claim took the
+same ticket. `eachWorkerTakesADifferentTicket` had passed since the lease work landed because the
+two seed rows share a one-second `updatedAt` and the claimed row is only moved to the back of the
+queue when `updatedAt` crosses a second; CI's faster machine stayed inside one second and the test
+finally failed, locally it was luck. The fix groups the two conditions —
+`(stateId='todo' AND (lease null OR expired)) OR expired` — exactly as `ticket.next.peek` already
+had it, and a step now claims a pool of one twice and asserts the second answer is empty. A lesson
+for any conditional-update claim: the guard must compare against a value that
+changes **when the row is taken**, and the read that chose the row must exclude the rows it means to
+exclude rather than rely on ordering.
+
+The pool query groups the state and the lease, as ticket.next.peek already did; a step claims a pool
+of one twice and asserts the second answer is empty; ticket 65/65, agent 38/38.

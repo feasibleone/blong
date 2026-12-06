@@ -263,6 +263,30 @@ export default handler(
                         }
                         assert.equal(refused, 'refused', 'and nobody else can extend it');
                     },
+
+                    // 8. A live lease keeps a `todo` ticket out of the pool. The claim writes no
+                    // state, so without this a second worker's poll would find the ticket again and
+                    // the conditional update could not tell it had been taken (`@@T-864`).
+                    async function aLiveLeaseKeepsATodoTicketOutOfThePool(
+                        assert: IAssert,
+                        {$meta}: {$meta: IMeta},
+                    ) {
+                        const {tagName} = await newTicket('leased', $meta);
+                        const first = (await ticketNextClaim(
+                            {workerId: 'worker-one', tagName, leaseMs: 60_000},
+                            $meta,
+                        )) as {ticket?: {ticketId?: string}};
+                        assert.ok(first.ticket, 'the only ticket in the pool is taken');
+                        const second = (await ticketNextClaim(
+                            {workerId: 'worker-two', tagName, leaseMs: 60_000},
+                            $meta,
+                        )) as {ticket?: {ticketId?: string}};
+                        assert.equal(
+                            second.ticket,
+                            undefined,
+                            'a live lease keeps it out of the pool for the next worker',
+                        );
+                    },
                 ]),
         };
     },
