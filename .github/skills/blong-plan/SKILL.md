@@ -297,8 +297,14 @@ Slack channel and records the issue, the conversation id and the channel link in
 It also **claims the plan for this host** — the section below says what that buys (`--no-claim`
 publishes it unowned). From then on the plan is the board and the memory is the detail. An issue
 that already exists is adopted with `--issue <url>` instead of being created.
-`blong-dev plan init --help` lists the rest — the issue label, the channel (name, target, account),
-`--draft`, and the skips (`--no-issue`, `--no-slack`, `--no-tasks`, `--no-decisions`).
+
+A publish made while the semantic index was unreachable leaves its entries out of the bank: the
+warning is on stderr, the files are written, and
+`blong-dev memory index --semantic --plan <slug> --missing` sends exactly the entries the plan named
+and only the ones the bank lacks. Do not repair it with `--files`, which re-embeds and
+re-consolidates every entry in those files. `blong-dev plan init --help` lists the rest — the issue
+label, the channel (name, target, account), `--draft`, and the skips (`--no-issue`, `--no-slack`,
+`--no-tasks`, `--no-decisions`).
 
 ### Where the plan is published
 

@@ -532,48 +532,58 @@ t.test('the memory command layer', async t => {
         );
     });
 
-    await t.test('a done todo is a warning, so a closed plan does not fail its citations', async t => {
-        // The code does what the task says it does, so the citation still holds once the task is
-        // done; only a citation of reasoning that moved or no longer holds is an error (`@@D-1090`).
-        const repo = tempRepo(['realm/one']);
-        t.teardown(repo.restore);
-        git(repo.dir, ['init', '-q']);
-        git(repo.dir, ['config', 'user.email', 'probe@example.com']);
-        git(repo.dir, ['config', 'user.name', 'probe']);
-        git(repo.dir, ['commit', '-q', '--allow-empty', '-m', 'baseline']);
-        await capture(() =>
-            memory(['add', 'todo', '--title', 'A task the code cites', '--area', 'realm/one']),
-        );
-        await capture(() =>
-            memory(['add', 'decision', '--title', 'A choice the code cites', '--area', 'realm/one']),
-        );
-        mkdirSync(join(repo.dir, 'realm/one/src'), {recursive: true});
-        writeFileSync(
-            join(repo.dir, 'realm/one/src/one.ts'),
-            '// the task @@T-001 and the choice @@D-001\nexport const one = 1;\n',
-        );
-        git(repo.dir, ['add', '-A']);
-        git(repo.dir, ['commit', '-q', '-m', 'cite']);
+    await t.test(
+        'a done todo is a warning, so a closed plan does not fail its citations',
+        async t => {
+            // The code does what the task says it does, so the citation still holds once the task is
+            // done; only a citation of reasoning that moved or no longer holds is an error (`@@D-1090`).
+            const repo = tempRepo(['realm/one']);
+            t.teardown(repo.restore);
+            git(repo.dir, ['init', '-q']);
+            git(repo.dir, ['config', 'user.email', 'probe@example.com']);
+            git(repo.dir, ['config', 'user.name', 'probe']);
+            git(repo.dir, ['commit', '-q', '--allow-empty', '-m', 'baseline']);
+            await capture(() =>
+                memory(['add', 'todo', '--title', 'A task the code cites', '--area', 'realm/one']),
+            );
+            await capture(() =>
+                memory([
+                    'add',
+                    'decision',
+                    '--title',
+                    'A choice the code cites',
+                    '--area',
+                    'realm/one',
+                ]),
+            );
+            mkdirSync(join(repo.dir, 'realm/one/src'), {recursive: true});
+            writeFileSync(
+                join(repo.dir, 'realm/one/src/one.ts'),
+                '// the task @@T-001 and the choice @@D-001\nexport const one = 1;\n',
+            );
+            git(repo.dir, ['add', '-A']);
+            git(repo.dir, ['commit', '-q', '-m', 'cite']);
 
-        await capture(() => memory(['close', 'T-001', '--no-plan', '--note', 'landed']));
-        const done = await capture(() => memory(['comply']));
-        t.equal(done.code, undefined, 'a done todo does not fail the commit');
-        t.match(done.out, /⚠️ .*@@T-001 .*T-001 status \(done\)/, 'it is named as a warning');
+            await capture(() => memory(['close', 'T-001', '--no-plan', '--note', 'landed']));
+            const done = await capture(() => memory(['comply']));
+            t.equal(done.code, undefined, 'a done todo does not fail the commit');
+            t.match(done.out, /⚠️ .*@@T-001 .*T-001 status \(done\)/, 'it is named as a warning');
 
-        await capture(() => memory(['close', 'D-001', '--no-plan', '--reason', 'revisited']));
-        const superseded = await capture(() => memory(['comply']));
-        t.equal(superseded.code, 1, 'a superseded decision still fails it');
-        t.match(
-            superseded.out,
-            /❌ .*@@D-001 .*D-001 status \(superseded\)/,
-            'because its reasoning moved',
-        );
-        t.match(
-            superseded.out,
-            /⚠️ .*@@T-001 .*T-001 status \(done\)/,
-            'while the done task stays a warning',
-        );
-    });
+            await capture(() => memory(['close', 'D-001', '--no-plan', '--reason', 'revisited']));
+            const superseded = await capture(() => memory(['comply']));
+            t.equal(superseded.code, 1, 'a superseded decision still fails it');
+            t.match(
+                superseded.out,
+                /❌ .*@@D-001 .*D-001 status \(superseded\)/,
+                'because its reasoning moved',
+            );
+            t.match(
+                superseded.out,
+                /⚠️ .*@@T-001 .*T-001 status \(done\)/,
+                'while the done task stays a warning',
+            );
+        },
+    );
 
     await t.test('a long retire reason is wrapped so the file passes its own check', async t => {
         const repo = tempRepo();
@@ -1014,6 +1024,124 @@ t.test('the memory command layer', async t => {
         t.equal(code, undefined, 'the prune succeeded');
         t.same(calls.removed, [['F-900']], 'only the document the tree no longer holds is deleted');
         t.match(out, /# pruned F-900/, 'and each removal is named');
+    });
+
+    await t.test('--ids with --missing sends only the entry the bank lacks', async t => {
+        const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
+        const repo = tempRepo();
+        t.teardown(repo.restore);
+        setHindsightStoreFactory(null);
+        await capture(() =>
+            memory(['add', 'friction', '--title', 'The first entry', '--area', 'cross-cutting']),
+        );
+        await capture(() =>
+            memory(['add', 'friction', '--title', 'The second entry', '--area', 'cross-cutting']),
+        );
+        calls.retained.length = 0;
+        setHindsightStoreFactory(() =>
+            fakeStore(calls, {
+                documents: [bankDocument('F-001', ['memory', 'kind:friction'])],
+            }),
+        );
+
+        const {out, code} = await capture(() =>
+            memory(['index', '--semantic', '--ids', 'F-001,F-002', '--missing']),
+        );
+
+        t.equal(code, undefined, 'the repair succeeded');
+        t.same(
+            calls.retained.map(batch => batch.map(document => document.documentId)),
+            [['F-002']],
+            'the entry the bank already holds is not sent again',
+        );
+        t.match(
+            out,
+            /1 of 2 document\(s\) already in the bank/,
+            'and the run says what it left alone',
+        );
+        t.same(calls.removed, [], 'a narrowed run prunes nothing');
+    });
+
+    await t.test('--plan narrows a repair to the entries the plan names', async t => {
+        const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
+        const repo = tempRepo();
+        t.teardown(repo.restore);
+        setHindsightStoreFactory(null);
+        await capture(() =>
+            memory(['add', 'todo', '--title', 'The task of the plan', '--area', 'cross-cutting']),
+        );
+        await capture(() =>
+            memory([
+                'add',
+                'decision',
+                '--title',
+                'The decision of the plan',
+                '--area',
+                'cross-cutting',
+            ]),
+        );
+        await capture(() =>
+            memory(['add', 'friction', '--title', 'Not in the plan', '--area', 'cross-cutting']),
+        );
+        const planDir = join(repo.dir, 'plans/demo');
+        mkdirSync(planDir, {recursive: true});
+        writeFileSync(
+            join(planDir, 'plan.md'),
+            [
+                '---',
+                'slug: demo',
+                'title: Demo plan',
+                'status: approved',
+                '---',
+                '',
+                '# Demo plan',
+                '',
+                '## 2. Technical approach',
+                '',
+                '### Decisions this plan takes',
+                '',
+                '- [@@D-001 The decision of the plan](../../x/decision.md#d-001)',
+                '',
+                '## 3. Work breakdown',
+                '',
+                '- [x] [@@T-001 The task of the plan](../../x/todo.md#t-001)',
+                '',
+            ].join('\n'),
+        );
+        setHindsightStoreFactory(() => fakeStore(calls));
+
+        const {code} = await capture(() =>
+            memory(['index', '--semantic', '--plan', 'demo', '--missing']),
+        );
+
+        t.equal(code, undefined, 'the repair succeeded');
+        t.same(
+            calls.retained
+                .flat()
+                .map(document => document.documentId)
+                .sort(),
+            ['D-001', 'T-001'],
+            'the entries the plan names are repaired, and nothing else',
+        );
+    });
+
+    await t.test('a narrowed run refuses the switch that compares the whole tree', async t => {
+        const calls: IStoreCalls = {retained: [], recalled: [], removed: []};
+        const repo = tempRepo();
+        t.teardown(repo.restore);
+        setHindsightStoreFactory(null);
+        await capture(() =>
+            memory(['add', 'friction', '--title', 'A kept entry', '--area', 'cross-cutting']),
+        );
+        setHindsightStoreFactory(() => fakeStore(calls));
+
+        const {err, code} = await capture(() =>
+            memory(['index', '--semantic', '--ids', 'F-001', '--prune']),
+        );
+
+        t.equal(code, 1, 'the run is refused');
+        t.match(err, /--prune compares the whole tree/, 'and the message names the conflict');
+        t.same(calls.retained, [], 'nothing was sent');
     });
 
     await t.test(

@@ -563,6 +563,7 @@ words:
   - vars
   - vendored
   - vitest
+  - Vixie
   - vLLM
   - volitans
   - Voxer

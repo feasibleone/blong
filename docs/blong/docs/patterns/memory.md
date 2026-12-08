@@ -161,6 +161,9 @@ rebuilt at any time.
 | `index --semantic --dry-run`             | Reports how many entries would be ingested, without touching the server.                      |
 | `index --semantic --stats`               | Also compares the bank with the tree and names what drifted.                                  |
 | `index --semantic --prune`               | Deletes the bank documents the tree no longer holds.                                          |
+| `index --semantic --ids T-945,D-1122`    | Sends only those entries, never the files they live in.                                       |
+| `index --semantic --plan <slug>`         | Sends only the entries the plan's tasks and decisions name.                                   |
+| `index --semantic --missing`             | Sends only what the bank does not already hold — the cheap repair and the check.              |
 
 A write never fails because of the index: if the server is unreachable, the command prints one
 warning on stderr and the entry is written anyway. The backfill is the repair for whatever was
@@ -173,7 +176,13 @@ blong-dev memory index --semantic --dry-run              # count only
 blong-dev memory index --semantic --sources docs,skill   # the docs site and the skills
 blong-dev memory index --semantic --stats                # what the bank holds, and what drifted
 blong-dev memory index --semantic --prune                # drop what the tree no longer holds
+blong-dev memory index --semantic --plan agent --missing # repair a publish that missed the bank
 ```
+
+A publish that ran while the server was down is repaired with `--plan <slug> --missing`: it sends
+the entries that plan named, and only the ones the bank does not hold. Naming whole files instead is
+not a repair — a retain re-embeds every document it is given and queues a consolidation for each, so
+one entry that was missed would cost the file's hundreds of neighbours.
 
 ### Pointing the CLI at a server
 
@@ -434,10 +443,10 @@ reader can settle that. A resolved friction or a done todo stays the citation, b
 record of the workaround the code embodies — which is why the linter counts the two apart:
 `N retired, M superseded`.
 
-`comply` follows the same reading: a closing todo is a warning, because the code still does what that
-task says it does, so completing a plan does not fail every comment that cites its tasks. A retired
-entry and a superseded or resolved one stay errors — those cite reasoning that moved or no longer
-holds.
+`comply` follows the same reading: a closing todo is a warning, because the code still does what
+that task says it does, so completing a plan does not fail every comment that cites its tasks. A
+retired entry and a superseded or resolved one stay errors — those cite reasoning that moved or no
+longer holds.
 
 Resolution is not correctness: the linter proves an id exists, not that it holds the reasoning. A
 sweep of `realm/blong-kustomize` found a citation that resolved cleanly and pointed at the wrong

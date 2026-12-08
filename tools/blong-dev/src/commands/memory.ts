@@ -31,7 +31,8 @@
  *   blong-dev memory reopen <id|id@scope>
  *   blong-dev memory move <id|id@scope>[,<id>…] --area <area>
  *   blong-dev memory index [--check] [--files a.md,b.md] [--semantic] [--dry-run]
- *                        [--sources entry,docs,skill] [--stats] [--prune]
+ *                        [--sources entry,docs,skill] [--ids <id,…>|--plan <slug>]
+ *                        [--missing] [--stats] [--prune]
  *   blong-dev memory search <query> [--source entry|docs|skill] [--kind <kind>] [--area <area>]
  *                             [--status <status>] [--limit <n>] [--no-record] [--json]
  *   blong-dev memory answer <id|id@scope> --answer <text>|--answer-file <file> --certainty <n|low|medium|high>
@@ -213,6 +214,9 @@ const USAGE = [
     'blong-dev memory move <id> --area <area>',
     'blong-dev memory index|format|check [--files a.md,b.md]',
     'blong-dev memory index --semantic [--sources entry,docs,skill] [--dry-run] [--stats] [--prune]',
+    'blong-dev memory index --semantic --ids <id,…>|--plan <slug> [--missing] [--dry-run]',
+    '                        (a repair: sends only those entries, and with --missing only the',
+    '                        ones the bank does not already hold)',
     'blong-dev memory search <query> [--source entry|docs|skill] [--kind <kind>] [--area <area>] [--limit <n>] [--no-record] [--json]',
     'blong-dev memory answer <id|id@scope> --answer <text> [--answer-file <file>] [--certainty <n|low|medium|high>] [--note <text>] [--confirmed [<what checked it>]]',
     'blong-dev memory confirm <id|id@scope> [--note <what confirmed it>]',
@@ -912,6 +916,18 @@ interface IIndexFlags {
     stats: boolean;
     /** Delete the bank documents the tree no longer holds. */
     prune: boolean;
+    /** Send only the selected documents the bank does not already hold. */
+    missing: boolean;
+    /**
+     * The entries the run was narrowed to, empty when it covers the whole tree.
+     *
+     * A narrowed run is a repair: a publish that could not reach the bank leaves a
+     * known set of entries out of it, and re-sending the files they live in would
+     * re-embed every neighbour beside them.
+     */
+    ids: string[];
+    /** The plan the ids were read from, when `--plan` named them. */
+    plan?: string;
     /** The streams this run owns. */
     sources: MemorySource[];
     /**
@@ -959,9 +975,62 @@ function pagesOf(root: string, sources: readonly MemorySource[], options: Option
     return pages;
 }
 
+/**
+ * The entries a semantic run was narrowed to, from `--ids` or `--plan`.
+ *
+ * A publish that could not reach the bank leaves a known set of entries out of it,
+ * and the repair has to name them. Re-sending the files they live in re-embeds
+ * every entry beside them and queues a consolidation for each, which is a bill
+ * nobody asked for — so the selection is by entry, not by file. A plan is the list
+ * when the entries are its own: its tasks and decisions carry the ids.
+ */
+function selectionOf(root: string, options: Options): {ids: string[]; plan?: string} {
+    const named = options.get('ids');
+    const plan = options.get('plan')?.trim();
+    if (named && plan) fail('--ids and --plan name the same selection; pass one');
+    const ids: string[] = [];
+    if (named) {
+        for (const part of named.split(',')) {
+            const id = part.trim();
+            if (id === '') continue;
+            if (!/^[A-Z]-\d+$/.test(id)) fail(`--ids takes entry ids like T-945, not "${id}"`);
+            if (!ids.includes(id)) ids.push(id);
+        }
+        if (ids.length === 0) fail('--ids names no entry');
+        return {ids};
+    }
+    if (!plan) return {ids};
+    const path = join(root, 'plans', plan, 'plan.md');
+    if (!existsSync(path)) {
+        fail(`no plans/${plan}/plan.md — pass --ids, or run blong-dev plan claim`);
+    }
+    const parsed = readPlan(path);
+    for (const item of [...parsed.tasks, ...parsed.decisions]) {
+        if (item.id && !ids.includes(item.id)) ids.push(item.id);
+    }
+    if (ids.length === 0) fail(`plans/${plan}/plan.md names no entry — is it approved?`);
+    return {ids, plan};
+}
+
+/** The memory files that hold the named entries, read once each. */
+function docsHolding(root: string, ids: readonly string[]): IMemoryDoc[] {
+    const docs: IMemoryDoc[] = [];
+    const unknown: string[] = [];
+    for (const id of ids) {
+        const hits = entriesWithId(root, id);
+        if (hits.length === 0) unknown.push(id);
+        for (const hit of hits) {
+            if (!docs.some(doc => doc.path === hit.doc.path)) docs.push(hit.doc);
+        }
+    }
+    if (unknown.length > 0) fail(`no entry ${unknown.join(', ')} in the memory tree`);
+    return docs;
+}
+
 async function index(root: string, options: Options, flags: Set<string>): Promise<void> {
     const wanted = parseSources(options.get('sources') ?? 'entry');
     for (const problem of wanted.problems) fail(problem);
+    const selection = selectionOf(root, options);
 
     const run: IIndexFlags = {
         check: flagOn(flags, options, 'check'),
@@ -969,10 +1038,20 @@ async function index(root: string, options: Options, flags: Set<string>): Promis
         dryRun: flagOn(flags, options, 'dry-run'),
         stats: flagOn(flags, options, 'stats'),
         prune: flagOn(flags, options, 'prune'),
+        missing: flagOn(flags, options, 'missing'),
+        ids: selection.ids,
+        plan: selection.plan,
         sources: wanted.sources,
         pages: pagesOf(root, wanted.sources, options),
     };
-    const docs = docsOf(root, options);
+    if (run.ids.length > 0) {
+        if (run.sources.some(source => source !== 'entry')) {
+            fail('--ids and --plan select memory entries; drop the page sources');
+        }
+        if (run.prune) fail('--prune compares the whole tree; drop --ids or --plan');
+        if (!run.semantic) fail('--ids and --plan narrow a --semantic run');
+    }
+    const docs = run.ids.length > 0 ? docsHolding(root, run.ids) : docsOf(root, options);
     let stale = 0;
     for (const doc of docs) {
         assertMigrated(doc);
@@ -992,13 +1071,16 @@ async function index(root: string, options: Options, flags: Set<string>): Promis
 }
 
 /**
- * Push every entry of the selected files into the semantic index, in batches.
+ * Push the selected entries into the semantic index, in batches.
  *
  * This is the repair path as much as the first-time one: documents are keyed by
  * entry id, so a second run replaces what is there rather than doubling it, and
  * anything a write could not reach earlier is picked up now. `--dry-run` reports
- * the size of the job without touching the server, and the run finishes by
- * comparing the bank with the tree (see {@link reconcile}).
+ * the size of the job without touching the server, and a run over the whole tree
+ * finishes by comparing the bank with it (see {@link reconcile}).
+ *
+ * A narrowed run (`--ids`, `--plan`) compares nothing and prunes nothing: its whole
+ * point is a subset of the tree, and the bank holds the rest beside it.
  */
 async function backfill(
     root: string,
@@ -1006,20 +1088,22 @@ async function backfill(
     run: IIndexFlags,
 ): Promise<void> {
     const entries = run.sources.includes('entry') ? entryDocuments(root, docs) : [];
-    const documents = [...entries, ...pageDocuments(root, run.pages)];
+    const selected = [...entries, ...pageDocuments(root, run.pages)];
+    const narrowed =
+        run.ids.length > 0
+            ? selected.filter(document => run.ids.includes(document.documentId))
+            : selected;
+    const scope = run.plan ? ` of plan ${run.plan}` : '';
 
-    if (run.dryRun) {
-        const breakdown = [
-            ...(run.sources.includes('entry') ? [`${entries.length} entries`] : []),
-            ...(run.sources.includes('docs')
-                ? [`${pageCount(run, 'docs')} documentation pages`]
-                : []),
-            ...(run.sources.includes('skill') ? [`${pageCount(run, 'skill')} skills`] : []),
-        ].join(', ');
+    const report = (documents: readonly IHindsightDocument[], what: string): void => {
         process.stdout.write(
-            `# memory index --semantic: would ingest ${documents.length} document(s) — ` +
-                `${breakdown}\n`,
+            `# memory index --semantic: would ingest ${documents.length} document(s)${scope} — ` +
+                `${what}\n`,
         );
+    };
+
+    if (run.dryRun && !run.missing) {
+        report(narrowed, breakdownOf(narrowed, run));
         return;
     }
 
@@ -1029,6 +1113,18 @@ async function backfill(
             '# memory index --semantic: the semantic index is switched off (HINDSIGHT_DISABLED)\n',
         );
         process.exitCode = 1;
+        return;
+    }
+
+    const documents = run.missing ? await dropIndexed(store, narrowed, run) : narrowed;
+    if (documents.length === 0) {
+        process.stdout.write(
+            `# memory index --semantic: nothing to index${scope} — the bank holds it\n`,
+        );
+        return;
+    }
+    if (run.dryRun) {
+        report(documents, breakdownOf(documents, run));
         return;
     }
 
@@ -1056,12 +1152,47 @@ async function backfill(
     );
     if (missed > 0) process.exitCode = 1;
 
-    await reconcile(store, documents, run);
+    if (run.ids.length === 0) await reconcile(store, documents, run);
 }
 
-/** How many of a run's pages belong to one stream. */
-function pageCount(run: IIndexFlags, kind: 'docs' | 'skill'): number {
-    return run.pages.filter(page => page.kind === kind).length;
+/**
+ * The selected documents the bank does not already hold.
+ *
+ * A retain re-embeds what it is given and queues a consolidation for it, so sending
+ * an entry the bank already has is work nobody asked for. `--missing` is therefore
+ * both the cheapest repair and the check that a publish landed. A listing that
+ * cannot be read is not a reason to skip the repair — the selection is already
+ * bounded — so the run warns and sends all of it.
+ */
+async function dropIndexed(
+    store: IHindsightStore,
+    documents: readonly IHindsightDocument[],
+    run: IIndexFlags,
+): Promise<IHindsightDocument[]> {
+    const listing = await store.list();
+    if (!listing.ok) {
+        warnIndex(store, listing.reason);
+        return [...documents];
+    }
+    const held = new Set(listing.documents.map(document => document.id));
+    const indexed = documents.filter(document => held.has(document.documentId)).length;
+    const scope = run.plan ? ` of plan ${run.plan}` : '';
+    process.stdout.write(
+        `# memory index --semantic: ${indexed} of ${documents.length} document(s)${scope} ` +
+            'already in the bank\n',
+    );
+    return documents.filter(document => !held.has(document.documentId));
+}
+
+/** What a run is about to send, by stream, counted from the documents themselves. */
+function breakdownOf(documents: readonly IHindsightDocument[], run: IIndexFlags): string {
+    const count = (source: MemorySource): number =>
+        documents.filter(document => document.tags.includes(SOURCE_TAG[source])).length;
+    return [
+        ...(run.sources.includes('entry') ? [`${count('entry')} entries`] : []),
+        ...(run.sources.includes('docs') ? [`${count('docs')} documentation pages`] : []),
+        ...(run.sources.includes('skill') ? [`${count('skill')} skills`] : []),
+    ].join(', ');
 }
 
 /**

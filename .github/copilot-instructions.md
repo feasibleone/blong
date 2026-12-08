@@ -52,10 +52,13 @@ the same one a bare `memory show <id>` resolves to the package you run it from a
 anywhere else: qualify it as `<id>@<project-folder>` (`@root` for the repository root) to name one.
 When you do not know the words an entry uses, ask for it by meaning:
 `blong-dev memory search "<question>"` — a write also pushes the entries it touched into the local
-Hindsight index, and `blong-dev memory index --semantic` refills it. The question itself is recorded
-as an `faq` entry, so answer it once you have read the hits (see above) rather than leaving it open.
-The `## Manual` section of the root `todo.md` is the user's own list: agents never add to it, edit
-it or tidy it up. If you encounter markdown lint issues when using `blong-dev memory`, add blong-dev
+Hindsight index, and `blong-dev memory index --semantic` refills it. A publish that ran while the
+server was down is repaired with `memory index --semantic --plan <slug> --missing`, which sends only
+that plan's entries and only the ones the bank lacks — never the whole files, because a retain
+re-embeds and re-consolidates every document it is given. The question itself is recorded as an
+`faq` entry, so answer it once you have read the hits (see above) rather than leaving it open. The
+`## Manual` section of the root `todo.md` is the user's own list: agents never add to it, edit it or
+tidy it up. If you encounter markdown lint issues when using `blong-dev memory`, add blong-dev
 memory todo to address it permanently either by better instructions or improved tooling.
 
 - **Output todo metrics explicitly**. Emit the marker **immediately after the switch/pivot**, before

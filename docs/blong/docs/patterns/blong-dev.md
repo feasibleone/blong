@@ -228,12 +228,12 @@ than guessing.
 A credential may be sealed in the file — either form `blong-kustomize secret seal` writes, the
 authenticated `${open('v1.…')}` envelope and the earlier `${decrypt('…')}` — and both commands open
 it with `BLONG_MASTER_KEY`, the same renderer the loader applies to a deployment's configuration
-([the master key](configuration.md#the-master-key)). The file is read with `yaml` rather than through
-`blong-config`, which depends on this package and would close a build cycle; the readers for the two
-forms live beside that read, because `blong-lib`, which owns them, depends on this package too. A
-sealed value with no key, a key that is not 64 hex characters, ciphertext that is not hex, or an
-envelope sealed with another key is an error naming the path — plus both fingerprints for that last
-one: a template sent as a password is a login the gateway rejects with no clue why.
+([the master key](configuration.md#the-master-key)). The file is read with `yaml` rather than
+through `blong-config`, which depends on this package and would close a build cycle; the readers for
+the two forms live beside that read, because `blong-lib`, which owns them, depends on this package
+too. A sealed value with no key, a key that is not 64 hex characters, ciphertext that is not hex, or
+an envelope sealed with another key is an error naming the path — plus both fingerprints for that
+last one: a template sent as a password is a login the gateway rejects with no clue why.
 
 `plain` exists because the gateway decodes MLE only on a route that requires auth: an encrypted body
 on a public route arrives at the handler as an opaque string, and the validation failure then blames
@@ -332,10 +332,11 @@ an entry belongs to, the wrapping and the generated index, and `check` is the ga
 into the staged-file lint, so a malformed memory file fails a commit rather than a review comment.
 Every write also pushes the entry it touched into a local Hindsight index, which is what
 `memory search` reads; the markdown stays the source of truth, so an unreachable server costs a
-warning and `memory index --semantic` rebuilds. `--plan <file|slug>` on a decision or a friction
-lists it in the plan's `## Decisions and frictions` section, which is how a choice taken while the
-work runs becomes visible on the board; `memory close` and `plan sync` keep those lines current. See
-the [memory pattern](./memory#searching-by-meaning) for the settings and the backfill.
+warning and `memory index --semantic --plan <slug> --missing` repairs a write that missed the bank.
+`--plan <file|slug>` on a decision or a friction lists it in the plan's `## Decisions and frictions`
+section, which is how a choice taken while the work runs becomes visible on the board;
+`memory close` and `plan sync` keep those lines current. See the
+[memory pattern](./memory#searching-by-meaning) for the settings and the backfill.
 
 ## Plans
 

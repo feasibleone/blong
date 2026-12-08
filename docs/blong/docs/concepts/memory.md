@@ -19,9 +19,11 @@ without a line number that rots.
 Each entry is also pushed into a local **semantic index** as it is written, so the notes can be
 searched by meaning rather than by the words an entry happens to use. That index is derived and
 disposable: the markdown stays the source of truth, an unreachable server never fails a write, and
-`blong-dev memory index --semantic` rebuilds the whole thing. The same bank also holds the published
-documentation pages and the agent skills, each keyed by its path so an edit replaces rather than
-duplicates — a search asks for the entries unless it names another stream.
+`blong-dev memory index --semantic` rebuilds the whole thing — with `--ids`, `--plan <slug>` and
+`--missing` it sends only the entries that were missed, which is how a publish made while the server
+was down is repaired. The same bank also holds the published documentation pages and the agent
+skills, each keyed by its path so an edit replaces rather than duplicates — a search asks for the
+entries unless it names another stream.
 
 A question in `faq.md` is recorded by `memory search` and answered afterwards, and its answer is a
 **lead, not a verdict**: it says what the result set pointed at, and the entry records whether the
