@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.9.0...blong-agent-v0.9.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* finished ticket ([66730cc](https://github.com/feasibleone/blong/commit/66730cc0667708e9f22e07edd0b2a598349578dd))
+
 ## [0.9.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.8.0...blong-agent-v0.9.0) (2026-12-08)
 
 
