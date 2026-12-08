@@ -550,6 +550,54 @@ export default handler(
                     sessionId: params.sessionId,
                     maxSteps: settings.maxSteps,
                 });
+            } catch (error) {
+                /**
+                 * A run that threw is a session that stopped without saying so.
+                 *
+                 * A native engine reports its own end through a promise, and one that never resolves —
+                 * a runtime the SDK stops hearing from — rejects here after the account's timeout. Left
+                 * at that, the row stayed `running` and the ticket went back to the pool when its lease
+                 * lapsed, so one ticket produced a fresh session every ten minutes and the page had
+                 * nothing to show for any of them (`@@T-950`). The end is written instead: the reason is
+                 * an event the page reads, the row is terminal, and the ticket leaves the pool as
+                 * not-planned rather than waiting to be taken again.
+                 */
+                const failure = error as {type?: string; message?: string};
+                if (failure.type !== 'agentStepLimitReached') {
+                    await logEvent('failed', {error: failure.message ?? String(error)}).catch(
+                        () => undefined,
+                    );
+                    await Promise.resolve(
+                        agentSessionEdit(
+                            {
+                                sessionId: params.sessionId,
+                                patch: {
+                                    status: 'failed',
+                                    lastEventAt: new Date().toISOString(),
+                                },
+                            },
+                            $meta,
+                        ),
+                    ).catch(() => undefined);
+                    if (releasable && workerId) {
+                        await Promise.resolve(
+                            agentTicketRelease(
+                                {
+                                    ticketId,
+                                    sessionId: params.sessionId,
+                                    workerId,
+                                    ticketStatus: 'failed',
+                                },
+                                $meta,
+                            ),
+                        ).catch(() => undefined);
+                    }
+                }
+                port.signal?.agentSessionRunFailed?.({
+                    sessionId: params.sessionId,
+                    error: failure.message ?? String(error),
+                });
+                throw error;
             } finally {
                 if (beat) clearInterval(beat);
                 // The same key the turns were driven with, so a close forgets this session's cursor and
