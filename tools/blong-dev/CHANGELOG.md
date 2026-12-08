@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.27.0...blong-dev-v1.28.0) (2026-12-08)
+
+
+### Features
+
+* improve agent session handling ([7fd991c](https://github.com/feasibleone/blong/commit/7fd991cdbeefe8083c1e431b4cc938b45c932254))
+
 ## [1.27.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.26.0...blong-dev-v1.27.0) (2026-12-08)
 
 
