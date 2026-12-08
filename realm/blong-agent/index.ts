@@ -86,13 +86,10 @@ export default server(() => ({
                             sortOrder: 10,
                         },
                     },
-                    // What the pool hands a worker: a plan ticket, tagged as a plan, assigned to the
-                    // login the deployment answers to (`@@D-1079`).
-                    ticket: {
-                        ticketTypeId: 'plan',
-                        tagName: 'plan',
-                        assigneeKey: 'blong-bot',
-                    },
+                    // What the pool hands a worker: a plan ticket, by its tag alone. The type and the
+                    // assignee narrow nothing a tag does not already say, and `plan-host:<host>` is
+                    // what decided whose ticket it is before it was assigned at all (`@@D-1079`).
+                    ticket: {tagName: 'plan'},
                 },
             },
             // The suite definition the `k8s` generator and the operator read. The profile is a monolith
