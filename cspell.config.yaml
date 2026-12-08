@@ -52,6 +52,7 @@ words:
   - behavior
   - behavioral
   - behaviour
+  - Béziers
   - bge
   - binhex
   - Bislama
@@ -63,7 +64,6 @@ words:
   - buildah
   - bullnose
   - BYOK
-  - Béziers
   - cacache
   - cainjector
   - callrc
@@ -159,6 +159,7 @@ words:
   - endregion
   - ENOENT
   - ENOTFOUND
+  - Épée
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -536,6 +537,7 @@ words:
   - undertree
   - ungated
   - ungroup
+  - unhex
   - unifont
   - unindexed
   - unixtime
@@ -588,7 +590,6 @@ words:
   - zoomin
   - zstd
   - Zustand
-  - Épée
   - Активен
   - Бащино
   - биология

@@ -43,6 +43,8 @@ export interface ITicketChangeParams {
         ticketDescription?: string | null;
         ticketTypeId?: string;
         stateId?: string;
+        /** The ticket's own turn budget, or null for the deployment's (`@@D-1134`). */
+        maxTurns?: number | null;
         sprintId?: string | null;
         mirrorId?: string | null;
         /** The tags as one string — the chips field's view of them (`@@T-892`). */
@@ -54,6 +56,8 @@ export interface ITicketChangeParams {
         ticketDescription?: string | null;
         ticketTypeId?: string;
         stateId?: string;
+        /** The ticket's own turn budget, or null for the deployment's (`@@D-1134`). */
+        maxTurns?: number | null;
         sprintId?: string | null;
         mirrorId?: string | null;
         tagText?: string | null;
@@ -80,6 +84,7 @@ const PATCH_FIELDS = [
     'ticketDescription',
     'ticketTypeId',
     'stateId',
+    'maxTurns',
     'sprintId',
     'mirrorId',
 ] as const;

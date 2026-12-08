@@ -103,6 +103,14 @@ export default schema(async ({lib: {type}}) => ({
             ticketTypeId: type.stringNotNull({maxLength: 40}),
             workflowId: type.stringNotNull({maxLength: 40}),
             stateId: type.stringNotNull({maxLength: 40}),
+            /**
+             * The turns a session working this ticket may spend before a person is asked (`@@D-1134`).
+             *
+             * Null takes the deployment's budget; a number here is the ticket's own, which is what
+             * makes a limit testable without changing the deployment — a scenario sets ten and the
+             * session opened on it is the one that reaches its ceiling.
+             */
+            maxTurns: type.integerNull(),
             // Null is the backlog — a ticket that is not on any sprint's board.
             sprintId: type.stringNull({maxLength: 40}),
             authorResourceId: type.uidNull(),

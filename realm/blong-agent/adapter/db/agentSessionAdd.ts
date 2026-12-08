@@ -32,6 +32,8 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             /** `local` or `remote`: who owns the path (`@@D-978`). */
             workspaceKind?: string | null;
             baseCommit?: string;
+            /** The ceiling the ticket asked for, when it carries one of its own (`@@D-1134`). */
+            turnLimit?: number;
         },
         _$meta: IMeta,
     ): Promise<{session: Record<string, unknown>}> {
@@ -56,6 +58,7 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             workspaceKind: params.workspaceKind ?? null,
             baseCommit: params.baseCommit ?? null,
             turnCount: 0,
+            turnLimit: params.turnLimit ?? null,
             lastActivityAt: now,
             lastEventAt: now,
             createdAt: now,

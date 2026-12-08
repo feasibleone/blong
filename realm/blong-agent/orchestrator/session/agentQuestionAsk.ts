@@ -27,8 +27,7 @@ export interface IAgentQuestionAskParams {
     /** The conversation the question is asked in, when the ticket named one. */
     platform?: string;
     account?: string;
-    conversationId?: string;
-    /** The tool call this question belongs to, so a resume can answer it. */
+    conversationId?: string; /** The tool call this question belongs to, so a resume can answer it. */
     toolCallId?: string;
     timeoutMs?: number;
 }
@@ -69,6 +68,9 @@ export default handler(
         handler: {
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentCheckpointAdd': agentCheckpointAdd,
+            'db/agentEventFind': agentEventFind,
+            'db/agentEventAdd': agentEventAdd,
+            agentTelemetryInsert,
         },
         lib: {questionParts: questionPartsLib},
         errors: {errorAgentSessionNotFound},
@@ -81,6 +83,8 @@ export default handler(
             answerText?: string;
             senderName?: string;
             suspended?: boolean;
+            /** The question could not be delivered, so the session waits to be prompted. */
+            undelivered?: boolean;
         }> {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
@@ -110,23 +114,87 @@ export default handler(
             // sentence is what the controls belong to and the whole question goes above them
             // (`@@D-864`).
             const parts = questionPartsLib(params.question) as ReturnType<typeof questionParts>;
-            const asked = timed(
-                port.dispatch(
-                    {
-                        platform: params.platform ?? 'slack',
-                        account: params.account,
-                        conversationId: params.conversationId ?? params.ticketId,
-                        text: parts.text,
-                        ...(parts.detail && {detail: parts.detail}),
-                        kind: params.options?.length ? 'choice' : 'text',
-                        options: params.options?.map(value => ({value, label: value})),
-                        promptId,
-                        timeoutMs,
-                    },
-                    {...$meta, method: settings.questionMethod, mtid: 'request'},
-                ),
+            const fallback = settings.questionFallback;
+            /**
+             * Where this question goes: the ticket's own conversation, else the one kept for questions.
+             *
+             * A ticket created outside `plan init` names no channel, and its id is not a conversation
+             * the chat app can post in — sending it as one is what Slack refused (`@@F-934`). The
+             * deployment's `#blong-ask` is the channel for a question that belongs to no plan
+             * (`@@D-823`), so the ask lands there instead of nowhere. The ticket id stays the last
+             * resort because a deployment whose question method ignores the conversation is answered
+             * without one.
+             */
+            const conversationId =
+                params.conversationId ?? fallback?.conversationId ?? params.ticketId;
+            const asked = await timed(
+                port
+                    .dispatch(
+                        {
+                            platform: params.platform ?? fallback?.platform ?? 'slack',
+                            account: params.account ?? fallback?.account,
+                            conversationId,
+                            text: parts.text,
+                            ...(parts.detail && {detail: parts.detail}),
+                            kind: params.options?.length ? 'choice' : 'text',
+                            options: params.options?.map(value => ({value, label: value})),
+                            promptId,
+                            timeoutMs,
+                        },
+                        {...$meta, method: settings.questionMethod, mtid: 'request'},
+                    )
+                    /**
+                     * A question the platform refuses is written where the session can be read.
+                     *
+                     * `chat.prompt.ask` answers `slack.refused` when the app was never in the
+                     * conversation, and thrown from here that refusal took the whole worker down
+                     * (`@@F-934`). So a failed ask becomes the other kind of wait: the question goes
+                     * into the session's own transcript as the last thing it said, and the answer is
+                     * the next prompt (`@@T-956`).
+                     */
+                    .catch(async (error: unknown) => {
+                        const events = (await agentEventFind(
+                            {sessionId: params.sessionId, limit: 500},
+                            $meta,
+                        )) as {events: Array<Record<string, unknown>>};
+                        await agentEventAdd(
+                            {
+                                eventId: randomUUID(),
+                                sessionId: params.sessionId,
+                                sequence: (events.events ?? []).length + 1,
+                                kind: 'step',
+                                payloadJSON: JSON.stringify({text: params.question}).slice(0, 8000),
+                            },
+                            $meta,
+                        );
+                        await Promise.resolve(
+                            agentTelemetryInsert(
+                                {
+                                    sessionId: params.sessionId,
+                                    events: [
+                                        {
+                                            sessionId: params.sessionId,
+                                            seq: 0,
+                                            kind: 'message',
+                                            payload: {text: params.question},
+                                            at: Date.now(),
+                                        },
+                                    ],
+                                },
+                                $meta,
+                            ),
+                        ).catch(() => undefined);
+                        port.log?.warn?.({
+                            message: 'the question could not be asked and is in the transcript',
+                            sessionId: params.sessionId,
+                            conversationId,
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                        return 'undelivered' as const;
+                    }),
                 timeoutMs,
             );
+            if (asked === 'undelivered') return {promptId, suspended: true, undelivered: true};
             const answer = await asked;
             if (answer === 'timeout') return {promptId, suspended: true};
             const picked = answerOf(answer);

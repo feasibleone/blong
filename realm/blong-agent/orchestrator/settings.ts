@@ -44,15 +44,19 @@ export interface IAgentDispatchSettings {
         tagName?: string;
         assigneeKey?: string;
         /**
-         * What a session started from a ticket is told, with `{ticketId}`, `{ticketTitle}` and
-         * `{ticketUrl}` filled in.
+         * What a session started from a ticket is told, with `{ticketId}`, `{ticketTitle}`,
+         * `{ticketUrl}` and `{ticketDescription}` filled in.
          *
          * The sentences that name `blong-dev plan claim` and the blong-plan skill belong to the
          * harness that deploys this realm, not to the realm — which is what lets the same skill serve
          * a harness with no agent realm at all (`@@D-1112`). Empty falls back to the ticket's
          * description.
+         *
+         * A map is keyed by `ticketTypeId` with `default` for the rest, because a plan and a small
+         * task are not told the same thing: a plan's prompt points at the issue, a task's carries the
+         * text, and one prompt with the description in it made every plan repeat itself.
          */
-        prompt?: string;
+        prompt?: string | Record<string, string>;
         /**
          * The tag that says a ticket is waiting for its host (`@@D-1116`).
          *
@@ -63,6 +67,15 @@ export interface IAgentDispatchSettings {
     };
     /** How long a question waits before the session is suspended instead. */
     questionTimeoutMs?: number;
+    /**
+     * Where a question goes when the ticket names no conversation (`@@D-823`).
+     *
+     * The channel kept for ad-hoc questions — `#blong-ask` — because a ticket created outside
+     * `plan init` has no channel of its own and its id is not a conversation the chat app can post
+     * in. With neither, the question is written into the session's transcript and the session waits
+     * to be prompted (`@@T-956`).
+     */
+    questionFallback?: {platform?: string; account?: string; conversationId?: string};
     /**
      * Whether a session may run commands.
      *
@@ -183,6 +196,11 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
         queuedTag: config?.ticket?.queuedTag ?? 'queued',
     },
     questionTimeoutMs: config?.questionTimeoutMs ?? 1_800_000,
+    questionFallback: {
+        platform: config?.questionFallback?.platform ?? 'slack',
+        account: config?.questionFallback?.account,
+        conversationId: config?.questionFallback?.conversationId,
+    },
     shellEnabled: config?.shellEnabled ?? true,
     maxSteps: config?.maxSteps ?? 40,
     maxToolCalls: config?.maxToolCalls ?? 12,
@@ -211,3 +229,15 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
  * picked up: the tag is how a reader — and the next claim — sees that the silence has a reason.
  */
 export const AGENT_ASK_TAG = 'ask';
+
+/**
+ * The tag a ticket carries while its session waits for a prompt (`@@T-956`).
+ *
+ * A question that cannot be delivered — no conversation, so nobody to ask — is written into the
+ * session's own transcript instead, and the session ends there: the next prompt is both the answer
+ * and the continuation. A different word says which of the two waits a reader is looking at.
+ */
+export const AGENT_PROMPT_TAG = 'prompt';
+
+/** The two marks a wait leaves on its ticket, whichever of them the suspension chose. */
+export const AGENT_WAIT_TAGS = [AGENT_ASK_TAG, AGENT_PROMPT_TAG];

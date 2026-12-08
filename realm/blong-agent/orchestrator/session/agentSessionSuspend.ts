@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_ASK_TAG} from '../settings.ts';
+import {AGENT_ASK_TAG, AGENT_WAIT_TAGS} from '../settings.ts';
 
 /**
  * `agent.session.suspend` — the session stops waiting and says why.
@@ -17,6 +17,11 @@ export interface IAgentSessionSuspendParams {
     /** The question that was left unanswered, when that is the reason. */
     promptId?: string;
     reason?: 'question' | 'shutdown' | 'timeout';
+    /**
+     * The mark the wait leaves on the ticket: `ask` when a question went out, `prompt` when it could
+     * not be delivered and the session waits to be prompted instead (`@@T-956`).
+     */
+    tag?: string;
 }
 
 export default handler(
@@ -72,12 +77,13 @@ export default handler(
                 const tagNames = (read.tag ?? [])
                     .map(row => String(row.tagName ?? ''))
                     .filter(Boolean);
-                if (!tagNames.includes(AGENT_ASK_TAG))
+                // One wait replaces the other: a session cannot be both asked and waiting to be
+                // prompted, and a leftover word from an earlier suspension would say it was.
+                const tag = params.tag ?? AGENT_ASK_TAG;
+                const kept = tagNames.filter(name => !AGENT_WAIT_TAGS.includes(name));
+                if (!kept.includes(tag) && !tagNames.includes(tag))
                     await taskTicketEdit(
-                        {
-                            ticketId,
-                            tag: [...tagNames, AGENT_ASK_TAG].map(tagName => ({tagName})),
-                        },
+                        {ticketId, tag: [...kept, tag].map(tagName => ({tagName}))},
                         $meta,
                     );
             }

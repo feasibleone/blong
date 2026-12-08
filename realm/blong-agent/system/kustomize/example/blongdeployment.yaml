@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: dfb66f672695eac5
+    blong.feasible.one/spec-hash: 8bf4bad990657080
   name: blong-agent
   namespace: blong-agent
 spec:
@@ -17,6 +17,11 @@ spec:
       ports:
         - name: mysql
           port: 3306
+    kafka:
+      externalName: kafka.blong-integration.svc.cluster.local
+      ports:
+        - name: kafka
+          port: 29092
   frameworkImage: docker.io/library/blong-gogo
   ingresses:
     chatSlack:

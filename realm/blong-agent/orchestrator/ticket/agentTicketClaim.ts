@@ -2,7 +2,12 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {
+    AGENT_ASK_TAG,
+    AGENT_PROMPT_TAG,
+    agentSettings,
+    type IAgentDispatchPort,
+} from '../settings.ts';
 
 /**
  * `agent.ticket.claim` — take one ticket and open the session beside it.
@@ -40,6 +45,7 @@ export default handler(
             workspaceRepoPrepare,
             workspaceRepoRollback,
             'db/agentSessionAdd': agentSessionAdd,
+            'db/agentSessionEdit': agentSessionEdit,
             'db/agentSessionFind': agentSessionFind,
             agentQuestionAsk,
             agentSessionSuspend,
@@ -84,6 +90,17 @@ export default handler(
                 conversationId: ticket.conversationId ? String(ticket.conversationId) : undefined,
             };
             /**
+             * Whether a person can be reached about this ticket at all.
+             *
+             * A question travels `chat.prompt.ask`, which needs a conversation. A ticket that names
+             * none — a hand-made one, or a mirror row whose channel was never recorded — would have
+             * its ticket id sent as a conversation, and the platform answers `the conversation is
+             * not one the app can see`. Asking anyway is how the deployed worker died: the refusal
+             * came back as an exception out of the tick. So the question is only asked where somebody
+             * can answer it, and the claim takes the answer it would have preferred, saying so.
+             */
+
+            /**
              * What this ticket already tried before the pool handed it over (`@@D-1133`).
              *
              * Six sessions of one ticket in an hour is what a pool does when a run ends without saying
@@ -110,23 +127,67 @@ export default handler(
                     (previousStatus === 'running' &&
                         (Number.isNaN(touchedAt) || Date.now() - touchedAt >= settings.busyTtlMs));
                 if (previousId && abandoned) {
-                    const asked = (await agentQuestionAsk(
-                        {
-                            sessionId: previousId,
+                    /**
+                     * A question nobody can receive must not cost the host anything.
+                     *
+                     * The ask travels the deployment's question method, and that method can refuse:
+                     * Slack answers `the conversation is not one the app can see` when the bot was
+                     * never invited to the ticket's channel. Thrown from here it took the whole worker
+                     * down — and even guarded it would leave the ticket leased to a host that can
+                     * never finish it. So an undeliverable question hands the ticket back, says why in
+                     * the log, and the next pass is another host's chance.
+                     */
+                    let asked: {
+                        promptId: string;
+                        answerText?: string;
+                        suspended?: boolean;
+                        undelivered?: boolean;
+                    };
+                    try {
+                        asked = (await agentQuestionAsk(
+                            {
+                                sessionId: previousId,
+                                ticketId,
+                                question:
+                                    `The last session of this ticket ended as ${previousStatus}. ` +
+                                    'Continue it from where it stopped, or start a new one?',
+                                options: ['resume', 'restart'],
+                                ...channel,
+                            },
+                            $meta,
+                        )) as {
+                            promptId: string;
+                            answerText?: string;
+                            suspended?: boolean;
+                            undelivered?: boolean;
+                        };
+                    } catch (error) {
+                        port.log?.warn?.({
+                            message: 'a question about the last session could not be asked',
                             ticketId,
-                            question:
-                                `The last session of this ticket ended as ${previousStatus}. ` +
-                                'Continue it from where it stopped, or start a new one?',
-                            options: ['resume', 'restart'],
-                            ...channel,
-                        },
-                        $meta,
-                    )) as {promptId: string; answerText?: string; suspended?: boolean};
+                            sessionId: previousId,
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                        await Promise.resolve(
+                            taskTicketRelease(
+                                {ticketId, workerId: params.workerId, ticketStatus: 'todo'},
+                                $meta,
+                            ),
+                        ).catch(() => undefined);
+                        return {};
+                    }
                     if (asked.suspended) {
-                        // The question is out and nobody answered yet: the session parks with the
-                        // pending checkpoint, and the answer resumes it like any other (`@@D-1133`).
+                        // The question is out — in the ticket's channel, or in the transcript when the
+                        // ticket names none — and the session parks on it: the answer resumes it like
+                        // any other, and the mark says which kind of wait this is (`@@D-1133`
+                        // `@@T-956`).
                         await agentSessionSuspend(
-                            {sessionId: previousId, promptId: asked.promptId, reason: 'question'},
+                            {
+                                sessionId: previousId,
+                                promptId: asked.promptId,
+                                reason: 'question',
+                                tag: asked.undelivered ? AGENT_PROMPT_TAG : AGENT_ASK_TAG,
+                            },
                             $meta,
                         );
                         return {ticket};
@@ -147,18 +208,22 @@ export default handler(
                   })
                 : undefined;
             const remoteRoot = checked?.workspaceRoot;
-            const prepared = remoteRoot
+            /** What the claim knows about the directory before the run, whichever kind it is. */
+            type PreparedWorkspace = {
+                workspacePath: string;
+                baseCommit?: string;
+                branch?: string;
+                changes?: string[];
+                templateBranch?: string;
+            };
+            const prepared: PreparedWorkspace = remoteRoot
                 ? // The runtime host owns this directory and the runtime refuses a session in one that
                   // does not exist, so the folder the deployment keeps for the host is the workspace
-                  // itself; the agent clones and pulls into it (`@@D-978`).
+                  // itself; the agent clones and pulls into it (`@@D-978`). It is not surveyed here:
+                  // the directory belongs to the runtime host and this process cannot read it, so the
+                  // reading is a hook the runtime runs and the question is the session's (`@@T-956`).
                   {workspacePath: remoteRoot.replace(/\/+$/, '')}
-                : ((await workspaceRepoPrepare({ticketId}, $meta)) as {
-                      workspacePath: string;
-                      baseCommit?: string;
-                      branch?: string;
-                      changes?: string[];
-                      templateBranch?: string;
-                  });
+                : ((await workspaceRepoPrepare({ticketId}, $meta)) as PreparedWorkspace);
             const source = workspaceSourceOf(ticket);
             if (source && source !== prepared.workspacePath) {
                 // Hand it back before refusing: a ticket this host will not run has to be free for the
@@ -185,6 +250,10 @@ export default handler(
                     workspacePath: prepared.workspacePath,
                     workspaceKind: remoteRoot ? 'remote' : 'local',
                     baseCommit: prepared.baseCommit,
+                    // The ticket's own budget becomes the session's ceiling, so a limit is a property
+                    // of the work rather than of the deployment that happens to run it (`@@D-1134`).
+                    ...(ticket.maxTurns !== undefined &&
+                        ticket.maxTurns !== null && {turnLimit: Number(ticket.maxTurns)}),
                 },
                 $meta,
             )) as {session: Record<string, unknown>};
@@ -214,22 +283,62 @@ export default handler(
                 ]
                     .filter(part => part !== '')
                     .join(', ');
-                const asked = (await agentQuestionAsk(
-                    {
-                        sessionId,
+                let asked: {
+                    promptId: string;
+                    answerText?: string;
+                    suspended?: boolean;
+                    undelivered?: boolean;
+                };
+                try {
+                    asked = (await agentQuestionAsk(
+                        {
+                            sessionId,
+                            ticketId,
+                            question:
+                                `The workspace for this ticket is not clean (${what}). ` +
+                                'Discard that work and start from the last known state, or continue on top of it?',
+                            options: ['discard', 'continue'],
+                            ...channel,
+                        },
+                        $meta,
+                    )) as {
+                        promptId: string;
+                        answerText?: string;
+                        suspended?: boolean;
+                        undelivered?: boolean;
+                    };
+                } catch (error) {
+                    // The same rule as the question above: a channel that refuses the ask gives the
+                    // ticket back, and the session this claim opened settles rather than waiting for
+                    // an answer nobody was asked for.
+                    port.log?.warn?.({
+                        message: 'a question about the workspace could not be asked',
                         ticketId,
-                        question:
-                            `The workspace for this ticket is not clean (${what}). ` +
-                            'Discard that work and start from the last known state, or continue on top of it?',
-                        options: ['discard', 'continue'],
-                        ...channel,
-                    },
-                    $meta,
-                )) as {promptId: string; answerText?: string; suspended?: boolean};
+                        sessionId,
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                    await Promise.resolve(
+                        agentSessionEdit({sessionId, patch: {status: 'failed'}}, $meta),
+                    ).catch(() => undefined);
+                    await Promise.resolve(
+                        taskTicketRelease(
+                            {ticketId, workerId: params.workerId, ticketStatus: 'todo'},
+                            $meta,
+                        ),
+                    ).catch(() => undefined);
+                    return {};
+                }
                 if (asked.suspended) {
-                    // Nobody answered: the session parks with the question, and the answer resumes it.
+                    // Nobody answered yet: the session parks with the question, and the answer
+                    // resumes it — asked in the channel, or written into the transcript when the
+                    // ticket has none (`@@T-956`).
                     await agentSessionSuspend(
-                        {sessionId, promptId: asked.promptId, reason: 'question'},
+                        {
+                            sessionId,
+                            promptId: asked.promptId,
+                            reason: 'question',
+                            tag: asked.undelivered ? AGENT_PROMPT_TAG : AGENT_ASK_TAG,
+                        },
                         $meta,
                     );
                     return {ticket};

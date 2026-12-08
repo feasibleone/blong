@@ -415,6 +415,23 @@ export default handler(context => {
                         'Only a title',
                         'and a ticket with no description falls back to its title',
                     );
+                    // The map is what keeps a plan's own text out of its prompt: a task carries the
+                    // text, a plan points at the issue, and one prompt for both would have made every
+                    // plan repeat itself (`T-956`).
+                    const byType = {
+                        task: 'The task itself: {ticketDescription}',
+                        default: 'Read {ticketUrl}',
+                    };
+                    assert.equal(
+                        promptOf(byType, {...ticket, ticketTypeId: 'task'}),
+                        `The task itself: ${ticket.ticketDescription}`,
+                        'a task is told its own text',
+                    );
+                    assert.equal(
+                        promptOf(byType, {...ticket, ticketTypeId: 'plan'}),
+                        'Read https://example.com/issues/447',
+                        'a type nobody wrote one for gets the default',
+                    );
                 },
             ]),
     };

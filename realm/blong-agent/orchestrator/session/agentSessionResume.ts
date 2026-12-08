@@ -4,7 +4,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from './agentSessionRun.ts';
 
-import {AGENT_ASK_TAG} from '../settings.ts';
+import {AGENT_WAIT_TAGS} from '../settings.ts';
 
 /**
  * `agent.session.resume` — continue a suspended session with the answer it was waiting for.
@@ -108,9 +108,10 @@ export default handler(
                 const read = (await ticketTicketGet({ticketId}, $meta)) as {
                     tag?: Array<Record<string, unknown>>;
                 };
+                // Either wait's mark comes off: the answer lifts whichever one it was tagged with.
                 const tagNames = (read.tag ?? [])
                     .map(row => String(row.tagName ?? ''))
-                    .filter(name => name !== '' && name !== AGENT_ASK_TAG);
+                    .filter(name => name !== '' && !AGENT_WAIT_TAGS.includes(name));
                 if (tagNames.length !== (read.tag ?? []).length)
                     await taskTicketEdit(
                         {ticketId, tag: tagNames.map(tagName => ({tagName}))},

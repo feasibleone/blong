@@ -92,6 +92,10 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
      * alive past the work, and an in-flight guard means a slow pass delays the next one instead of
      * stacking a second beside it (`@@D-704`). `workerStart: false` is how a test drives the tick by
      * hand, and how a deployment that runs the tick from elsewhere says so.
+     *
+     * A tick the port cannot dispatch is reported once and then left alone: the worker group failing
+     * to load is what that looks like, and an empty pool for an hour is indistinguishable from an idle
+     * host unless the first failure is a line in the log.
      */
     start() {
         super.connect();
@@ -99,10 +103,12 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
         const self = this as unknown as {
             config?: {workerStart?: boolean; tickMs?: number};
             workerTimer?: ReturnType<typeof setInterval>;
+            log?: {warn?: (entry: unknown) => void};
         };
         if (self.config?.workerStart === false) return started;
         if (self.workerTimer) clearInterval(self.workerTimer);
         let inFlight = false;
+        let reported = false;
         const timer = setInterval(() => {
             if (inFlight) return;
             inFlight = true;
@@ -111,9 +117,19 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
                     method: 'agent.worker.tick',
                     mtid: 'request',
                 } as never),
-            ).finally(() => {
-                inFlight = false;
-            });
+            )
+                .catch((error: unknown) => {
+                    if (reported) return;
+                    reported = true;
+                    self.log?.warn?.({
+                        message:
+                            'agent.worker.tick could not be dispatched; the worker is not claiming',
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                })
+                .finally(() => {
+                    inFlight = false;
+                });
         }, self.config?.tickMs ?? 5_000);
         (timer as unknown as {unref?: () => void}).unref?.();
         self.workerTimer = timer;
@@ -159,15 +175,12 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
         const method = `${wake.adapter}.sub.watch`;
         void (async () => {
             try {
-                const source = (await remote.remote(method)(
-                    {channel: wake.channel},
-                    {
-                        method,
-                        mtid: 'request',
-                        stream: true,
-                        abort: controller.signal,
-                    } as never,
-                )) as AsyncIterable<{channel: string; message: string}>;
+                const source = (await remote.remote(method)({channel: wake.channel}, {
+                    method,
+                    mtid: 'request',
+                    stream: true,
+                    abort: controller.signal,
+                } as never)) as AsyncIterable<{channel: string; message: string}>;
                 for await (const entry of source) {
                     // A wake is a nudge: a dispatch that fails is recorded by the port that failed it,
                     // and the next tick picks the work up anyway.

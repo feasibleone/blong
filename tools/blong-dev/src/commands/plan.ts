@@ -845,13 +845,17 @@ async function publishTicket(
         return undefined;
     }
     const ticket = planTicket({server: options.get('server'), target: options.get('target')});
+    // A plan may name its own turn budget, which is what makes a limit testable from the plan rather
+    // than from the deployment (`@@D-1134`). Absent, the session takes the deployment's.
+    const budget = Number(plan.meta.maxTurns);
+    const maxTurns = Number.isFinite(budget) && budget > 0 ? {maxTurns: budget} : {};
     try {
         if (plan.meta.ticketId) {
             // A plan that already has a ticket is edited, the way an existing issue is: the first
             // publication created it, and this one makes it say what the plan says now.
             const edited = await ticket.ticketEdit({
                 ticketId: plan.meta.ticketId,
-                patch: {ticketTitle: title, ticketDescription: body},
+                patch: {ticketTitle: title, ticketDescription: body, ...maxTurns},
             });
             return {
                 url: edited.ticketUrl || plan.meta.ticketUrl || '',
@@ -866,6 +870,7 @@ async function publishTicket(
                 ticketTypeId: 'plan',
                 workflowId: 'plan',
                 mirrorId: 'github',
+                ...maxTurns,
             },
             tag: [{tagName: 'plan'}],
         });

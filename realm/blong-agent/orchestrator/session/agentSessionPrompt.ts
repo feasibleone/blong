@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import {AGENT_WAIT_TAGS, type IAgentDispatchPort} from '../settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**
@@ -29,9 +29,12 @@ export default handler(
         handler: {
             'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
+            'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentEventAdd': agentEventAdd,
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
+            ticketTicketGet,
+            taskTicketEdit,
         },
         errors: {errorAgentSessionNotFound, errorAgentSessionRunning, errorAgentSessionSuspended},
     }) => ({
@@ -47,8 +50,41 @@ export default handler(
             if (!session) throw errorAgentSessionNotFound({sessionId: params.sessionId});
             const status = String(session.status ?? '');
             if (BUSY.has(status)) throw errorAgentSessionRunning({sessionId: params.sessionId});
-            if (status === 'suspended')
-                throw errorAgentSessionSuspended({sessionId: params.sessionId});
+            /**
+             * A parked session is continued by the next prompt (`@@T-956`).
+             *
+             * A question that could not be delivered — no conversation to ask in — is written into
+             * the transcript and the session ends there, waiting. The prompt that follows is both the
+             * continuation and the answer, and the pending checkpoint says which question it answers;
+             * without a pending question there is nothing to continue and the refusal stands.
+             */
+            let answer: {promptId: string; answerText: string; senderName?: string} | undefined;
+            if (status === 'suspended') {
+                const last = (await agentCheckpointLastGet(
+                    {sessionId: params.sessionId},
+                    $meta,
+                )) as {checkpoint?: Record<string, unknown>};
+                const promptId = last.checkpoint?.pendingPromptId
+                    ? String(last.checkpoint.pendingPromptId)
+                    : '';
+                if (!promptId) throw errorAgentSessionSuspended({sessionId: params.sessionId});
+                answer = {promptId, answerText: params.prompt, senderName: 'prompt'};
+                // The wait is over, so the mark that said so comes off (`@@D-1133`).
+                const ticketId = session.ticketId ? String(session.ticketId) : undefined;
+                if (ticketId) {
+                    const read = (await ticketTicketGet({ticketId}, $meta)) as {
+                        tag?: Array<Record<string, unknown>>;
+                    };
+                    const tagNames = (read.tag ?? [])
+                        .map(row => String(row.tagName ?? ''))
+                        .filter(name => name !== '' && !AGENT_WAIT_TAGS.includes(name));
+                    if (tagNames.length !== (read.tag ?? []).length)
+                        await taskTicketEdit(
+                            {ticketId, tag: tagNames.map(tagName => ({tagName}))},
+                            $meta,
+                        );
+                }
+            }
             const workerId = session.workerId ? String(session.workerId) : thisHost();
             await agentSessionEdit(
                 {
@@ -81,7 +117,12 @@ export default handler(
                         );
                     },
                 },
-                {sessionId: params.sessionId, workerId, prompt: params.prompt},
+                {
+                    sessionId: params.sessionId,
+                    workerId,
+                    prompt: params.prompt,
+                    ...(answer && {answer}),
+                },
                 $meta,
                 port,
             );

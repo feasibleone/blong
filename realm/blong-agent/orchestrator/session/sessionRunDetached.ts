@@ -18,7 +18,13 @@ import type {IAgentDispatchPort} from '../settings.ts';
  */
 export interface ISessionRunPorts {
     run: (
-        params: {sessionId: string; workerId: string; prompt: string},
+        params: {
+            sessionId: string;
+            workerId: string;
+            prompt: string;
+            /** The answer a parked question was waiting for, when this run is the continuation. */
+            answer?: {promptId: string; answerText: string; senderName?: string};
+        },
         $meta: IMeta,
     ) => Promise<unknown>;
     edit: (
@@ -40,7 +46,12 @@ export interface ISessionRunPorts {
 
 export function sessionRunDetached(
     ports: ISessionRunPorts,
-    params: {sessionId: string; workerId: string; prompt: string},
+    params: {
+        sessionId: string;
+        workerId: string;
+        prompt: string;
+        answer?: {promptId: string; answerText: string; senderName?: string};
+    },
     $meta: IMeta,
     port: IAgentDispatchPort,
 ): void {

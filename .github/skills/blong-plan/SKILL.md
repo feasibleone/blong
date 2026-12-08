@@ -65,10 +65,15 @@ conversationId: C0CGV5Y70LS
 channelUrl: https://slack.com/app_redirect?channel=C0CGV5Y70LS
 created: 2026-11-11
 approved: 2026-11-11
+maxTurns: 40 # optional: the turns a session working this plan may spend before it asks
 claimed: ms-02 # the host working it; `claim` writes this, `release` drops it
 claimedAt: 2026-11-11
 claimedBy: kalin # the GitHub login, when `gh` can say
 ```
+
+`maxTurns` is the plan's own turn budget: `init` and `sync` write it onto the ticket, and the session
+the claim opens takes its ceiling from there — the deployment's `maxTurns` only applies to a plan that
+names none, which is what lets a small test plan reach a limit without changing the deployment.
 
 `conversationId` is what `chat.prompt.ask` addresses and `channelUrl` is where a person opens the
 channel; both are recorded so the plan answers "where is the conversation" without a lookup. The

@@ -17,6 +17,8 @@ export default validation(
                 ticketTypeId: type.String(),
                 workflowId: type.Optional(type.String()),
                 stateId: type.Optional(type.String()),
+                // The ticket's own turn budget, when it needs one of its own (`@@D-1134`).
+                maxTurns: type.Optional(type.Number()),
                 sprintId: type.Optional(type.String()),
                 mirrorId: type.Optional(type.String()),
                 externalAuthorId: type.Optional(type.String()),

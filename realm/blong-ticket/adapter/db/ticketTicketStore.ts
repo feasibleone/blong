@@ -26,6 +26,8 @@ export interface ITicketStoreParams {
         ticketTypeId: string;
         workflowId?: string;
         stateId?: string;
+        /** The turns a session on this ticket may spend, when the ticket sets its own (`@@D-1134`). */
+        maxTurns?: number;
         sprintId?: string;
         mirrorId?: string;
         externalAuthorId?: string;
@@ -90,6 +92,7 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                 ticketTypeId: ticket.ticketTypeId,
                 workflowId,
                 stateId,
+                maxTurns: ticket.maxTurns ?? null,
                 sprintId: ticket.sprintId ?? null,
                 mirrorId,
                 authorResourceId,

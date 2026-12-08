@@ -38,20 +38,39 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 const BUSY_STATUSES = new Set(['running', 'awaiting']);
 
 /**
- * The prompt a session starts with.
+ * The prompt a session starts with, written per kind of ticket.
  *
- * A deployment writes it (`ticket.prompt`) with the three placeholders a model needs to find the
- * ticket, because the sentences that tell it to run `blong-dev plan claim` belong to the harness
- * that deploys the realm, not to the realm (`@@D-1112`). A deployment that writes none gets the
- * ticket's description, which is what this always passed.
+ * A deployment writes it (`ticket.prompt`) with the placeholders a model needs to find the ticket,
+ * because the sentences that tell it to run `blong-dev plan claim` belong to the harness that
+ * deploys the realm, not to the realm (`@@D-1112`). A deployment that writes none gets the ticket's
+ * description, which is what this always passed.
+ *
+ * The map is keyed by `ticketTypeId`, with `default` for a type nobody wrote one for, because the
+ * prompts are not interchangeable: a plan is a document the model fetches and works through, while a
+ * task is the instruction itself. Putting a plan's text in the prompt doubles every token the plan
+ * already costs when it is read, which is what a single prompt with `{ticketDescription}` did to a
+ * twenty-five kilobyte plan.
+ *
+ * `{ticketDescription}` is the ticket's own text, and it is the placeholder a prompt for a small
+ * ticket wants; a prompt for a plan leaves it out.
  */
-export const promptOf = (template: string | undefined, ticket: Record<string, unknown>): string => {
+export const promptOf = (
+    template: string | Record<string, string> | undefined,
+    ticket: Record<string, unknown>,
+): string => {
     const description = String(ticket.ticketDescription ?? ticket.ticketTitle ?? '');
-    if (template === undefined || template.trim() === '') return description;
-    return template
+    const chosen =
+        template === undefined
+            ? undefined
+            : typeof template === 'string'
+              ? template
+              : (template[String(ticket.ticketTypeId ?? '')] ?? template.default);
+    if (chosen === undefined || chosen.trim() === '') return description;
+    return chosen
         .replace(/\{ticketId\}/g, String(ticket.ticketId ?? ''))
         .replace(/\{ticketTitle\}/g, String(ticket.ticketTitle ?? ''))
-        .replace(/\{ticketUrl\}/g, String(ticket.externalUrl ?? ''));
+        .replace(/\{ticketUrl\}/g, String(ticket.externalUrl ?? ''))
+        .replace(/\{ticketDescription\}/g, description);
 };
 
 export default handler(

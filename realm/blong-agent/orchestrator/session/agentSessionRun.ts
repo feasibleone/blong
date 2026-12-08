@@ -5,7 +5,12 @@ import type {IAgentSessionResult, IAgentStepResult} from '@feasibleone/blong/typ
 import {decide} from '@feasibleone/lukaot';
 
 import vocabulary from '../../lukaot/signal.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {
+    AGENT_ASK_TAG,
+    AGENT_PROMPT_TAG,
+    agentSettings,
+    type IAgentDispatchPort,
+} from '../settings.ts';
 import {agentHistory, agentToolDefinitions} from '../tools.ts';
 
 /**
@@ -76,6 +81,7 @@ export default handler(
         handler: {
             'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
+            'db/agentSessionMetricGet': agentSessionMetricGet,
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentCheckpointAdd': agentCheckpointAdd,
             'db/agentEventAdd': agentEventAdd,
@@ -174,13 +180,29 @@ export default handler(
              * at. An unanswered question parks the session with a pending checkpoint, so a person who
              * answers an hour later continues the same work rather than starting it again.
              */
-            // A deployment that sets `maxTurns: 0` switches the gate off, including for a session whose
-            // ceiling an earlier question had already raised.
-            const budget =
-                settings.maxTurns > 0
-                    ? Number(session.turnLimit ?? 0) || settings.maxTurns
-                    : 0;
-            const spent = Number(session.turnCount ?? 0);
+            // The session's own ceiling first — a ticket that carries a budget of its own gets it,
+            // whether or not the deployment sets one — and the deployment's when the ticket named
+            // none. There, `0` still means the deployment runs without a limit.
+            const ceiling = Number(session.turnLimit ?? 0);
+            const budget = ceiling > 0 ? ceiling : Math.max(Number(settings.maxTurns ?? 0), 0);
+            /**
+             * What the session has spent, from the metric where a turn is counted.
+             *
+             * The session row's `turnCount` is written once, at insert, and never moves — the feed's
+             * projection is what counts turns while the run goes (`@@D-1054`). Reading the row alone
+             * answered zero for every session, which made the ceiling unreachable however low it was
+             * set.
+             */
+            const projected =
+                budget > 0
+                    ? ((await agentSessionMetricGet({sessionId: params.sessionId}, $meta)) as {
+                          metric?: {turnCount?: number};
+                      })
+                    : undefined;
+            const spent = Math.max(
+                Number(session.turnCount ?? 0),
+                Number(projected?.metric?.turnCount ?? 0),
+            );
             const gated =
                 !params.skipTurnLimit &&
                 mode === 'native' &&
@@ -199,7 +221,12 @@ export default handler(
                         ...params.channel,
                     },
                     $meta,
-                )) as {promptId: string; answerText?: string; suspended?: boolean};
+                )) as {
+                    promptId: string;
+                    answerText?: string;
+                    suspended?: boolean;
+                    undelivered?: boolean;
+                };
                 if (
                     asked.suspended ||
                     !/^\s*(continue|yes|y)\b/i.test(String(asked.answerText ?? ''))
@@ -209,6 +236,7 @@ export default handler(
                             sessionId: params.sessionId,
                             promptId: asked.promptId,
                             reason: 'question',
+                            tag: asked.undelivered ? AGENT_PROMPT_TAG : AGENT_ASK_TAG,
                         },
                         $meta,
                     )) as {promptId?: string};

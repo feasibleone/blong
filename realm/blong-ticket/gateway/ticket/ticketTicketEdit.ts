@@ -28,6 +28,8 @@ export default validation(
                 ticketDescription: type.Optional(nullable()),
                 ticketTypeId: type.Optional(type.String()),
                 stateId: type.Optional(type.String()),
+                // The ticket's own turn budget; null takes the deployment's (`@@D-1134`).
+                maxTurns: type.Optional(type.Union([type.Number(), type.Null()])),
                 sprintId: type.Optional(nullable()),
                 mirrorId: type.Optional(nullable()),
                 // The chips field's view of the tags; replacing the text replaces the rows.
@@ -39,6 +41,8 @@ export default validation(
                 ticketDescription: type.Optional(nullable()),
                 ticketTypeId: type.Optional(type.String()),
                 stateId: type.Optional(type.String()),
+                // The ticket's own turn budget; null takes the deployment's (`@@D-1134`).
+                maxTurns: type.Optional(type.Union([type.Number(), type.Null()])),
                 sprintId: type.Optional(nullable()),
                 mirrorId: type.Optional(nullable()),
                 tagText: type.Optional(nullable()),
