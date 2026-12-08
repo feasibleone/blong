@@ -7,7 +7,7 @@ import {decide} from '@feasibleone/lukaot';
 import vocabulary from '../../lukaot/signal.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
-import {inPeakWindow} from './peakWindow.ts';
+import {inPeakWindow} from '../peakWindow.ts';
 
 /**
  * `agent.worker.tick` — one pass: the inbox, then a claim.
