@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.63.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.62.0...blong-gogo-v1.63.0) (2026-12-08)
+
+
+### Features
+
+* improve agent session handling ([3a3bf8b](https://github.com/feasibleone/blong/commit/3a3bf8b3514749c503d995f5b667cb387a615f5d))
+
 ## [1.62.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.61.0...blong-gogo-v1.62.0) (2026-12-06)
 
 

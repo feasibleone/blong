@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.26.0...blong-dev-v1.27.0) (2026-12-08)
+
+
+### Features
+
+* repair the semantic index per entry, not per file ([2c523fd](https://github.com/feasibleone/blong/commit/2c523fd3e2babd8fc64db46f02e0bf0190902769))
+
 ## [1.26.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.25.2...blong-dev-v1.26.0) (2026-12-06)
 
 

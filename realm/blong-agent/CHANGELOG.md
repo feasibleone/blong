@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.7.0...blong-agent-v0.8.0) (2026-12-08)
+
+
+### Features
+
+* improve agent session handling ([3a3bf8b](https://github.com/feasibleone/blong/commit/3a3bf8b3514749c503d995f5b667cb387a615f5d))
+
+
+### Bug Fixes
+
+* give the agent suite the broker name its client is told to use ([edce70f](https://github.com/feasibleone/blong/commit/edce70f2e37a259e2c2b61f7cb1967e904f5da34))
+* hand a worker the plan tag alone ([cf9ebad](https://github.com/feasibleone/blong/commit/cf9ebad0995bd108c3e56d73c63dcbfe4a360b46))
+* keep peakWindow out of the worker handler group ([b837b8a](https://github.com/feasibleone/blong/commit/b837b8aba4f26de54126e13aa455927e962673f5))
+* record a run that threw as a failed session, and take its ticket out of the pool ([9b08c86](https://github.com/feasibleone/blong/commit/9b08c868b07ffa9eeae714ae5c05e2c64d30cbc4))
+
 ## [0.7.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.6.3...blong-agent-v0.7.0) (2026-12-06)
 
 
