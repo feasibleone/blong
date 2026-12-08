@@ -214,9 +214,10 @@ export default handler(
                     {
                         sessionId: params.sessionId,
                         ticketId: workspaceKey,
+                        // The question is the first sentence, because that is the card's title.
                         question:
-                            `This session has used ${spent} of the ${budget} turns it was given. ` +
-                            'Should it carry on with the ticket?',
+                            'Should this session carry on with the ticket? ' +
+                            `It has used ${spent} of the ${budget} turns it was given.`,
                         options: ['continue', 'stop'],
                         ...params.channel,
                     },

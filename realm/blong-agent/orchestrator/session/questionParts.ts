@@ -17,7 +17,10 @@ const SENTENCE_END = /[.?!](?=\s|$)/;
  */
 export const questionParts = (question: string): {text: string; detail?: string} => {
     const trimmed = question.trim();
-    if (trimmed.length <= CARD_TITLE) return {text: trimmed};
+    // The first sentence is the title *whenever there is a second one*, not only when the whole
+    // question is too long for the block: a platform shows its card far shorter than the block limit
+    // suggests — Slack cut a hundred-character title at sixty — so a two-sentence question whose
+    // first sentence is the statement arrived as a statement and a half (`@@F-935`).
     const first = SENTENCE_END.exec(trimmed);
     const sentence = first ? trimmed.slice(0, first.index + 1) : trimmed;
     // A first sentence longer than the card is cut on a word boundary, because a word cut in half
@@ -26,7 +29,7 @@ export const questionParts = (question: string): {text: string; detail?: string}
         sentence.length <= CARD_TITLE
             ? sentence
             : `${sentence.slice(0, CARD_TITLE - 1).replace(/\s+\S*$/, '')}…`;
-    return {text, detail: trimmed};
+    return trimmed === text ? {text} : {text, detail: trimmed};
 };
 
 export default library(() => ({questionParts}));

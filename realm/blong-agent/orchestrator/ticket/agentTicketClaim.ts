@@ -148,10 +148,16 @@ export default handler(
                             {
                                 sessionId: previousId,
                                 ticketId,
+                                // The question leads, because the card's title is the first
+                                // sentence and a statement there reads as a question nobody can
+                                // answer (`@@F-935`). The third answer exists because the truth is
+                                // often that the work is over: a session left `running` by a process
+                                // that died long ago is not work anybody wants continued (`@@F-936`).
                                 question:
-                                    `The last session of this ticket ended as ${previousStatus}. ` +
-                                    'Continue it from where it stopped, or start a new one?',
-                                options: ['resume', 'restart'],
+                                    'Continue the last session of this ticket? ' +
+                                    `It ended as ${previousStatus} — resume it, start a new one, ` +
+                                    'or close the ticket if the work is already done.',
+                                options: ['resume', 'restart', 'close'],
                                 ...channel,
                             },
                             $meta,
@@ -192,9 +198,25 @@ export default handler(
                         );
                         return {ticket};
                     }
-                    const restart = /restart|discard|new|fresh/i.test(
-                        String(asked.answerText ?? ''),
-                    );
+                    const answer = String(asked.answerText ?? '');
+                    if (/close|done|finish|drop|nothing/i.test(answer)) {
+                        // The work is over: the row that never reported an end is settled and the
+                        // ticket is closed, which is what a person saying so means (`@@F-936`).
+                        await Promise.resolve(
+                            agentSessionEdit(
+                                {sessionId: previousId, patch: {status: 'done'}},
+                                $meta,
+                            ),
+                        ).catch(() => undefined);
+                        await Promise.resolve(
+                            taskTicketRelease(
+                                {ticketId, workerId: params.workerId, ticketStatus: 'done'},
+                                $meta,
+                            ),
+                        ).catch(() => undefined);
+                        return {};
+                    }
+                    const restart = /restart|discard|new|fresh/i.test(answer);
                     if (!restart) return {ticket, session: previous, resume: true};
                 }
             }
@@ -295,8 +317,9 @@ export default handler(
                             sessionId,
                             ticketId,
                             question:
-                                `The workspace for this ticket is not clean (${what}). ` +
-                                'Discard that work and start from the last known state, or continue on top of it?',
+                                'Use this workspace as it stands? ' +
+                                `It is not clean (${what}) — discard that work and start from the ` +
+                                'last known state, or continue on top of it.',
                             options: ['discard', 'continue'],
                             ...channel,
                         },

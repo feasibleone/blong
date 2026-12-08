@@ -58,7 +58,16 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                                 .orWhere('leaseExpiresAt', '<=', nowSql),
                         ),
                 )
-                .orWhere('leaseExpiresAt', '<=', nowSql);
+                // A lease that ran out returns the ticket to the pool only from a state that means
+                // the work is still open. Without that condition the bare `orWhere` made *every*
+                // expired ticket a candidate whatever state it was in, so a ticket a person had
+                // finished — moved to review, or closed — was handed to a worker again and asked
+                // about, which is a question nobody wants (`@@F-936`).
+                .orWhere(inner =>
+                    inner
+                        .whereIn('stateId', ['todo', 'inProgress'])
+                        .andWhere('leaseExpiresAt', '<=', nowSql),
+                );
         });
         if (params.ticketTypeId) candidatesQuery.where('ticketTypeId', params.ticketTypeId);
         if (params.tagName) {

@@ -17,6 +17,18 @@ test('a question a card can hold is sent as it is', t => {
     t.end();
 });
 
+test('a short question that states a fact first keeps the fact out of the title', t => {
+    // The shape a claim's question had when a platform showed "…ended as running. Continue it from
+    // w…": a hundred characters, so no block limit applied, and the statement was the title.
+    const parts = questionParts(
+        'Continue the last session of this ticket? It ended as running — resume it from where it ' +
+            'stopped, or start a new one.',
+    );
+    t.equal(parts.text, 'Continue the last session of this ticket?', 'the title is the question');
+    t.equal(parts.detail, parts.text + ' It ended as running — resume it from where it stopped, or start a new one.', 'and the whole of it is above the card');
+    t.end();
+});
+
 test('a question with its reasoning is split at the first sentence', t => {
     const question =
         'Should the upload route accept a mismatched content type? The blob realm answers 415 ' +
