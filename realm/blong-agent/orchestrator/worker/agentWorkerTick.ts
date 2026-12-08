@@ -5,9 +5,9 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import {decide} from '@feasibleone/lukaot';
 
 import vocabulary from '../../lukaot/signal.ts';
+import {inPeakWindow} from '../peakWindow.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
-import {inPeakWindow} from '../peakWindow.ts';
 
 /**
  * `agent.worker.tick` — one pass: the inbox, then a claim.
@@ -244,7 +244,11 @@ export default handler(
                     engineMode: params.engineMode,
                 },
                 $meta,
-            )) as {ticket?: Record<string, unknown>; session?: Record<string, unknown>};
+            )) as {
+                ticket?: Record<string, unknown>;
+                session?: Record<string, unknown>;
+                resume?: boolean;
+            };
             if (!claimed?.ticket || !claimed.session) return {claimed: false, resumed};
             const sessionId = String(claimed.session.sessionId);
             const ticket = claimed.ticket;
@@ -259,21 +263,46 @@ export default handler(
                 ticketId: String(ticket.ticketId ?? ''),
                 sessionId,
             });
-            const run = (await agentSessionRun(
-                {
-                    sessionId,
-                    workerId,
-                    prompt: promptOf(settings.ticket?.prompt, ticket),
-                    channel: {
-                        platform: ticket.platformName ? String(ticket.platformName) : undefined,
-                        account: ticket.accountAlias ? String(ticket.accountAlias) : undefined,
-                        conversationId: ticket.conversationId
-                            ? String(ticket.conversationId)
-                            : undefined,
-                    },
-                },
-                $meta,
-            )) as IAgentSessionRunResult;
+            const run = (await (claimed.resume
+                ? // The claim decided this ticket's work already exists, so the session is carried on
+                  // from its checkpoint rather than opened again (`@@D-1133`).
+                  agentSessionResume(
+                      {
+                          sessionId,
+                          workerId,
+                          channel: {
+                              platform: ticket.platformName
+                                  ? String(ticket.platformName)
+                                  : undefined,
+                              account: ticket.accountAlias
+                                  ? String(ticket.accountAlias)
+                                  : undefined,
+                              conversationId: ticket.conversationId
+                                  ? String(ticket.conversationId)
+                                  : undefined,
+                          },
+                      },
+                      $meta,
+                  )
+                : agentSessionRun(
+                      {
+                          sessionId,
+                          workerId,
+                          prompt: promptOf(settings.ticket?.prompt, ticket),
+                          channel: {
+                              platform: ticket.platformName
+                                  ? String(ticket.platformName)
+                                  : undefined,
+                              account: ticket.accountAlias
+                                  ? String(ticket.accountAlias)
+                                  : undefined,
+                              conversationId: ticket.conversationId
+                                  ? String(ticket.conversationId)
+                                  : undefined,
+                          },
+                      },
+                      $meta,
+                  ))) as IAgentSessionRunResult;
             return {claimed: true, resumed, sessionId, status: run.status, steps: run.steps};
         },
     }),

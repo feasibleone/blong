@@ -60,18 +60,72 @@ export interface IWorkspaceCommandResult {
 const DEFAULT_TIMEOUT_MS = 600_000;
 const DEFAULT_MAX_OUTPUT = 200_000;
 
+/** How many changed paths a survey reports, because the list becomes a question (`@@D-1135`). */
+const SURVEY_MAX_CHANGES = 10;
+
 /** A fresh workspace: the directory, and the template's contents when one is configured. */
 export const workspacePrepare = async (
     config: IWorkspaceConfig,
     params: {ticketId: string},
-): Promise<{workspacePath: string; baseCommit?: string}> => {
+): Promise<{
+    workspacePath: string;
+    baseCommit?: string;
+    branch?: string;
+    changes?: string[];
+    templateBranch?: string;
+}> => {
     const base = workspaceRootPath(config.root, params.ticketId);
     await mkdir(base, {recursive: true});
     if (config.template) {
         const empty = (await readdir(base)).length === 0;
         if (empty) await cp(config.template, base, {recursive: true});
     }
-    return {workspacePath: base, ...(await baseCommitOf(base))};
+    if (!config.template) {
+        return {
+            workspacePath: base,
+            ...(await baseCommitOf(base)),
+            ...(await workspaceSurveyOf(base)),
+        };
+    }
+    // The template is what a fresh clone looks like, so its branch is the one a workspace is expected
+    // to be on: a clone found anywhere else is somebody's branch (`@@D-1135`).
+    const template = await workspaceSurveyOf(config.template);
+    return {
+        workspacePath: base,
+        ...(await baseCommitOf(base)),
+        ...(await workspaceSurveyOf(base)),
+        ...(template.branch && {templateBranch: template.branch}),
+    };
+};
+
+/**
+ * What the directory holds before a run is allowed to touch it (`@@D-1135`).
+ *
+ * A clone another hand left on its own branch, or with changes nobody in this run made, is the state a
+ * claim has to see rather than overwrite: the two answers — discard and continue — are the person's,
+ * and neither is guessable from the directory. The list is capped because it is read in a question,
+ * not archived.
+ */
+export const workspaceSurveyOf = async (
+    workspacePath: string,
+): Promise<{branch?: string; changes?: string[]}> => {
+    try {
+        const branch = (
+            await exec('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+                cwd: workspacePath,
+            })
+        ).stdout.trim();
+        const status = (await exec('git', ['status', '--porcelain'], {cwd: workspacePath})).stdout;
+        const changes = status
+            .split('\n')
+            .map(line => line.trim())
+            .filter(line => line.length > 0)
+            .slice(0, SURVEY_MAX_CHANGES);
+        return {...(branch && branch !== 'HEAD' && {branch}), changes};
+    } catch {
+        // Not a repository is an ordinary state, the same way it is for the base commit.
+        return {};
+    }
 };
 
 /** The commit a rollback would return to, when the workspace is a repository. */

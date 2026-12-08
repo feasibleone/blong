@@ -73,6 +73,15 @@ export interface IAgentDispatchSettings {
     shellEnabled?: boolean;
     maxSteps?: number;
     maxToolCalls?: number;
+    /**
+     * The turns a session may spend before a person is asked whether it goes on.
+     *
+     * A hundred is the default because it is past what a ticket normally needs and short enough that
+     * a runaway session reaches a person the same day; `0` switches the gate off. The count is the
+     * session's own accumulated one, so the budget belongs to the session and not to the process
+     * (`@@D-1134`).
+     */
+    maxTurns?: number;
     /** The window a chat session stays open, when the persona names none. */
     continuationMinutes?: number;
     /**
@@ -177,6 +186,7 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
     shellEnabled: config?.shellEnabled ?? true,
     maxSteps: config?.maxSteps ?? 40,
     maxToolCalls: config?.maxToolCalls ?? 12,
+    maxTurns: config?.maxTurns ?? 100,
     continuationMinutes: config?.continuationMinutes ?? 1440,
     personaPresets: config?.personaPresets ?? {},
     telemetry: {
@@ -193,3 +203,11 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
         method: config?.wake?.method ?? 'agent.answer.wake',
     },
 });
+
+/**
+ * The tag a ticket carries while its session waits for a person (`@@D-1133`).
+ *
+ * The pool filters on tags, so a waiting ticket that carries nothing looks the same as one nobody has
+ * picked up: the tag is how a reader — and the next claim — sees that the silence has a reason.
+ */
+export const AGENT_ASK_TAG = 'ask';

@@ -267,6 +267,56 @@ test('copilot.permissions apply the deployment command switch', t => {
     t.end();
 });
 
+test('copilot.session cuts off a runtime that goes quiet', async t => {
+    // The real runtime rejects the wait when it is aborted, which is what ends a silent run.
+    let abortWait: ((error: Error) => void) | undefined;
+    const silent = stubSession(
+        'never answers',
+        () =>
+            new Promise<void>((_, reject) => {
+                abortWait = reject;
+            }),
+    );
+    silent.abort = async () => {
+        silent.aborted = true;
+        abortWait?.(new Error('aborted'));
+    };
+    const client = {createSession: async () => silent} as unknown as CopilotClient;
+
+    const failure = await copilotSession(
+        {...account, timeoutMs: 300},
+        request(),
+        async () => ({result: {}}),
+        {sdk: stubSdk(), client},
+    ).then(
+        () => undefined,
+        (error: Error) => error,
+    );
+    t.match(failure?.message, /went quiet/, 'a silent runtime ends the run with a reason');
+    t.ok(silent.aborted, 'and the abort is what ended the wait');
+});
+
+test('copilot.session lets a runtime that keeps reporting run past the timeout', async t => {
+    let ticks = 0;
+    const busy = stubSession('still working', async () => {
+        for (let tick = 0; tick < 8; tick += 1) {
+            await new Promise(resolve => setTimeout(resolve, 60));
+            ticks += 1;
+            busy.emitted('assistant.message_delta', {data: {delta: '.'}});
+        }
+    });
+    const client = {createSession: async () => busy} as unknown as CopilotClient;
+
+    const result = await copilotSession(
+        {...account, timeoutMs: 300},
+        request(),
+        async () => ({result: {}}),
+        {sdk: stubSdk(), client},
+    );
+    t.equal(ticks, 8, 'a run that keeps reporting continues past the timeout');
+    t.equal(result.text, 'still working', 'and its own ending is the one reported');
+});
+
 test('copilot.session creates a BYOK session and reports what it said', async t => {
     const session = stubSession('Wrote NOTES.md.');
     let created: Record<string, unknown> | undefined;

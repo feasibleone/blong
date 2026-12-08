@@ -21,6 +21,8 @@ export default handler(({lib: {uuidBuf}}) => ({
                 lastActivityAt?: string;
                 compactedAt?: string | null;
                 compactionCount?: number;
+                /** The turn ceiling the person last agreed to (`@@D-1134`). */
+                turnLimit?: number | null;
                 /** The partition the session's telemetry landed on, learned once (`@@D-987`). */
                 kafkaPartition?: number | null;
             };
@@ -57,6 +59,7 @@ export default handler(({lib: {uuidBuf}}) => ({
         if (given.compactedAt !== undefined)
             patch.compactedAt = given.compactedAt ? new Date(given.compactedAt) : null;
         if (given.compactionCount !== undefined) patch.compactionCount = given.compactionCount;
+        if (given.turnLimit !== undefined) patch.turnLimit = given.turnLimit;
         if (given.kafkaPartition !== undefined) patch.kafkaPartition = given.kafkaPartition;
         const updated = await qb('agent_session')
             .where('sessionId', uuidBuf(sessionId))

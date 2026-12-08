@@ -38,7 +38,11 @@ export default handler(
             taskTicketClaim,
             taskTicketRelease,
             workspaceRepoPrepare,
+            workspaceRepoRollback,
             'db/agentSessionAdd': agentSessionAdd,
+            'db/agentSessionFind': agentSessionFind,
+            agentQuestionAsk,
+            agentSessionSuspend,
             engineAccountCheck,
         },
         errors: {errorAgentWorkspaceMissing},
@@ -46,7 +50,12 @@ export default handler(
         async agentTicketClaim(
             params: IAgentTicketClaimParams,
             $meta: IMeta,
-        ): Promise<{ticket?: Record<string, unknown>; session?: Record<string, unknown>}> {
+        ): Promise<{
+            ticket?: Record<string, unknown>;
+            session?: Record<string, unknown>;
+            /** The session is an earlier one to carry on, not a row this claim opened (`@@D-1133`). */
+            resume?: boolean;
+        }> {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
             const claimed = (await (params.ticketId
@@ -69,6 +78,65 @@ export default handler(
             const ticket = claimed?.ticket;
             if (!ticket) return {};
             const ticketId = String(ticket.ticketId);
+            const channel = {
+                platform: ticket.platformName ? String(ticket.platformName) : undefined,
+                account: ticket.accountAlias ? String(ticket.accountAlias) : undefined,
+                conversationId: ticket.conversationId ? String(ticket.conversationId) : undefined,
+            };
+            /**
+             * What this ticket already tried before the pool handed it over (`@@D-1133`).
+             *
+             * Six sessions of one ticket in an hour is what a pool does when a run ends without saying
+             * so: the lease lapsed, the row stayed `running`, and the next claim opened a second
+             * session beside work that was still on disk. A session that is parked is waiting for a
+             * person and the answer resumes it, and one that failed is asked about before a run is
+             * spent on it again — with resume as the answer this claim prefers.
+             */
+            const earlier = (await agentSessionFind({ticketId, limit: 1}, $meta)) as {
+                sessions?: Array<Record<string, unknown>>;
+            };
+            const previous = earlier.sessions?.[0];
+            let previousBaseCommit: string | undefined;
+            if (previous) {
+                const previousId = String(previous.sessionId ?? '');
+                const previousStatus = String(previous.status ?? '');
+                if (previous.baseCommit) previousBaseCommit = String(previous.baseCommit);
+                if (previousStatus === 'suspended') return {ticket};
+                const touchedAt = new Date(
+                    String(previous.updatedAt ?? previous.lastActivityAt ?? 0),
+                ).getTime();
+                const abandoned =
+                    previousStatus === 'failed' ||
+                    (previousStatus === 'running' &&
+                        (Number.isNaN(touchedAt) || Date.now() - touchedAt >= settings.busyTtlMs));
+                if (previousId && abandoned) {
+                    const asked = (await agentQuestionAsk(
+                        {
+                            sessionId: previousId,
+                            ticketId,
+                            question:
+                                `The last session of this ticket ended as ${previousStatus}. ` +
+                                'Continue it from where it stopped, or start a new one?',
+                            options: ['resume', 'restart'],
+                            ...channel,
+                        },
+                        $meta,
+                    )) as {promptId: string; answerText?: string; suspended?: boolean};
+                    if (asked.suspended) {
+                        // The question is out and nobody answered yet: the session parks with the
+                        // pending checkpoint, and the answer resumes it like any other (`@@D-1133`).
+                        await agentSessionSuspend(
+                            {sessionId: previousId, promptId: asked.promptId, reason: 'question'},
+                            $meta,
+                        );
+                        return {ticket};
+                    }
+                    const restart = /restart|discard|new|fresh/i.test(
+                        String(asked.answerText ?? ''),
+                    );
+                    if (!restart) return {ticket, session: previous, resume: true};
+                }
+            }
             const account = params.engineAccount ?? '';
             // The account decides who owns the loop and, for a kind whose workspace lives on a runtime
             // host, where that workspace is (`@@D-708`, `@@D-978`).
@@ -87,6 +155,9 @@ export default handler(
                 : ((await workspaceRepoPrepare({ticketId}, $meta)) as {
                       workspacePath: string;
                       baseCommit?: string;
+                      branch?: string;
+                      changes?: string[];
+                      templateBranch?: string;
                   });
             const source = workspaceSourceOf(ticket);
             if (source && source !== prepared.workspacePath) {
@@ -117,6 +188,60 @@ export default handler(
                 },
                 $meta,
             )) as {session: Record<string, unknown>};
+            /**
+             * A workspace with somebody else's work in it is a question, not a guess (`@@D-1135`).
+             *
+             * The run on the deployment started on a branch another hand had left, worked on top of
+             * two conflicting changes, and the result had to be thrown away. The survey is the one
+             * place that knows what the directory holds, so the claim reads it here: a tree with
+             * changes nobody in this run made, or a branch the clone was not made on, is put to the
+             * person with discard and continue as the answers.
+             */
+            const preparedBranch = prepared.branch;
+            const foreignBranch =
+                preparedBranch !== undefined &&
+                prepared.templateBranch !== undefined &&
+                preparedBranch !== prepared.templateBranch;
+            const foreignChanges = prepared.changes ?? [];
+            if (foreignChanges.length > 0 || foreignBranch) {
+                const what = [
+                    foreignBranch
+                        ? `branch ${preparedBranch} instead of ${prepared.templateBranch}`
+                        : '',
+                    foreignChanges.length > 0
+                        ? `${foreignChanges.length} changed path(s): ${foreignChanges.slice(0, 5).join(', ')}`
+                        : '',
+                ]
+                    .filter(part => part !== '')
+                    .join(', ');
+                const asked = (await agentQuestionAsk(
+                    {
+                        sessionId,
+                        ticketId,
+                        question:
+                            `The workspace for this ticket is not clean (${what}). ` +
+                            'Discard that work and start from the last known state, or continue on top of it?',
+                        options: ['discard', 'continue'],
+                        ...channel,
+                    },
+                    $meta,
+                )) as {promptId: string; answerText?: string; suspended?: boolean};
+                if (asked.suspended) {
+                    // Nobody answered: the session parks with the question, and the answer resumes it.
+                    await agentSessionSuspend(
+                        {sessionId, promptId: asked.promptId, reason: 'question'},
+                        $meta,
+                    );
+                    return {ticket};
+                }
+                if (/discard|reset|revert|clean/i.test(String(asked.answerText ?? ''))) {
+                    const base = previousBaseCommit ?? prepared.baseCommit;
+                    await workspaceRepoRollback(
+                        {ticketId, ...(base !== undefined && {baseCommit: base})},
+                        $meta,
+                    );
+                }
+            }
             return {ticket, session: added.session};
         },
     }),

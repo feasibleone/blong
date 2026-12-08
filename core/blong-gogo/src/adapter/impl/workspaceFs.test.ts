@@ -1,6 +1,8 @@
+import {execFile} from 'node:child_process';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {promisify} from 'node:util';
 
 import {test} from 'tap';
 
@@ -12,6 +14,7 @@ import {
     workspaceRemove,
     workspaceRollback,
     workspaceRun,
+    workspaceSurveyOf,
     workspaceWrite,
 } from './workspaceFs.ts';
 
@@ -136,6 +139,39 @@ test('workspace.command outliving its timeout is killed', async t => {
     );
     t.equal(code, 'agent.commandTimeout', 'a command that runs too long is a typed failure');
     t.ok(Date.now() - started < 5_000, 'and the call returns rather than waiting for it');
+    t.end();
+});
+
+const exec = promisify(execFile);
+
+test('workspace.survey reports another hand branch and its changes', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'blong-agent-ws-'));
+    const template = join(root, 'template');
+    await mkdir(template, {recursive: true});
+    await exec('git', ['init', '-q', '-b', 'main'], {cwd: template});
+    await writeFile(join(template, 'README.md'), '# start here', 'utf8');
+    await exec('git', ['add', '.'], {cwd: template});
+    await exec(
+        'git',
+        ['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'start'],
+        {cwd: template},
+    );
+    const config: IWorkspaceConfig = {root: join(root, 'tickets'), template};
+
+    const fresh = await workspacePrepare(config, {ticketId: 'T-1'});
+    t.equal(fresh.branch, 'main', 'a fresh clone is on the template branch');
+    t.equal(fresh.templateBranch, 'main', 'and the template names the one expected');
+    t.same(fresh.changes, [], 'with nothing changed');
+
+    // Another hand: its own branch and an uncommitted edit (`@@D-1135`).
+    await exec('git', ['checkout', '-qb', 'working-on-tickets'], {cwd: fresh.workspacePath});
+    await writeFile(join(fresh.workspacePath, 'theirs.txt'), 'left behind', 'utf8');
+    const surveyed = await workspaceSurveyOf(fresh.workspacePath);
+    t.equal(surveyed.branch, 'working-on-tickets', 'the branch is reported');
+    t.match((surveyed.changes ?? []).join('\n'), /theirs\.txt/, 'and so is the changed path');
+
+    const plain = await mkdtemp(join(tmpdir(), 'blong-agent-notgit-'));
+    t.same(await workspaceSurveyOf(plain), {}, 'a directory that is no repository answers nothing');
     t.end();
 });
 

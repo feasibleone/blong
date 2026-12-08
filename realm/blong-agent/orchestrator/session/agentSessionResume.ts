@@ -4,6 +4,8 @@ import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from './agentSessionRun.ts';
 
+import {AGENT_ASK_TAG} from '../settings.ts';
+
 /**
  * `agent.session.resume` — continue a suspended session with the answer it was waiting for.
  *
@@ -55,6 +57,8 @@ export default handler(
             'db/agentEventFind': agentEventFind,
             'db/agentEventAdd': agentEventAdd,
             agentSessionRun,
+            ticketTicketGet,
+            taskTicketEdit,
         },
         errors: {errorAgentSessionNotFound, errorAgentCheckpointMissing},
     }) => ({
@@ -98,6 +102,21 @@ export default handler(
                 {sessionId: params.sessionId, patch: {status: 'running'}},
                 $meta,
             );
+            // The wait is over, so the mark that said the ticket was waiting comes off (`@@D-1133`).
+            const ticketId = session.ticketId ? String(session.ticketId) : undefined;
+            if (ticketId) {
+                const read = (await ticketTicketGet({ticketId}, $meta)) as {
+                    tag?: Array<Record<string, unknown>>;
+                };
+                const tagNames = (read.tag ?? [])
+                    .map(row => String(row.tagName ?? ''))
+                    .filter(name => name !== '' && name !== AGENT_ASK_TAG);
+                if (tagNames.length !== (read.tag ?? []).length)
+                    await taskTicketEdit(
+                        {ticketId, tag: tagNames.map(tagName => ({tagName}))},
+                        $meta,
+                    );
+            }
             return agentSessionRun(
                 {
                     sessionId: params.sessionId,
@@ -110,6 +129,8 @@ export default handler(
                         ? {prompt: nativePrompt(last.checkpoint, params.answer)}
                         : {answer: params.answer}),
                     channel: params.channel,
+                    // The person who answered is the one the turn gate would ask (`@@D-1134`).
+                    skipTurnLimit: true,
                 },
                 $meta,
             );

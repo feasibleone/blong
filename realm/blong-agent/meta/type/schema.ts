@@ -103,6 +103,13 @@ export default schema(async ({lib: {type}}) => ({
              */
             kafkaPartition: type.integerNull(),
             turnCount: type.integerNull(),
+            /**
+             * The turn ceiling a person last agreed to for this session (`@@D-1134`).
+             *
+             * Null is a session nobody has been asked about: the deployment's `maxTurns` is the
+             * budget until a continuation raises it.
+             */
+            turnLimit: type.integerNull(),
             lastActivityAt: type.dateTimeNull(),
             compactedAt: type.dateTimeNull(),
             compactionCount: type.integerNull(),

@@ -48,6 +48,13 @@ export interface IAgentSessionRunParams {
      * that is offered no tool cannot park the session on a question, which is the whole point of one.
      */
     tools?: string[];
+    /**
+     * The run is a resume, so the person has already decided this session goes on (`@@D-1134`).
+     *
+     * The turn budget is not put to them again: the answer that lifted the suspension is the decision
+     * the gate exists to collect.
+     */
+    skipTurnLimit?: boolean;
 }
 
 export interface IAgentSessionRunResult {
@@ -76,6 +83,7 @@ export default handler(
             agentTelemetryInsert,
             agentToolRun,
             agentSessionSuspend,
+            agentQuestionAsk,
             agentTicketRelease,
             taskTicketRenew,
             engineAccountCheck,
@@ -147,11 +155,76 @@ export default handler(
             // offered, because a step engine runs them itself.
             const bridged =
                 mode === 'native' && account
-                    ? ((await engineAccountCheck({account}, $meta)) as {tools?: string[]}).tools
+                    ? ((await engineAccountCheck({account}, $meta)) as {
+                          tools?: string[];
+                          kind?: string;
+                      })
                     : undefined;
-            const runTools = bridged
-                ? tools.filter(tool => bridged.includes(tool.toolName))
+            const runTools = bridged?.tools
+                ? tools.filter(tool => bridged.tools?.includes(tool.toolName))
                 : tools;
+            /**
+             * A native copilot run that has spent its turn budget asks before it spends another
+             * (`@@D-1134`).
+             *
+             * The budget is the session's: the count is what the metric has accumulated and the ceiling
+             * is what a person last agreed to, so a session that was already continued carries the
+             * larger ceiling. Only the copilot kind is gated — it is the kind whose runs are long
+             * enough to need a boundary, and the others keep their own accounting until it is looked
+             * at. An unanswered question parks the session with a pending checkpoint, so a person who
+             * answers an hour later continues the same work rather than starting it again.
+             */
+            // A deployment that sets `maxTurns: 0` switches the gate off, including for a session whose
+            // ceiling an earlier question had already raised.
+            const budget =
+                settings.maxTurns > 0
+                    ? Number(session.turnLimit ?? 0) || settings.maxTurns
+                    : 0;
+            const spent = Number(session.turnCount ?? 0);
+            const gated =
+                !params.skipTurnLimit &&
+                mode === 'native' &&
+                bridged?.kind === 'copilot' &&
+                budget > 0 &&
+                spent >= budget;
+            if (gated) {
+                const asked = (await agentQuestionAsk(
+                    {
+                        sessionId: params.sessionId,
+                        ticketId: workspaceKey,
+                        question:
+                            `This session has used ${spent} of the ${budget} turns it was given. ` +
+                            'Should it carry on with the ticket?',
+                        options: ['continue', 'stop'],
+                        ...params.channel,
+                    },
+                    $meta,
+                )) as {promptId: string; answerText?: string; suspended?: boolean};
+                if (
+                    asked.suspended ||
+                    !/^\s*(continue|yes|y)\b/i.test(String(asked.answerText ?? ''))
+                ) {
+                    const parked = (await agentSessionSuspend(
+                        {
+                            sessionId: params.sessionId,
+                            promptId: asked.promptId,
+                            reason: 'question',
+                        },
+                        $meta,
+                    )) as {promptId?: string};
+                    return {
+                        status: 'suspended',
+                        sessionId: params.sessionId,
+                        steps: spent,
+                        promptId: parked?.promptId,
+                    };
+                }
+                // The person granted another budget: the ceiling moves, the spent count does not.
+                await agentSessionEdit(
+                    {sessionId: params.sessionId, patch: {turnLimit: spent + budget}},
+                    $meta,
+                );
+            }
 
             await agentSessionEdit(
                 {sessionId: params.sessionId, patch: {status: 'running'}},
@@ -558,7 +631,7 @@ export default handler(
                  * a runtime the SDK stops hearing from — rejects here after the account's timeout. Left
                  * at that, the row stayed `running` and the ticket went back to the pool when its lease
                  * lapsed, so one ticket produced a fresh session every ten minutes and the page had
-                 * nothing to show for any of them (`@@T-950`). The end is written instead: the reason is
+                 * nothing to show for any of them (`@@D-1133`). The end is written instead: the reason is
                  * an event the page reads, the row is terminal, and the ticket leaves the pool as
                  * not-planned rather than waiting to be taken again.
                  */

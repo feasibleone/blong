@@ -463,15 +463,43 @@ export const copilotSession = async (
     });
 
     let final: {data?: {content?: string}} | undefined;
+    /**
+     * The wait follows the runtime's activity, not the clock.
+     *
+     * `sendAndWait`'s budget covers the whole wait, so an account timeout of ten minutes ended a run
+     * that was still working: every session died exactly ten minutes in, mid-task, and the realm saw a
+     * rejection it could not explain. The budget is an **idle** one here — anything the runtime reports
+     * moves the clock — and a run that goes quiet for the timeout is aborted and reported as stalled,
+     * which is the case the timeout exists for: a runtime that stopped answering.
+     */
+    const idleMs = account.timeoutMs && account.timeoutMs > 0 ? account.timeoutMs : 0;
+    let seenEvents = events.length;
+    let quietSince = Date.now();
+    let stalled = false;
+    const watch =
+        idleMs > 0
+            ? setInterval(
+                  () => {
+                      if (events.length !== seenEvents) {
+                          seenEvents = events.length;
+                          quietSince = Date.now();
+                          return;
+                      }
+                      if (Date.now() - quietSince < idleMs) return;
+                      stalled = true;
+                      run.aborted = true;
+                      void run.session?.abort().catch(() => undefined);
+                  },
+                  Math.min(Math.max(Math.floor(idleMs / 4), 500), 5_000),
+              )
+            : undefined;
     try {
-        final = await current.sendAndWait(
-            {prompt: request.prompt},
-            account.timeoutMs && account.timeoutMs > 0 ? account.timeoutMs : undefined,
-        );
+        final = await current.sendAndWait({prompt: request.prompt});
     } catch (error) {
         // The abort this module raised to park the session is the outcome, not a failure (`@@D-976`).
         if (!run.aborted) throw error;
     } finally {
+        if (watch) clearInterval(watch);
         offMessage?.();
         offDelta?.();
         offReasoning?.();
@@ -490,6 +518,13 @@ export const copilotSession = async (
                 | {text?: string}
                 | undefined
         )?.text;
+
+    // A run nobody heard from is not a finished one: the realm records the end it actually had.
+    if (stalled)
+        throw new Error(
+            `the copilot runtime went quiet for ${Math.round(idleMs / 1000)}s and the run was ` +
+                'aborted',
+        );
 
     const reported = usage.inputTokens > 0 || usage.outputTokens > 0;
     // The message already carried the answer where the runtime sent one, and a state exists to say

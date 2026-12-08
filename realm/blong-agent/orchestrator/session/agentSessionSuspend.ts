@@ -2,6 +2,8 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {AGENT_ASK_TAG} from '../settings.ts';
+
 /**
  * `agent.session.suspend` — the session stops waiting and says why.
  *
@@ -24,6 +26,8 @@ export default handler(
             'db/agentSessionEdit': agentSessionEdit,
             'db/agentEventFind': agentEventFind,
             'db/agentEventAdd': agentEventAdd,
+            ticketTicketGet,
+            taskTicketEdit,
         },
         errors: {errorAgentSessionNotFound},
     }) => ({
@@ -58,6 +62,25 @@ export default handler(
                 },
                 $meta,
             );
+            // A ticket whose session is waiting for a person is tagged, so the pool shows why it sits
+            // still instead of looking like work nobody has picked up (`@@D-1133`).
+            const ticketId = found.session.ticketId ? String(found.session.ticketId) : undefined;
+            if (ticketId) {
+                const read = (await ticketTicketGet({ticketId}, $meta)) as {
+                    tag?: Array<Record<string, unknown>>;
+                };
+                const tagNames = (read.tag ?? [])
+                    .map(row => String(row.tagName ?? ''))
+                    .filter(Boolean);
+                if (!tagNames.includes(AGENT_ASK_TAG))
+                    await taskTicketEdit(
+                        {
+                            ticketId,
+                            tag: [...tagNames, AGENT_ASK_TAG].map(tagName => ({tagName})),
+                        },
+                        $meta,
+                    );
+            }
             return {sessionId: params.sessionId, status: 'suspended', promptId: params.promptId};
         },
     }),
