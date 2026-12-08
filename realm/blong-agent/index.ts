@@ -118,6 +118,18 @@ export default server(() => ({
                             externalName: 'mysql.blong-integration.svc.cluster.local',
                             ports: [{name: 'mysql', port: 3306}],
                         },
+                        /**
+                         * The broker the telemetry topic lives on, under the name it advertises.
+                         *
+                         * The integration broker publishes `INTERNAL://kafka:29092`, and a client
+                         * that connects through any other address is told to come back to that one —
+                         * so the name has to resolve inside this namespace, which is what an
+                         * ExternalName Service beside the suite buys (`@@D-988`).
+                         */
+                        kafka: {
+                            externalName: 'kafka.blong-integration.svc.cluster.local',
+                            ports: [{name: 'kafka', port: 29092}],
+                        },
                     },
                     // The host is the deployment's, not the suite's: it comes from
                     // `kustomize.deploy.portal.web` in the rc file of the `k8s` intent and from the
@@ -172,6 +184,20 @@ export default server(() => ({
                             database: 'blong-agent',
                         },
                     },
+                },
+            },
+            /**
+             * The broker the session feed reads and the telemetry producer writes.
+             *
+             * The address is the name the broker advertises rather than the Service's own, because a
+             * Kafka client follows the advertisement: `kafka:29092` is the INTERNAL listener the
+             * integration broker publishes, and the tree puts a Service of that name in the suite's
+             * namespace (`externalServices.kafka`). Naming it here rather than in the tenant's rc
+             * keeps a deployment of this suite working with no line to remember (`@@D-988`).
+             */
+            agent: {
+                kafka: {
+                    connection: {'metadata.broker.list': 'kafka:29092'},
                 },
             },
             // The ticket realm ships in this suite because the worker and its tickets are one
