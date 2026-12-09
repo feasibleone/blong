@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {gateStage, seedTickets} from '../ticketSeed.ts';
+import {gateStage, seedTicket, seedTickets} from '../ticketSeed.ts';
 
 /**
  * The session, as the worker and the answer path experience it.
@@ -341,8 +341,15 @@ export default handler(context => {
                 // It is the one question whose answer decides whether the work starts at all, so both
                 // answers are proven against the real ask rather than a stub of the decision.
                 async function aGateThatIsAllowedLetsTheSessionStart(assert: IAssert) {
+                    // The ticket this step seeded, by id: a claim off the pool can land on a ticket an
+                    // earlier step left parked, and that claim answers the ticket **without** a
+                    // session — which is right for a worker and leaves this step nothing to gate
+                    // (`@@F-936`).
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A gated start',
+                    });
                     const claim = (await agentTicketClaim(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {ticketId, workerId: thisHost(), engineAccount: 'local'},
                         $meta,
                     )) as IClaimResult;
                     const sessionId = String(claim.session?.sessionId ?? '');
@@ -365,8 +372,11 @@ export default handler(context => {
                 },
 
                 async function aGateThatIsStoppedDeniesTheToolCall(assert: IAssert) {
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A refused start',
+                    });
                     const claim = (await agentTicketClaim(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {ticketId, workerId: thisHost(), engineAccount: 'local'},
                         $meta,
                     )) as IClaimResult;
                     const sessionId = String(claim.session?.sessionId ?? '');

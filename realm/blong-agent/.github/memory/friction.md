@@ -46,7 +46,7 @@ open (24)
 - `F-935` · realm/blong-agent — a card title is not the block limit, and a statement there read as
   half a question
 
-resolved (16)
+resolved (17)
 
 - `F-651` · realm/blong-agent — A base adapter that skips super.connect leaves start pending
 - `F-653` · realm/blong-agent — An upgrade built a gateway, and the gateway dialled every model
@@ -74,6 +74,7 @@ resolved (16)
 - `F-897` · realm/blong-agent — The upgrade intent alone writes the unsuffixed database
 - `F-931` · realm/blong-agent — A fixture row under the shared host id broke the newest-session
   lookup
+- `F-937` · realm/blong-agent — a test that needs a session must claim the ticket it seeded
 
 <!-- /memory:index -->
 
@@ -729,3 +730,20 @@ groups in one package may interleave at any line.
 The busy-host fixture now runs under its own worker id, and latestSessionId probes the host's newest
 five sessions for one that has a checkpoint. Agent suite 38/38 tap and 279/279 package, ticket
 65/65, three consecutive local runs green.
+
+### F-937 — a test that needs a session must claim the ticket it seeded
+
+> _2026-12-09 · realm/blong-agent · resolved_
+
+Two gate cases I added claimed off the pool and asserted that a session came back. Locally the pool
+happened to be empty and they passed; in CI an earlier step had left a parked ticket in it, and a
+claim of that one answers the ticket without a session - the ticket is waiting for a person, not for
+a worker - so the assertion failed with "a session is open to gate". The realm is right to answer
+that way; the test was wrong to rely on which ticket the pool ranked first. The rule the suite
+already carried in testAgentTicket (claim the ticket you seeded, by id, and say why) is the one the
+new cases needed, and a comment there about the same hazard did not stop me repeating it one file
+over. Any step that needs a session must seed its ticket and claim it by id; a pool claim is only
+right for a step whose subject is the pool itself.
+
+Fixed: both gate cases seed a ticket and claim it by id (testAgentSession.ts), with the reason
+written beside them, and the agent suite is green locally at 312/312.
