@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.8.2...blong-chat-v0.9.0) (2026-12-09)
+
+
+### Features
+
+* improve agent session handling ([5e8e336](https://github.com/feasibleone/blong/commit/5e8e33684b15d020273345caabe6a43582f6f38b))
+
 ## [0.8.2](https://github.com/feasibleone/blong/compare/blong-chat-v0.8.1...blong-chat-v0.8.2) (2026-12-04)
 
 
