@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.55.1](https://github.com/feasibleone/blong/compare/blong-v1.55.0...blong-v1.55.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* update dependencies ([b02a832](https://github.com/feasibleone/blong/commit/b02a832beb3d399618a6b961886d2506a858f641))
+
 ## [1.55.0](https://github.com/feasibleone/blong/compare/blong-v1.54.0...blong-v1.55.0) (2026-12-09)
 
 

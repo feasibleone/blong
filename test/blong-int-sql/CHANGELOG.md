@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/feasibleone/blong/compare/blong-int-sql-v1.5.0...blong-int-sql-v1.5.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* update dependencies ([19148f4](https://github.com/feasibleone/blong/commit/19148f47a53a73bbfd3b8099e4499998196e5ab3))
+* update dependencies ([b02a832](https://github.com/feasibleone/blong/commit/b02a832beb3d399618a6b961886d2506a858f641))
+
 ## [1.5.0](https://github.com/feasibleone/blong/compare/blong-int-sql-v1.4.0...blong-int-sql-v1.5.0) (2026-09-21)
 
 
