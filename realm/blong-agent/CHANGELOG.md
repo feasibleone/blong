@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.9.1...blong-agent-v0.10.0) (2026-12-09)
+
+
+### Features
+
+* improve agent session handling ([5e8e336](https://github.com/feasibleone/blong/commit/5e8e33684b15d020273345caabe6a43582f6f38b))
+
+
+### Bug Fixes
+
+* ci failures ([0708eca](https://github.com/feasibleone/blong/commit/0708eca944a2a5d3254c184df33806bc6ad05bb8))
+
 ## [0.9.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.9.0...blong-agent-v0.9.1) (2026-12-08)
 
 
