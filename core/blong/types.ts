@@ -31,8 +31,8 @@ import {
 import type {ChokidarOptions, FSWatcherEventMap} from 'chokidar';
 import type {EventEmitter} from 'events';
 import type {Dirent, StatSyncFn} from 'node:fs';
-import type {Duplex} from 'node:stream';
 import type {OpenAPI, OpenAPIV2, OpenAPIV3_1} from 'openapi-types';
+import type {Duplex} from 'stream';
 import merge from 'ut-function.merge';
 import type {Knex} from './knex.ts';
 import type {IMock, IModelSpec} from './model.ts';
@@ -44,7 +44,6 @@ import type {IMock, IModelSpec} from './model.ts';
 //     RbacAuthorizationV1Api,
 //     Watch,
 // } from '@kubernetes/client-node';
-export type * from 'bson';
 export type * from 'mongodb';
 // export type {client} from 'node-vault';
 export type {IJsonSchema, OpenAPI, OpenAPIV2, OpenAPIV3, OpenAPIV3_1} from 'openapi-types';
