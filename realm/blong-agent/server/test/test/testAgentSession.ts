@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {seedTickets} from '../ticketSeed.ts';
+import {gateStage, seedTickets} from '../ticketSeed.ts';
 
 /**
  * The session, as the worker and the answer path experience it.
@@ -17,6 +17,11 @@ import {seedTickets} from '../ticketSeed.ts';
  * The engine is the `sim` account: the three turns and the tool calls are a script, so the loop,
  * the checkpoint-per-step and the human question are observable without a key or a network.
  */
+interface IClaimResult {
+    ticket?: {ticketId?: string};
+    session?: Record<string, unknown>;
+}
+
 interface ITickResult {
     claimed?: boolean;
     status?: string;
@@ -38,11 +43,25 @@ export default handler(context => {
         agentSessionSuspend,
         agentAnswerReceive,
         agentAnswerAdd,
+        agentSessionGate,
+        agentTicketClaim,
+        ticketTicketGet,
         agentCheckpointLastGet,
         agentEventFind,
         ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
+    /** A failure, as the identifier or the sentence the caller met. */
+    const refused = async (run: unknown): Promise<string> => {
+        try {
+            await run;
+            return '';
+        } catch (error) {
+            const first = Array.isArray(error) ? error[0] : error;
+            const failure = first as {code?: string; message?: string; type?: string};
+            return String(failure?.type ?? failure?.code ?? failure?.message ?? error);
+        }
+    };
     const kinds = async (sessionId: string): Promise<string[]> => {
         const found = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
             events: Array<Record<string, unknown>>;
@@ -262,6 +281,119 @@ export default handler(context => {
                         (await kinds(tick.sessionId!)).includes('suspend'),
                         'and the suspension is recorded as an event',
                     );
+                },
+
+                // A turn that throws is a session that stopped without saying so (`@@D-1133`).
+                //
+                // Left at that, the row stayed `running` and the ticket went back to the pool when
+                // its lease lapsed, so one ticket produced a fresh session every ten minutes and the
+                // page had nothing to show for any of them. The end is written instead, and the
+                // ticket leaves the pool as a failure rather than waiting to be taken again.
+                async function aRunThatThrowsIsWrittenDownAndLeavesThePool(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'A run that fails');
+                    const failure = await refused(
+                        agentWorkerTick({workerId: thisHost(), engineAccount: 'failing'}, $meta),
+                    );
+                    assert.match(
+                        failure,
+                        /runtime went away/,
+                        'the worker pass reports the failure it met',
+                    );
+                    // Whichever ticket the pool handed the claim, the session it opened is the one
+                    // that failed — the account is what identifies it, because a step earlier in the
+                    // group may have left a ticket of its own in the pool (`@@D-1079`).
+                    const found = (await agentSessionFind(
+                        {workerId: thisHost(), limit: 20},
+                        $meta,
+                    )) as {
+                        sessions?: Array<Record<string, unknown>>;
+                    };
+                    const session = (found.sessions ?? []).find(
+                        row => String(row.engineAccount ?? '') === 'failing',
+                    );
+                    assert.ok(session?.sessionId, 'the session the claim opened is readable');
+                    assert.equal(
+                        String(session?.status ?? ''),
+                        'failed',
+                        'and it is terminal rather than left running',
+                    );
+                    assert.ok(
+                        (await kinds(String(session?.sessionId ?? ''))).includes('failed'),
+                        'with the reason as an event the page can show',
+                    );
+                    const ticket = (await ticketTicketGet(
+                        {ticketId: String(session?.ticketId ?? '')},
+                        $meta,
+                    )) as {ticket?: {stateId?: string; workerId?: string}};
+                    assert.equal(
+                        String(ticket.ticket?.stateId ?? ''),
+                        'failed',
+                        'the ticket is out of the pool instead of waiting to be retried',
+                    );
+                    assert.equal(
+                        ticket.ticket?.workerId ?? '',
+                        '',
+                        'and its lease is gone with the run',
+                    );
+                },
+
+                // The gate a runtime's hooks ask before a session touches its workspace (`@@D-1139`).
+                // It is the one question whose answer decides whether the work starts at all, so both
+                // answers are proven against the real ask rather than a stub of the decision.
+                async function aGateThatIsAllowedLetsTheSessionStart(assert: IAssert) {
+                    const claim = (await agentTicketClaim(
+                        {workerId: thisHost(), engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claim.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session is open to gate');
+                    const verdict = (await agentSessionGate(
+                        {
+                            sessionId,
+                            ticketId: String(claim.ticket?.ticketId ?? ''),
+                            workspacePath: '/srv/blong-agent/workspaces',
+                            toolName: 'writeFile',
+                        },
+                        $meta,
+                    )) as {allow?: boolean; reason?: string};
+                    assert.equal(
+                        verdict.allow,
+                        true,
+                        'a person granting the work lets the tool run',
+                    );
+                    assert.equal(verdict.reason, undefined, 'and gives no refusal');
+                },
+
+                async function aGateThatIsStoppedDeniesTheToolCall(assert: IAssert) {
+                    const claim = (await agentTicketClaim(
+                        {workerId: thisHost(), engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claim.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session is open to gate');
+                    const staged = gateStage.answer;
+                    gateStage.answer = 'stop';
+                    try {
+                        const verdict = (await agentSessionGate(
+                            {
+                                sessionId,
+                                ticketId: String(claim.ticket?.ticketId ?? ''),
+                                workspacePath: '/srv/blong-agent/workspaces',
+                                toolName: 'writeFile',
+                            },
+                            $meta,
+                        )) as {allow?: boolean; reason?: string};
+                        assert.equal(verdict.allow, false, 'a person saying stop denies the tool');
+                        assert.match(
+                            String(verdict.reason ?? ''),
+                            /stopped/,
+                            'and the refusal says who stopped it',
+                        );
+                    } finally {
+                        // The stub is a module-level stage: a refusal left behind would stop every
+                        // later question of the run (`@@D-1079`).
+                        gateStage.answer = staged;
+                    }
                 },
 
                 async function aNativeSessionRecordsItsEngineIdAndEvents(assert: IAssert) {

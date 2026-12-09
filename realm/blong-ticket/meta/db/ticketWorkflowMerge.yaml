@@ -11,6 +11,12 @@
 # Every open state can close, because a mirrored issue somebody closes is the authority on whether
 # the work happened (`@@T-874`), and both closed states reopen to `todo` rather than to `backlog`:
 # reopening means "somebody plans to work on this again".
+#
+# The agent's release is `inProgress → review` (`@@D-1141`): a session finishes the work it was given
+# and hands the ticket to a person, because what happens next — review feedback, a pull request, a
+# push — is a decision the session does not take. The claim moves the ticket to `inProgress` when
+# the work starts, so no edge straight from `todo` to `review` is needed and the row says what
+# happened: it was picked up, worked, and handed over.
 key: workflowId
 workflow:
   - workflowId: plan

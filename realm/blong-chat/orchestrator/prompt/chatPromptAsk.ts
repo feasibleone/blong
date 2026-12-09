@@ -4,7 +4,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatAnswer, IChatPrompt} from '@feasibleone/blong/types';
 
 import type {IChatPromptPost} from './chatPromptPosts.ts';
-import {pendingAdd, pendingKey, pendingTake, type IParkedPrompt} from './pending.ts';
+import {pendingAdd, pendingGet, pendingKey, pendingTake, type IParkedPrompt} from './pending.ts';
 
 /**
  * A handler answers a failure with `[error]` — the array `errors[name](params, $meta)` returns for
@@ -262,6 +262,10 @@ export default handler(
                     if (refused) throw refused;
                     // Where the question is, so the answer can be written over it later.
                     messageId = chatReplyMessageId(sent);
+                    // And so a withdrawal from outside can close it: the parked entry outlives this
+                    // closure for as long as the question may be answered (`@@D-1142`).
+                    const parkedEntry = pendingGet(key);
+                    if (parkedEntry) parkedEntry.messageId = messageId;
                 } catch (error) {
                     const entry = pendingTake(key);
                     if (entry) {

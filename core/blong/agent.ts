@@ -145,7 +145,15 @@ export type IAgentScriptEntry =
      * A question nobody answered: a native run reports it as `suspended` (`@@D-976`), which is how the
      * realm's suspension is exercised without a runtime. `question` is what the resume states back.
      */
-    | {suspend: {promptId?: string; question?: string}};
+    | {suspend: {promptId?: string; question?: string}}
+    /**
+     * A turn that fails instead of answering.
+     *
+     * A runtime the realm stops hearing from rejects, and the realm has to write that end down
+     * rather than leave a `running` row behind (`@@D-1133`). A scripted account had no way to say
+     * so, which is why the path went unproven until a deployment hit it.
+     */
+    | {error: string};
 
 /** A tool the model is allowed to call, in the neutral (TypeBox-derived) schema. */
 export interface IAgentToolDefinition {
@@ -220,6 +228,31 @@ export interface IAgentSessionRequest {
     toolDispatch?: IAgentToolDispatch;
     /** Where what the run reports goes, when the realm wants to watch it (`@@D-994`). */
     eventDispatch?: IAgentEventDispatch;
+    /**
+     * The method that answers whether this session may use its tools (`@@D-1138`).
+     *
+     * A runtime's hooks are the moment a session first touches the workspace, which is the last moment
+     * a decision can stop it: the instructions, the skills and the ticket are already in the
+     * conversation by then, and a read is enough to pick up a file another hand changed. The engine
+     * asks this once, before the first tool call, and the realm behind it either allows the session or
+     * parks it — the answer the realm could not give by looking, because the directory belongs to the
+     * runtime host.
+     */
+    gate?: {
+        method: string;
+        params?: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+    };
+    /**
+     * The directories whose hook files this session may run (`@@D-1138`).
+     *
+     * A hook runs as a command where the workspace is, which is the only place a survey of it can
+     * happen at all. Naming the directories rather than enabling repository discovery is what keeps
+     * the files out of a person's own Copilot session: `.github/hooks` is loaded for anyone working
+     * in this repository, while a directory handed over here is loaded only by a session that asks
+     * for it. A relative path resolves against the workspace the session is opened in.
+     */
+    hookDirectories?: string[];
 }
 
 /**

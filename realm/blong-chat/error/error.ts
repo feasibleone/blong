@@ -37,6 +37,10 @@ export default {
             'A question cannot wait {timeoutMs} ms: a parked question waits at most {maxTimeoutMs} ms',
         statusCode: 400,
     },
+    'chat.promptClosed': {
+        message: 'Prompt {promptId} was withdrawn: the caller moved on',
+        statusCode: 409,
+    },
     'chat.promptNothingPending': {
         message: 'Prompt {promptId} is not waiting for an answer',
         statusCode: 409,

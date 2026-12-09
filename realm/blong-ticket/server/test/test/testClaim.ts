@@ -20,6 +20,7 @@ export default handler(
             ticketTicketClaim,
             ticketTicketRenew,
             ticketTicketRelease,
+            ticketTicketEdit,
             ticketEventFind,
         },
     }) => {
@@ -264,7 +265,48 @@ export default handler(
                         assert.equal(refused, 'refused', 'and nobody else can extend it');
                     },
 
-                    // 8. A live lease keeps a `todo` ticket out of the pool. The claim writes no
+                    // 8. A lease that ran out returns a ticket from a state that means the work is
+                    // still open — and from nothing else. A ticket a person finished stays finished:
+                    // the bare `orWhere` this replaced made every expired ticket a candidate, so a
+                    // review ticket from days ago was claimed again and the worker asked whether to
+                    // continue work that was already done (`@@F-936`).
+                    async function aFinishedTicketIsNeverReturnedByItsExpiredLease(
+                        assert: IAssert,
+                        {$meta}: {$meta: IMeta},
+                    ) {
+                        const {ticketId, tagName} = await newTicket('finished', $meta);
+                        await ticketTicketClaim(
+                            {ticketId, workerId: 'worker-gone', leaseMs: 1},
+                            $meta,
+                        );
+                        // The state a person leaves a finished ticket in, with the dead worker's
+                        // lease still on it. A claim writes no state, so the ticket is still `todo`
+                        // and the row's own path is walked to reach `review`.
+                        await ticketTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta);
+                        await ticketTicketEdit({ticketId, patch: {stateId: 'review'}}, $meta);
+                        const afterReview = await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {workerId: 'worker-new', tagName, leaseMs: 5_000},
+                            $meta,
+                        );
+                        assert.equal(
+                            afterReview.ticket,
+                            undefined,
+                            'an expired lease does not return a ticket somebody finished',
+                        );
+                        // The state a dead worker leaves behind, which is what the expiry is for.
+                        await ticketTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta);
+                        const afterProgress = await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {workerId: 'worker-new', tagName, leaseMs: 5_000},
+                            $meta,
+                        );
+                        assert.equal(
+                            afterProgress.ticket?.ticketId,
+                            ticketId,
+                            'while a ticket left in progress comes back to the pool',
+                        );
+                    },
+
+                    // 9. A live lease keeps a `todo` ticket out of the pool. The claim writes no
                     // state, so without this a second worker's poll would find the ticket again and
                     // the conditional update could not tell it had been taken (`@@T-864`).
                     async function aLiveLeaseKeepsATodoTicketOutOfThePool(

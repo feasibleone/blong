@@ -29,16 +29,63 @@ created, so it can be read afterwards.
 
 | case                 | what it proves                                                                     |
 | -------------------- | ---------------------------------------------------------------------------------- |
-| `complete`           | claim → run → done: the ticket ends `done`, its session too, and the file is there |
+| `complete`           | claim → run → release: the session ends `done` and the file is there               |
+| `plan`               | a plan ticket is claimed, worked and released with `blong-dev plan`: ends `review` |
 | `question`           | the session parks on `askHuman`, is tagged `ask`, and finishes once answered       |
 | `limit`              | the turn budget runs out, the person is asked, and the session parks suspended     |
 | `workspace-continue` | a workspace another hand left dirty is asked about; continuing keeps their file    |
 | `workspace-discard`  | the same question answered `discard` resets the clone before the run               |
 
+## A case is its task, and a plan case is its plan
+
+A case body is what the ticket carries, and nothing more: the sentences that say _how_ to work it —
+which skill to read, which `blong-dev plan` command claims and which releases — belong to the
+deployment's `ticket.prompt` for that type, because a harness without this realm serves the same
+case the same way. So a task case states the work and stops.
+
+`plan` is the exception in shape and not in rule. Its body **is** a plan document in the
+[blong-plan](../../../../.github/skills/blong-plan/SKILL.md) format, its front matter says
+`ticketType: plan` so the deployment sends the session at the plan commands, and the task line with
+its `· area:` is what `blong-dev plan release` counts before it moves the ticket. `claim` rebuilds
+`plans/scenario-plan/plan.md` from the ticket and puts the ticket in progress, `memory close` ticks
+the box through the entry the task links, and `release` moves the ticket to `review`.
+
+The plan is written the way an approved one reads — `<!-- prettier-ignore -->` above the list, and
+the task as a link to a committed memory entry (`T-961` in the agent realm) rather than a title with
+its detail underneath — because that is the shape a person approves and a session claims. The entry
+is committed, so the workspace clone has it after a pull, and closing it there is what the release
+counts. A plan that carried unlinked task lines would need `plan tasks --apply` first, which is a
+step an approved plan never takes.
+
+The case's `prepare` deletes `plans/scenario-plan` first, because a second run would otherwise meet
+`plans/scenario-plan/plan.md already exists` — the folder is gitignored, so the workspace clean
+below leaves it alone. The workspace check comes _before_ a run, so a close the previous run left in
+the clone's memory file is offered back as a change like any other.
+
+`complete` and every case that ends a session expect the ticket in **`review`**, not `done`: a
+release hands the work to a person, because review feedback, a pull request or a push is a decision
+the session does not take (`@@D-1141`). A case says where it expects the ticket with `expectState`,
+which is read from the ticket after the run — the session's own status is what the model claims, the
+ticket's state is the effect on the board.
+
 `limit` carries its budget on the ticket: the runner sends the case's `maxTurns` with
-`ticket.ticket.add`, the claim copies it onto the session, and the session's own ceiling wins over the
-deployment's. So the case reaches its limit on any deployment, whatever `agent.agentDispatch.maxTurns`
-says — the config is only the fallback for a ticket that names none.
+`ticket.ticket.add`, the claim copies it onto the session, and the session's own ceiling wins over
+the deployment's. So the case reaches its limit on any deployment, whatever
+`agent.agentDispatch.maxTurns` says — the config is only the fallback for a ticket that names none.
+
+## Every run starts from a known tree
+
+Before a case creates its ticket, the runner lists what `git status --porcelain` reports in the
+workspace and offers to clean it — `git reset --hard` and `git clean -fd`, no `-x`, because the
+ignored files are the installed dependencies a clone would have to fetch again. `--yes` accepts the
+offer; answering no keeps the tree and warns that the run starts on top of changes it did not make,
+which is why a scenario that writes one file can look wrong without anything being wrong.
+
+The offer comes **before** a case's `prepare`: `workspace-continue` and `workspace-discard` dirty
+the tree deliberately, and a check after their preparation would ask about work the case had just
+made. The workspace is the one the newest session of the host worked in, so a case needs no
+`workspace:` to be checked — naming one overrides it, for a case that runs before anything has
+claimed a ticket.
 
 ## The workspace is one directory, and it is not this machine's
 
@@ -54,9 +101,13 @@ The host commands run over `ssh`, as the user the workspace belongs to (`--host`
 - `verify` — after the session settles, and its output must contain `expectIn` for the case to pass;
 - `teardown` — always, including when the run failed or timed out.
 
-These two cases prove the workspace and the harness: the claim's own workspace question fires only
-where the worker can see the directory, which is the local branch of the claim — a copilot account's
-`workspaceRoot` is taken as given (`T-956`).
+These two cases prove the workspace and the harness. On a copilot account the realm never sees that
+directory, so the workspace is read and decided about by the runtime's own hooks: the session-start
+hook in `.github/blong-hooks` surveys the tree on the host and tells the model what is already
+changed, and the realm's `PreToolUse` gate asks the person before the session's first tool call — a
+read included, since a read shows a modified file. The folder is handed to the session by name
+(`agent.agentDispatch.hookDirectories`), not discovered, so nothing is loaded for a person working
+in this repository.
 
 `{workspace}` and `{ticketId}` are filled in before a command runs. `{workspace}` is the case's own
 `workspace:` for `prepare` (nothing has claimed a ticket yet, so the session row cannot name it) and

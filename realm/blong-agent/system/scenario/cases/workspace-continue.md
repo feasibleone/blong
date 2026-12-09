@@ -14,8 +14,7 @@ timeoutMs: 1500000
 
 # Write a note beside the file that is already there
 
-**This is a test scenario, not a plan.** There is no plan file and no issue to claim: do not use the
-`blong-plan` skill, do not run `blong-dev plan`, and treat the text below as the whole task.
+The text below is the whole task.
 
 Write `scenario-note.txt` in the workspace, holding exactly one line:
 

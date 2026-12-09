@@ -308,6 +308,9 @@ export default handler(
                           sessionId,
                           workerId,
                           prompt: promptOf(settings.ticket?.prompt, ticket),
+                          // The start announcement links it, so the work is one click away from the
+                          // channel that was told about it (`@@D-1140`).
+                          ticketUrl: ticket.externalUrl ? String(ticket.externalUrl) : undefined,
                           channel: {
                               platform: ticket.platformName
                                   ? String(ticket.platformName)

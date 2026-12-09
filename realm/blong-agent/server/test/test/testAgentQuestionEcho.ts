@@ -1,7 +1,7 @@
 import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {scanStage} from '../ticketSeed.ts';
+import {gateStage, scanStage} from '../ticketSeed.ts';
 
 /**
  * `test.agent.question.echo` — the question a test answers at once.
@@ -27,6 +27,13 @@ export default handler(() => ({
             params.options?.some(option => option.value === 'purge')
         )
             return {value: 'purge', promptId: params.promptId};
+        // The gate is the one question whose answer is a decision about the workspace, so a test
+        // stages the one it needs rather than inferring it from the text (`@@D-1139`).
+        if (
+            gateStage.answer !== undefined &&
+            params.options?.some(option => option.value === 'stop')
+        )
+            return {value: gateStage.answer, promptId: params.promptId};
         const first = params.options?.[0]?.value;
         return {value: first ?? 'the chosen fix', promptId: params.promptId};
     },

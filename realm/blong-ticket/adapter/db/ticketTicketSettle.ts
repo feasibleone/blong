@@ -8,8 +8,8 @@ import {handler} from './handlerGroup.ts';
  *
  * The worker that holds the lease decides the outcome, and a caller that does not hold it is
  * refused: handing the ticket to somebody else's release would close work another session is
- * running. `done`/`failed` close it, `todo` returns it to the pool, and the move has to be one the
- * workflow row lists.
+ * running. `review` hands the work to a person, `done`/`failed` close it, `todo` returns it to the
+ * pool, and the move has to be one the workflow row lists.
  *
  * A `summary` is the session's last word; it becomes a `comment` event — the same row an agent's
  * comment would be — so the timeline and the mirror see one kind of text. The lease is cleared as
@@ -18,8 +18,8 @@ import {handler} from './handlerGroup.ts';
 export interface ITicketSettleParams {
     ticketId: string;
     workerId: string;
-    /** `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
-    ticketStatus?: 'todo' | 'done' | 'failed';
+    /** `review` hands it to a person, `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
+    ticketStatus?: 'todo' | 'review' | 'done' | 'failed';
     summary?: string;
 }
 

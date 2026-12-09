@@ -65,17 +65,49 @@ export interface IAgentDispatchSettings {
          */
         queuedTag?: string;
     };
-    /** How long a question waits before the session is suspended instead. */
+    /**
+     * How long the *run* waits for an answer before it parks the session (`@@D-1142`).
+     *
+     * This is the gate, not the question: half an hour of a worker's attention is all a parked ask
+     * may hold, and the suspension is what frees the host for other work. The question itself lives
+     * on in the channel (`questionLifetimeMs`) and an answer to it later resumes the session through
+     * the answer row — which is why the two numbers are separate.
+     */
     questionTimeoutMs?: number;
+    /**
+     * How long the *question* stays answerable in its channel (`@@D-1142`).
+     *
+     * Three days, because a person is not at the keyboard when the model gets stuck and a card that
+     * closed overnight is a question that has to be asked again. The session is parked after
+     * `questionTimeoutMs` regardless; what this buys is the answer, whenever it comes.
+     */
+    questionLifetimeMs?: number;
+    /**
+     * The verb a question is withdrawn through, when the session moves past it (`@@D-1142`).
+     *
+     * The counterpart of `questionMethod`: a question stays answerable for days, so a session that
+     * was resumed by something else has to take it back. Empty is a deployment whose question
+     * method has nothing to close — a test stub, or a realm that does not keep the question in a
+     * channel at all.
+     */
+    questionCloseMethod?: string;
     /**
      * Where a question goes when the ticket names no conversation (`@@D-823`).
      *
      * The channel kept for ad-hoc questions — `#blong-ask` — because a ticket created outside
      * `plan init` has no channel of its own and its id is not a conversation the chat app can post
      * in. With neither, the question is written into the session's transcript and the session waits
-     * to be prompted (`@@T-956`).
+     * to be prompted (`@@D-1138`).
      */
     questionFallback?: {platform?: string; account?: string; conversationId?: string};
+    /**
+     * The directories a session may run hook files from, relative to the workspace (`@@D-1138`).
+     *
+     * A hook is the only survey of a runtime host's workspace that can happen at all — it runs where
+     * the directory and git are. The directories are named here rather than discovered, so a person
+     * working in this repository loads none of them; `[]` is a deployment that wants no hooks.
+     */
+    hookDirectories?: string[];
     /**
      * Whether a session may run commands.
      *
@@ -196,6 +228,9 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
         queuedTag: config?.ticket?.queuedTag ?? 'queued',
     },
     questionTimeoutMs: config?.questionTimeoutMs ?? 1_800_000,
+    questionLifetimeMs: config?.questionLifetimeMs ?? 259_200_000,
+    questionCloseMethod: config?.questionCloseMethod ?? 'chat.prompt.close',
+    hookDirectories: config?.hookDirectories ?? ['.github/blong-hooks'],
     questionFallback: {
         platform: config?.questionFallback?.platform ?? 'slack',
         account: config?.questionFallback?.account,
@@ -231,7 +266,7 @@ export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
 export const AGENT_ASK_TAG = 'ask';
 
 /**
- * The tag a ticket carries while its session waits for a prompt (`@@T-956`).
+ * The tag a ticket carries while its session waits for a prompt (`@@D-1138`).
  *
  * A question that cannot be delivered — no conversation, so nobody to ask — is written into the
  * session's own transcript instead, and the session ends there: the next prompt is both the answer

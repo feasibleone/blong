@@ -53,9 +53,18 @@ const exec = promisify(execFile);
 /** The repository root, because `blong-dev` reads `.blong_callrc` from the directory it runs in. */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const CASES = resolve(dirname(fileURLToPath(import.meta.url)), 'cases');
-/** The tag the deployed worker's pool filter claims by, and the type a scenario is filed as. */
+/** The tag the deployed worker's pool filter claims by. */
 const SCENARIO_TAG = 'plan';
+/**
+ * The type a scenario is filed as, unless its front matter names one.
+ *
+ * The type is not decoration: the deployment writes one `ticket.prompt` per type, and a `plan` ticket
+ * is the one whose prompt sends the session at `blong-dev plan claim` (`@@D-1112`). So a case that
+ * runs the plan tooling says `ticketType: plan`, and every other case keeps the plain task the
+ * harness has always made.
+ */
 const SCENARIO_TYPE = 'task';
+const typeOf = meta => String(meta.ticketType ?? SCENARIO_TYPE);
 /** How often the run re-reads the ticket and its newest session. */
 const POLL_MS = 5_000;
 
@@ -251,6 +260,90 @@ const hostRun = async (command, ctx) => {
 };
 
 /**
+ * The directory a run will work in, when the case does not name one.
+ *
+ * The workspace belongs to the runtime host and is **one directory for every ticket** there, so the
+ * newest session's own `workspacePath` is where the next run will land. A case that wants to look
+ * before anything has claimed a ticket names `workspace:` instead, and that answer wins.
+ */
+const resolveWorkspace = async (ctx) => {
+    if (ctx.workspace) return ctx.workspace;
+    const rows = await sql(
+        'select workspacePath from agent_session where workspacePath is not null ' +
+            'order by createdAt desc limit 1',
+        ctx.database,
+    );
+    return rows[0]?.workspacePath ? String(rows[0].workspacePath) : '';
+};
+
+/**
+ * What the workspace holds that git noticed, as one line per path.
+ *
+ * A scenario that starts on top of somebody's changes proves nothing: the file it writes is graded
+ * next to work it did not do, and the model reads a tree that says a previous run was interrupted.
+ * The listing is what makes the question answerable — "5 paths changed" is not, "M src/x.ts" is.
+ */
+const workspaceChangesOf = async (workspace, ctx) => {
+    if (!workspace) return [];
+    const out = await hostRun(`git -C ${workspace} status --porcelain`, {
+        ...ctx,
+        workspace,
+    }).catch(() => '');
+    return out
+        .split('\n')
+        .map(line => line.trimEnd())
+        .filter(line => line !== '');
+};
+
+/**
+ * Put the workspace back the way a clone would be, and say so.
+ *
+ * `git clean -fd` rather than `-fdx`: what a run leaves is tracked or untracked work, and the
+ * ignored files are the installed dependencies a clone would otherwise have to fetch again.
+ */
+const cleanWorkspace = async (workspace, ctx) => {
+    await hostRun(`git -C ${workspace} reset --hard && git -C ${workspace} clean -fd`, {
+        ...ctx,
+        workspace,
+    });
+};
+
+/**
+ * Offer to clean the workspace, and say what will happen either way.
+ *
+ * Before a case's own `prepare`, because that is the step that dirties the tree on purpose for the
+ * cases about a dirty workspace. Returns whether the run continues on a clean tree.
+ */
+const checkWorkspace = async (ctx, {yes, dryRun, log}) => {
+    const workspace = await resolveWorkspace(ctx);
+    if (!workspace) {
+        log('  workspace: not known yet — the first run will name it');
+        return true;
+    }
+    ctx.workspace = workspace;
+    const changes = await workspaceChangesOf(workspace, ctx);
+    if (changes.length === 0) {
+        log(`  workspace clean: ${workspace}`);
+        return true;
+    }
+    log(`  workspace has ${changes.length} change(s):`);
+    for (const line of changes.slice(0, 12)) log(`    ${line}`);
+    if (changes.length > 12) log(`    … and ${changes.length - 12} more`);
+    if (dryRun) {
+        log('  would offer to clean it');
+        return true;
+    }
+    const clean = yes || (process.stdin.isTTY && (await ask('Clean the workspace before the run?')));
+    if (!clean) {
+        log('  kept — the run starts on top of those changes, and its result proves less');
+        return true;
+    }
+    await cleanWorkspace(workspace, ctx);
+    log('  cleaned');
+    return true;
+};
+
+/**
  * Watch one ticket until its session settles, answering the question it parks on.
  *
  * The answers are what a person would send: `agent.answer.receive` records it, and the deployed
@@ -301,15 +394,26 @@ const watch = async (ticketId, options) => {
     return {status: 'timeout', session: null, ticket: null, turns, answered};
 };
 
-/** The outcome of a run, as one verdict and the lines that support it. */
+/**
+ * The outcome of a run, as one verdict and the lines that support it.
+ *
+ * Three claims are checked, because a session can end correctly and still have done the wrong
+ * thing to its ticket: the state the run reached, the state the ticket was left in, and what the
+ * workspace holds. The ticket's own state is the one that matters most for a plan — a release hands
+ * the work to a person (`@@D-1141`), so a case that expects `review` fails if the run closed the
+ * ticket instead, which is exactly what an earlier build did without anybody noticing.
+ */
 const verdictOf = (meta, outcome, verified) => {
     const expected = String(meta.expect ?? 'done');
     const reached = outcome.status === expected;
+    const wantedState = meta.expectState === undefined ? undefined : String(meta.expectState);
+    const stateId = String(outcome.ticket?.stateId ?? '');
+    const placed = wantedState === undefined || stateId === wantedState;
     // A case that names what it expects to find in the workspace fails when the session ended right
     // and the file is not there: the state is the agent's claim, the file is the effect.
     const found =
         meta.expectIn === undefined ? true : String(verified ?? '').includes(String(meta.expectIn));
-    return {passed: reached && found, expected, reached, found};
+    return {passed: reached && found && placed, expected, reached, found, placed, wantedState, stateId};
 };
 
 const runCase = async (caseName, options) => {
@@ -347,9 +451,12 @@ const runCase = async (caseName, options) => {
     }
 
     await checkBudget(meta, log);
+    // Before the case's own preparation: a case about a dirty workspace dirties it itself, and a
+    // clean tree is what every other case wants to start from.
+    await checkWorkspace(ctx, {yes, dryRun, log});
 
     if (dryRun) {
-        log(`would create: ${title} (type ${SCENARIO_TYPE}, tag ${SCENARIO_TAG})`);
+        log(`would create: ${title} (type ${typeOf(meta)}, tag ${SCENARIO_TAG})`);
         if (meta.prepare) log(`would prepare: ssh ${ctx.host} ${expand(meta.prepare, ctx)}`);
         log(body.split('\n').slice(0, 8).join('\n'));
         return {passed: true, dryRun: true};
@@ -373,7 +480,7 @@ const runCase = async (caseName, options) => {
                 ticket: {
                     ticketTitle: title,
                     ticketDescription: body,
-                    ticketTypeId: SCENARIO_TYPE,
+                    ticketTypeId: typeOf(meta),
                     stateId: 'todo',
                     // The ticket's own turn budget: the session the claim opens takes its ceiling from
                     // here, so a case reaches its limit without the deployment being changed for it.
@@ -405,7 +512,8 @@ const runCase = async (caseName, options) => {
         if (meta.teardown) await hostRun(meta.teardown, ctx).catch(() => undefined);
     }
 
-    const {passed, expected, reached, found} = verdictOf(meta, outcome, verified);
+    const {passed, expected, reached, found, placed, wantedState, stateId} =
+        verdictOf(meta, outcome, verified);
     const summary = {
         case: caseName,
         ticketId,
@@ -414,6 +522,7 @@ const runCase = async (caseName, options) => {
         passed,
         reached,
         found,
+        ...(wantedState === undefined ? {} : {placed, wantedState, stateId}),
         turns: outcome.turns,
         answered: outcome.answered,
         seconds: Math.round((Date.now() - started) / 1000),
@@ -431,6 +540,8 @@ const runCase = async (caseName, options) => {
         log('');
         log(`${passed ? 'PASS' : 'FAIL'} ${caseName}: expected ${expected}, saw ${outcome.status}`);
         if (!found) log(`  and the workspace does not hold "${meta.expectIn}"`);
+        if (wantedState !== undefined && !placed)
+            log(`  and the ticket is ${stateId || 'unknown'}, not ${wantedState}`);
         log(`  ticket ${ticketId} · state ${summary.stateId} · tags [${summary.tags || '-'}]`);
         log(`  turns ${summary.turns} · ${summary.seconds}s`);
         if (summary.words) log(`  last step: ${String(summary.words).slice(0, 300)}`);
@@ -536,8 +647,11 @@ const usage = () => {
             '  node realm/blong-agent/system/scenario/run.mjs status <case> [--database <name>]',
             '  node realm/blong-agent/system/scenario/run.mjs clean [<case>|all] [--yes]',
             '',
-            'A case is a file in cases/: front matter (about, expect, answer, maxTurns, timeoutMs,',
-            'host, workspace, prepare, verify, expectIn, teardown) and the ticket body below it.',
+            'A case is a file in cases/: front matter (about, expect, expectState, answer, maxTurns,',
+            'ticketType, host, workspace, prepare, verify, expectIn, teardown) and the ticket body',
+            '',
+            'A run lists what the workspace holds before it starts and offers to clean it (`--yes`',
+            'accepts); a case that dirties the tree on purpose does it in `prepare`, after the offer.',
             '',
         ].join('\n'),
     );

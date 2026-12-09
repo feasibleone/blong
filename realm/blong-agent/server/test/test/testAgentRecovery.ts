@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {scanStage, seedTickets} from '../ticketSeed.ts';
+import {scanStage, seedTicket, seedTickets} from '../ticketSeed.ts';
 
 /**
  * What a host does with the sessions it left suspended (`@@T-575`).
@@ -25,6 +25,7 @@ const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 export default handler(context => {
     const {group} = context.lib;
     const {
+        agentTicketClaim,
         agentWorkerTick,
         agentSessionGet,
         agentSessionSuspend,
@@ -38,13 +39,22 @@ export default handler(context => {
         };
         return String(found.session?.status ?? '');
     };
+    /**
+     * One session of this host, parked on a question the scan can find.
+     *
+     * The ticket is claimed **by id** rather than off the pool: the pool may hold a ticket an earlier
+     * group left parked, and a claim of that one answers the ticket without a session — which is
+     * right for a worker and useless to a test that wants a row to scan (`@@F-936`).
+     */
     const suspendOne = async (account = 'local'): Promise<string> => {
-        await seedTickets(ticketTicketAdd, $meta, 1);
-        const tick = (await agentWorkerTick(
-            {workerId: thisHost(), engineAccount: account},
+        const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+            ticketTitle: 'Agent ticket a recovery scan finds parked',
+        });
+        const claimed = (await agentTicketClaim(
+            {ticketId, workerId: thisHost(), engineAccount: account},
             $meta,
-        )) as ITickResult;
-        const sessionId = String(tick.sessionId);
+        )) as {session?: Record<string, unknown>};
+        const sessionId = String(claimed.session?.sessionId ?? '');
         await agentSessionSuspend(
             {sessionId, promptId: `scan-${randomUUID()}`, reason: 'question'},
             $meta,

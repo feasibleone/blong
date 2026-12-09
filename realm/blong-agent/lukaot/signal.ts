@@ -47,6 +47,11 @@ export default declare({
             level: 'info',
             message: 'worker {workerId} started session {sessionId} from a prompt',
         },
+        /** A session was asked, before its first tool call, whether it may touch the workspace. */
+        agentSessionGated: {
+            level: 'info',
+            message: 'session {sessionId} was let through the workspace gate: {allow}',
+        },
         /**
          * A session's run ended in a failure.
          *

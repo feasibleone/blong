@@ -267,6 +267,61 @@ test('copilot.permissions apply the deployment command switch', t => {
     t.end();
 });
 
+test('copilot.session gates the first tool call and carries the hook switches', async t => {
+    const calls: Array<{method?: string; toolName?: string}> = [];
+    const dispatch = async (params: unknown, meta: {method?: string}) => {
+        calls.push({method: meta?.method, toolName: (params as {toolName?: string}).toolName});
+        return {allow: true};
+    };
+    const session = stubSession('done');
+    let created: Record<string, unknown> | undefined;
+    const client = {
+        createSession: async (config: Record<string, unknown>) => {
+            created = config;
+            return session;
+        },
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(
+        account,
+        request({
+            gate: {method: 'agent.session.gate', params: {sessionId: 's-1'}},
+            hookDirectories: ['.github/blong-hooks'],
+        }),
+        dispatch,
+        {sdk: stubSdk(), client},
+    );
+    t.equal(result.finishReason, 'idle', 'a session that was let through runs');
+    const hooks = created?.hooks as {
+        handlers?: {onPreToolUse?: (input: {toolName: string}) => Promise<unknown>};
+        directories?: string[];
+        enableRepositoryHooks?: boolean;
+    };
+    t.same(
+        hooks?.directories,
+        ['.github/blong-hooks'],
+        'the hook files are named, so no repository discovery has to be switched on',
+    );
+    t.equal(
+        hooks?.enableRepositoryHooks,
+        undefined,
+        'and `.github/hooks` is not enabled, so nobody else\'s session loads them',
+    );
+    const answer = await hooks?.handlers?.onPreToolUse?.({toolName: 'read_file'});
+    t.same(
+        answer,
+        {permissionDecision: 'allow'},
+        'the gate is asked before a read, not only before a write',
+    );
+    // The same run asks once: the second question would be the question it just answered.
+    await hooks?.handlers?.onPreToolUse?.({toolName: 'write_file'});
+    t.same(
+        calls,
+        [{method: 'agent.session.gate', toolName: 'read_file'}],
+        'and it is asked once for the session',
+    );
+});
+
 test('copilot.session cuts off a runtime that goes quiet', async t => {
     // The real runtime rejects the wait when it is aborted, which is what ends a silent run.
     let abortWait: ((error: Error) => void) | undefined;

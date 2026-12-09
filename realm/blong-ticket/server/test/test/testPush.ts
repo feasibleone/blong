@@ -19,6 +19,7 @@ export default handler(context => {
         ticketEventAdd,
         ticketSyncPush,
         ticketTicketClaim,
+        ticketTicketEdit,
         ticketTicketRelease,
         ticketTicketRemove,
     } = context.handler;
@@ -228,6 +229,47 @@ export default handler(context => {
                         issue?.status?.name,
                         'Done',
                         'and the status follows the workflow',
+                    );
+                },
+
+                // A ticket a person finished and then put back into the pipeline must reopen its
+                // issue: the push writes the state, and the state is what the issue looks like. This
+                // is the shape a restored plan has — closed as done, then moved back to backlog — and
+                // a push that only ever closed issues would leave it unworkable (`@@F-936`).
+                async function aReopenedTicketReopensItsIssue(assert: IAssert) {
+                    await setMirror(true);
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Reopened ${Date.now()}`,
+                                ticketTypeId: 'issue',
+                                stateId: 'todo',
+                                mirrorId: 'github',
+                            },
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const issueNumber = Number(created.ticket.externalId);
+                    await ticketTicketClaim({ticketId, workerId: 'push-worker'}, $meta);
+                    await ticketTicketRelease(
+                        {ticketId, workerId: 'push-worker', ticketStatus: 'done'},
+                        $meta,
+                    );
+                    await ticketSyncPush({ticketId}, $meta);
+                    const closed = fake.issues.find(item => item.number === issueNumber);
+                    assert.equal(closed?.state, 'closed', 'the finished ticket closed its issue');
+
+                    // Back to the board: the row reopens a closed ticket into `todo`, and an issue
+                    // that stayed closed would be read as finished work by everybody looking at it.
+                    await ticketTicketEdit({ticketId, patch: {stateId: 'todo'}}, $meta);
+                    await ticketSyncPush({ticketId}, $meta);
+                    const reopened = fake.issues.find(item => item.number === issueNumber);
+                    assert.equal(reopened?.state, 'open', 'putting it back reopens the issue');
+                    assert.equal(
+                        reopened?.status?.name,
+                        'Todo',
+                        'and the status follows the state it went back to',
                     );
                 },
 

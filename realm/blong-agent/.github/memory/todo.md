@@ -29,9 +29,9 @@ open (18)
 - `T-952` · realm/blong-agent — Decide how the agent host reaches a plan sync without secrets
 - `T-953` · realm/blong-agent — the turn limit covers copilot only
 - `T-955` · realm/blong-agent — the harness account cannot call any agent method on the deployment
-- `T-956` · realm/blong-agent — a remote workspace is read by the runtime's hooks, not by the realm
+- `T-961` · realm/blong-agent — Write the scenario plan file
 
-done (91)
+done (95)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -142,6 +142,12 @@ done (91)
 - `T-950` · realm/blong-agent — A ticket whose last session failed is resumed, not claimed again
 - `T-951` · realm/blong-agent — A workspace with someone else changes is not worked without asking
 - `T-954` · realm/blong-agent — clear the ask tag when the wait ends
+- `T-956` · realm/blong-agent — a remote workspace is read by the runtime's hooks, not by the realm
+- `T-957` · realm/blong-agent — Prove the turn gate, the gate handler, the tick catch and a failed
+  run
+- `T-958` · realm/blong-agent — the deployment prompts should point at the skill, not restate it
+- `T-960` · realm/blong-agent — the plan prompt's ticketUrl is the mirror's address, not the
+  ticket's
 
 <!-- /memory:index -->
 
@@ -426,32 +432,18 @@ an agent_answer row instead. The work is to give that login the actions for the 
 the answer receive — the harness already prefers the gateway call when it is allowed — and then to
 drop the SQL fallback once a run has proved the gateway path end to end.
 
-### T-956 — a remote workspace is read by the runtime's hooks, not by the realm
+### T-961 — Write the scenario plan file
 
-> _2026-12-08 · realm/blong-agent · open_
+> _2026-12-09 · realm/blong-agent · open_
 
-The realm cannot survey a copilot account's workspace and should not pretend to: the directory
-belongs to the runtime host, this process has neither the path nor git, and the survey that was
-built for it here has been taken back out, along with the verb that read a caller-named path. A
-check nobody can keep is worse than no check.
-
-What is left is the runtime's own hooks, which do run in the workspace. Two mechanisms exist in
-@microsoft/copilot-sdk 2.0.1 and they run in different places: callback hooks
-(SessionHookOptions.handlers) run in our process — onSessionStart may return additionalContext or
-modifiedConfig and cannot stop a session, onPreToolUse may answer allow, deny or ask with a reason,
-onAgentStop may block with a reason — while file hooks (SessionHookOptions.directories, and
-enableRepositoryHooks for .github/hooks) are executed as commands on the runtime host, in the
-session directory, where git and the tree are.
-
-The fix is in two halves. The reading half is a SessionStart file hook shipped in the workspace
-repo: it runs git rev-parse --abbrev-ref HEAD and git status --porcelain in the session directory
-and returns the branch and the changed paths as additionalContext, gated on an environment variable
-the deployment sets so that a person working in the same repo is not affected. The deciding half is
-a PreToolUse callback in the realm: the first tool call of a session — any tool, because a read sees
-a modified file and the instructions and skills are already in the conversation by then — is held
-until the person answers continue or stop, which is the question the realm could never answer by
-looking. An unanswered question parks the session through the same suspension, ask tag and resume
-the model's own question uses.
+The scenario harness runs a plan ticket end to end
+(realm/blong-agent/system/scenario/cases/plan.md), and the plan claims this entry as its only task.
+Write scenario-plan.txt in the workspace holding exactly one line, "the plan was executed", and
+change no other file. The entry exists so an approved plan has a task a person can read the detail
+of: the plan the ticket carries links to it, the box in the plan is the same box memory close flips,
+and plan release counts it before it hands the ticket to review. Close it with blong-dev memory
+close once the file is written; a run that closes the ticket without closing this leaves the plan
+saying the work is unfinished.
 
 ## Done
 
@@ -1950,3 +1942,108 @@ claim path where the returned ticket already carries its tags.
 
 agentSessionResume clears the ask tag when it lifts the wait; the claim path needs no clearing
 because a suspended session is no longer claimed into a new run.
+
+### T-956 — a remote workspace is read by the runtime's hooks, not by the realm
+
+> _2026-12-08 · realm/blong-agent · done_
+
+The realm cannot survey a copilot account's workspace and should not pretend to: the directory
+belongs to the runtime host, this process has neither the path nor git, and the survey that was
+built for it here has been taken back out, along with the verb that read a caller-named path. A
+check nobody can keep is worse than no check.
+
+What is left is the runtime's own hooks, which do run in the workspace. Two mechanisms exist in
+@microsoft/copilot-sdk 2.0.1 and they run in different places: callback hooks
+(SessionHookOptions.handlers) run in our process — onSessionStart may return additionalContext or
+modifiedConfig and cannot stop a session, onPreToolUse may answer allow, deny or ask with a reason,
+onAgentStop may block with a reason — while file hooks (SessionHookOptions.directories, and
+enableRepositoryHooks for .github/hooks) are executed as commands on the runtime host, in the
+session directory, where git and the tree are.
+
+The fix is in two halves. The reading half is a SessionStart file hook shipped in the workspace
+repo: it runs git rev-parse --abbrev-ref HEAD and git status --porcelain in the session directory
+and returns the branch and the changed paths as additionalContext, gated on an environment variable
+the deployment sets so that a person working in the same repo is not affected. The deciding half is
+a PreToolUse callback in the realm: the first tool call of a session — any tool, because a read sees
+a modified file and the instructions and skills are already in the conversation by then — is held
+until the person answers continue or stop, which is the question the realm could never answer by
+looking. An unanswered question parks the session through the same suspension, ask tag and resume
+the model's own question uses.
+
+The realm-side survey is withdrawn. The runtime reads the workspace through a repository hook
+(.github/hooks/workspace-survey.json + script, gated on BLONG_AGENT_HOOKS) and the realm decides
+through an agent.session.gate PreToolUse callback asked once before the first tool call of any kind;
+the SDK plumbing (hooks.handlers, enableRepositoryHooks) is passed at createSession and covered by a
+test.
+
+### T-957 — Prove the turn gate, the gate handler, the tick catch and a failed run
+
+> _2026-12-09 · realm/blong-agent · done_
+
+Four faults this session fixed have no test that would catch them coming back, and each needs a fake
+of something the realm already has a seam for. The turn gate in `agentSessionRun` reads the metric
+projection and resolves the budget as the session's own `turnLimit` before the deployment's
+`maxTurns`, so a regression makes the ceiling unreachable again — it was read from
+`agent_session.turnCount`, which is written once and never moves. `agentSessionGate` parks a session
+and asks whether another budget is granted; it is reached only from a native copilot run and has no
+case of its own. The tick dispatch in `agentDispatch` carries a `.catch` because an unhandled
+rejection in `agent.worker.tick` exits the worker process — the crash loop v1.63.0 shipped — and
+nothing asserts that a throwing tick is survived. A run that throws is written as a failed session
+with its ticket out of the pool, so the next tick claims fresh work instead of resuming a corpse;
+the case would make the engine throw once and read the session's status and the ticket's state back.
+The seam for all four is a fake engine and a mocked `agent.worker.tick` in the realm's server test
+layer; the ticket realm's `githubFake.ts` shows the shape.
+
+Covered: turnBudget.test.ts (ceiling is the ticket's own or the deployment's, spend is the metric
+projection, only native copilot gates, a continue moves the ceiling by another budget) and
+workerClock.test.ts (a rejecting pass is caught, reported once, keeps ticking, one at a time, stop
+ends it) — the two halves extracted into orchestrator/turnBudget.ts and orchestrator/workerClock.ts
+so the loop and the port use the tested code. The server layer adds
+aGateThatIsAllowedLetsTheSessionStart, aGateThatIsStoppedDeniesTheToolCall and
+aRunThatThrowsIsWrittenDownAndLeavesThePool, the last on a new failing sim account whose script
+entry is an error.
+
+### T-958 — the deployment prompts should point at the skill, not restate it
+
+> _2026-12-09 · realm/blong-agent · done_
+
+The deployment's plan prompt (ticket.prompt.plan in the agent tenant's blong_releaserc, outside this
+repository) has to do two things and no more: say the ticket is a plan this session owns, and name
+the command that starts it, blong-dev plan claim `<ticket>`. Everything after that - rebuilding
+`plans/<slug>/plan.md` from the ticket, turning the task lines into memory entries (plan
+tasks --apply), closing each one, and plan release moving the ticket to review only once every box
+is ticked - is the blong-plan skill's and the tooling's, so the prompt must not restate it: a prompt
+that describes the handover goes stale the moment the tooling changes, and the scenario case plan
+(realm/blong-agent/system/scenario/cases/plan.md) is the test that the documented path works without
+being repeated in the ticket. The task prompt (ticket.prompt.task) is the other half: the ticket's
+own text is the whole task, and no skill is needed. A ticketType the map does not name falls back to
+default, which should be written as the task prompt.
+
+The provision rc already carries it: prompt.issue and prompt.plan point at the blong-plan skill and
+name the ticket, prompt.task carries the title and the description, and the ticket realm seeds
+exactly those three types, so the map has no gap. Nothing in the repository needed changing; the
+entry was written from the belief that the prompts lived only on the cluster, which
+realm/blong-agent/system/provision/rc/blong_releaserc contradicts.
+
+### T-960 — the plan prompt's ticketUrl is the mirror's address, not the ticket's
+
+> _2026-12-09 · realm/blong-agent · done_
+
+The plan prompt in realm/blong-agent/system/provision/rc/blong_releaserc sends the session at
+`{ticketUrl}`, and promptOf fills that from the ticket's externalUrl, which is the GitHub issue URL
+once the mirror is on - and this deployment turns the mirror on for every ticket. The blong-plan
+skill's claim takes a ticket id or the portal's ticket URL (the portal's
+`…/ticket/ticket/open/<id>`), not an issue URL; an issue URL goes down claimFromIssue, which
+rebuilds the plan and reads its ticketId from the front matter comment the tool publishes, and a
+ticket-backed plan's issue carries no such comment. So an agent that follows the prompt literally
+can work the plan but cannot write the ticket's state, which is what plan release moves to review.
+Two ways out: name the ticket in the prompt beside the link ("ticket `{ticketId}` at
+`{ticketUrl}`"), or give `{ticketUrl}` the portal's own ticket address when the ticket is one, so
+the placeholder means what a person opens rather than what the mirror holds. The second is the
+better fix and needs a portal base URL in the realm's config; the first needs no code. Until then
+the scenario case plan exercises the ticket handle only if the agent finds the ticket id itself,
+from the session or from the claim the realm already made.
+
+Decided the other way from the entry's own preference: the prompt now names {ticketId} and no URL at
+all (@@D-1143), so no portal base has to be configured and a ticket with no mirror reads correctly.
+The rc's issue and plan prompts were rewritten and cite the decision.

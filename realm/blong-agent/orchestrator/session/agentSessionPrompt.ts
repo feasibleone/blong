@@ -33,6 +33,7 @@ export default handler(
             'db/agentEventAdd': agentEventAdd,
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
+            agentQuestionWithdraw,
             ticketTicketGet,
             taskTicketEdit,
         },
@@ -69,6 +70,22 @@ export default handler(
                     : '';
                 if (!promptId) throw errorAgentSessionSuspended({sessionId: params.sessionId});
                 answer = {promptId, answerText: params.prompt, senderName: 'prompt'};
+                /**
+                 * The question is stale now: the prompt is what the session is answering, and the
+                 * card it left in the channel would still take an answer nobody would read
+                 * (`@@D-1142`). Best effort — a card that cannot be closed is not a reason to
+                 * refuse the prompt.
+                 */
+                await Promise.resolve(
+                    agentQuestionWithdraw(
+                        {
+                            sessionId: params.sessionId,
+                            promptId,
+                            notice: '_Answered from the session page, so this question is closed._',
+                        },
+                        $meta,
+                    ),
+                ).catch(() => undefined);
                 // The wait is over, so the mark that said so comes off (`@@D-1133`).
                 const ticketId = session.ticketId ? String(session.ticketId) : undefined;
                 if (ticketId) {

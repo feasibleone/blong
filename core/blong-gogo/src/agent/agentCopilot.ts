@@ -276,6 +276,48 @@ export const copilotSession = async (
         return result?.answerText ?? 'The person has not answered yet.';
     };
 
+    /**
+     * The gate a session passes before it uses its first tool (`@@D-1138`).
+     *
+     * A tool call is the first moment the session touches the workspace and the last moment anything
+     * can still stop it: by then the instructions, the skills and the ticket are already in the
+     * conversation, and a read is enough to pick up a file another hand changed — so the gate holds
+     * every tool, not only the ones that write. It is asked once, because the second question of the
+     * same run would be the same question; an answer nobody gave parks the session, which is the
+     * suspension the realm already knows how to continue.
+     */
+    let gated = false;
+    const gate = async (toolName: string): Promise<{permissionDecision: string; permissionDecisionReason?: string} | undefined> => {
+        if (gated || !request.gate) return undefined;
+        gated = true;
+        let answer: {allow?: boolean; suspended?: boolean; promptId?: string; question?: string; reason?: string};
+        try {
+            answer = (await dispatch(
+                {...(request.gate.params ?? {}), toolName},
+                {...(request.gate.meta ?? {}), method: request.gate.method, mtid: 'request'},
+            )) as typeof answer;
+        } catch (error) {
+            // A gate the realm could not answer is a fault in the deployment, not a refusal: the run
+            // goes on and the failure is reported, because denying every tool would end a session
+            // over a call that failed once.
+            report('note', {text: `the session gate could not be asked: ${String((error as Error)?.message ?? error)}`});
+            return {permissionDecision: 'allow'};
+        }
+        if (answer?.suspended) {
+            park(answer.promptId, answer.question);
+            return {
+                permissionDecision: 'deny',
+                permissionDecisionReason: 'The session is waiting for a person to answer.',
+            };
+        }
+        if (answer?.allow === false)
+            return {
+                permissionDecision: 'deny',
+                permissionDecisionReason: String(answer.reason ?? 'the deployment stopped this session'),
+            };
+        return {permissionDecision: 'allow'};
+    };
+
     const definitions = request.tools.filter(tool =>
         (COPILOT_TOOL_NAMES as readonly string[]).includes(tool.toolName),
     );
@@ -289,6 +331,20 @@ export const copilotSession = async (
         },
         // The deployment's command switch means here what it means for a step engine (`@@D-974`).
         permissions: {onRequest: copilotPermissionFor(request.allowShell)},
+        // The session's own hooks: the gate above, and the hook files this deployment names, which
+        // run as commands where the workspace is (`@@D-1138`). Explicit directories rather than
+        // `.github/hooks`, so a person working in this repository loads none of it.
+        ...((request.gate || request.hookDirectories?.length) && {
+            hooks: {
+                ...(request.gate && {
+                    handlers: {
+                        onPreToolUse: (input: {toolName?: string}) =>
+                            gate(String(input?.toolName ?? '')),
+                    },
+                }),
+                ...(request.hookDirectories?.length && {directories: request.hookDirectories}),
+            },
+        }),
         // The runtime has its own question tool; it parks the same session through the same bridge.
         interaction: {
             onUserInputRequest: async (input: {question?: string; choices?: string[]}) => ({

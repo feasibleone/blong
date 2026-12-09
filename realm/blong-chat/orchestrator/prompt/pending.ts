@@ -30,6 +30,14 @@ export interface IPendingPrompt {
      * consumed when it is answered (`@@D-691`).
      */
     pick?: {value?: string; values?: string[]};
+    /**
+     * What the platform called the message the question was posted as.
+     *
+     * Kept here rather than only inside the ask's closure because a question can be **withdrawn**
+     * from outside: `chat.prompt.close` has the prompt id a caller recorded and nothing else, and
+     * the card can only be edited through the id the send answered (`@@D-1142`).
+     */
+    messageId?: string;
 }
 
 /** What identifies a question: the same four parts a button carries back, in one string. */
@@ -154,6 +162,24 @@ export const pendingForConversation = (where: {
     return found;
 };
 
+/**
+ * Take a question away by its prompt id alone.
+ *
+ * The ids a caller has are the prompt's, not the four parts the map is keyed by — the realm that
+ * asked recorded the prompt before it asked (`@@T-574`) — so this searches rather than looks up.
+ * A question already answered or already timed out is gone from the map and answers `undefined`:
+ * there is nothing left to withdraw.
+ */
+export const pendingWithdraw = (promptId: string): {key: string; entry: IPendingPrompt} | undefined => {
+    for (const [key, entry] of pending) {
+        if (entry.params.prompt.promptId === promptId) {
+            pending.delete(key);
+            return {key, entry};
+        }
+    }
+    return undefined;
+};
+
 /** What is waiting, for a local caller that wants to see the state (`chat.prompt.find`). */
 export const pendingList = (): IParkedPrompt[] =>
     Array.from(pending.values(), entry => entry.params);
@@ -168,6 +194,7 @@ export default library(() => ({
     pendingPickMatching,
     pendingTake,
     pendingTakeMatching,
+    pendingWithdraw,
     pendingForConversation,
     pendingList,
 }));

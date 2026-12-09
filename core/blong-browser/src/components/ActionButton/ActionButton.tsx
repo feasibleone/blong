@@ -288,6 +288,17 @@ export function ActionButton({
         icon: loading ? 'pi pi-spinner pi-spin' : icon,
         disabled: isDisabled,
         onClick: handleClick,
+        /**
+         * Never a submit button.
+         *
+         * A model page draws its widgets inside a `<form>` whose submit is the record's save, and a
+         * `<button>` with no `type` is a submit button there — so a toolbar button inside a form
+         * saved the form as a side effect of being clicked. The session page's "Ticket" button did
+         * exactly that: it opened the ticket and answered `/rpc/agent/session/edit` with a payload
+         * nobody meant to send. A button that has to submit does it through `requestSubmit()` in
+         * `doCall`, which is the same form submit with the validation the page wrote (`@@T-957`).
+         */
+        type: 'button' as const,
         className: `blong-action-btn ${className}${failed ? ' blong-action-error' : ''}`,
         // The action is the stable name: a toolbar button keeps its identifier when
         // the label is reworded or translated (`@@T-488`).

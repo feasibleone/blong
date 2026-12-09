@@ -49,6 +49,22 @@ const answerOf = (
     return {};
 };
 
+/**
+ * Whether a rejection is somebody taking the question away rather than a failure to ask it.
+ *
+ * `chat.prompt.close` withdraws a question another event made moot, and it answers the parked ask
+ * with `chat.promptClosed`. That is the session moving on, so it must not be read as "the platform
+ * refused" and written into the transcript as the session's last word (`@@D-1142`).
+ */
+const withdrawn = (error: unknown): boolean => {
+    const first = (Array.isArray(error) ? error[0] : error) as
+        | {type?: unknown; code?: unknown; message?: unknown}
+        | undefined;
+    return /promptClosed|prompt closed|withdrawn/i.test(
+        String(first?.type ?? first?.code ?? first?.message ?? ''),
+    );
+};
+
 const timed = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T | 'timeout'> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expiry = new Promise<'timeout'>(resolve => {
@@ -109,7 +125,11 @@ export default handler(
                 },
                 $meta,
             );
-            const timeoutMs = params.timeoutMs ?? settings.questionTimeoutMs;
+            // Two windows, and they are not the same one (`@@D-1142`). `gateMs` is how long this
+            // run holds its host for an answer; `lifetimeMs` is how long the question stays
+            // answerable in the channel, which outlives the run by days on purpose.
+            const gateMs = params.timeoutMs ?? settings.questionTimeoutMs;
+            const lifetimeMs = Math.max(gateMs, settings.questionLifetimeMs);
             // A model writes the question, and a model writes more than a card holds: the first
             // sentence is what the controls belong to and the whole question goes above them
             // (`@@D-864`).
@@ -127,9 +147,8 @@ export default handler(
              */
             const conversationId =
                 params.conversationId ?? fallback?.conversationId ?? params.ticketId;
-            const asked = await timed(
-                port
-                    .dispatch(
+            const askDispatch = port
+                .dispatch(
                         {
                             platform: params.platform ?? fallback?.platform ?? 'slack',
                             account: params.account ?? fallback?.account,
@@ -139,7 +158,7 @@ export default handler(
                             kind: params.options?.length ? 'choice' : 'text',
                             options: params.options?.map(value => ({value, label: value})),
                             promptId,
-                            timeoutMs,
+                            timeoutMs: lifetimeMs,
                         },
                         {...$meta, method: settings.questionMethod, mtid: 'request'},
                     )
@@ -153,6 +172,10 @@ export default handler(
                      * the next prompt (`@@T-956`).
                      */
                     .catch(async (error: unknown) => {
+                        // A question somebody withdrew is not a question that failed: the session
+                        // moved on (`customer.prompt.close` answers `chat.promptClosed`) and the
+                        // transcript has nothing to add (`@@D-1142`).
+                        if (withdrawn(error)) return 'withdrawn' as const;
                         const events = (await agentEventFind(
                             {sessionId: params.sessionId, limit: 500},
                             $meta,
@@ -191,13 +214,53 @@ export default handler(
                             error: error instanceof Error ? error.message : String(error),
                         });
                         return 'undelivered' as const;
-                    }),
-                timeoutMs,
-            );
+                    });
+            const askPromise = askDispatch as Promise<
+                Awaited<typeof askDispatch> | 'undelivered' | 'withdrawn'
+            >;
+            const asked = await timed(askPromise, gateMs);
             if (asked === 'undelivered') return {promptId, suspended: true, undelivered: true};
-            const answer = await asked;
-            if (answer === 'timeout') return {promptId, suspended: true};
-            const picked = answerOf(answer);
+            if (asked === 'withdrawn') return {promptId, suspended: true};
+            if (asked === 'timeout') {
+                /**
+                 * The run stops waiting here; the question does not stop existing.
+                 *
+                 * The dispatch above was left running against the channel's own, much longer
+                 * window, so an answer that arrives tomorrow still has somewhere to go: it is
+                 * handed to `agent.answer.receive`, which writes the answer row and wakes the
+                 * session the tick then resumes. Without this the parked promise would resolve into
+                 * nobody and the person's answer would be lost (`@@D-1142`).
+                 */
+                const pending = askPromise;
+                void pending
+                    .then(async answerValue => {
+                        if (answerValue === 'timeout' || answerValue === 'undelivered') return;
+                        if (answerValue === 'withdrawn') return;
+                        const picked = answerOf(answerValue);
+                        const late = picked.value ?? picked.text ?? picked.answer?.value ?? '';
+                        if (late.trim() === '') return;
+                        await Promise.resolve(
+                            port.dispatch?.(
+                                {
+                                    promptId,
+                                    answerText: late,
+                                    ...(picked.senderName && {senderName: picked.senderName}),
+                                },
+                                {...$meta, method: 'agent.answer.receive', mtid: 'request'},
+                            ),
+                        );
+                    })
+                    .catch((error: unknown) => {
+                        port.log?.warn?.({
+                            message: 'a late answer could not be delivered to the session',
+                            sessionId: params.sessionId,
+                            promptId,
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                    });
+                return {promptId, suspended: true};
+            }
+            const picked = answerOf(asked);
             const answerText = picked.value ?? picked.text ?? picked.answer?.value ?? '';
             return {promptId, answerText, senderName: picked.senderName};
         },

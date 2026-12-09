@@ -26,4 +26,4 @@ role:
   Chat Viewer: chatView,loginCapability
 capability:
   chatView: chat.account.find,chat.account.get,chat.workspace.find,chat.workspace.get,chat.prompt.find,subject.object.schema
-  chatManage: chat.account.find,chat.account.get,chat.account.add,chat.account.edit,chat.account.remove,chat.workspace.find,chat.workspace.get,chat.workspace.add,chat.workspace.edit,chat.workspace.remove,chat.prompt.ask,chat.prompt.find,chat.out.messageSend,chat.in.answerReceive,chat.channel.find,chat.channel.create,chat.channel.topic,subject.object.schema
+  chatManage: chat.account.find,chat.account.get,chat.account.add,chat.account.edit,chat.account.remove,chat.workspace.find,chat.workspace.get,chat.workspace.add,chat.workspace.edit,chat.workspace.remove,chat.prompt.ask,chat.prompt.find,chat.prompt.close,chat.out.messageSend,chat.in.answerReceive,chat.channel.find,chat.channel.create,chat.channel.topic,subject.object.schema

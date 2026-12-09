@@ -80,3 +80,12 @@ export const seedTickets = async (
  * first option.
  */
 export const scanStage = {purgeSessionId: ''};
+
+/**
+ * How the stub answers a question that offers `continue` and `stop`.
+ *
+ * The gate a runtime's hooks ask is the one question whose answer decides whether a session may
+ * touch its workspace at all, so a test has to be able to say "stop" — the stub's default is the
+ * first option, which is what a person granting the work would send. Empty is that default (`@@D-1139`).
+ */
+export const gateStage: {answer?: 'continue' | 'stop'} = {};

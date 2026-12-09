@@ -2,6 +2,7 @@ import {orchestrator} from '@feasibleone/blong';
 import type {VocabularyProxy} from '@feasibleone/blong/types';
 
 import {agentSettings, type IAgentDispatchSettings} from './settings.ts';
+import {type IWorkerClock, startWorkerClock} from './workerClock.ts';
 
 /**
  * What a wake's message names, when it parses.
@@ -61,8 +62,12 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
             leaseMs: 60_000,
             /** Renewed well inside the lease, including while a question is parked. */
             heartbeatMs: 20_000,
-            /** Thirty minutes, the window the brief asks for. */
+            /** Half an hour: how long a run may hold its host waiting before it parks (`@@D-1142`). */
             questionTimeoutMs: 1_800_000,
+            /** Three days: how long the question itself stays answerable in its channel. */
+            questionLifetimeMs: 259_200_000,
+            /** The verb a question is taken back through when the session moves past it. */
+            questionCloseMethod: 'chat.prompt.close',
             maxSteps: 40,
             maxToolCalls: 12,
             /** The window a chat session stays open, when the persona names none (@@D-729). */
@@ -76,6 +81,9 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
             // A test run claims nothing behind a developer's back: the tick is called explicitly.
             workerStart: false,
             engineAccount: 'local',
+            // The stub question method has nothing to close: it answers at once, so no question is
+            // ever left waiting and a withdrawal would reach a verb that does not exist.
+            questionCloseMethod: '',
         },
         notify: {
             // The wake-up channel (`@@D-709`). Only this intent turns it on, because only this intent
@@ -102,46 +110,34 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
         const started = super.start();
         const self = this as unknown as {
             config?: {workerStart?: boolean; tickMs?: number};
-            workerTimer?: ReturnType<typeof setInterval>;
+            workerClock?: IWorkerClock;
             log?: {warn?: (entry: unknown) => void};
         };
         if (self.config?.workerStart === false) return started;
-        if (self.workerTimer) clearInterval(self.workerTimer);
-        let inFlight = false;
-        let reported = false;
-        const timer = setInterval(() => {
-            if (inFlight) return;
-            inFlight = true;
-            void Promise.resolve(
-                remote.dispatch({}, {
-                    method: 'agent.worker.tick',
-                    mtid: 'request',
-                } as never),
-            )
-                .catch((error: unknown) => {
-                    if (reported) return;
-                    reported = true;
-                    self.log?.warn?.({
-                        message:
-                            'agent.worker.tick could not be dispatched; the worker is not claiming',
-                        error: error instanceof Error ? error.message : String(error),
-                    });
-                })
-                .finally(() => {
-                    inFlight = false;
-                });
-        }, self.config?.tickMs ?? 5_000);
-        (timer as unknown as {unref?: () => void}).unref?.();
-        self.workerTimer = timer;
+        self.workerClock?.stop();
+        // The clock catches and reports rather than letting a rejection out of a timer callback: an
+        // unhandled rejection ends the process, which is how a refused question took the deployed
+        // worker down (`@@F-934`).
+        self.workerClock = startWorkerClock({
+            tick: () =>
+                Promise.resolve(
+                    remote.dispatch({}, {
+                        method: 'agent.worker.tick',
+                        mtid: 'request',
+                    } as never),
+                ),
+            tickMs: self.config?.tickMs ?? 5_000,
+            warn: entry => self.log?.warn?.(entry),
+        });
         return started;
     },
     stop() {
         const self = this as unknown as {
-            workerTimer?: ReturnType<typeof setInterval>;
+            workerClock?: IWorkerClock;
             wakeWatch?: AbortController;
         };
-        if (self.workerTimer) clearInterval(self.workerTimer);
-        self.workerTimer = undefined;
+        self.workerClock?.stop();
+        self.workerClock = undefined;
         // The subscription ends with the process: an abort is the reader saying it stopped reading, and
         // the adapter's own loop closes the subscriber when it arrives.
         self.wakeWatch?.abort();

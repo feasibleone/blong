@@ -1,0 +1,80 @@
+import {handler, type IMeta} from '@feasibleone/blong';
+
+import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+
+/**
+ * `agent.session.announce` — say in the ticket's own conversation that the work has started.
+ *
+ * A worker claims a ticket and starts a session without a word to anybody: the only sign in the
+ * channel was a question, so a session that asked nothing was silent, and the recent faults — a
+ * finished ticket claimed again, a lease that came back from the dead — were invisible until
+ * somebody looked at the board (`@@F-936`). A start is now a message.
+ *
+ * It is posted **only when nothing else is**: a session that is about to ask (the workspace gate, a
+ * model's `askHuman`) already speaks in the channel, and a second line saying "started" beside the
+ * question is noise. The caller knows whether it will ask, so the decision is the caller's —
+ * `agentSessionRun` announces when it does not gate, and the gate's own question is the message
+ * otherwise.
+ *
+ * A ticket that names no conversation has one kept for exactly this: the deployment's
+ * `questionFallback` (`#blong-ask`), which is where a question with no plan channel already goes
+ * (`@@D-823`). Announcing into it says "work started on ticket X" to the one room that is about the
+ * agent's own work, which is better than saying nothing at all — the silence is what this exists to
+ * end. With no fallback either, the caller gets `announced: false` and the session carries on.
+ */
+export interface IAgentSessionAnnounceParams {
+    sessionId: string;
+    /** What the message names the work by, so a reader knows which ticket started. */
+    ticketTitle?: string;
+    ticketId?: string;
+    /** The host doing the work, which is the other half of "who started what". */
+    workerId?: string;
+    /** The ticket's address on its mirror, when it has one: the message links it. */
+    ticketUrl?: string;
+    /** The conversation the ticket names. Absent falls back to the one kept for questions. */
+    channel?: {platform?: string; account?: string; conversationId?: string};
+}
+
+export default handler(() => ({
+    async agentSessionAnnounce(
+        params: IAgentSessionAnnounceParams,
+        $meta: IMeta,
+    ): Promise<{announced: boolean; reason?: string}> {
+        const port = this as unknown as IAgentDispatchPort;
+        const settings = agentSettings(port.config);
+        const fallback = settings.questionFallback;
+        const conversationId = params.channel?.conversationId ?? fallback.conversationId;
+        const platform = params.channel?.platform ?? fallback.platform ?? 'slack';
+        const account = params.channel?.account ?? fallback.account;
+        if (!conversationId)
+            return {announced: false, reason: 'there is no conversation to say it in'};
+        if (!port.dispatch) return {announced: false, reason: 'this port cannot send'};
+        const title = params.ticketTitle?.trim() || params.ticketId || 'the ticket';
+        // The link first, because it is what a reader clicks; the host is the detail after it.
+        const link = params.ticketUrl?.trim();
+        const host = params.workerId ? ` on ${params.workerId}` : '';
+        const text = `Started: ${title}${link ? ` — ${link}` : ''}${host}.`;
+        try {
+            await port.dispatch(
+                {
+                    platform,
+                    ...(account && {account}),
+                    conversationId,
+                    text,
+                },
+                {...$meta, method: settings.replyMethod, mtid: 'request'},
+            );
+            return {announced: true};
+        } catch (error) {
+            // A channel that refuses the line must not stop the work it was announcing: the
+            // session is the point, and the message is a courtesy (`@@F-934`).
+            port.log?.warn?.({
+                message: 'the start of the session could not be announced',
+                sessionId: params.sessionId,
+                conversationId,
+                error: error instanceof Error ? error.message : String(error),
+            });
+            return {announced: false, reason: 'the channel refused the message'};
+        }
+    },
+}));

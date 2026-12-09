@@ -24,8 +24,8 @@ export interface IAgentTicketReleaseParams {
      * first; the ticket-only form stays for a caller that has no session yet.
      */
     sessionId?: string;
-    /** `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
-    ticketStatus?: 'todo' | 'done' | 'failed';
+    /** `review` hands it to a person, `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
+    ticketStatus?: 'todo' | 'review' | 'done' | 'failed';
     summary?: string;
 }
 
@@ -92,7 +92,10 @@ export default handler(
                 {
                     sessionId,
                     patch: {
-                        status: status === 'done' ? 'done' : 'failed',
+                        // A release to `review` is a session that finished the work it was given:
+                        // what happens to the ticket next is a person's decision, not a failure of
+                        // this run.
+                        status: status === 'failed' || status === 'todo' ? 'failed' : 'done',
                         lastEventAt: new Date().toISOString(),
                     },
                 },

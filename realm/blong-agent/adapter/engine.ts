@@ -95,6 +95,14 @@ export default adapter<
                         {text: 'The answer arrived after all.'},
                     ],
                 },
+                // A turn that throws: a runtime the realm stops hearing from rejects, and what the
+                // realm writes down then is the difference between one failed session and a ticket
+                // that opens a new one every ten minutes (`@@D-1133`).
+                failing: {
+                    kind: 'sim',
+                    mode: 'step',
+                    script: [{toolCall: {toolName: 'listFiles', args: {}}}, {error: 'the runtime went away'}],
+                },
                 // The engine owns the loop: one prompt in, the events it reports out.
                 native: {
                     kind: 'sim',

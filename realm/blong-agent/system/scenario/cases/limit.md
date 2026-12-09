@@ -10,8 +10,7 @@ timeoutMs: 2400000
 
 # One step per turn, twenty times
 
-**This is a test scenario, not a plan.** There is no plan file and no issue to claim: do not use the
-`blong-plan` skill, do not run `blong-dev plan`, and treat the text below as the whole task.
+The text below is the whole task.
 
 Work in single steps, one per turn: for each step append the line `step N` to `scenario-steps.txt`
 and print the whole file back, then begin the next step.

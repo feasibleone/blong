@@ -1,0 +1,11 @@
+{
+    "hooks": {
+        "SessionStart": [
+            {
+                "type": "command",
+                "command": "bash \"$COPILOT_HOOK_DIR/workspace-survey.sh\"",
+                "timeout": 20
+            }
+        ]
+    }
+}

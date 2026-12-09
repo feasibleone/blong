@@ -42,6 +42,7 @@ export default handler(
             taskNextClaim,
             taskTicketClaim,
             taskTicketRelease,
+            taskTicketEdit,
             workspaceRepoPrepare,
             workspaceRepoRollback,
             'db/agentSessionAdd': agentSessionAdd,
@@ -279,6 +280,31 @@ export default handler(
                 },
                 $meta,
             )) as {session: Record<string, unknown>};
+            /**
+             * The work has started, so the ticket says so on the board (`@@D-1141`).
+             *
+             * A claim is a lease on a host, which the row records in `workerId` and nobody sees on a
+             * board; the state is what a person reads. A ticket that stays `todo` while a session
+             * works it looks like work nobody picked up, and a release could only hand it to review
+             * from a state it never left. So the claim moves it to `inProgress` before the run, and
+             * the release's `review` is the row's own next step rather than a jump the workflow has
+             * to allow. A ticket already there — a resumed session, a person who moved it — is left
+             * alone: the move has to be one the row lists, and the same state is not a move.
+             */
+            const startedFrom = String(ticket.stateId ?? '');
+            if (startedFrom === 'todo' || startedFrom === 'backlog') {
+                await Promise.resolve(
+                    taskTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta),
+                ).catch((error: unknown) => {
+                    // A workflow that does not list the move is the deployment's row, not a reason to
+                    // refuse the work: the run goes ahead and the state stays what it was.
+                    port.log?.warn?.({
+                        agentTicketClaim: ticketId,
+                        message: 'the ticket could not be moved to in progress',
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                });
+            }
             /**
              * A workspace with somebody else's work in it is a question, not a guess (`@@D-1135`).
              *

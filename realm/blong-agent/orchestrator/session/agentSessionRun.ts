@@ -12,6 +12,7 @@ import {
     type IAgentDispatchPort,
 } from '../settings.ts';
 import {agentHistory, agentToolDefinitions} from '../tools.ts';
+import {continuedCeiling, turnBudgetOf, turnGateOf} from '../turnBudget.ts';
 
 /**
  * `agent.session.run` — the loop, in whichever of the two modes the session was opened in.
@@ -44,6 +45,13 @@ export interface IAgentSessionRunParams {
     instructions?: string;
     /** The conversation an `askHuman` asks in, carried from the claimed ticket. */
     channel?: {platform?: string; account?: string; conversationId?: string};
+    /**
+     * The ticket's address on its mirror, when it has one.
+     *
+     * The start announcement links it, so a reader of the channel can open the work in one tap. It
+     * travels from the claim, which is the only place that holds the ticket row (`@@D-1140`).
+     */
+    ticketUrl?: string;
     /** The answer a resume folds in as the result of the tool call that was pending. */
     answer?: {promptId: string; answerText: string; senderName?: string};
     /**
@@ -90,6 +98,7 @@ export default handler(
             agentToolRun,
             agentSessionSuspend,
             agentQuestionAsk,
+            agentSessionAnnounce,
             agentTicketRelease,
             taskTicketRenew,
             engineAccountCheck,
@@ -183,32 +192,32 @@ export default handler(
             // The session's own ceiling first — a ticket that carries a budget of its own gets it,
             // whether or not the deployment sets one — and the deployment's when the ticket named
             // none. There, `0` still means the deployment runs without a limit.
-            const ceiling = Number(session.turnLimit ?? 0);
-            const budget = ceiling > 0 ? ceiling : Math.max(Number(settings.maxTurns ?? 0), 0);
             /**
              * What the session has spent, from the metric where a turn is counted.
              *
              * The session row's `turnCount` is written once, at insert, and never moves — the feed's
              * projection is what counts turns while the run goes (`@@D-1054`). Reading the row alone
              * answered zero for every session, which made the ceiling unreachable however low it was
-             * set.
+             * set. The arithmetic is `turnBudgetOf`, so the two numbers have one definition.
              */
             const projected =
-                budget > 0
+                Number(session.turnLimit ?? 0) > 0 || Number(settings.maxTurns ?? 0) > 0
                     ? ((await agentSessionMetricGet({sessionId: params.sessionId}, $meta)) as {
                           metric?: {turnCount?: number};
                       })
                     : undefined;
-            const spent = Math.max(
-                Number(session.turnCount ?? 0),
-                Number(projected?.metric?.turnCount ?? 0),
-            );
-            const gated =
-                !params.skipTurnLimit &&
-                mode === 'native' &&
-                bridged?.kind === 'copilot' &&
-                budget > 0 &&
-                spent >= budget;
+            const budget = turnBudgetOf({
+                sessionCeiling: session.turnLimit,
+                deploymentMax: settings.maxTurns,
+                rowCount: session.turnCount,
+                projectedCount: projected?.metric?.turnCount,
+            });
+            const spent = budget.spent;
+            const gated = turnGateOf(budget, {
+                mode,
+                kind: bridged?.kind,
+                skip: params.skipTurnLimit,
+            });
             if (gated) {
                 const asked = (await agentQuestionAsk(
                     {
@@ -217,7 +226,7 @@ export default handler(
                         // The question is the first sentence, because that is the card's title.
                         question:
                             'Should this session carry on with the ticket? ' +
-                            `It has used ${spent} of the ${budget} turns it was given.`,
+                            `It has used ${spent} of the ${budget.ceiling} turns it was given.`,
                         options: ['continue', 'stop'],
                         ...params.channel,
                     },
@@ -250,7 +259,7 @@ export default handler(
                 }
                 // The person granted another budget: the ceiling moves, the spent count does not.
                 await agentSessionEdit(
-                    {sessionId: params.sessionId, patch: {turnLimit: spent + budget}},
+                    {sessionId: params.sessionId, patch: {turnLimit: continuedCeiling(budget)}},
                     $meta,
                 );
             }
@@ -259,6 +268,32 @@ export default handler(
                 {sessionId: params.sessionId, patch: {status: 'running'}},
                 $meta,
             );
+
+            /**
+             * Say in the ticket's channel that the work has started (`@@D-1140`).
+             *
+             * Only when nothing else will be said there: a run that gates asks the person a question
+             * before its first tool call, and that question is the message. A resume is not a start —
+             * the answer it carries is what the channel shows. The handler picks the conversation, so
+             * a ticket that names none still announces into the channel kept for questions
+             * (`@@D-1140`).
+             */
+            if (releasable && !gated && params.answer === undefined)
+                await Promise.resolve(
+                    agentSessionAnnounce(
+                        {
+                            sessionId: params.sessionId,
+                            ticketTitle: session.ticketTitle
+                                ? String(session.ticketTitle)
+                                : undefined,
+                            ticketId: ticketId || undefined,
+                            ticketUrl: params.ticketUrl,
+                            workerId,
+                            channel: params.channel,
+                        },
+                        $meta,
+                    ),
+                ).catch(() => undefined);
 
             /**
              * The hold is renewed while the run is alive (`@@D-1107`).
@@ -433,6 +468,33 @@ export default handler(
                                 ? String(session.engineSessionId)
                                 : undefined,
                             workspacePath,
+                            // The hook files this deployment names, which run where the workspace
+                            // is (`@@D-1138`). They survey what this process cannot read; the person
+                            // who decides is still this realm, at the gate below.
+                            ...(settings.hookDirectories.length > 0 && {
+                                hookDirectories: settings.hookDirectories,
+                            }),
+                            /**
+                             * The question asked before the session touches the workspace.
+                             *
+                             * Only a first run on a workspace this process cannot see: a resumed run
+                             * has a person's answer behind it, and a local workspace was surveyed
+                             * when it was prepared, so asking again would be asking twice.
+                             */
+                            ...(!params.answer &&
+                                !last.checkpoint &&
+                                String(session.workspaceKind ?? '') === 'remote' && {
+                                    gate: {
+                                        method: 'agent.session.gate',
+                                        params: {
+                                            sessionId: params.sessionId,
+                                            ticketId,
+                                            workspacePath,
+                                            channel: params.channel,
+                                        },
+                                        meta: $meta as unknown as Record<string, unknown>,
+                                    },
+                                }),
                         },
                         $meta,
                     )) as IAgentSessionResult;
@@ -488,7 +550,7 @@ export default handler(
                                 ticketId,
                                 sessionId: params.sessionId,
                                 workerId,
-                                ticketStatus: 'done',
+                                ticketStatus: 'review',
                                 summary: run.text,
                             },
                             $meta,
@@ -545,7 +607,7 @@ export default handler(
                                     ticketId,
                                     sessionId: params.sessionId,
                                     workerId,
-                                    ticketStatus: 'done',
+                                    ticketStatus: 'review',
                                     summary: turn.text,
                                 },
                                 $meta,
@@ -620,7 +682,7 @@ export default handler(
                                     ticketId,
                                     sessionId: params.sessionId,
                                     workerId,
-                                    ticketStatus: 'done',
+                                    ticketStatus: 'review',
                                     summary: finished,
                                 },
                                 $meta,

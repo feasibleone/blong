@@ -12,8 +12,7 @@ timeoutMs: 900000
 
 # Ask before you write
 
-**This is a test scenario, not a plan.** There is no plan file and no issue to claim: do not use the
-`blong-plan` skill, do not run `blong-dev plan`, and treat the text below as the whole task.
+The text below is the whole task.
 
 Before you change anything, ask the person which colour to use — the two answers are `red` and
 `blue`.

@@ -117,6 +117,34 @@ export default handler(context => {
                     );
                 },
 
+                // The pool is the tag, and only the tag. A ticket of the right type, in the right
+                // state, assigned to the bot, is still not this host's work until it carries the
+                // pool's mark — a filter that read the type alone handed a worker every plan ticket
+                // in the database (`@@D-1116`).
+                async function aTicketWithoutThePoolTagIsNeverHandedOut(assert: IAssert) {
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A ticket nobody put in this pool',
+                        pool: false,
+                    });
+                    const claimed = (await agentTicketClaim(
+                        {workerId: 'host-t', engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.notEqual(
+                        claimed.ticket?.ticketId,
+                        ticketId,
+                        'a ticket without the pool tag is not the host’s to take',
+                    );
+                    const found = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                    };
+                    assert.equal(
+                        found.ticket?.workerId ?? '',
+                        '',
+                        'and it is left exactly as it was found',
+                    );
+                },
+
                 async function aForeignWorkspaceIsRefusedAndHandedBack(assert: IAssert) {
                     const ticketId = await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'A ticket whose workspace belongs to another host',
@@ -199,7 +227,13 @@ export default handler(context => {
                     const found = (await ticketTicketGet({ticketId}, $meta)) as {
                         ticket: Record<string, unknown>;
                     };
-                    assert.equal(found.ticket.stateId, 'done', 'and the ticket is done');
+                    // A session hands its work to a person rather than closing it: review feedback,
+                    // a pull request or a push is a decision the run does not take (`@@D-1141`).
+                    assert.equal(
+                        found.ticket.stateId,
+                        'review',
+                        'and the ticket is waiting for a person to look',
+                    );
                     const {events} = (await ticketEventFind({ticketId, limit: 100}, $meta)) as {
                         events: Array<Record<string, unknown>>;
                     };
@@ -211,7 +245,12 @@ export default handler(context => {
                         'and it is the run’s final message',
                     );
                     const issue = fake.issues.find(item => item.number === issueNumber);
-                    assert.equal(issue?.state, 'closed', 'the issue is closed with the ticket');
+                    assert.equal(issue?.state, 'open', 'the issue stays open with the ticket');
+                    assert.equal(
+                        issue?.status?.name,
+                        'In review',
+                        'and its status says where the ticket went',
+                    );
                     const posted = fake.comments.filter(item => item.issueNumber === issueNumber);
                     assert.equal(posted.length, 1, 'and one issue comment carries the summary');
                     assert.equal(
@@ -221,9 +260,9 @@ export default handler(context => {
                     );
                 },
 
-                async function aReleaseClosesTheTicketOnce(assert: IAssert) {
+                async function aReleaseMovesTheTicketOnce(assert: IAssert) {
                     const ticketId = await seedTicket(ticketTicketAdd, $meta, {
-                        ticketTitle: 'Agent ticket to close',
+                        ticketTitle: 'Agent ticket to review',
                     });
                     // The id, not the pool: a ticket an earlier run left free would otherwise be
                     // the one claimed, and the release below would close somebody else's row
@@ -234,17 +273,30 @@ export default handler(context => {
                     )) as IClaimResult;
                     assert.equal(claimed.ticket?.ticketId, ticketId, 'the ticket this step made');
                     const released = (await agentTicketRelease(
-                        {ticketId, workerId: 'host-a', ticketStatus: 'done'},
+                        {ticketId, workerId: 'host-a', ticketStatus: 'review'},
                         $meta,
                     )) as {released?: boolean};
                     assert.equal(
                         released.released,
                         true,
-                        'the worker that holds the ticket closes it',
+                        'the worker that holds the ticket hands it to review',
+                    );
+                    const moved = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                    };
+                    assert.equal(
+                        String(moved.ticket?.stateId ?? ''),
+                        'review',
+                        'the ticket is where the release put it',
+                    );
+                    assert.equal(
+                        moved.ticket?.workerId ?? '',
+                        '',
+                        'and the lease is gone with the release',
                     );
                     const code = await refused(
                         agentTicketRelease(
-                            {ticketId, workerId: 'host-b', ticketStatus: 'done'},
+                            {ticketId, workerId: 'host-b', ticketStatus: 'review'},
                             $meta,
                         ),
                     );

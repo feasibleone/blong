@@ -12,7 +12,7 @@ export default handler(({handler: {ticketTicketRelease}}) => ({
     async taskTicketRelease(
         params: {
             ticketId: string;
-            ticketStatus?: 'todo' | 'done' | 'failed';
+            ticketStatus?: 'todo' | 'review' | 'done' | 'failed';
             workerId: string;
             summary?: string;
         },
