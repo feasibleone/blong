@@ -80,7 +80,7 @@
         "minimist": "^1.2.8",
         "mongo-uri-builder": "^4.0.0",
         "mongodb": "^7.10.0",
-        "mysql2": "^3.26.4",
+        "mysql2": "3.26.0",
         "node-rdkafka": "^3.6.1",
         "node-vault": "^0.13.0",
         "openapi-types": "^12.1.3",

@@ -75,7 +75,7 @@ importers:
         version: 9.5.1
       knex:
         specifier: ^3.3.0
-        version: 3.3.0(mysql2@3.26.4(@types/node@24.12.0))(supports-color@10.2.2)
+        version: 3.3.0(mysql2@3.26.0(@types/node@24.12.0))(supports-color@10.2.2)
       mongodb:
         specifier: ^7.10.0
         version: 7.10.0(socks@2.8.7)
@@ -542,7 +542,7 @@ importers:
         version: 6.2.2
       knex:
         specifier: ^3.3.0
-        version: 3.3.0(mysql2@3.26.4(@types/node@24.12.0))(supports-color@10.2.2)
+        version: 3.3.0(mysql2@3.26.0(@types/node@24.12.0))(supports-color@10.2.2)
       ky:
         specifier: ^1.14.2
         version: 1.14.3
@@ -559,8 +559,8 @@ importers:
         specifier: ^7.10.0
         version: 7.10.0(socks@2.8.7)
       mysql2:
-        specifier: ^3.26.4
-        version: 3.26.4(@types/node@24.12.0)
+        specifier: 3.26.0
+        version: 3.26.0(@types/node@24.12.0)
       node-rdkafka:
         specifier: ^3.6.1
         version: 3.6.1
@@ -2762,8 +2762,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-gogo
       mysql2:
-        specifier: ^3.26.4
-        version: 3.26.4(@types/node@24.12.0)
+        specifier: 3.26.0
+        version: 3.26.0(@types/node@24.12.0)
       typebox:
         specifier: ^1.1.5
         version: 1.1.8
@@ -2964,8 +2964,8 @@ importers:
         specifier: ^10.4.0
         version: 10.4.0(jiti@2.7.0)(supports-color@10.2.2)
       mysql2:
-        specifier: ^3.26.4
-        version: 3.26.4(@types/node@24.12.0)
+        specifier: 3.26.0
+        version: 3.26.0(@types/node@24.12.0)
       strip-json-comments:
         specifier: ^5.0.3
         version: 5.0.3
@@ -12492,8 +12492,8 @@ packages:
     resolution: {integrity: sha512-71ippSywq5Yb7/tVYyGbkBggbU8H3u5Rz56fH60jGFgr8uHwxs+aSKeqmluIVzM0m0kB7xQjKS6qPfd0b2ZoqQ==}
     hasBin: true
 
-  mysql2@3.26.4:
-    resolution: {integrity: sha512-BNb7IMf9YLc6sQ0atVCRmFPn0khChpsrsFq9OtmMGfOG8FDGHDP9yHrtniXcsrqGNHpI73Ar22VohguFXhC/0w==}
+  mysql2@3.26.0:
+    resolution: {integrity: sha512-zM3GPCWL1gHvOr+9IWoYxKLTWGQlY1n+m1lTRClgXp6IN+xcSpoZC+XMJbH3i+0ZRZPxCIxbPjn2uuVpGO90Hg==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -26900,7 +26900,7 @@ snapshots:
 
   kleur@3.0.3: {}
 
-  knex@3.3.0(mysql2@3.26.4(@types/node@24.12.0))(supports-color@10.2.2):
+  knex@3.3.0(mysql2@3.26.0(@types/node@24.12.0))(supports-color@10.2.2):
     dependencies:
       colorette: 2.0.19
       commander: 10.0.1
@@ -26917,7 +26917,7 @@ snapshots:
       tarn: 3.1.2
       tildify: 2.0.0
     optionalDependencies:
-      mysql2: 3.26.4(@types/node@24.12.0)
+      mysql2: 3.26.0(@types/node@24.12.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -27949,7 +27949,7 @@ snapshots:
 
   mustache@4.2.0: {}
 
-  mysql2@3.26.4(@types/node@24.12.0):
+  mysql2@3.26.0(@types/node@24.12.0):
     dependencies:
       '@types/node': 24.12.0
       aws-ssl-profiles: 1.1.2
