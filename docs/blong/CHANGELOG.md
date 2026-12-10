@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.55.1](https://github.com/feasibleone/blong/compare/blong-docs-v1.55.0...blong-docs-v1.55.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* improve agent session handling ([424bac0](https://github.com/feasibleone/blong/commit/424bac01684270679ae7d14c7c5341bc89f1210a))
+
 ## [1.55.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.54.0...blong-docs-v1.55.0) (2026-12-08)
 
 
