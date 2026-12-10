@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.4](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.3...blong-sport-v0.16.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* improve agent session handling ([424bac0](https://github.com/feasibleone/blong/commit/424bac01684270679ae7d14c7c5341bc89f1210a))
+
 ## [0.16.3](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.2...blong-sport-v0.16.3) (2026-12-06)
 
 
