@@ -106,25 +106,47 @@ export default handler(
             const settings = agentSettings(port.config);
             if (!port.dispatch) throw errorAgentSessionNotFound({sessionId: params.sessionId});
             const promptId = randomUUID();
-            const last = (await agentCheckpointLastGet({sessionId: params.sessionId}, $meta)) as {
-                checkpoint?: Record<string, unknown>;
+            /**
+             * The pending checkpoint, at the next sequence the table actually has.
+             *
+             * The sequence is read and then written, and two writers can be doing that at once — the
+             * run that is about to park, and a scan asking about the same session a moment later
+             * (`@@D-1144`). A lost race is a duplicate key, not a fault: the answer is to read the
+             * sequence again and take the one after it, once. A failure that is not a duplicate is
+             * the caller's.
+             */
+            const writePending = async (attempt = 0): Promise<void> => {
+                const last = (await agentCheckpointLastGet(
+                    {sessionId: params.sessionId},
+                    $meta,
+                )) as {checkpoint?: Record<string, unknown>};
+                const historyJSON = JSON.stringify(agentHistory(last.checkpoint?.historyJSON));
+                const sequence = Number(last.checkpoint?.sequence ?? 0) + 1;
+                const stepCount = Number(last.checkpoint?.stepCount ?? 0);
+                try {
+                    await agentCheckpointAdd(
+                        {
+                            checkpointId: randomUUID(),
+                            sessionId: params.sessionId,
+                            sequence,
+                            historyJSON,
+                            pendingPromptId: promptId,
+                            pendingToolCallId: params.toolCallId,
+                            pendingQuestionText: params.question.slice(0, 4000),
+                            stepCount,
+                        },
+                        $meta,
+                    );
+                } catch (error) {
+                    const failure = error as {code?: string; message?: string};
+                    const duplicate =
+                        failure?.code === 'ER_DUP_ENTRY' ||
+                        /duplicate entry/i.test(String(failure?.message ?? ''));
+                    if (attempt === 0 && duplicate) return writePending(1);
+                    throw error;
+                }
             };
-            const historyJSON = JSON.stringify(agentHistory(last.checkpoint?.historyJSON));
-            const sequence = Number(last.checkpoint?.sequence ?? 0) + 1;
-            const stepCount = Number(last.checkpoint?.stepCount ?? 0);
-            await agentCheckpointAdd(
-                {
-                    checkpointId: randomUUID(),
-                    sessionId: params.sessionId,
-                    sequence,
-                    historyJSON,
-                    pendingPromptId: promptId,
-                    pendingToolCallId: params.toolCallId,
-                    pendingQuestionText: params.question.slice(0, 4000),
-                    stepCount,
-                },
-                $meta,
-            );
+            await writePending();
             // Two windows, and they are not the same one (`@@D-1142`). `gateMs` is how long this
             // run holds its host for an answer; `lifetimeMs` is how long the question stays
             // answerable in the channel, which outlives the run by days on purpose.

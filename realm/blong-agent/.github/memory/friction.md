@@ -46,7 +46,7 @@ open (24)
 - `F-935` · realm/blong-agent — a card title is not the block limit, and a statement there read as
   half a question
 
-resolved (17)
+resolved (18)
 
 - `F-651` · realm/blong-agent — A base adapter that skips super.connect leaves start pending
 - `F-653` · realm/blong-agent — An upgrade built a gateway, and the gateway dialled every model
@@ -75,6 +75,7 @@ resolved (17)
 - `F-931` · realm/blong-agent — A fixture row under the shared host id broke the newest-session
   lookup
 - `F-937` · realm/blong-agent — a test that needs a session must claim the ticket it seeded
+- `F-938` · realm/blong-agent — the SDK's sixty-second wait default killed healthy plan runs
 
 <!-- /memory:index -->
 
@@ -747,3 +748,20 @@ right for a step whose subject is the pool itself.
 
 Fixed: both gate cases seed a ticket and claim it by id (testAgentSession.ts), with the reason
 written beside them, and the agent suite is green locally at 312/312.
+
+### F-938 — the SDK's sixty-second wait default killed healthy plan runs
+
+> _2026-12-10 · realm/blong-agent · resolved_
+
+Two plan scenario runs died with Timeout after 60000ms waiting for session.idle, and the ticket
+ended Not planned. The realm passes the account timeoutMs to the adapter as an idle window and
+enforces it with a watchdog that aborts a runtime gone quiet, but sendAndWait was called with no
+timeout of its own and the SDK defaults that to 60000 ms of total time - so a run doing real work (a
+plan claim, a release, a push) was killed at sixty seconds while the watchdog watched events arrive.
+The lesson is that a default is a policy: reading the signature of the call that has a default is
+part of using it, and the number that matters was documented nowhere because nobody had passed it.
+
+Fixed in core/blong-gogo/src/agent/agentCopilot.ts: sendAndWait is given SESSION_IDLE_CEILING_MS (a
+day) so the SDK's default cannot end a working run, and the account timeoutMs stays the idle window
+the watchdog enforces. Pinned by a test that asserts the argument, and the realm's release on
+failure now hands the ticket to review with an error tag instead of closing it (D-1144).

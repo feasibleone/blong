@@ -164,6 +164,7 @@ export default handler(
                 inbound,
                 persona,
                 channelKey,
+                channel,
                 $meta,
             );
             // The transcript is extended before the run, because a run continues from the checkpoint it
@@ -383,6 +384,7 @@ const openOrCreateSession = async (
     inbound: IChatInbound,
     persona: IPersona,
     channelKey: string,
+    channel: IChatChannel | undefined,
     $meta: IMeta,
 ): Promise<string> => {
     const windowMinutes =
@@ -412,6 +414,17 @@ const openOrCreateSession = async (
             // schema sync adds columns rather than relaxing them, so a chat row carries its channel key
             // rather than a null the table may refuse.
             ticketId: channelKey,
+            /**
+             * The channel's own name, because that is what the session list shows (`@@D-1054`).
+             *
+             * A chat session has no ticket title, and the list names a row by it: an unset column
+             * arrived as `null` beside every other row, so a conversation a person had just had was
+             * the one entry nobody could identify. The conversation's title is the name a reader
+             * knows it by, and the conversation id is the fallback a platform that reports none
+             * leaves the session with something searchable rather than nothing.
+             */
+            ticketTitle:
+                channel?.conversationTitle?.trim() || `#${inbound.conversationId}`,
             source: 'chat',
             personaId: persona.personaId,
             channelKey,

@@ -83,7 +83,9 @@ const stubSession = (content = 'done', onSend?: () => Promise<void>): StubSessio
             session.aborted = true;
         },
         disconnect: async () => undefined,
-        sendAndWait: async () => {
+        sendAndWait: async (...args: unknown[]) => {
+            (session as unknown as {waits?: unknown[][]}).waits ??= [];
+            (session as unknown as {waits: unknown[][]}).waits.push(args);
             await onSend?.();
             return {data: {content}};
         },
@@ -320,6 +322,29 @@ test('copilot.session gates the first tool call and carries the hook switches', 
         [{method: 'agent.session.gate', toolName: 'read_file'}],
         'and it is asked once for the session',
     );
+});
+
+test('copilot.session pushes the SDK\'s sixty-second idle default out of the way', async t => {
+    // The SDK ends a wait after 60s of *total* time, which killed plan runs that were working. The
+    // account's timeout is an idle window the adapter enforces itself, so the SDK's timer only guards
+    // a wait that never settles (`@@F-938`).
+    const session = stubSession();
+    const client = {createSession: async () => session} as unknown as CopilotClient;
+    // The token the account names is what a client is built from, so the fixture supplies one.
+    process.env.COPILOT_CONNECTION_TOKEN = 'test-token';
+    try {
+        await copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        });
+    } finally {
+        delete process.env.COPILOT_CONNECTION_TOKEN;
+    }
+    const args = (session as unknown as {waits?: unknown[][]}).waits?.[0] ?? [];
+    const ceiling = Number(args[1]);
+    t.ok(ceiling > 60_000, 'the wait is given a ceiling far past the SDK default');
+    t.equal(ceiling, 86_400_000, 'a day, which no run reaches');
+    t.end();
 });
 
 test('copilot.session cuts off a runtime that goes quiet', async t => {

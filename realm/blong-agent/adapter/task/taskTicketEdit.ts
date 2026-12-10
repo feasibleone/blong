@@ -8,7 +8,13 @@ import {handler, type IMeta} from '@feasibleone/blong';
  */
 export default handler(({handler: {ticketTicketEdit}}) => ({
     async taskTicketEdit(
-        params: {ticketId: string; patch?: Record<string, unknown>; tag?: Array<{tagName: string}>},
+        params: {
+            ticketId: string;
+            patch?: Record<string, unknown>;
+            tag?: Array<{tagName: string}>;
+            /** The assignee table, in the Open page's shape: a name and a kind is a local row. */
+            assignee?: Array<Record<string, unknown>>;
+        },
         $meta: IMeta,
     ): Promise<{ticket?: unknown}> {
         const edited = (await ticketTicketEdit(
@@ -16,6 +22,7 @@ export default handler(({handler: {ticketTicketEdit}}) => ({
                 ticketId: params.ticketId,
                 patch: params.patch ?? {},
                 ...(params.tag !== undefined && {tag: params.tag}),
+                ...(params.assignee !== undefined && {assignee: params.assignee}),
             },
             $meta,
         )) as {ticket?: unknown} | undefined;

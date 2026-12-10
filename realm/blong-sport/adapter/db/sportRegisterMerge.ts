@@ -15,7 +15,6 @@ const PERSON_COLUMNS = [
     'gender',
     'nationality',
     'citizenship',
-    'photoUrl',
     'notes',
 ];
 
@@ -106,7 +105,9 @@ export default handler(({lib: {seedRef, seedReference, seedRows}}) => {
     function person(row: SeedRow): Record<string, unknown> {
         const names = personNames(row);
         if (!names.firstName && !names.lastName) {
-            throw new Error('a register row names a person with `name`, or with a first and last name');
+            throw new Error(
+                'a register row names a person with `name`, or with a first and last name',
+            );
         }
         return {
             name: text(row.name),
@@ -117,7 +118,6 @@ export default handler(({lib: {seedRef, seedReference, seedRows}}) => {
             gender: text(row.gender) ?? text(row.gender),
             nationality: text(row.nationality) ?? 'BUL',
             citizenship: text(row.citizenship) ?? 'Българско',
-            photoUrl: text(row.photoUrl),
             notes: text(row.notes) ?? text(row.note),
         };
     }

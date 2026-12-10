@@ -324,11 +324,21 @@ export default handler(context => {
                     const ticket = (await ticketTicketGet(
                         {ticketId: String(session?.ticketId ?? '')},
                         $meta,
-                    )) as {ticket?: {stateId?: string; workerId?: string}};
+                    )) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                        tag?: Array<{tagName?: string}>;
+                    };
+                    // A failed run is not a finished ticket: it hands the work to a person and
+                    // marks it, because a runtime that died is not somebody deciding the work will
+                    // not happen (`@@D-1141`).
                     assert.equal(
                         String(ticket.ticket?.stateId ?? ''),
-                        'failed',
-                        'the ticket is out of the pool instead of waiting to be retried',
+                        'review',
+                        'the ticket is waiting for a person rather than closed',
+                    );
+                    assert.ok(
+                        (ticket.tag ?? []).some(row => row.tagName === 'error'),
+                        'and it carries the tag that says why it is there',
                     );
                     assert.equal(
                         ticket.ticket?.workerId ?? '',

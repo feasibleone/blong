@@ -36,6 +36,8 @@ export default handler(
             'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
             taskTicketRelease,
+            taskTicketEdit,
+            ticketTicketGet,
         },
         errors: {errorAgentTicketNotClaimed},
     }) => ({
@@ -57,7 +59,44 @@ export default handler(
                   ).sessions?.[0];
             if (!session) throw errorAgentTicketNotClaimed({...params});
             const port = this as unknown as IAgentDispatchPort;
-            const status = params.ticketStatus ?? 'done';
+            const asked = params.ticketStatus ?? 'review';
+            /**
+             * A run that failed is not a ticket that is finished (`@@D-1141`).
+             *
+             * Releasing it as `failed` closed the issue as *Not planned*, which is what a person says
+             * about work nobody will do — not what a runtime that died in the middle of a plan means.
+             * The work may well be done and one step short; a person decides. So a failed release
+             * leaves the ticket open, tagged `error` — the tag a reader and the board can filter on —
+             * and hands it to review with the failure recorded as the summary. The session's own row
+             * is still `failed`, which is the honest record of the run.
+             */
+            const status = asked === 'failed' ? 'review' : asked;
+            if (asked === 'failed') {
+                try {
+                    const read = (await ticketTicketGet({ticketId: params.ticketId}, $meta)) as {
+                        tag?: Array<Record<string, unknown>>;
+                    };
+                    const tags = (read.tag ?? [])
+                        .map(row => String(row.tagName ?? ''))
+                        .filter(name => name !== '');
+                    if (!tags.includes('error'))
+                        await taskTicketEdit(
+                            {
+                                ticketId: params.ticketId,
+                                tag: [...tags, 'error'].map(tagName => ({tagName})),
+                            },
+                            $meta,
+                        );
+                } catch (tagError) {
+                    // A ticket that cannot be tagged is still handed to a person: the state is the
+                    // part that matters, and the tag is how it is found again.
+                    port.log?.warn?.({
+                        agentTicketRelease: params.ticketId,
+                        message: 'the failed ticket could not be tagged error',
+                        error: tagError instanceof Error ? tagError.message : String(tagError),
+                    });
+                }
+            }
             let released: {ticket?: unknown} = {};
             try {
                 released = (await taskTicketRelease(
@@ -94,8 +133,9 @@ export default handler(
                     patch: {
                         // A release to `review` is a session that finished the work it was given:
                         // what happens to the ticket next is a person's decision, not a failure of
-                        // this run.
-                        status: status === 'failed' || status === 'todo' ? 'failed' : 'done',
+                        // this run. A run that asked to fail is still a failed session — the row says
+                        // so even though the ticket stays open (`@@D-1141`).
+                        status: asked === 'failed' || asked === 'todo' ? 'failed' : 'done',
                         lastEventAt: new Date().toISOString(),
                     },
                 },

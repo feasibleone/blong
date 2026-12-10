@@ -228,6 +228,7 @@ export default handler(
                 ? ((await engineAccountCheck({account}, $meta)) as {
                       mode?: string;
                       workspaceRoot?: string;
+                      githubLogin?: string;
                   })
                 : undefined;
             const remoteRoot = checked?.workspaceRoot;
@@ -291,6 +292,33 @@ export default handler(
              * to allow. A ticket already there — a resumed session, a person who moved it — is left
              * alone: the move has to be one the row lists, and the same state is not a move.
              */
+            /**
+             * Who the work is done as, on the ticket a person opens (`@@D-1113`).
+             *
+             * The account names a GitHub login, and the portal's assignee table is where a reader
+             * looks for "who is working this". The claim is the moment it becomes true, so it is
+             * written here rather than left to whoever asked. The row is a *local* assignment — a
+             * name and a kind, no external identity — because the mirror's rows belong to the pull:
+             * the issue's assignee follows from the plan tooling's own claim, not from this port.
+             */
+            if (checked?.githubLogin)
+                await Promise.resolve(
+                    taskTicketEdit(
+                        {
+                            ticketId,
+                            assignee: [
+                                {assigneeName: checked.githubLogin, assigneeKind: 'user'},
+                            ],
+                        },
+                        $meta,
+                    ),
+                ).catch((error: unknown) => {
+                    port.log?.warn?.({
+                        agentTicketClaim: ticketId,
+                        message: 'the ticket could not be assigned to the account login',
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                });
             const startedFrom = String(ticket.stateId ?? '');
             if (startedFrom === 'todo' || startedFrom === 'backlog') {
                 await Promise.resolve(

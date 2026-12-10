@@ -31,6 +31,16 @@ export interface IAgentSessionAnnounceParams {
     workerId?: string;
     /** The ticket's address on its mirror, when it has one: the message links it. */
     ticketUrl?: string;
+    /**
+     * Which moment this is: the start of the work, or the end of it.
+     *
+     * One handler for both, because they are one line each in one conversation: a reader who saw
+     * the work start needs to see how it ended, and the two must not be able to choose different
+     * channels (`@@D-1144`).
+     */
+    kind?: 'started' | 'finished' | 'failed';
+    /** What the run said, or how it failed — carried by the two endings. */
+    text?: string;
     /** The conversation the ticket names. Absent falls back to the one kept for questions. */
     channel?: {platform?: string; account?: string; conversationId?: string};
 }
@@ -53,7 +63,23 @@ export default handler(() => ({
         // The link first, because it is what a reader clicks; the host is the detail after it.
         const link = params.ticketUrl?.trim();
         const host = params.workerId ? ` on ${params.workerId}` : '';
-        const text = `Started: ${title}${link ? ` — ${link}` : ''}${host}.`;
+        const where = `${title}${link ? ` — ${link}` : ''}`;
+        const kind = params.kind ?? 'started';
+        const said = params.text?.trim() ?? '';
+        /**
+         * The line, per moment.
+         *
+         * A finished run leads with the session's own last word, because that is what a reader of
+         * the channel wanted from it — the summary the model wrote, not a status. A failed one says
+         * so in the first three words and then the reason, so the channel is not silent about work
+         * that stopped (`@@D-1144`).
+         */
+        const text =
+            kind === 'started'
+                ? `Started: ${where}${host}.`
+                : kind === 'failed'
+                  ? `Failed: ${where}\n${said === '' ? 'The run ended without saying why.' : said}`
+                  : `Finished: ${where}\n${said === '' ? 'The run ended.' : said}`;
         try {
             await port.dispatch(
                 {
@@ -69,7 +95,7 @@ export default handler(() => ({
             // A channel that refuses the line must not stop the work it was announcing: the
             // session is the point, and the message is a courtesy (`@@F-934`).
             port.log?.warn?.({
-                message: 'the start of the session could not be announced',
+                message: 'a session announcement could not be posted',
                 sessionId: params.sessionId,
                 conversationId,
                 error: error instanceof Error ? error.message : String(error),

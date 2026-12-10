@@ -278,6 +278,36 @@ export default handler(
              * a ticket that names none still announces into the channel kept for questions
              * (`@@D-1140`).
              */
+            /**
+             * Say in the ticket's channel how the work ended (`@@D-1144`).
+             *
+             * A start with no ending is the fault this pairs with: a person saw the work begin, then
+             * had to open the board to learn whether it finished and why it did not. The summary is
+             * the run's own last word; a failure is its reason. Both go to the same conversation as
+             * the start, and the fallback channel when the ticket names none — the handler decides
+             * that, so the two can never disagree about where.
+             */
+            const announceEnd = async (kind: 'finished' | 'failed', text?: string) => {
+                if (!releasable) return;
+                await Promise.resolve(
+                    agentSessionAnnounce(
+                        {
+                            sessionId: params.sessionId,
+                            ticketTitle: session.ticketTitle
+                                ? String(session.ticketTitle)
+                                : undefined,
+                            ticketId: ticketId || undefined,
+                            ticketUrl: params.ticketUrl,
+                            workerId,
+                            channel: params.channel,
+                            kind,
+                            ...(text !== undefined && {text}),
+                        },
+                        $meta,
+                    ),
+                ).catch(() => undefined);
+            };
+
             if (releasable && !gated && params.answer === undefined)
                 await Promise.resolve(
                     agentSessionAnnounce(
@@ -555,6 +585,7 @@ export default handler(
                             },
                             $meta,
                         );
+                    await announceEnd('finished', run.text);
                     await settle();
                     return {
                         status: 'done',
@@ -612,6 +643,7 @@ export default handler(
                                 },
                                 $meta,
                             );
+                        await announceEnd('finished', turn.text);
                         await settle();
                         return {
                             status: 'done',
@@ -687,6 +719,7 @@ export default handler(
                                 },
                                 $meta,
                             );
+                        await announceEnd('finished', finished);
                         await settle();
                         return {
                             status: 'done',
@@ -751,11 +784,13 @@ export default handler(
                                     sessionId: params.sessionId,
                                     workerId,
                                     ticketStatus: 'failed',
+                                    summary: failure.message ?? String(error),
                                 },
                                 $meta,
                             ),
                         ).catch(() => undefined);
                     }
+                    await announceEnd('failed', failure.message ?? String(error));
                 }
                 port.signal?.agentSessionRunFailed?.({
                     sessionId: params.sessionId,

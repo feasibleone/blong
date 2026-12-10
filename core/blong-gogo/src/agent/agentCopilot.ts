@@ -93,6 +93,16 @@ const sdkOf = async (): Promise<Sdk> => {
 const clients = new Map<string, CopilotClient>();
 const sessions = new Map<string, CopilotSession>();
 
+/**
+ * How long one `sendAndWait` may wait for `session.idle` before the SDK gives up on it.
+ *
+ * A day, which is not a budget anyone runs into: the real limit is the account's `timeoutMs`, read as
+ * an **idle** window by the watchdog in `copilotSession`, and this only stops a wait that never
+ * settles from hanging a lease for ever. The SDK's own default is sixty seconds — a *total* deadline —
+ * and it ended plan runs mid-task with `Timeout after 60000ms waiting for session.idle` (`@@F-938`).
+ */
+const SESSION_IDLE_CEILING_MS = 86_400_000;
+
 /** `host:port`, with a scheme tolerated because a URL in an rc file is easy to write by habit. */
 export const copilotEndpoint = (runtimeUrl: string): {host: string; port: number} => {
     const bare = runtimeUrl.replace(/^[a-z+]+:\/\//i, '');
@@ -550,7 +560,18 @@ export const copilotSession = async (
               )
             : undefined;
     try {
-        final = await current.sendAndWait({prompt: request.prompt});
+        /**
+         * The wait's ceiling is the watchdog's, not the SDK's.
+         *
+         * `sendAndWait` defaults to **60 seconds** waiting for `session.idle`, and that default is
+         * what ended a plan run mid-task: `Timeout after 60000ms waiting for session.idle`, twice, on
+         * a session that was doing exactly what it was told (`@@F-938`). The SDK's number counts the
+         * whole wait, so a *busy* run outlives it while a healthy one is killed. The budget that
+         * matters is the idle one above — quiet for `timeoutMs` and the run is aborted, reported as
+         * stalled — so the SDK's own timer is pushed out of the way and only guards against a wait
+         * that never settles at all.
+         */
+        final = await current.sendAndWait({prompt: request.prompt}, SESSION_IDLE_CEILING_MS);
     } catch (error) {
         // The abort this module raised to park the session is the outcome, not a failure (`@@D-976`).
         if (!run.aborted) throw error;

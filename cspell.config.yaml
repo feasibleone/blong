@@ -52,9 +52,9 @@ words:
   - behavior
   - behavioral
   - behaviour
-  - Béziers
   - bge
   - binhex
+  - binlog
   - Bislama
   - bitsyntax
   - blong
@@ -64,6 +64,7 @@ words:
   - buildah
   - bullnose
   - BYOK
+  - Béziers
   - cacache
   - cainjector
   - callrc
@@ -159,7 +160,6 @@ words:
   - endregion
   - ENOENT
   - ENOTFOUND
-  - Épée
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -314,6 +314,7 @@ words:
   - myapp
   - mydas
   - mysqladmin
+  - mysqlbinlog
   - mysqld
   - mysqldump
   - namespaceable
@@ -590,6 +591,7 @@ words:
   - zoomin
   - zstd
   - Zustand
+  - Épée
   - Активен
   - Бащино
   - биология

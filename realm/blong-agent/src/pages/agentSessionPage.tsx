@@ -840,7 +840,11 @@ function PromptSection({text}: {text: string}): React.ReactElement {
                 <span className="agent-section-title">you</span>
             </div>
             <div className="agent-section-body">
-                <p className="agent-section-text">{text}</p>
+                {/* A prompt is markdown when a person wrote one, and a prompt a ticket carried is
+                    often a whole plan: rendered as one paragraph it arrived as a wall of hashes and
+                    stars, which is the one place in the transcript a reader could not scan. The
+                    same reader draws it as the answers beside it (`@@D-1082`). */}
+                <Message text={text} />
             </div>
         </section>
     );
@@ -980,7 +984,15 @@ export function AgentTranscript({
      * distinguishes a slow step from a dead engine when neither reports (`@@D-1056`).
      */
     useEffect(() => {
-        if (liveStatus !== 'running' && liveStatus !== 'claimed' && liveStatus !== 'awaiting')
+        // `undefined` is a page whose row has not arrived yet: one read settles it, and without it
+        // the bar sat on whatever the feed's last word was — which for a run that died before
+        // reporting anything is `running`, the one status nobody can act on (`@@F-938`).
+        if (
+            liveStatus !== undefined &&
+            liveStatus !== 'running' &&
+            liveStatus !== 'claimed' &&
+            liveStatus !== 'awaiting'
+        )
             return undefined;
         const timer = setInterval(() => {
             void (async () => {
