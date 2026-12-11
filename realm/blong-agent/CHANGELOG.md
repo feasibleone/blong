@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.11.0...blong-agent-v0.11.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* improve planning ([b84fd2c](https://github.com/feasibleone/blong/commit/b84fd2c54682d4d35dd308e8901901c8fda6c2ec))
+
 ## [0.11.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.10.1...blong-agent-v0.11.0) (2026-12-11)
 
 
