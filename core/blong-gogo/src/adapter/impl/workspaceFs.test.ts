@@ -125,6 +125,26 @@ test('workspace.command runs with argv, in the ticket, and reports its output', 
     t.end();
 });
 
+test('workspace.command receives the environment a run gives it', async t => {
+    // A tool cannot pass a flag the model did not write, so the session's own context (its chat
+    // channel) reaches the process this way (`@@D-1159`).
+    const config = await setup({enabled: true, timeoutMs: 10_000, env: {SHARED: 'deployment'}});
+    await workspacePrepare(config, {ticketId: 'T-1'});
+    const result = await workspaceRun(config, {
+        ticketId: 'T-1',
+        command: process.execPath,
+        args: ['-e', 'console.log(process.env.BLONG_CHANNEL_ID, process.env.SHARED)'],
+        env: {BLONG_CHANNEL_ID: 'C-plan'},
+    });
+    t.equal(result.exitCode, 0, 'the command ran');
+    t.match(
+        result.stdout,
+        /C-plan deployment/,
+        'the run wins over nothing, the deployment value stays',
+    );
+    t.end();
+});
+
 test('workspace.command outliving its timeout is killed', async t => {
     const config = await setup({enabled: true});
     await workspacePrepare(config, {ticketId: 'T-1'});

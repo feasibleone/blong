@@ -1,4 +1,4 @@
-import type {IChatInbound} from '@feasibleone/blong/types';
+import type {IChatAccountMap, IChatInbound} from '@feasibleone/blong/types';
 import {handler, type IMeta} from '@feasibleone/blong/types';
 
 import {chatPromptActionParse} from '../../../chatActions.ts';
@@ -90,23 +90,69 @@ const answerFromState = (state: unknown): {value?: string; values?: string[]; te
 };
 
 export default handler(() => {
+    /**
+     * The subtypes a channel generates about itself rather than a person saying something.
+     *
+     * They arrive as `message` events, so without this list they read as conversation: a purpose the
+     * app set while creating a channel used to be posted to the agent as if a person had written it
+     * (`@@D-1159`). `file_share` and `thread_broadcast` are deliberately absent — a person's file and
+     * a broadcast reply are messages.
+     */
+    const SYSTEM_SUBTYPES = new Set([
+        'channel_leave',
+        'group_leave',
+        'channel_topic',
+        'channel_purpose',
+        'channel_name',
+        'channel_archive',
+        'channel_unarchive',
+        'channel_convert_to_private',
+        'channel_convert_to_public',
+    ]);
+    /** The subtypes that say somebody joined; only the app's own join is an event it acts on. */
+    const JOIN_SUBTYPES = new Set(['channel_join', 'group_join']);
+
     const mapEvent = (
         base: Record<string, unknown>,
         payload: Record<string, unknown>,
+        selfId?: string,
     ): IChatInbound | false => {
         const event = (payload.event ?? {}) as Record<string, unknown>;
         if (event.type !== 'message') return false;
         // A bot's own message must not re-enter the realm, or a reply would answer itself.
         if (event.bot_id || event.subtype === 'bot_message') return false;
+        const subtype = text(event.subtype);
+        const user = text(event.user);
+        const self = !!selfId && user === selfId;
+        const channel = text(event.channel) ?? '';
+        if (subtype && JOIN_SUBTYPES.has(subtype)) {
+            // Being added to a channel is the one moment onboarding makes sense, so a join a person
+            // caused is an event its consumer sees — with no text, because nobody said anything yet
+            // (`@@D-1159`). The app joining a channel it created carries no inviter and is its own
+            // arrival, not an invitation; another member joining is not this conversation at all.
+            const inviter = text(event.inviter);
+            if (!self || !inviter) return false;
+            return {
+                ...(base as unknown as IChatInbound),
+                kind: 'event',
+                event: 'channel.join',
+                conversationId: channel,
+                sender: {id: inviter},
+            };
+        }
+        if (subtype && SYSTEM_SUBTYPES.has(subtype)) return false;
+        // The app's own message without a `bot_id`: the purpose and topic it set while creating a
+        // channel arrive this way, attributed to its user id.
+        if (self) return false;
         const files = Array.isArray(event.files) ? (event.files as Record<string, unknown>[]) : [];
         const ts = text(event.ts);
         return {
             ...(base as unknown as IChatInbound),
             kind: 'message',
-            conversationId: text(event.channel) ?? '',
+            conversationId: channel,
             messageId: text(event.client_msg_id) ?? ts,
             timestamp: ts ? Number.parseInt(ts.split('.')[0] ?? '0', 10) || undefined : undefined,
-            sender: {id: text(event.user)},
+            sender: {id: user},
             type: files.length ? 'image' : 'text',
             text: sanitize(text(event.text)),
             ...(files.length && {
@@ -246,8 +292,12 @@ export default handler(() => {
             case 'url_verification':
                 // Nothing to process; the server hook answers with the challenge.
                 return false;
-            case 'event_callback':
-                return mapEvent(base, payload);
+            case 'event_callback': {
+                // The app's own user id, so a system message it caused is not read as a person's.
+                const port = this as unknown as {config?: {accounts?: IChatAccountMap}};
+                const selfId = port.config?.accounts?.[identity.account ?? '']?.userId;
+                return mapEvent(base, payload, selfId);
+            }
             case 'block_actions':
                 return mapBlockActions(base, payload);
             case 'view_submission':

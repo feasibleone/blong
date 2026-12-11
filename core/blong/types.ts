@@ -2115,6 +2115,44 @@ export type Kinds =
     | '';
 export const kind = (what: {[Kind]: Kinds | undefined}): Kinds => what[Kind] || '';
 
+/**
+ * The socket a run's channel is served on, relative to the workspace the run works in (`@@D-1160`).
+ *
+ * Asked rather than read, so nothing is written where a later session could mistake it for its own:
+ * a tool walks up from the directory it runs in and asks whichever server bound the name. The
+ * leading `.blong_` is the prefix a repository already ignores as local state, so a bound socket
+ * never shows up in `git status`.
+ */
+export const AGENT_CHANNEL_CONTEXT_SOCKET = '.blong_channel.sock';
+
+/**
+ * The channel as the environment a command on the workspace reads (`@@D-1159`).
+ *
+ * One function for both sides — a step engine's shell exports it, and the server a native engine's
+ * runtime spawns carries it — so a command sees the same names whichever mode ran it. The shape is
+ * structural, like `IAgentChannelContext`, because it crosses into a workspace that cannot see the
+ * realm. Undefined when the run has no channel at all, which keeps an ordinary ticket session from
+ * exporting names that mean nothing there.
+ */
+export const agentChannelEnv = (channel?: {
+    platform?: string;
+    account?: string;
+    conversationId?: string;
+    channelName?: string;
+    bindingKind?: string;
+    bindingKey?: string;
+}): Record<string, string> | undefined => {
+    if (!channel?.conversationId && !channel?.channelName) return undefined;
+    return {
+        ...(channel.platform && {BLONG_CHANNEL_PLATFORM: channel.platform}),
+        ...(channel.account && {BLONG_CHANNEL_ACCOUNT: channel.account}),
+        ...(channel.conversationId && {BLONG_CHANNEL_ID: channel.conversationId}),
+        ...(channel.channelName && {BLONG_CHANNEL_NAME: channel.channelName}),
+        ...(channel.bindingKind === 'workflow' &&
+            channel.bindingKey && {BLONG_CHANNEL_WORKFLOW: channel.bindingKey}),
+    };
+};
+
 export default {
     handler,
     handlerGroup,

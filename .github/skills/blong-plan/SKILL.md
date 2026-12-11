@@ -19,15 +19,32 @@ executing agent works through, and a GitHub issue the rest of the team reads. Th
 craft — what makes a plan reviewable — belongs to the
 [blong-planner agent](../../agents/blong-planner.agent.md).
 
-Two moments use it:
+Moments that use it:
 
-- **Writing one** — draft it from the template below, get it approved, run one command to publish
-  it.
-- **Executing one** — `plans/<slug>/plan.md` exists and its tasks are memory entries. Read the
-  detail from the entry, close tasks as they land, record decisions and frictions on the board, and
-  keep the issue and the channel in step.
+- [Writing a plan](#writing-a-plan) — draft it from the template below, get it approved, run one
+  command to publish it.
+- [Reviewing a draft](#reviewing-a-draft) — when the plan was started from a chat channel, publish
+  it as a draft issue and put its link in the message that asks for the review.
+- [Publishing a plan](#publishing-a-plan) — Once approved, publish the plan to create a ticket and a
+  Slack channel (if it does not exist).
+- [Claiming a plan](#claiming-a-plan) — The plan is in a ticket that must be claimed before
+  executing the plan.
+- [Executing a plan](#executing-a-plan) — `plans/<slug>/plan.md` exists and its tasks are memory
+  entries. Read the detail from the entry, close tasks as they land, record decisions and frictions
+  on the board, and keep the issue and the channel in step.
 
-## The file layout
+Use the `blong-dev plan` commands without exploring, looking at the configuration or the
+environment - they are supposed to be configured for the expected behavior.
+
+## Self improvement
+
+If you see opportunities to improve the plan approach, its tools or the skill itself - they are your
+own, you are welcome to improve them. You can ask the user for a decision when alternative ways
+exist about how to improve.
+
+## Writing a plan
+
+### The file layout
 
 One folder per plan, `plans/<slug>/`, holding what the plan was asked to answer and what it decided.
 
@@ -42,7 +59,7 @@ plans/<slug>/
 into a package, and never edit a plan's progress by hand — `blong-dev plan` and
 `blong-dev memory close` own the checkboxes.
 
-## What the front matter holds
+### What the front matter holds
 
 `plan init` writes it, and `plan sync` fills in a key it finds missing:
 
@@ -65,24 +82,26 @@ conversationId: C0CGV5Y70LS
 channelUrl: https://slack.com/app_redirect?channel=C0CGV5Y70LS
 created: 2026-11-11
 approved: 2026-11-11
+draft: 251 # the issue the plan is reviewed in before approval; `plan draft` writes it
+draftUrl: https://github.com/feasibleone/blong/issues/251
 maxTurns: 40 # optional: the turns a session working this plan may spend before it asks
 claimed: ms-02 # the host working it; `claim` writes this, `release` drops it
 claimedAt: 2026-11-11
 claimedBy: kalin # the GitHub login, when `gh` can say
 ```
 
-`maxTurns` is the plan's own turn budget: `init` and `sync` write it onto the ticket, and the session
-the claim opens takes its ceiling from there — the deployment's `maxTurns` only applies to a plan that
-names none, which is what lets a small test plan reach a limit without changing the deployment.
+`maxTurns` is the plan's own turn budget: `init` and `sync` write it onto the ticket, and the
+session the claim opens takes its ceiling from there — the deployment's `maxTurns` only applies to a
+plan that names none, which is what lets a small test plan reach a limit without changing the
+deployment.
 
 `conversationId` is what `chat.prompt.ask` addresses and `channelUrl` is where a person opens the
 channel; both are recorded so the plan answers "where is the conversation" without a lookup. The
 issue link leads the channel's topic, so a reader who lands in Slack can click straight to it. A
 plan whose `status` is `approved` is the active one; the newest is the one being executed. The three
-claim keys are the exception to "approved is active": a plan nobody has claimed is not being worked
-(see [Who works a plan](#who-works-a-plan)).
+claim keys are the exception to "approved is active": a plan nobody has claimed is not being worked.
 
-## The plan document
+### The plan document
 
 Use these sections in this order. Skip one only when it would be empty, and say why in `Tracking`.
 Keep each section to what its reader needs: the owner deciding, and the agent executing. A
@@ -188,7 +207,7 @@ above becomes a memory todo when the plan is approved.
 `memory add … --plan <slug>` appends it, and `plan sync` keeps every line it holds in step with the
 entry. Do not draft it by hand, and do not move it — the section is found by its heading.
 
-### The decisions list
+#### The decisions list
 
 A plan makes choices before it is approved — which store, which layer, which default — and they used
 to live in the prose, which meant that by the time the work started nobody could cite them. List
@@ -223,7 +242,7 @@ A decision taken _while the plan is executed_ is not added here — it goes in w
 what a reader is looking for: this list is the approach's premises, the board is the record of what
 changed on the way.
 
-### The task line
+#### The task line
 
 The work breakdown is a contract `blong-dev plan tasks` parses, so it is stricter than the prose
 around it:
@@ -271,7 +290,7 @@ title makes a long line, and a formatter that re-wrapped it would split the link
 which the board reads as two tasks. One guard covers a whole list; prose, headings and tables stay
 the formatter's.
 
-### What a good task says
+#### What a good task says
 
 - **Where**, by path and symbol, so the executing agent does not have to rediscover it.
 - **Why**, when the change is not obvious from the code — with the decision id.
@@ -281,7 +300,100 @@ the formatter's.
 - **A title that stands alone**, because it outlives the plan: the group it was written under, the
   numbering, and the order are all gone by the time someone searches for it.
 
-## Publishing it: one command on approval
+## Reviewing a draft
+
+When the planning was started from a chat channel, the person who has to approve it is not at the
+host that writes it. So the plan is published where they are — as a **draft issue** — and the review
+happens in its comments.
+
+```bash
+blong-dev plan draft
+```
+
+- **Run it when the plan is ready to be read**, and again after every round of feedback: the same
+  issue is rewritten, so the link already in the conversation stays valid.
+- **Put the link in the message that asks for the review**, and in every message that asks for the
+  next round or the approval. The command prints exactly one line for that —
+  `# draft https://github.com/…` — after any note saying which issue it used.
+- **It publishes the whole plan**, every section and the detail under each task, because `plan init`
+  is what later moves that detail into memory entries and leaves titles behind: a reviewer shown the
+  trimmed form would be approving a list of headings (`@@D-1163`).
+- **One draft serves every plan.** A draft this plan already has (`draft:` in its front matter) is
+  updated; an issue an earlier plan released is taken over; only when neither exists is a new issue
+  created. `plan init` releases the draft on approval, and `plan release` releases it when a plan is
+  dropped, which is what keeps the pool at one.
+- **It does nothing without a channel.** With no `BLONG_CHANNEL_ID` there is nobody to publish for:
+  the person is at this machine and the plan file _is_ the review. The command then publishes
+  nothing, prints nothing and succeeds — no link is offered because there is none to offer, and a
+  claim that one was published would be a lie.
+- The draft carries the `draft` label and `status:backlog`, so it never looks like work a worker may
+  take, and it is claimed with the same labels a plan is, so a second host cannot draft into it
+  while this one is writing.
+
+The front matter keeps `draft:` and `draftUrl:` for the issue, which is the handle the approval uses
+to release it.
+
+## Publishing a plan
+
+After the plan is approved, it must be published with the `init` verb.
+
+### A plan started from its own channel
+
+A session opened from a chat channel is told which one in its instructions (`Channel id`, and
+`Channel name` when the realm kept it). That is the whole input the plan tooling needs, and it is
+also why such a plan is **not** published the usual way: the channel already exists, so nothing is
+created, nothing is invited, and no persona is asked for — a channel made for a plan is created
+bound to the `plan` workflow, so its agent answers as the workflow's persona from the first message
+(`@@D-1159`).
+
+When the work is a plan, this is the command:
+
+```bash
+blong-dev plan init
+```
+
+- **The channel is already there, and the runtime says which one.** Everything the agent runs in a
+  chat session carries `BLONG_CHANNEL_ID`, `BLONG_CHANNEL_NAME`, `BLONG_CHANNEL_PLATFORM` and
+  `BLONG_CHANNEL_WORKFLOW` — exported into every command a step engine runs, or served on a socket
+  in the workspace when the session's shell lives on the runtime host (`@@D-1160`) — and `plan init`
+  records the channel from them when `--channel` is not given. The flag exists to override, not to
+  be remembered.
+- **The plan names itself.** The channel is `plan-<slug>` (`plan-seed-audit`), so the folder under
+  `plans/` is that name without the prefix (`seed-audit`) and no argument is needed — the name was
+  chosen when the channel was opened, so it is the one a reader already sees. Name the plan only
+  when you are publishing one the channel does not name — an older plan being republished, or a
+  second plan in the same channel.
+- **The plan's front matter gains `conversationId` and `channelUrl`**, which is where
+  `chat.prompt.ask` sends every question the plan raises, and where the execution session's answers
+  arrive.
+- **`--invite` is not passed.** The people who answer are already in the channel, and Slack has no
+  route to add them to one this tool did not create (`@@D-805`).
+
+**Its first line says whether a channel named the plan**, so an agent does not have to know in
+advance whether it is in one — run the command with no argument and read what it answered:
+
+- `# plan: seed-audit — named by the channel plan-seed-audit` — the channel named the plan, and
+  `# channel plan-seed-audit (C…) recorded for slack/blong-bot` follows once its address is on the
+  plan (`@@D-1161`).
+- `# plan: demo — the only plan under plans/, no channel named it` — there is no channel in this
+  run; the plan was found because it is the only one under `plans/`.
+- `name a plan — this run is in no chat channel to take the name from, and plans/ holds …` — the
+  same conclusion with more than one plan to choose between, so name the one you mean.
+
+A ticket session gets the third answer, which is the sentence that stops an agent publishing a plan
+under a name nobody chose.
+
+A channel that carries the `plan` workflow and no `conversationId` yet is a plan waiting to be
+written, not a chat to answer: state the plan at `plans/<slug>/plan.md`, then run the command above
+so the board, the issue and the questions all point at the conversation the person is already
+reading.
+
+### Publishing in a new channel
+
+Always try to run `blong-dev plan init` first, so that it can check if the channel already exists.
+Look at the output to see what it reported, then proceed with the command below, only if needed.
+Only use the `--invite` flag if the prompt mentioned the user, the config is expected to hold the
+default user to invite.
 
 ```bash
 blong-dev plan init <slug> --repo feasibleone/blong --invite <slackUserId>
@@ -296,12 +408,18 @@ rather than about the plan, so it is recorded there once and every plan afterwar
 the id is not to hand, Slack's member list in the workspace admin shows it, or the owner invites
 themselves from the channel's _Add people_ dialog once somebody has opened it.
 
+### What publishing a plan does
+
 It creates a memory todo per task and a `D-` entry per decision, trims the plan to titles plus
 linked `@@T-…` / `@@D-…` references, mirrors the plan into a GitHub issue, opens the plan's private
-Slack channel and records the issue, the conversation id and the channel link in the front matter.
-It also **claims the plan for this host** — the section below says what that buys (`--no-claim`
-publishes it unowned). From then on the plan is the board and the memory is the detail. An issue
-that already exists is adopted with `--issue <url>` instead of being created.
+Slack channel (if it does not exists) and records the issue, the conversation id and the channel
+link in the front matter. It also **claims the plan for this host** — the section below says what
+that buys (`--no-claim` publishes it unowned). From then on the plan is the board and the memory is
+the detail. An issue that already exists is adopted with `--issue <url>` instead of being created.
+
+If the plan was reviewed as a draft, publishing **releases** it
+(`# draft 44 released — the next plan takes it over`): the review is over, and the issue goes back
+to the pool for the next plan rather than staying claimed by one nobody is reading (`@@D-1163`).
 
 A publish made while the semantic index was unreachable leaves its entries out of the bank: the
 warning is on stderr, the files are written, and
@@ -314,7 +432,9 @@ label, the channel (name, target, account), `--draft`, and the skips (`--no-issu
 ### Where the plan is published
 
 A plan is tracked in GitHub by default. `--tracker blong-ticket` publishes it as a **ticket** in a
-realm that answers the ticket API instead, which is what makes the plan claimable by a worker:
+realm that answers the ticket API instead, which is what makes the plan claimable by a worker. The
+tracker flag is usually not needed, unless testing a specific tracker or the prompt mentioned one.
+The configuration holds the default tracker.
 
 ```bash
 blong-dev plan init ticket-ui --tracker blong-ticket --repo feasibleone/blong
@@ -323,6 +443,12 @@ blong-dev plan init ticket-ui --tracker blong-ticket --repo feasibleone/blong
 - The answer is written into the front matter as `ticketId` and `ticketUrl`, beside `issue` and
   `issueUrl`; a `blong-ticket` plan is edited by `plan sync` and printed by `plan status` from those
   keys.
+- **The ticket is created in the backlog, and the run says so.** Publishing a plan is a request for
+  a person to read it, so it must not be work a host can take: the worker pool draws from `todo`,
+  and a plan that landed there would be claimed by the host that had just written it, on its next
+  free pass (`@@D-1162`). Moving the ticket to To Do — on the portal board, or on its issue, which
+  the next pull carries in — is the decision to execute it; `plan claim <ticket>` from a prompt is
+  the other way in, and it takes the ticket straight to In Progress.
 - The key may also be declared in the front matter (`tracker: blong-ticket`) before approval, or
   once for every plan in `.blong_callrc`:
 
@@ -336,62 +462,52 @@ blong-dev plan init ticket-ui --tracker blong-ticket --repo feasibleone/blong
   [ticket pattern](../../../docs/blong/docs/patterns/ticket.md).
 - An unknown tracker is refused, rather than falling back to `gh`.
 
-### A ticket plan starts in one of two ways
+## Claiming a plan
 
-A plan published as a ticket is worked by an agent, and the agent gets it either way:
-
-- **A person asks for it.** The deployment's prompt sends the session at the ticket — "this ticket
-  is yours; claim it with `blong-dev plan claim <ticket>` and start". The sentences belong to the
-  deployment (`ticket.prompt` in the agent realm), not to this skill: a harness with no agent realm
-  serves the same plan with the same commands.
-- **An assignment arrives.** The ticket carries a `plan-host:<host>` tag — written in the portal's
-  chips field or as a label on GitHub, which the pull carries in as a tag — and that host's worker
-  tick claims the lease when the host is free and the account is off-peak, then starts the session
-  with the same prompt. While it cannot, it tags the ticket `queued` and starts nothing; the mark is
-  what a person reads while the work waits, and the claim removes it.
-
-Both end in the same command:
+A plan published as a ticket is worked by an agent once somebody asks for it — never on its own,
+because `init` leaves it in the backlog (`@@D-1162`). Before executing a plan, it must be claimed by
+the host that will work it:
 
 ```bash
-blong-dev plan claim <ticket>   # a ticket id, or …/ticket/ticket/open/<id>
+blong-dev plan claim <ticket>   # a ticket id, or …/ticket/ticket/open/<id>, or GitHub issue URL
 ```
 
 It rebuilds `plans/<slug>/plan.md` from the ticket's description, claims the file for this host, and
 writes the ticket in one edit: state `inProgress`, the `plan-host:<host>` tag, and the account's
 GitHub login as assignee, keeping the tags and assignees it found. From there the plan is worked the
-way any other plan is — one task at a time, every decision and friction recorded with `--plan`.
+way any other plan is — one task at a time, every decision and friction recorded with `--plan`. Once
+the plan is claimed, it allows the safe progress over its tasks (and their memory entries), updating
+the plan content locally and syncing it to the ticket so the progress is visible elsewhere.
 
-The ticket API is **not** the tool while the work runs: `claim` and `release` are the only verbs
-that write the ticket's state, so an edit by hand is a second author of the same fact. (Claiming a
-ticket somebody else's `plan-host:` tag holds is refused unless `--force`.)
+The ticket API is **not** the tool while the work runs: `init`, `claim` and `release` are the only
+verbs that write the ticket's state, so an edit by hand is a second author of the same fact.
+(Claiming a ticket somebody else's `plan-host:` tag holds is refused unless `--force`.)
 
 A plan ticket's **tasks are its definition of done**: `blong-dev plan release` refuses while any is
 open, and otherwise moves the ticket to `review`. A session that has to hand the work back early
 releases it as `inProgress` with `--force` — the one case where review is not the answer.
 
-## Who works a plan
+A plan's folder is gitignored, so it exists on the machine that created or claimed it and nowhere
+else. Two hosts working one plan therefore edit two memory trees that only agree by accident: a
+`memory close` on one is invisible to the other, and both go on ticking a board the other cannot
+see. The claim is what stops that.
 
-A plan's folder is gitignored, so it exists on the machine that created it and nowhere else. Two
-hosts working one plan therefore edit two memory trees that only agree by accident: a `memory close`
-on one is invisible to the other, and both go on ticking a board the other cannot see. The claim is
-what stops that.
-
-- **`blong-dev plan claim <plan>`** takes it: the host and the day go into the front matter, the
-  plan becomes the active one (`memory add` then demands `--plan` for a decision or a friction), and
-  the issue is republished with a header that names the host, a marker line
+- **`blong-dev plan claim <plan path|slug>`** takes it: the host and the day go into the front
+  matter, the plan becomes the active one (`memory add` then demands `--plan` for a decision or a
+  friction), and the issue is republished with a header that names the host, a marker line
   (`<!-- plan-claim host="…" -->`) a machine reads back, and two labels — `plan-claimed` and
   `plan-host:<name>` — so the issue list says who holds the plan without opening it. `--host` names
   another machine, `--force` takes over a claim somebody else holds (and takes the previous host's
   label off).
-- **`blong-dev plan claim <issue>`** takes a plan this host has no folder for: it reads the issue,
-  strips the preamble the tool published above the plan, writes `plans/<slug>/plan.md` with its
-  front matter restored from the comment the issue carries — the approval and close dates, the Slack
-  channel, a `closed` status, because a rebuild cannot invent them and the issue is the source of
-  record (`@@T-761`) — and claims it. The slug is guessed from the title (`--slug` when the guess is
-  wrong) and the claim is this run's. An issue published before that comment existed rebuilds from
-  defaults, and the run says so. The support files beside the plan (`plan.prompt.md`, `model.md`) do
-  not travel with the issue, and a body GitHub truncated comes back partial — both are said rather
-  than assumed.
+- **`blong-dev plan claim <ticket|issue>`** takes a plan this host has no folder for: it reads the
+  issue, strips the preamble the tool published above the plan, writes `plans/<slug>/plan.md` with
+  its front matter restored from the comment the issue carries — the approval and close dates, the
+  Slack channel, a `closed` status, because a rebuild cannot invent them and the issue is the source
+  of record (`@@T-761`) — and claims it. The slug is guessed from the title (`--slug` when the guess
+  is wrong) and the claim is this run's. An issue published before that comment existed rebuilds
+  from defaults, and the run says so. The support files beside the plan (`plan.prompt.md`,
+  `model.md`) do not travel with the issue, and a body GitHub truncated comes back partial — both
+  are said rather than assumed.
 - **A plan the issue says nobody holds** can be claimed from either side: locally, or from the issue
   after a release removed the file.
 - **A plan another host holds is refused by every verb that writes** — `tasks --apply`, `sync`,
@@ -421,11 +537,11 @@ The workflow is therefore: `init` (or `claim`, for a plan published earlier) on 
 with `--plan <slug>` on every decision and friction, `sync` as you go, then `release` — with
 `--remove` once the issue carries everything a reader needs.
 
-## Executing it: one task at a time
+## Executing a plan
 
-Before the first task the plan must be claimed by this host: `plan init` does it, and a plan
-published earlier is taken with `blong-dev plan claim <slug>`. Working a plan another host holds is
-refused rather than warned about, because the two would tick two memory trees that never meet.
+Process each task from the plan in order. Before the first task the plan must be claimed by this
+host. Working a plan another host holds is refused rather than warned about, because the two would
+tick two memory trees that never meet.
 
 1. **Read the detail** from the entry, not from the plan: `blong-dev memory show @@T-xxx`. After
    approval the plan keeps titles; the reasoning is in the entry. A decision the entry cites is
@@ -459,7 +575,7 @@ A question asked while executing goes to the plan's channel, whose id is the fro
 `conversationId` — the [blong-ask skill](../blong-ask/SKILL.md) carries the call, the surfaces and
 the timeout.
 
-## Continuity
+### Continuity
 
 When executing a plan, at the end of the turn, you need to ask the user how to continue via the
 question asking tool and provide a list of options (check boxes or buttons), or just continue / stop
@@ -493,7 +609,7 @@ is away, repeat the question in chat with blong-ask.
   and three times in one plan (@@F-768). `plan sync` compares a block line by line, so a wrapped
   leftover is repaired rather than preserved.
 
-## Closing it out
+### Closing it out
 
 The last thing a plan asks is what happens after it. Post the summary as a message — it is a record,
 not a question — then ask the next step as a single choice with an escape hatch, and finish with a
@@ -524,13 +640,13 @@ Closing the plan also releases it, because a finished plan is nobody's and anoth
 board: `blong-dev plan release <slug>` clears the claim and the header stops naming a host. Once the
 issue carries everything a reader needs, `blong-dev plan release <slug> --remove` deletes the local
 `plan.md` (the folder and its support files stay) and points every entry that said it was planned
-there at the issue — see [Who works a plan](#who-works-a-plan).
+there at the issue.
 
-## Adopting work that exists
+### Adopting work that exists
 
 A plan may cover work that is already tracked. Adopt rather than duplicate:
 
-- A memory task, friction or decision — `blong-dev plan adopt <slug> @@T-123 @@F-045`. A todo
+- A memory task, friction or decision — `blong-dev plan adopt <slug> @@T-123 @@F-145`. A todo
   becomes a task line the plan's progress follows; a friction or decision is listed as adopted
   context.
 - An issue that already exists — `blong-dev plan init <slug> --issue <url>`, or
@@ -538,10 +654,19 @@ A plan may cover work that is already tracked. Adopt rather than duplicate:
 - A plan that inherits another plan's unfinished group — adopt its ids and say in `Tracking` which
   plan they came from.
 
+### Adding new work that was not in the plan
+
+A published plan can be extended while it is being executed, but the new work must be added to the
+plan by creating a memory entry and adopting it. Examples:
+
+- Task added through a user prompting for additional work.
+- The user provided a review that implied the additional work.
+- The agent discovering a missing task or a new issue that blocks the progress.
+
 Never create a second entry for work an existing entry already describes; a duplicate is what makes
 `memory audit` useless.
 
-## Before calling a plan done
+### Before calling a plan done
 
 - `blong-dev plan check <slug>` — every task created, every entry present, titles aligned, every
   task line linked to its entry.

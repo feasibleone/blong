@@ -12,6 +12,7 @@
  */
 
 import {executeCall} from '../commands/call.ts';
+import {askChannelContext} from '../mcp/channelContext.ts';
 
 /** What a caller asks for. */
 export interface IPlanChannelInput {
@@ -54,6 +55,77 @@ export function planChannelName(slug: string): string {
     // and no channel is called `plan-plan-…`.
     const name = cleaned.startsWith('plan-') ? cleaned : `plan-${cleaned || 'untitled'}`;
     return name.slice(0, 80);
+}
+
+/**
+ * The slug a channel names: `plan-seed-audit` gives `seed-audit`.
+ *
+ * The inverse of {@link planChannelName}, and what makes `plan init` need no argument in a plan's own
+ * channel: the name was chosen when the channel was opened, and the folder under `plans/` is that
+ * name without the prefix a channel carries (`@@D-1159`).
+ */
+export function planSlugOfChannel(channelName?: string): string | undefined {
+    const name = channelName?.trim().toLowerCase();
+    if (!name) return undefined;
+    return name.replace(/^plan-/, '') || undefined;
+}
+
+/**
+ * The channel the command is running in, when the agent's runtime exported one.
+ *
+ * The runtime gives every command the conversation it is answering in, as `BLONG_CHANNEL_*`, so a
+ * workflow never depends on the model remembering a flag: `plan init` takes the channel from here
+ * when the caller names none, and any later tool reads the same names (`@@D-1159`).
+ *
+ * A session whose commands run on another host has no exported names at all — a native engine's
+ * shell inherits the runtime's environment, not the realm's — so that run serves the same values on a
+ * socket in its workspace, and `askChannelContext` is how a command reads them there (`@@D-1160`).
+ */
+export interface IAmbientChannel {
+    platform?: string;
+    account?: string;
+    conversationId?: string;
+    channelName?: string;
+    workflow?: string;
+}
+
+export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientChannel | undefined {
+    const read = (name: string): string | undefined => {
+        const value = env[name]?.trim();
+        return value ? value : undefined;
+    };
+    const conversationId = read('BLONG_CHANNEL_ID');
+    const channelName = read('BLONG_CHANNEL_NAME');
+    if (!conversationId && !channelName) return undefined;
+    return {
+        platform: read('BLONG_CHANNEL_PLATFORM'),
+        account: read('BLONG_CHANNEL_ACCOUNT'),
+        conversationId,
+        channelName,
+        workflow: read('BLONG_CHANNEL_WORKFLOW'),
+    };
+}
+
+/**
+ * The channel this command is running in: what the runtime exported, else what a server answers.
+ *
+ * The environment wins because it is the closest statement of where the command runs; the socket is
+ * the same statement from a host that cannot export it — a native engine's shell inherits the
+ * runtime's environment, not the realm's (`@@D-1160`). A field either one knows fills the other's
+ * gap, so a run with an id exported and a name only served still yields both.
+ */
+export async function resolveAmbientChannel(
+    options: {from?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number} = {},
+): Promise<IAmbientChannel | undefined> {
+    const exported = ambientChannel(options.env);
+    const asked = await askChannelContext(options);
+    if (!exported && !asked) return undefined;
+    // Only what the environment actually states: spreading it whole would erase the socket's answer
+    // with the undefined fields of a run that exported two of the five names.
+    const stated = Object.fromEntries(
+        Object.entries(exported ?? {}).filter(([, value]) => value !== undefined),
+    ) as IAmbientChannel;
+    return {...asked, ...stated};
 }
 
 /**
@@ -132,6 +204,10 @@ export async function createPlanChannel(input: IPlanChannelInput): Promise<IPlan
         title: input.title,
         topic: planChannelTopic({title: input.title, issueUrl: input.issueUrl}),
         isPrivate: true,
+        // The channel is for planning from the first second, so the agent that joins it never asks
+        // who should answer there: the binding is the answer (`@@D-1159`).
+        bindingKind: 'workflow',
+        bindingKey: 'plan',
         ...(input.invite && input.invite.length > 0 ? {invite: input.invite} : {}),
     };
     const args = ['chat.channel.create', JSON.stringify(payload)];

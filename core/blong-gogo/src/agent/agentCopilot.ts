@@ -27,6 +27,7 @@ import type {
     Tool,
 } from '@microsoft/copilot-sdk';
 
+import {agentChannelMcpServers} from './agentChannelServer.ts';
 import {agentEngineKey} from './agentKey.ts';
 
 /**
@@ -132,7 +133,7 @@ const sessionKeyOf = (account: IAgentEngineAccount, workspacePath?: string): str
  */
 export const copilotSessionConfig = (
     account: IAgentEngineAccount,
-    request: Pick<IAgentSessionRequest, 'instructions' | 'workspacePath'>,
+    request: Pick<IAgentSessionRequest, 'instructions' | 'workspacePath' | 'channel'>,
 ): Record<string, unknown> => {
     const apiKey = agentEngineKey(account);
     const providerType = account.provider === 'anthropic' ? 'anthropic' : 'openai';
@@ -174,6 +175,17 @@ export const copilotSessionConfig = (
         enableConfigDiscovery: true,
         skills: {directories: ['.github/skills']},
         ...(request.workspacePath && {workingDirectory: request.workspacePath}),
+        // The channel, published where the runtime's own tools can read it: this process never sees
+        // that workspace, and the SDK gives a session no environment to export (`@@D-1160`). The
+        // server is spawned by the runtime beside the session, with the values in its own
+        // environment, and writes them into the directory the run works in.
+        ...(() => {
+            const servers = agentChannelMcpServers(request.channel, {
+                ...(request.workspacePath && {workspacePath: request.workspacePath}),
+                ...(account.contextServer && {server: account.contextServer}),
+            });
+            return servers ? {mcpServers: servers} : {};
+        })(),
     };
 };
 
@@ -297,10 +309,18 @@ export const copilotSession = async (
      * suspension the realm already knows how to continue.
      */
     let gated = false;
-    const gate = async (toolName: string): Promise<{permissionDecision: string; permissionDecisionReason?: string} | undefined> => {
+    const gate = async (
+        toolName: string,
+    ): Promise<{permissionDecision: string; permissionDecisionReason?: string} | undefined> => {
         if (gated || !request.gate) return undefined;
         gated = true;
-        let answer: {allow?: boolean; suspended?: boolean; promptId?: string; question?: string; reason?: string};
+        let answer: {
+            allow?: boolean;
+            suspended?: boolean;
+            promptId?: string;
+            question?: string;
+            reason?: string;
+        };
         try {
             answer = (await dispatch(
                 {...(request.gate.params ?? {}), toolName},
@@ -310,7 +330,9 @@ export const copilotSession = async (
             // A gate the realm could not answer is a fault in the deployment, not a refusal: the run
             // goes on and the failure is reported, because denying every tool would end a session
             // over a call that failed once.
-            report('note', {text: `the session gate could not be asked: ${String((error as Error)?.message ?? error)}`});
+            report('note', {
+                text: `the session gate could not be asked: ${String((error as Error)?.message ?? error)}`,
+            });
             return {permissionDecision: 'allow'};
         }
         if (answer?.suspended) {
@@ -323,7 +345,9 @@ export const copilotSession = async (
         if (answer?.allow === false)
             return {
                 permissionDecision: 'deny',
-                permissionDecisionReason: String(answer.reason ?? 'the deployment stopped this session'),
+                permissionDecisionReason: String(
+                    answer.reason ?? 'the deployment stopped this session',
+                ),
             };
         return {permissionDecision: 'allow'};
     };

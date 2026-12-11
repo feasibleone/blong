@@ -39,7 +39,8 @@ export default handler(() => ({
             return {code: 200, body: {ok: true, ts, channel}};
         }
         if (path.endsWith('views.open')) return {code: 200, body: {ok: true}};
-        if (path.endsWith('auth.test')) return {code: 200, body: {ok: true, user_id: 'U1'}};
+        if (path.endsWith('auth.test'))
+            return {code: 200, body: {ok: true, user_id: 'U9', bot_id: 'B9'}};
         // The three calls that make a channel of its own: `create` answers the id a caller stores,
         // and the other two are accepted and recorded so a test can assert what they carried.
         if (path.endsWith('conversations.create')) {

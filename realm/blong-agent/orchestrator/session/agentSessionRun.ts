@@ -43,8 +43,23 @@ export interface IAgentSessionRunParams {
     promptRecorded?: boolean;
     /** Replaces the built-in instruction block, so a deployment can set its own tone. */
     instructions?: string;
-    /** The conversation an `askHuman` asks in, carried from the claimed ticket. */
-    channel?: {platform?: string; account?: string; conversationId?: string};
+    /**
+     * The conversation an `askHuman` asks in, and the context the model is told about it.
+     *
+     * The id and the name travel together because a workflow needs both: the id is what a plan
+     * records as its `conversationId`, and the name (minus its `plan-` prefix) is what it uses as the
+     * slug (`@@D-1159`). Absent for a ticket session, which has no channel.
+     */
+    channel?: {
+        platform?: string;
+        account?: string;
+        conversationId?: string;
+        /** The channel's own name (`conversationTitle`), as the chat realm stored it. */
+        channelName?: string;
+        /** The channel's binding (`workflow`), when it carries one. */
+        bindingKind?: string;
+        bindingKey?: string;
+    };
     /**
      * The ticket's address on its mirror, when it has one.
      *
@@ -83,6 +98,44 @@ const DEFAULT_INSTRUCTIONS = [
     'Read before you write, keep the change small, and say what you concluded.',
     'Use the tools you were given; there is no other way to see the workspace.',
 ].join(' ');
+
+/**
+ * What the model is told about the chat channel it is answering in.
+ *
+ * The run is the only place both facts are known and the last place they are cheap to carry: a skill
+ * cannot ask the platform which channel it was started from, and a task tool that needs the id
+ * (`plan init --channel`) has to find it in the conversation (`@@D-1159`). The block is additive — a
+ * ticket session has no channel and gets the instructions it always got.
+ */
+const withChannelContext = (
+    instructions: string,
+    channel?: IAgentSessionRunParams['channel'],
+): string => {
+    if (!channel?.conversationId) return instructions;
+    const lines = [
+        'You are answering in a chat channel.',
+        `Channel id: ${channel.conversationId}`,
+        // Said here because the model chooses the commands, and the environment is what saves it from
+        // repeating the id: the values are exported to every command the run executes (`@@D-1159`),
+        // and served on a socket in the workspace for a run whose commands live on another host
+        // (`@@D-1160`).
+        'Commands run here receive this channel as BLONG_CHANNEL_ID, BLONG_CHANNEL_NAME and ' +
+            'BLONG_CHANNEL_PLATFORM — or can ask for it at .blong_channel.sock in the workspace — ' +
+            'so tools that need a channel default to it and no flag is needed.',
+    ];
+    if (channel.channelName) lines.push(`Channel name: ${channel.channelName}`);
+    if (channel.bindingKind === 'workflow' && channel.bindingKey)
+        lines.push(`Channel workflow: ${channel.bindingKey}`);
+    // A plan channel names the work it carries, so the command takes no argument here — and says so
+    // in its first line, which is how a run that was never told it is in a channel finds out
+    // (`@@D-1161`).
+    if (channel.bindingKind === 'workflow' && channel.bindingKey === 'plan')
+        lines.push(
+            'This channel carries a plan: `blong-dev plan init` with no argument takes the plan ' +
+                'name from the channel, and reports whether the channel named it.',
+        );
+    return `${instructions}\n\n${lines.join('\n')}`;
+};
 
 export default handler(
     ({
@@ -164,7 +217,10 @@ export default handler(
                 params.tools === undefined
                     ? offered
                     : offered.filter(tool => params.tools?.includes(tool.toolName));
-            const instructions = params.instructions ?? DEFAULT_INSTRUCTIONS;
+            const instructions = withChannelContext(
+                params.instructions ?? DEFAULT_INSTRUCTIONS,
+                params.channel,
+            );
             // A native engine can only answer for the tools its kind can bridge, and the account says
             // which those are (`@@D-974`); a kind that names none is offered what the realm always
             // offered, because a step engine runs them itself.
@@ -479,6 +535,9 @@ export default handler(
                             tools: runTools,
                             instructions,
                             allowShell: settings.shellEnabled,
+                            // The channel the run answers in, for the engine to publish where its own
+                            // tools read it (`@@D-1160`). A step engine exports the same values instead.
+                            ...(params.channel && {channel: params.channel}),
                             // Where the engine's own tool call reaches this realm (`@@D-975`).
                             toolDispatch: {
                                 method: 'agent.tool.run',

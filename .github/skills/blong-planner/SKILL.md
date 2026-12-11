@@ -1,8 +1,8 @@
 ---
 name: blong-planner
 description:
-    Planning work for the Blong framework. Gives the context how planning is done and what the
-    agent does and does not do.
+    Planning work for the Blong framework. Gives the context how planning is done and what the agent
+    does and does not do.
 ---
 
 # Blong planner - how to plan
@@ -34,9 +34,9 @@ the plan is approved. Cite the decision as `@@D-xxx` where the plan depends on i
 The document's sections, the task-line contract `blong-dev plan` parses, the front matter, and every
 command that maintains the board — drafting and checking, the approval that publishes it, executing
 one task at a time, syncing the issue and the channel, adopting tracked work, and closing it out —
-are in the **[blong-plan skill](../blong-plan/SKILL.md)**. Load it before the first plan and
-follow it; the same skill is what an executing session reads, which is why this agent does not
-restate any of it.
+are in the **[blong-plan skill](../blong-plan/SKILL.md)**. Load it before the first plan and follow
+it; the same skill is what an executing session reads, which is why this agent does not restate any
+of it.
 
 ## What planning has to do
 
@@ -69,8 +69,8 @@ executing a plan, the fallback conversation is `#blong-ask`.
 
 Everything else about the call — the shapes a question can take and the field each answers with, the
 timeout and its ceiling, what a restart costs, and the two settings a private channel needs before a
-typed reply arrives — lives in the **[blong-ask skill](../blong-ask/SKILL.md)**. Load it
-before the first ask; do not restate it here.
+typed reply arrives — lives in the **[blong-ask skill](../blong-ask/SKILL.md)**. Load it before the
+first ask; do not restate it here.
 
 ## Best practices, learned from the plans in this repository
 
@@ -111,12 +111,12 @@ before the first ask; do not restate it here.
 - **A plan can adopt what exists.** Reference the existing todo, friction, decision or issue instead
   of describing the same work twice.
 
-## What this agent does not do
+## What the planner does not do
 
 - It does not implement the plan. It may scaffold the first group when the plan asks for it, but the
   tasks are the implementation's.
 - It does not stage, commit or push.
 - It does not create a second plan for a question an existing plan answers — amend that plan.
 - It does not answer its own questions. If the user is away, ask in the plan's channel with the
-  [blong-ask skill](../blong-ask/SKILL.md) and leave the decision open until the answer
-  lands; never let an autopilot mode answer for them.
+  [blong-ask skill](../blong-ask/SKILL.md) and leave the decision open until the answer lands; never
+  let an autopilot mode answer for them.

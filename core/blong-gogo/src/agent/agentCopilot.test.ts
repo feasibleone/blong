@@ -167,6 +167,51 @@ test('copilot.config routes inference through BYOK and carries the run', t => {
     t.end();
 });
 
+test('copilot.config carries the channel to a server the runtime host starts', t => {
+    // The runtime's own shell inherits no `BLONG_CHANNEL_*` from this process, so the channel travels
+    // as a server: the runtime spawns the repository's own CLI with the values in its environment and
+    // the workspace as its directory, and the socket that CLI binds is what a tool asks (`@@D-1160`).
+    const config = copilotSessionConfig(account, {
+        ...request(),
+        channel: {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C-plan',
+            channelName: 'plan-seed-audit',
+            bindingKind: 'workflow',
+            bindingKey: 'plan',
+        },
+    });
+    const servers = config.mcpServers as Record<string, Record<string, unknown>>;
+    const channel = servers?.channel;
+    t.ok(channel, 'the session is given one server, named for what it serves');
+    t.equal(channel?.['type'], 'stdio', 'it is spoken to over stdio, as an MCP server');
+    t.equal(channel?.['command'], 'blong-dev', "and it is the CLI the run's own tools are");
+    t.same(channel?.['args'], ['mcp', 'channel'], 'started by the verb that serves the channel');
+    t.equal(
+        channel?.['workingDirectory'],
+        '/srv/blong-agent/workspaces/T-1001',
+        'and it starts in the workspace, which is where its socket is bound',
+    );
+    t.same(
+        channel?.['env'],
+        {
+            BLONG_CHANNEL_PLATFORM: 'slack',
+            BLONG_CHANNEL_ACCOUNT: 'blong-bot',
+            BLONG_CHANNEL_ID: 'C-plan',
+            BLONG_CHANNEL_NAME: 'plan-seed-audit',
+            BLONG_CHANNEL_WORKFLOW: 'plan',
+            BLONG_CONTEXT_SOCKET: '.blong_channel.sock',
+        },
+        'with the channel in its environment, under the names a command already reads',
+    );
+    t.notOk(
+        'mcpServers' in copilotSessionConfig(account, request()),
+        'a ticket session has no channel and starts no server',
+    );
+    t.end();
+});
+
 test('copilot.config omits what the account did not configure', t => {
     const config = copilotSessionConfig({kind: 'copilot'}, {});
     t.notOk('model' in config, 'no model is invented');
@@ -307,7 +352,7 @@ test('copilot.session gates the first tool call and carries the hook switches', 
     t.equal(
         hooks?.enableRepositoryHooks,
         undefined,
-        'and `.github/hooks` is not enabled, so nobody else\'s session loads them',
+        "and `.github/hooks` is not enabled, so nobody else's session loads them",
     );
     const answer = await hooks?.handlers?.onPreToolUse?.({toolName: 'read_file'});
     t.same(
@@ -324,7 +369,7 @@ test('copilot.session gates the first tool call and carries the hook switches', 
     );
 });
 
-test('copilot.session pushes the SDK\'s sixty-second idle default out of the way', async t => {
+test("copilot.session pushes the SDK's sixty-second idle default out of the way", async t => {
     // The SDK ends a wait after 60s of *total* time, which killed plan runs that were working. The
     // account's timeout is an idle window the adapter enforces itself, so the SDK's timer only guards
     // a wait that never settles (`@@F-938`).

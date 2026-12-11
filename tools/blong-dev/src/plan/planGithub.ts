@@ -431,6 +431,111 @@ export function issueTrack(
     if (args.length > 5) gh(args);
 }
 
+/** The labels an issue carries now, or nothing when it cannot be read. */
+export function claimLabelsPresent(repo: string, issue: number): string[] {
+    return issueView(repo, issue)?.labels ?? [];
+}
+
+/**
+ * Put the claim on an issue as labels, creating the labels the repository does not have yet.
+ *
+ * A label that does not exist makes `gh issue edit --add-label` fail, and a claim that silently loses
+ * its visible mark is worse than one with no label at all (`@@D-967`). The draft a plan is reviewed in
+ * is claimed the same way (`@@D-1163`), so this lives beside the labels it writes rather than in the
+ * one command that happened to need it first.
+ */
+export function claimLabelsApply(
+    repo: string,
+    issue: number,
+    claim: IPlanClaim,
+    present: string[],
+): void {
+    const change = claimLabelsChange(claim, present);
+    labelEnsure(repo, CLAIM_LABEL);
+    labelEnsure(repo, change.wanted, `Plan claimed by the host \`${claim.host}\``, '0E8A16');
+    issueTrack(repo, issue, {
+        addLabels: change.add,
+        ...(change.remove.length > 0 ? {removeLabels: change.remove} : {}),
+        ...(change.assignee ? {assignee: change.assignee} : {}),
+    });
+}
+
+/**
+ * Take a claim off an issue: the labels, the assignee and the marker the body carries.
+ *
+ * The marker is the half a host reads back, so a release that removed only the labels would leave an
+ * issue whose body says it is held. It is the same edit a plan's release makes, and the draft a plan
+ * is reviewed in goes through it when the plan is approved (`@@D-1163`).
+ */
+export function claimLabelsRelease(repo: string, issue: number, claim?: IPlanClaim): void {
+    const present = claimLabelsPresent(repo, issue);
+    issueTrack(repo, issue, {
+        removeLabels: [CLAIM_LABEL, ...present.filter(isHostLabel)],
+        ...(claim?.by ? {unassign: claim.by} : {}),
+    });
+    const body = issueView(repo, issue)?.body;
+    if (body !== undefined && body.includes('plan-claim'))
+        issueEdit({repo, issue, body: withoutClaimMarker(body)});
+}
+
+/** The body with the claim marker line taken out, leaving everything else as it was. */
+export function withoutClaimMarker(body: string): string {
+    return body
+        .split('\n')
+        .filter(line => !/^\s*<!--\s*plan-claim[^>]*-->\s*$/.test(line))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n');
+}
+
+/** One issue of a labelled list, with the labels the draft pool decides on. */
+export interface IIssueWithLabels {
+    number: number;
+    url: string;
+    title: string;
+    labels: string[];
+}
+
+/**
+ * The open issues carrying a label, newest first — the pool a reusable draft is taken from (`@@D-1163`).
+ *
+ * A label rather than a search, because the pool is small and the list is what a person reads: `gh issue
+ * list --label draft` answers with the labels of each row, so deciding which are free needs no second
+ * call per issue.
+ */
+export function issueListByLabel(repo: string, label: string): IIssueWithLabels[] {
+    const result = gh([
+        'issue',
+        'list',
+        '--repo',
+        repo,
+        '--label',
+        label,
+        '--state',
+        'open',
+        '--json',
+        'number,url,title,labels',
+        '--limit',
+        '50',
+    ]);
+    if (!result.ok) return [];
+    try {
+        const parsed = JSON.parse(result.out) as Array<{
+            number?: number;
+            url?: string;
+            title?: string;
+            labels?: Array<{name?: string}>;
+        }>;
+        return parsed.map(issue => ({
+            number: Number(issue.number ?? 0),
+            url: String(issue.url ?? ''),
+            title: String(issue.title ?? ''),
+            labels: (issue.labels ?? []).map(row => String(row.name ?? '')).filter(Boolean),
+        }));
+    } catch {
+        return [];
+    }
+}
+
 /** The login `gh` is authenticated as, when it can say. */
 export function ghLogin(): string | undefined {
     const result = gh(['api', 'user', '--jq', '.login']);

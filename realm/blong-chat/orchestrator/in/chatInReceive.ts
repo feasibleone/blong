@@ -13,6 +13,8 @@ import {pendingForConversation} from '../prompt/pending.ts';
  * - a toggle of an inline question's controls is remembered against that ask, because the answer is
  *   the submit that follows and not the tick;
  * - a form request goes to the outbound side, because opening a modal is a call back to the platform;
+ * - an event about the conversation itself (the app being added to a channel) is forwarded like a
+ *   message, because the consumer is what decides whether it is worth acting on (`@@D-1159`);
  * - a message is first offered to the prompt store — a typed reply carries no prompt id, so a pending
  *   free-text question claims it — and otherwise belongs to whoever configured
  *   `chat.chatDispatch.forward`.
@@ -44,6 +46,9 @@ export default handler(
                     },
                     $meta,
                 );
+            // An event is a delivery about the conversation, not something a person said: it is
+            // forwarded and never offered to the prompt store, or a join would answer a question.
+            if (inbound.kind === 'event') return chatInMessageReceive(inbound, $meta);
             if (inbound.kind !== 'message') return {handled: false};
             const parked = inbound.text ? pendingForConversation(inbound) : undefined;
             if (parked)

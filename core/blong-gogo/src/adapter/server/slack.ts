@@ -8,7 +8,7 @@ import type {
 import {adapter, type Adapter} from '@feasibleone/blong/types';
 import got from 'got';
 
-import {chatAccountsFromDispatch} from '../../chatAccounts.ts';
+import {chatAccountBase, chatAccountsFromDispatch} from '../../chatAccounts.ts';
 import {NGROK_AGENT_URL, ngrokPublicUrl, ngrokTunnelsGet} from '../impl/ngrokTunnels.ts';
 import {
     slackAppPatch,
@@ -128,6 +128,10 @@ async function maintainPort(this: Adapter<IConfig>, createApps: boolean): Promis
         const renewedAccount = workspace ? renewed.get(workspace) : undefined;
         const current = renewedAccount ?? account;
         await checkToken(this, name, current, base);
+        // A renewed account is a new object; the user id learnt from its token belongs to the map the
+        // receiving half reads, or the next delivery cannot tell the app's own events apart
+        // (`@@D-1159`).
+        if (current.userId && accounts[name] !== current) accounts[name].userId = current.userId;
         const publicBase = publicBaseOf(cfg, current, tunnel);
         if (createApps) await ensureApp(this, cfg, name, current, cfg.path, publicBase);
         else await repointApp(this, name, current, cfg.path, publicBase);
@@ -370,17 +374,26 @@ async function checkToken(
 ): Promise<void> {
     if (!account.botToken) return;
     try {
-        const answer = await got.post(new URL('auth.test', base), {
+        // The account may post to a simulator while the port posts to Slack (`@@D-687`), so the
+        // check goes where that account's calls go: a test account checked against the real API
+        // simply fails as unreachable and never learns its own user id.
+        const ownBase = chatAccountBase(port.config?.accounts, name, base) ?? base;
+        const answer = await got.post(new URL('auth.test', ownBase), {
             headers: {authorization: `Bearer ${account.botToken}`},
             responseType: 'json',
             throwHttpErrors: false,
         });
-        const body = answer.body as {ok?: boolean; error?: string} | undefined;
-        if (body?.ok === false)
+        const body = answer.body as {ok?: boolean; error?: string; user_id?: string} | undefined;
+        if (body?.ok === false) {
             port.signal?.frameworkSlackAuthFailed?.({
                 account: name,
                 reason: body.error ?? 'the platform gave no reason',
             });
+            return;
+        }
+        // The app's own user id is what tells its system messages apart from a person's: a join, a
+        // purpose or a topic the app set arrives with this `user` and no `bot_id` (`@@D-1159`).
+        if (typeof body?.user_id === 'string') account.userId = body.user_id;
     } catch (error) {
         port.signal?.frameworkSlackAuthUnreachable?.({error: reasonOf(error)});
     }
@@ -557,13 +570,11 @@ export default adapter<IConfig>(() => {
             if (cfg.accountsMethod && !Object.keys(cfg.accounts ?? {}).length) {
                 retry = setTimeout(() => {
                     retry = undefined;
-                    maintainPort
-                        .call(this, true)
-                        .catch(error =>
-                            this.signal?.frameworkSlackStoreRetryFailed?.({
-                                error: reasonOf(error),
-                            }),
-                        );
+                    maintainPort.call(this, true).catch(error =>
+                        this.signal?.frameworkSlackStoreRetryFailed?.({
+                            error: reasonOf(error),
+                        }),
+                    );
                 }, STORE_RETRY_MILLIS);
                 retry.unref?.();
             }

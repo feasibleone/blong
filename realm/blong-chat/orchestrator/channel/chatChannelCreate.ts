@@ -27,6 +27,16 @@ export interface IChatChannelCreateInput {
     isPrivate?: boolean;
     /** Platform user ids to add once the channel exists. */
     invite?: string[];
+    /**
+     * What the channel is for, in the consumer's own vocabulary.
+     *
+     * Stored on the row before anything can be posted there, which is what lets a consumer skip its
+     * onboarding: a plan channel is made for planning, so nobody has to pick a persona in it
+     * (`@@D-1159`).
+     */
+    bindingKind?: string;
+    bindingKey?: string;
+    bindingParams?: string;
 }
 
 /** What Slack answers a create with, as far as this realm reads it. */
@@ -107,6 +117,9 @@ export default handler(
                     account: params.account,
                     conversationId,
                     conversationTitle: created?.channel?.name ?? params.channelName,
+                    ...(params.bindingKind && {bindingKind: params.bindingKind}),
+                    ...(params.bindingKey && {bindingKey: params.bindingKey}),
+                    ...(params.bindingParams && {bindingParams: params.bindingParams}),
                 },
                 $meta,
             );

@@ -6,7 +6,7 @@
  * summaries to one line: they are a menu, and the detail belongs one level down.
  */
 
-import type {IHelpCommand} from './types.ts';
+import type { IHelpCommand } from './types.ts';
 
 export const COMMANDS: readonly IHelpCommand[] = [
     {
@@ -287,7 +287,8 @@ export const COMMANDS: readonly IHelpCommand[] = [
             "blong-dev call chat.prompt.ask '{platform: slack, kind: text, text: Deploy?}'",
             "blong-dev call access.user.find '{paging: {}}' --payload.paging.pageSize=10",
         ],
-        note: 'Servers, routes and payload defaults come from .blong_callrc (see docs/blong/docs/patterns/blong-dev.md). ' +
+        note:
+            'Servers, routes and payload defaults come from .blong_callrc (see docs/blong/docs/patterns/blong-dev.md). ' +
             'A sealed password in it opens with BLONG_MASTER_KEY.',
     },
     {
@@ -664,7 +665,8 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     },
                     {
                         flag: '--status <status>',
-                        description: 'the section it is written in; the kind\u2019s first status otherwise',
+                        description:
+                            'the section it is written in; the kind\u2019s first status otherwise',
                     },
                     {
                         flag: '--id <id>',
@@ -862,20 +864,56 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'init',
                 summary: 'Approve the plan: tasks, decisions, issue, channel and claim',
                 usage:
-                    'blong-dev plan init <plan> [--repo <owner/name>] [--label plan] ' +
-                    '[--tracker <github|blong-ticket>] [--invite <userId,...>] [--no-claim] [--dry-run]',
+                    'blong-dev plan init [<plan>] [--repo <owner/name>] [--label plan] ' +
+                    '[--tracker <github|blong-ticket>] [--invite <userId,...>] ' +
+                    '[--channel <conversationId>] [--channel-name <name>] [--no-slack] ' +
+                    '[--no-claim] [--dry-run]',
                 description:
                     "Records the issue and the channel in the plan's front matter, and claims the " +
-                    'plan for this host (`--no-claim` publishes it unowned). Pass `--invite` with ' +
+                    'plan for this host (`--no-claim` publishes it unowned). `<plan>` may be left ' +
+                    'out when the run answers in a chat channel: the channel is `plan-<slug>`, so ' +
+                    'the folder is named by it and the argument is the override. The first line of ' +
+                    'the run says which happened — `# plan: <slug> — named by the channel …`, or ' +
+                    'that no channel named it. Pass `--invite` with ' +
                     "the owner's Slack **member id** (`U…`, not the email): a private channel nobody " +
                     'is invited to is invisible to them, and Slack answers `name_taken` afterwards, so ' +
-                    'the invitation cannot be added later by this tool. `--tracker blong-ticket` ' +
+                    'the invitation cannot be added later by this tool. `--channel` records a ' +
+                    'conversation that already exists — the one the agent was started in — instead of ' +
+                    'creating one, with `--channel-name` naming it so the slug matches; the channel of ' +
+                    'a plan is created bound to the `plan` workflow, so its agent never asks which ' +
+                    'persona answers there. Inside an agent run the channel is already in the ' +
+                    'environment (`BLONG_CHANNEL_ID`, `BLONG_CHANNEL_NAME`), so both flags are ' +
+                    'overrides rather than things to remember. `--tracker blong-ticket` ' +
                     'publishes a claimable ticket instead of an issue, and writes `ticketId` and ' +
                     '`ticketUrl` into the front matter; the same key in the front matter or ' +
                     '`plan.tracker` in `.blong_callrc` answers it without the flag.',
                 examples: [
                     'blong-dev plan init agent --repo feasibleone/blong --invite U123',
+                    'blong-dev plan init seed-audit --channel C0ABCDEF --channel-name plan-seed-audit',
+                    'blong-dev plan init --repo feasibleone/blong # in plan-seed-audit: the plan is seed-audit',
                     'blong-dev plan init ticket-ui --tracker blong-ticket',
+                ],
+            },
+            {
+                name: 'draft',
+                summary: 'Publish the plan as a draft issue a reviewer can read anywhere',
+                usage:
+                    'blong-dev plan draft [<plan>] [--repo <owner/name>] [--channel <conversationId>] ' +
+                    '[--dry-run]',
+                description:
+                    'Copies the whole plan — every section and every task detail, before `plan init` ' +
+                    'moves that detail into memory — into a GitHub issue labelled `draft` with status ' +
+                    '`status:backlog`, claimed by this host, and prints its link on the last line. ' +
+                    'Run it after writing or revising `plans/<slug>/plan.md` and put the link in the ' +
+                    'message that asks for the review; run it again after each round of feedback, ' +
+                    'which rewrites the same issue. A draft this plan already has is updated, an ' +
+                    'issue an earlier plan released is taken over, and only otherwise is a new one ' +
+                    'created — `plan init` and `plan release` free the draft so the pool stays at ' +
+                    'one. In a run with no chat channel it does nothing and prints nothing: the ' +
+                    'reviewer is at this machine, and the plan file is the review.',
+                examples: [
+                    'blong-dev plan draft',
+                    'blong-dev plan draft seed-audit --repo feasibleone/blong',
                 ],
             },
             {
@@ -974,6 +1012,29 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'serve',
                 summary: 'Serve the built site locally',
                 usage: 'blong-dev docs serve [--port <port>] [--dir <path>]',
+            },
+        ],
+    },
+    {
+        name: 'mcp',
+        summary: 'Serve an agent run context as an MCP server',
+        description:
+            'A native agent run works on another host, where the realm cannot export ' +
+            '`BLONG_CHANNEL_*` into its shell. What it can start there is an MCP server, which ' +
+            'is given an environment and a working directory — so `channel` serves the channel ' +
+            'the run answers in, as an MCP tool for the model and as a Unix socket ' +
+            '(`.blong_channel.sock`, or `BLONG_CONTEXT_SOCKET`) for every other tool. Nothing is ' +
+            'written to stdout but the protocol.',
+        helpOnBare: true,
+        verbs: [
+            {
+                name: 'channel',
+                summary: 'Serve the channel this session answers in',
+                usage: 'blong-dev mcp channel',
+                description:
+                    'Started by the runtime with `BLONG_CHANNEL_*` in its environment and the ' +
+                    'workspace as its directory, and shut down with the session, which unlinks ' +
+                    'the socket.',
             },
         ],
     },

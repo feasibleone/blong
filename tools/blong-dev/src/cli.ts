@@ -85,6 +85,9 @@ switch (command) {
     case 'docs':
         await (await import('./commands/docs.ts')).docs(args);
         break;
+    case 'mcp':
+        await (await import('./commands/mcp.ts')).mcp(args);
+        break;
     default:
         process.stderr.write(`blong-dev: Unknown command "${command ?? ''}"\n\n`);
         process.stderr.write(renderIndex());

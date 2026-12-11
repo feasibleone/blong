@@ -137,7 +137,10 @@ export const pendingTakeMatching = (
  * The question a typed reply answers.
  *
  * A free-text answer carries no prompt id — there is no button to carry it — so it is matched by the
- * conversation, newest first. Only while something is pending does this claim a message.
+ * conversation, newest first. Only a question that **takes** text is a candidate: a choice question
+ * has controls and is answered by its own interaction, and claiming a message for one is how a
+ * channel-description event came to be read as the persona a person picked (`@@D-1159`). Only while
+ * such a question is pending does this claim a message.
  *
  * A question that named no account is a candidate here whatever account the message arrived on, for
  * the reason {@link pendingKeys} gives: an unnamed account is a caller that could not know it, not a
@@ -151,6 +154,7 @@ export const pendingForConversation = (where: {
     let found: IPendingPrompt | undefined;
     for (const entry of pending.values()) {
         const {platform, account, conversationId} = entry.params;
+        if (entry.params.prompt.kind !== 'text') continue;
         const anyAccount = (account ?? '') === '';
         if (
             platform === where.platform &&
@@ -170,7 +174,9 @@ export const pendingForConversation = (where: {
  * A question already answered or already timed out is gone from the map and answers `undefined`:
  * there is nothing left to withdraw.
  */
-export const pendingWithdraw = (promptId: string): {key: string; entry: IPendingPrompt} | undefined => {
+export const pendingWithdraw = (
+    promptId: string,
+): {key: string; entry: IPendingPrompt} | undefined => {
     for (const [key, entry] of pending) {
         if (entry.params.prompt.promptId === promptId) {
             pending.delete(key);

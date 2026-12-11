@@ -118,6 +118,42 @@ export default handler(context => {
                               );
                     assert.match(output, /hello/, 'the command ran and its output came back');
                 },
+
+                async function aCommandSeesTheChannelItAnswersIn(assert: IAssert) {
+                    // The session's channel is exported to every command, so a tool that needs it
+                    // defaults to it instead of relying on the model to pass a flag (`@@D-1159`).
+                    const {ticketId, sessionId} = await claim();
+                    const ran = (await agentToolRun(
+                        {
+                            ticketId,
+                            sessionId,
+                            call: {
+                                toolName: 'runCommand',
+                                args: {
+                                    command: process.execPath,
+                                    args: [
+                                        '-e',
+                                        'process.stdout.write(process.env.BLONG_CHANNEL_ID ?? "none")',
+                                    ],
+                                },
+                            },
+                            channel: {
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId: 'C-plan',
+                                channelName: 'plan-seed-audit',
+                                bindingKind: 'workflow',
+                                bindingKey: 'plan',
+                            },
+                        },
+                        $meta,
+                    )) as {result?: {stdout?: string} | string};
+                    const output =
+                        typeof ran.result === 'string'
+                            ? ran.result
+                            : String((ran.result as {stdout?: string})?.stdout ?? '');
+                    assert.match(output, /C-plan/, 'the run’s channel reached the command');
+                },
             ]),
     };
 });

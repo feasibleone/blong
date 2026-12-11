@@ -15,14 +15,23 @@ import {agentHistory} from '../tools.ts';
  * persona is answered by it, a channel bound to nothing is onboarded by asking which persona to use,
  * and the answer is written back as a binding the chat realm stores without reading (`@@D-725`).
  *
+ * Onboarding is triggered by an event, not by a sentence: the app being added to a channel
+ * (`kind: 'event'`, `event: 'channel.join'`) asks the question, and the pick binds the channel
+ * without answering anything — the person chose who answers, and their next message is the first
+ * prompt (`@@D-1159`). A channel created for a workflow (a plan channel) binds that workflow's
+ * persona silently and never asks.
+ *
  * A turn is an append, not a new session: the conversation keeps one session while it stays inside the
  * persona's continuation window, and a turn extends that session's transcript with a user message
  * before the run continues from it. A window that has passed, or `/new`, closes the session and the
  * next message opens another (`@@D-729`).
  */
 export interface IAgentChatReceiveResult {
-    /** `answered` when the run produced a reply, `asked` when a persona pick went out, `command`. */
-    status: 'answered' | 'asked' | 'command';
+    /**
+     * `answered` when the run produced a reply, `asked` when a persona pick went out, `bound` when the
+     * channel got a persona and nothing was answered, `command` for a handled slash command.
+     */
+    status: 'answered' | 'asked' | 'bound' | 'command';
     sessionId?: string;
     personaKey?: string;
     message?: string;
@@ -104,7 +113,9 @@ export default handler(
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
             const text = String(inbound.text ?? '').trim();
-            if (!text) return {status: 'answered'};
+            // A channel event carries no words, and it is still the moment onboarding happens.
+            const event = inbound.kind === 'event';
+            if (!text && !event) return {status: 'answered'};
             const channelKey = channelKeyOf(inbound);
             // The chat realm attaches the row when it forwards; a caller that reached this method another
             // way has not, so the row is read here too — writing the binding and reading it back must not
@@ -121,11 +132,15 @@ export default handler(
                     $meta,
                     agentPersonaSeed,
                 );
-                if (!picked) return {status: 'asked'};
-                // The message that made the channel choose is answered by the choice: onboarding is
-                // not a detour a person has to repeat.
-                persona = picked;
+                if (!picked.persona) return {status: picked.asked ? 'asked' : 'answered'};
+                persona = picked.persona;
+                // A pick is not a prompt: the person chose who answers, and the conversation starts
+                // with what they say next. A channel whose workflow named the persona silently is
+                // answered by the message that arrived (`@@D-1159`).
+                if (picked.asked) return {status: 'bound', personaKey: persona.personaKey};
             }
+            // A join is the app being added, not a question: onboarding ends here.
+            if (event) return {status: 'bound', personaKey: persona.personaKey};
             const command = /^\/([a-z]+)\s*(.*)$/i.exec(text);
             if (command) {
                 const handled = await runCommand(
@@ -204,6 +219,11 @@ export default handler(
                         platform: inbound.platform,
                         account: inbound.account,
                         conversationId: inbound.conversationId,
+                        ...(channel?.conversationTitle && {
+                            channelName: channel.conversationTitle,
+                        }),
+                        ...(channel?.bindingKind && {bindingKind: channel.bindingKind}),
+                        ...(channel?.bindingKey && {bindingKey: channel.bindingKey}),
                     },
                 },
                 $meta,
@@ -263,20 +283,42 @@ const personaOfBoundChannel = async (
     channel: IChatChannel | undefined,
     $meta: IMeta,
 ): Promise<IPersona | undefined> => {
-    if (channel?.bindingKind !== 'persona' || !channel.bindingKey) return undefined;
-    const found = (await agentPersonaFind({personaKey: channel.bindingKey, limit: 1}, $meta)) as {
+    const key =
+        channel?.bindingKind === 'persona'
+            ? channel.bindingKey
+            : channel?.bindingKind === 'workflow'
+              ? personaOfParams(channel.bindingParams)
+              : undefined;
+    if (!key) return undefined;
+    const found = (await agentPersonaFind({personaKey: key, limit: 1}, $meta)) as {
         personas?: IPersona[];
     };
     const persona = found.personas?.[0];
     return persona?.personaKey ? persona : undefined;
 };
 
+/** The persona a binding's params name (`{"persona":"planner"}`), when they name one. */
+const personaOfParams = (params?: string): string | undefined => {
+    if (!params) return undefined;
+    try {
+        const parsed = JSON.parse(params) as {persona?: unknown};
+        return typeof parsed.persona === 'string' ? parsed.persona : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 /**
  * Ask which persona this channel talks to, and remember the answer.
  *
  * One candidate binds without asking: a deployment that ships a single persona has nothing to choose,
- * and a question with one button is a question nobody wants. The bind is written back through the chat
- * realm, so the row it keeps is the only place a channel's persona is remembered.
+ * and a question with one button is a question nobody wants. A channel that carries a `workflow`
+ * binding binds without asking as well — the channel was created for that work, so the persona it
+ * implies is not a choice (`@@D-1159`). The bind is written back through the chat realm, so the row it
+ * keeps is the only place a channel's persona is remembered.
+ *
+ * `asked` says a question went out, whether or not it was answered before the timeout; the caller
+ * uses it to tell a channel that is waiting from one that has nothing to answer.
  */
 const pickPersona = async (
     port: IAgentDispatchPort,
@@ -286,7 +328,7 @@ const pickPersona = async (
     channel: IChatChannel | undefined,
     $meta: IMeta,
     seedPersonas?: (params: object, $meta: IMeta) => unknown,
-): Promise<IPersona | undefined> => {
+): Promise<{persona?: IPersona; asked: boolean}> => {
     let personas = await enabledPersonas(agentPersonaFind, $meta);
     if (personas.length === 0) {
         // A run that is neither `upgrade` nor `dev` never dispatches the seed phase, so the first
@@ -302,11 +344,17 @@ const pickPersona = async (
             'No persona is configured for this deployment.',
             $meta,
         );
-        return undefined;
+        return {asked: false};
+    }
+    const workflow = channel?.bindingKind === 'workflow' ? channel.bindingKey : undefined;
+    if (workflow) {
+        const chosen = workflowPersona(personas, channel) ?? personas[0];
+        await bindPersona(port, inbound, channel, chosen.personaKey as string, $meta);
+        return {persona: chosen, asked: false};
     }
     if (personas.length === 1) {
         await bindPersona(port, inbound, channel, personas[0].personaKey as string, $meta);
-        return personas[0];
+        return {persona: personas[0], asked: false};
     }
     // A pick belongs to the channel, so its id does: a repeat ask replaces the question rather than
     // leaving a second one nobody can tell apart.
@@ -321,14 +369,35 @@ const pickPersona = async (
         })),
     });
     const personaKey = answered ?? '';
-    if (!personaKey) return undefined;
+    if (!personaKey) return {asked: true};
     const picked = personas.find(persona => persona.personaKey === personaKey);
     if (!picked) {
         await reply(port, settings, inbound, `That persona is not available: ${personaKey}`, $meta);
-        return undefined;
+        return {asked: true};
     }
     await bindPersona(port, inbound, channel, personaKey, $meta);
-    return picked;
+    return {persona: picked, asked: true};
+};
+
+/**
+ * The persona a workflow channel implies.
+ *
+ * `bindingParams` may name one (`{"persona":"planner"}`), which is how a channel declares a
+ * non-default planner; otherwise the binding key itself is tried (a `plan` workflow looks for a
+ * `plan` persona), and the deployment's first enabled persona is the caller's fallback. Nothing here
+ * asks a person: the workflow is the answer.
+ */
+const workflowPersona = (
+    personas: IPersona[],
+    channel: IChatChannel | undefined,
+): IPersona | undefined => {
+    const named = personaOfParams(channel?.bindingParams);
+    const keys = [named, channel?.bindingKey, 'plan', 'planner'].filter(
+        (key): key is string => typeof key === 'string' && key.length > 0,
+    );
+    return keys
+        .map(key => personas.find(persona => persona.personaKey === key))
+        .find((persona): persona is IPersona => !!persona);
 };
 
 /** Store the binding on the channel, creating the row when chat has not met this conversation yet. */
@@ -340,12 +409,15 @@ const bindPersona = async (
     $meta: IMeta,
 ): Promise<void> => {
     if (!port.dispatch) return;
+    // A workflow channel keeps what it is for, and the persona is a parameter of it: overwriting the
+    // kind would lose the workflow the run is told about (`@@D-1159`).
+    const workflow = channel?.bindingKind === 'workflow' && channel.bindingKey;
+    const patch = workflow
+        ? {bindingParams: JSON.stringify({persona: personaKey})}
+        : {bindingKind: 'persona', bindingKey: personaKey, bindingParams: null};
     if (channel?.channelId) {
         await port.dispatch(
-            {
-                channelId: channel.channelId,
-                patch: {bindingKind: 'persona', bindingKey: personaKey},
-            },
+            {channelId: channel.channelId, patch},
             {...$meta, method: 'chat.channel.edit', mtid: 'request'},
         );
         return;
@@ -356,8 +428,7 @@ const bindPersona = async (
             account: inbound.account ?? '',
             conversationId: inbound.conversationId,
             consumerMethod: $meta.method,
-            bindingKind: 'persona',
-            bindingKey: personaKey,
+            ...patch,
         },
         {...$meta, method: 'chat.channel.add', mtid: 'request'},
     );
@@ -423,8 +494,7 @@ const openOrCreateSession = async (
              * knows it by, and the conversation id is the fallback a platform that reports none
              * leaves the session with something searchable rather than nothing.
              */
-            ticketTitle:
-                channel?.conversationTitle?.trim() || `#${inbound.conversationId}`,
+            ticketTitle: channel?.conversationTitle?.trim() || `#${inbound.conversationId}`,
             source: 'chat',
             personaId: persona.personaId,
             channelKey,

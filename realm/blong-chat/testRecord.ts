@@ -7,6 +7,8 @@
  */
 export interface IInboundRecord {
     kind: string;
+    /** Which platform event a `kind: 'event'` delivery is (`channel.join`). */
+    event?: string;
     platform: string;
     account?: string;
     conversationId: string;

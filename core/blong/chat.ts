@@ -24,6 +24,15 @@ export interface IChatAccount {
     clientId?: string;
     /** Slack bot token (`xoxb-…`), used to call the Web API. */
     botToken?: string;
+    /**
+     * The account's own user id on the platform, learned from `auth.test` at start.
+     *
+     * A system message the platform generates for the app — a join, a purpose, a topic — carries the
+     * app's user id and no `bot_id`, so this is what tells the app's own noise from a person's
+     * message (`@@D-1159`). Kept in memory only: it is a fact about the token, not about the
+     * account a deployment configures.
+     */
+    userId?: string;
     /** Slack signing secret, used to verify an incoming request. */
     signingSecret?: string;
     /** Viber auth token, used both to call the API and to verify an incoming request. */
@@ -114,6 +123,14 @@ export interface IChatAttachment {
 export interface IChatInbound {
     /** What arrived: something a person said, an answer, a form request, or a pick not yet submitted. */
     kind: 'message' | 'answer' | 'prompt.form' | 'prompt.pick' | 'event';
+    /**
+     * Which platform event a `kind: 'event'` delivery is, in the realm's vocabulary.
+     *
+     * Only events a consumer acts on are mapped: `channel.join` says the app was added to a
+     * conversation, which is when onboarding makes sense. A system message about the channel — its
+     * purpose, topic or name changing — is plumbing and never reaches a consumer (`@@D-1159`).
+     */
+    event?: string;
     platform: ChatPlatform;
     /** The account alias the port resolved — never the token that proved it. */
     account?: string;

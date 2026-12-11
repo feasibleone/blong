@@ -24,8 +24,13 @@ interface IReceiveResult {
 
 export default handler(context => {
     const {group} = context.lib;
-    const {agentChatReceive, chatChannelFind, chatInAnswerReceive, chatInMessageReceive} =
-        context.handler;
+    const {
+        agentChatReceive,
+        chatChannelAdd,
+        chatChannelFind,
+        chatInAnswerReceive,
+        chatInMessageReceive,
+    } = context.handler;
     const $meta = {} as IMeta;
     /** A fresh conversation per run, so a binding left by an earlier run cannot answer this one. */
     const conversationId = `P${Date.now()}`;
@@ -67,11 +72,92 @@ export default handler(context => {
                         await chatInAnswerReceive({...where, promptId, value: 'chat'}, $meta);
                         await new Promise(resolve => setTimeout(resolve, 100));
                     }
-                    const answered = await watched;
-                    assert.equal(answered.personaKey, 'chat', 'the picked persona answered');
+                    const bound = await watched;
+                    // The pick is not a prompt: the person chose who answers (`@@D-1159`).
+                    assert.equal(bound.status, 'bound', 'the pick bound the channel');
+                    assert.equal(bound.personaKey, 'chat', 'and named the picked persona');
+                    assert.equal(bound.sessionId, undefined, 'nothing was answered');
+                    const answered = await send('hello');
+                    assert.equal(answered.status, 'answered', 'the next message was answered');
                     assert.ok(answered.sessionId, 'the turn opened a session');
                     assert.ok(answered.message, 'the persona answered the message');
                     sessionId = String(answered.sessionId);
+                },
+
+                async function aChannelJoinAsksWithoutAnswering(assert: IAssert) {
+                    // A fresh conversation, because the one above is bound.
+                    const joinedWhere = {...where, conversationId: `J${Date.now()}`};
+                    const askId = pickPromptId(joinedWhere);
+                    const joined = agentChatReceive(
+                        {
+                            kind: 'event',
+                            event: 'channel.join',
+                            platform: joinedWhere.platform,
+                            account: joinedWhere.account,
+                            conversationId: joinedWhere.conversationId,
+                        },
+                        $meta,
+                    ) as Promise<IReceiveResult>;
+                    let settled = false;
+                    const watched = joined.then(
+                        result => {
+                            settled = true;
+                            return result;
+                        },
+                        error => {
+                            settled = true;
+                            throw error;
+                        },
+                    );
+                    for (let attempt = 0; attempt < 100 && !settled; attempt += 1) {
+                        await chatInAnswerReceive(
+                            {...joinedWhere, promptId: askId, value: 'chat'},
+                            $meta,
+                        );
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                    }
+                    const bound = await watched;
+                    assert.equal(bound.status, 'bound', 'the join bound the channel');
+                    assert.equal(bound.sessionId, undefined, 'and nobody was answered');
+                },
+
+                async function aWorkflowChannelBindsWithoutAsking(assert: IAssert) {
+                    // A plan channel carries its workflow from the moment it is created, so the
+                    // agent never asks who answers there; the persona becomes a parameter of the
+                    // workflow it keeps (`@@D-1159`).
+                    const conversation = `W${Date.now()}`;
+                    const planWhere = {
+                        platform: 'slack' as const,
+                        account: 'demo',
+                        conversationId: conversation,
+                    };
+                    await chatChannelAdd(
+                        {
+                            ...planWhere,
+                            conversationTitle: 'plan-the-work',
+                            bindingKind: 'workflow',
+                            bindingKey: 'plan',
+                        },
+                        $meta,
+                    );
+                    const entered = (await chatInMessageReceive(
+                        {kind: 'message', ...planWhere, text: 'plan the work'},
+                        $meta,
+                    )) as {handled?: boolean};
+                    assert.equal(entered.handled, true, 'the message was answered, not parked');
+                    const stored = (await chatChannelFind(planWhere, $meta)) as {
+                        channel?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        stored.channel?.bindingKey,
+                        'plan',
+                        'the workflow binding survived',
+                    );
+                    assert.match(
+                        String(stored.channel?.bindingParams ?? ''),
+                        /persona/,
+                        'and the persona is its parameter',
+                    );
                 },
 
                 async function theNextMessageContinuesTheSameSession(assert: IAssert) {

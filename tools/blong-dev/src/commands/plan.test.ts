@@ -273,11 +273,19 @@ test('plan init publishes a blong-ticket plan as a ticket, and calls no gh', asy
     const ticket = calls[0]?.payload.ticket as Record<string, unknown>;
     t.equal(ticket.ticketTypeId, 'plan', 'as a plan ticket');
     t.equal(ticket.mirrorId, 'github', 'whose issue is the mirror’s');
+    // The pool takes `todo`, so a plan published there would be claimed by the host that had just
+    // written it (`@@D-1162`).
+    t.equal(ticket.stateId, 'backlog', 'and it waits in the backlog, out of the worker pool');
     t.match(String(ticket.ticketDescription), /## Work breakdown/, 'with the plan body');
     t.match(
         result.out,
         /# ticket https:\/\/github\.com\/feasibleone\/blong\/issues\/77/,
         'the ticket address is reported',
+    );
+    t.match(
+        result.out,
+        /# ticket is in the backlog — move it to To Do when a host should work it/,
+        'and the run says what promotes it',
     );
     const text = read(repo.file);
     t.match(text, /^tracker: blong-ticket$/m, 'the tracker is recorded');
@@ -641,6 +649,101 @@ test('plan init claims the plan for this host', async t => {
     t.end();
 });
 
+test('plan init names the plan its channel carries', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {
+        id: process.env.BLONG_CHANNEL_ID,
+        name: process.env.BLONG_CHANNEL_NAME,
+        platform: process.env.BLONG_CHANNEL_PLATFORM,
+    };
+    process.env.BLONG_CHANNEL_ID = 'C-demo';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    process.env.BLONG_CHANNEL_PLATFORM = 'slack';
+    t.teardown(() => {
+        for (const [key, value] of [
+            ['BLONG_CHANNEL_ID', previous.id],
+            ['BLONG_CHANNEL_NAME', previous.name],
+            ['BLONG_CHANNEL_PLATFORM', previous.platform],
+        ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    // No plan argument: the channel is `plan-demo`, so the folder `plans/demo` is the plan (`@@D-1159`).
+    const result = await capture(() =>
+        plan(['init', '--no-issue', '--no-tasks', '--no-decisions']),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.match(
+        result.out,
+        /# plan: demo — named by the channel plan-demo/,
+        'the run says the channel named the plan',
+    );
+    t.match(
+        result.out,
+        /# channel plan-demo \(C-demo\) recorded/,
+        'the channel the run answers in is recorded',
+    );
+    t.match(read(repo.file), /^conversationId: C-demo$/m, 'and the plan carries its address');
+    t.end();
+});
+
+test('plan init says so when no channel named the plan', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {
+        id: process.env.BLONG_CHANNEL_ID,
+        name: process.env.BLONG_CHANNEL_NAME,
+        platform: process.env.BLONG_CHANNEL_PLATFORM,
+    };
+    for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME', 'BLONG_CHANNEL_PLATFORM']) {
+        delete process.env[key];
+    }
+    t.teardown(() => {
+        for (const [key, value] of [
+            ['BLONG_CHANNEL_ID', previous.id],
+            ['BLONG_CHANNEL_NAME', previous.name],
+            ['BLONG_CHANNEL_PLATFORM', previous.platform],
+        ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    // One plan and no channel: the plan is taken because it is the only one, and the run says that
+    // rather than letting silence read as "the channel named it" (`@@D-1161`).
+    const single = await capture(() =>
+        plan(['init', '--no-issue', '--no-tasks', '--no-decisions']),
+    );
+    t.equal(single.code, undefined, `init succeeded: ${single.err}`);
+    t.match(
+        single.out,
+        /# plan: demo — the only plan under plans\/, no channel named it/,
+        'the run says no channel named the plan',
+    );
+
+    // Two plans and no channel: nothing names one, so the run asks for the name instead of guessing.
+    mkdirSync(join(repo.dir, 'plans/other'), {recursive: true});
+    writeFileSync(
+        join(repo.dir, 'plans/other/plan.md'),
+        '# Other plan\n\n## Work breakdown\n\n- [ ] Two · area: docs\n',
+    );
+    const ambiguous = await capture(() => plan(['init', '--no-issue', '--no-tasks']));
+    t.equal(ambiguous.code, 1, 'and refuses to pick a plan');
+    t.match(
+        ambiguous.err,
+        /this run is in no chat channel to take the name from/,
+        'naming the reason rather than the plan list alone',
+    );
+    t.end();
+});
+
 test('plan init marks the issue it creates as claimed', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -686,6 +789,283 @@ test('plan init marks the issue it creates as claimed', async t => {
         'and the label that names this host',
     );
     t.match(editLine, /--add-assignee kalin/, 'and the login that took the claim');
+    t.end();
+});
+
+test('plan draft publishes the whole plan as a draft issue', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    process.env.BLONG_CHANNEL_ID = 'C-draft';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    process.env.BLONG_CHANNEL_PLATFORM = 'slack';
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME', 'BLONG_CHANNEL_PLATFORM']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const ok: IGhResult = {ok: true, out: '', err: ''};
+    const calls: string[][] = [];
+    const bodies: string[] = [];
+    setGhRunner((args, input): IGhResult => {
+        calls.push([...args]);
+        if (input !== undefined) bodies.push(input);
+        const [first, second] = args;
+        if (first === '--version') return {...ok, out: 'gh version 2.0.0'};
+        if (first === 'api') return {...ok, out: 'kalin'};
+        if (first === 'issue' && second === 'list') return {...ok, out: '[]'};
+        if (first === 'issue' && second === 'create')
+            return {...ok, out: 'https://github.com/feasibleone/blong/issues/51'};
+        if (first === 'issue' && second === 'view') return {ok: false, out: '', err: 'none'};
+        return ok;
+    });
+    t.teardown(() => setGhRunner(null));
+    const repo = tempRepo(
+        '# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n      The detail a reviewer needs.\n',
+    );
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', '--repo', 'feasibleone/blong']));
+    t.equal(result.code, undefined, `draft published: ${result.err}`);
+    t.match(
+        result.out,
+        /# draft https:\/\/github\.com\/feasibleone\/blong\/issues\/51/,
+        'the link to put in the review request is the last line',
+    );
+    t.match(read(repo.file), /^draft: 51$/m, 'the plan records the draft it is reviewed in');
+    t.match(
+        read(repo.file),
+        /^draftUrl: https:\/\/github\.com\/feasibleone\/blong\/issues\/51$/m,
+        'with the address a release can use',
+    );
+    const create = (calls.find(args => args[0] === 'issue' && args[1] === 'create') ?? []).join(
+        ' ',
+    );
+    t.match(create, /--label draft/, 'the issue is a draft');
+    t.match(create, /--label status:backlog/, 'and sits in the backlog, never in the work pool');
+    t.match(create, /--title Draft: Demo plan/, 'titled so the list says what it is');
+    const edit = (calls.find(args => args[0] === 'issue' && args[1] === 'edit') ?? []).join(' ');
+    t.match(
+        edit,
+        /--add-label plan-claimed/,
+        'this host holds the draft while the plan is written',
+    );
+    t.match(edit, /--add-label plan-host:/, 'by name, the same way a plan is claimed');
+    t.match(
+        bodies.join('\n'),
+        /The detail a reviewer needs\./,
+        'the whole plan goes out, not the titles `plan init` would leave',
+    );
+    t.end();
+});
+
+test('plan draft takes over a released draft instead of adding one', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    process.env.BLONG_CHANNEL_ID = 'C-draft';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const calls: string[][] = [];
+    const released = {
+        number: 44,
+        url: 'https://github.com/feasibleone/blong/issues/44',
+        title: 'Draft: Old plan',
+        labels: [{name: 'draft'}, {name: 'status:backlog'}],
+    };
+    setGhRunner((args): IGhResult => {
+        calls.push([...args]);
+        const [first, second] = args;
+        if (first === '--version') return {ok: true, out: 'gh version 2.0.0', err: ''};
+        if (first === 'api') return {ok: true, out: 'kalin', err: ''};
+        if (first === 'issue' && second === 'list')
+            return {ok: true, err: '', out: JSON.stringify([released])};
+        if (first === 'issue' && second === 'view')
+            return {
+                ok: true,
+                err: '',
+                out: JSON.stringify({
+                    body: 'the previous plan',
+                    labels: released.labels,
+                    title: released.title,
+                    url: released.url,
+                }),
+            };
+        return {ok: true, out: '', err: ''};
+    });
+    t.teardown(() => setGhRunner(null));
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', '--repo', 'feasibleone/blong']));
+    t.equal(result.code, undefined, `draft published: ${result.err}`);
+    t.match(
+        result.out,
+        /# draft 44 was released by another plan — reused/,
+        'the run says which it is',
+    );
+    t.match(
+        result.out,
+        /# draft https:\/\/github\.com\/feasibleone\/blong\/issues\/44/,
+        'and offers the reused issue as the link',
+    );
+    t.equal(
+        calls.filter(args => args[0] === 'issue' && args[1] === 'create').length,
+        0,
+        'nothing is created while a released draft is waiting',
+    );
+    t.match(
+        (calls.find(args => args[0] === 'issue' && args[1] === 'edit') ?? []).join(' '),
+        /^issue edit 44 /,
+        'the released issue is rewritten in place',
+    );
+    t.match(read(repo.file), /^draft: 44$/m, 'and the plan records it');
+    t.end();
+});
+
+test('plan draft publishes nothing in a run with no channel', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME', 'BLONG_CHANNEL_PLATFORM']) {
+        delete process.env[key];
+    }
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME', 'BLONG_CHANNEL_PLATFORM']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const calls: string[][] = [];
+    setGhRunner((args): IGhResult => {
+        calls.push([...args]);
+        return {ok: true, out: '', err: ''};
+    });
+    t.teardown(() => setGhRunner(null));
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', 'demo']));
+    t.equal(result.code, undefined, 'the command succeeds by doing nothing');
+    t.equal(result.out, '', 'and offers no link to include in a review request');
+    t.match(result.err, /no chat channel/, 'saying why, so the silence is not a mystery');
+    t.equal(calls.length, 0, 'and nothing reaches GitHub');
+    t.end();
+});
+
+test('plan init releases the draft its plan was reviewed in', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const calls: string[][] = [];
+    const ok: IGhResult = {ok: true, out: '', err: ''};
+    setGhRunner((args): IGhResult => {
+        calls.push([...args]);
+        const [first, second, third] = args;
+        if (first === '--version') return {...ok, out: 'gh version 2.0.0'};
+        if (first === 'api') return {...ok, out: 'kalin'};
+        if (first === 'issue' && second === 'list') return {...ok, out: '[]'};
+        if (first === 'issue' && second === 'create')
+            return {...ok, out: 'https://github.com/feasibleone/blong/issues/42'};
+        if (first === 'issue' && second === 'view' && third === '44')
+            return {
+                ...ok,
+                out: JSON.stringify({
+                    body: 'the plan as it was reviewed',
+                    labels: [{name: 'draft'}, {name: 'plan-claimed'}, {name: 'plan-host:ms-02'}],
+                    title: 'Draft: Demo plan',
+                    url: 'https://github.com/feasibleone/blong/issues/44',
+                }),
+            };
+        if (first === 'issue' && second === 'view') return {ok: false, out: '', err: 'none'};
+        return ok;
+    });
+    t.teardown(() => setGhRunner(null));
+    const repo = tempRepo(
+        '---\nslug: demo\ntitle: Demo plan — a plan\nstatus: approved\napproved: 2026-11-23\n' +
+            'draft: 44\ndraftUrl: https://github.com/feasibleone/blong/issues/44\n---\n\n' +
+            '# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n',
+    );
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan(['init', 'demo', '--repo', 'feasibleone/blong', '--no-tasks', '--no-decisions']),
+    );
+    t.equal(result.code, undefined, `init published: ${result.err}`);
+    t.match(result.out, /# draft 44 released/, 'the review draft goes back to the pool');
+    const edit = (
+        calls.find(args => args[0] === 'issue' && args[1] === 'edit' && args[2] === '44') ?? []
+    ).join(' ');
+    t.match(edit, /--remove-label plan-claimed/, 'the claim label comes off');
+    t.match(edit, /--remove-label plan-host:ms-02/, 'and so does the label naming the host');
+    t.end();
+});
+
+test('plan draft refreshes the draft the plan already has', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    process.env.BLONG_CHANNEL_ID = 'C-draft';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_NAME']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const calls: string[][] = [];
+    setGhRunner((args): IGhResult => {
+        calls.push([...args]);
+        const [first, second, third] = args;
+        if (first === '--version') return {ok: true, out: 'gh version 2.0.0', err: ''};
+        if (first === 'api') return {ok: true, out: 'kalin', err: ''};
+        if (first === 'issue' && second === 'view' && third === '44')
+            return {
+                ok: true,
+                err: '',
+                out: JSON.stringify({
+                    body: 'the plan as it was reviewed',
+                    labels: [{name: 'draft'}, {name: 'plan-claimed'}, {name: 'plan-host:ms-02'}],
+                    title: 'Draft: Demo plan',
+                    url: 'https://github.com/feasibleone/blong/issues/44',
+                }),
+            };
+        return {ok: true, out: '', err: ''};
+    });
+    t.teardown(() => setGhRunner(null));
+    const repo = tempRepo(
+        '---\nslug: demo\ntitle: Demo plan — a plan\nstatus: draft\n' +
+            'draft: 44\ndraftUrl: https://github.com/feasibleone/blong/issues/44\n---\n\n' +
+            '# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n',
+    );
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', '--repo', 'feasibleone/blong']));
+    t.equal(result.code, undefined, `draft refreshed: ${result.err}`);
+    t.match(
+        result.out,
+        /# draft 44 updated/,
+        'the issue this plan already has is the one rewritten',
+    );
+    t.equal(
+        calls.filter(args => args[0] === 'issue' && args[1] === 'create').length,
+        0,
+        'so a second review round adds no issue',
+    );
+    t.equal(
+        calls.filter(args => args[0] === 'issue' && args[1] === 'list').length,
+        0,
+        'and the pool is not even searched',
+    );
     t.end();
 });
 

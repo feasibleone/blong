@@ -1,5 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import type {IAgentToolCall} from '@feasibleone/blong/types';
+import type {IAgentChannelContext, IAgentToolCall} from '@feasibleone/blong/types';
+import {agentChannelEnv} from '@feasibleone/blong/types';
 
 import {
     AGENT_TOOL_ASK_HUMAN,
@@ -29,9 +30,27 @@ export interface IAgentToolRunParams {
     ticketId: string;
     sessionId: string;
     call: IAgentToolCall;
-    /** The conversation a question is asked in, carried from the claimed ticket. */
-    channel?: {platform?: string; account?: string; conversationId?: string};
+    /**
+     * The conversation the session answers in, carried from the run.
+     *
+     * It asks the human's question here, and it is the environment every command inherits: a tool
+     * cannot take a flag the model did not write, so the channel travels as data rather than as an
+     * argument (`@@D-1159`).
+     */
+    channel?: IAgentChannelContext;
 }
+
+/**
+ * What a command inherits from the conversation it runs for.
+ *
+ * The names are a contract between the runtime and the tools: `blong-dev` (and anything else a
+ * workflow runs) reads `BLONG_CHANNEL_*` and defaults its own options from it, so the model never
+ * has to repeat an id it was told once (`@@D-1159`). A ticket session has no channel and exports
+ * nothing. The map itself is shared with the engine that publishes it for a native run
+ * (`@@D-1160`), so a command sees the same names whichever mode ran it.
+ */
+const channelEnv = (channel?: IAgentChannelContext): Record<string, string> | undefined =>
+    agentChannelEnv(channel);
 
 /** The code the workspace adapter reports for a capability the deployment switched off. */
 const COMMAND_DISABLED = 'agent.commandDisabled';
@@ -87,6 +106,7 @@ export default handler(
                     const command = agentToolString(args, 'command') ?? '';
                     const raw = args.args;
                     const argv = Array.isArray(raw) ? raw.map(String) : undefined;
+                    const env = channelEnv(params.channel);
                     try {
                         return {
                             result: await workspaceCommandRun(
@@ -95,6 +115,7 @@ export default handler(
                                     command,
                                     args: argv,
                                     path: agentToolString(args, 'path'),
+                                    ...(env && {env}),
                                 },
                                 $meta,
                             ),

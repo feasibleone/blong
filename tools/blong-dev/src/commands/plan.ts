@@ -38,7 +38,17 @@ import {join, relative, resolve} from 'node:path';
 import {loadCallRc} from '../callRc.ts';
 import {listEntries, type IMemoryEntryView} from '../memory/memoryView.ts';
 import {
+    draftBody,
+    draftTitle,
+    publishDraft,
+    releaseDraft,
+    releasedDraft,
+    type IDraftRef,
+} from '../plan/planDraft.ts';
+import {
+    claimLabelsApply,
     claimLabelsChange,
+    claimLabelsPresent,
     ghAvailable,
     ghLogin,
     issueBody,
@@ -91,10 +101,13 @@ import {
     planEntryLine,
     refreshPlanEntries,
 } from '../plan/planSections.ts';
+import type {IAmbientChannel} from '../plan/planSlack.ts';
 import {
     createPlanChannel,
     planChannelName,
     planChannelUrl,
+    planSlugOfChannel,
+    resolveAmbientChannel,
     updatePlanChannelTopic,
 } from '../plan/planSlack.ts';
 import type {IPlanIssueRef} from '../plan/planTasks.ts';
@@ -198,6 +211,35 @@ export function resolvePlanFile(root: string, argument: string | undefined): str
     const files = planFiles(root);
     if (files.length === 0) fail('there is no plan under plans/ — name one');
     fail(`name a plan: ${files.map(file => relative(root, file)).join(', ')}`);
+}
+
+/**
+ * The plan a verb works on: the argument, or the one the run's channel names (`@@D-1161`).
+ *
+ * The refusal is shared because the reason is the same whichever verb asked: nothing named a plan,
+ * because the run is in no chat channel, and `plans/` does not hold exactly one plan that could be
+ * taken instead. `only` is that plan when it is the fallback, so a caller can say so out loud.
+ */
+function namedPlan(
+    root: string,
+    given: string | undefined,
+    ambient?: IAmbientChannel,
+): {named?: string; derived?: string; only?: string} {
+    const derived = planSlugOfChannel(ambient?.channelName);
+    const named = given ?? derived;
+    const plans = planFiles(root);
+    if (named === undefined && plans.length !== 1) {
+        fail(
+            'name a plan — this run is in no chat channel to take the name from, and ' +
+                `plans/ holds ${plans.length === 0 ? 'no plan' : `${plans.length} plans`} ` +
+                'to take instead',
+        );
+    }
+    return {
+        ...(named !== undefined && {named}),
+        ...(derived !== undefined && {derived}),
+        ...(named === undefined && plans[0] !== undefined && {only: plans[0]}),
+    };
 }
 
 /** The single markdown file of a plan folder, preferring `plan.md`. */
@@ -716,26 +758,45 @@ function issueNumberOf(value: string | undefined): number | undefined {
 }
 
 /** Publish the plan to its issue, creating it when there is none. */
-/** The labels an issue carries now, or nothing when it cannot be read. */
-function claimLabelsPresent(repo: string, issue: number): string[] {
-    return issueView(repo, issue)?.labels ?? [];
+
+/** The draft a plan records, when it has one published for review (`@@D-1163`). */
+function draftOf(plan: IPlanDocument): IDraftRef | undefined {
+    const number = Number(plan.meta.draft);
+    if (!Number.isFinite(number) || number <= 0) return undefined;
+    return {number, url: String(plan.meta.draftUrl ?? '')};
 }
 
 /**
- * Put the claim on an issue as labels, creating the labels the repository does not have yet.
+ * Release the draft this plan holds, so the next plan may take it over.
  *
- * A label that does not exist makes `gh issue edit --add-label` fail, and a claim that silently loses
- * its visible mark is worse than one with no label at all (`@@D-967`).
+ * Called when the plan is approved and when it is released: either way the review is over, and a
+ * draft kept claimed by a finished plan is one the next plan has to create a second issue for. A
+ * failure is reported and never fatal — the plan itself has already been published, and a stale claim
+ * on an issue is a smaller problem than an approval that half-happened (`@@D-1163`).
  */
-function claimLabelsApply(repo: string, issue: number, claim: IPlanClaim, present: string[]): void {
-    const change = claimLabelsChange(claim, present);
-    labelEnsure(repo, CLAIM_LABEL);
-    labelEnsure(repo, change.wanted, `Plan claimed by the host \`${claim.host}\``, '0E8A16');
-    issueTrack(repo, issue, {
-        addLabels: change.add,
-        ...(change.remove.length > 0 ? {removeLabels: change.remove} : {}),
-        ...(change.assignee ? {assignee: change.assignee} : {}),
-    });
+function releasePlanDraft(
+    root: string,
+    plan: IPlanDocument,
+    options: Map<string, string>,
+    flags: Set<string>,
+): void {
+    const draft = draftOf(plan);
+    if (!draft || on(flags, options, 'no-issue')) return;
+    const repo = options.get('repo')?.trim() || String(plan.meta.repo ?? '') || originRepo(root);
+    if (!repo || !ghAvailable()) {
+        process.stderr.write(
+            'blong-dev: the review draft was not released — this checkout cannot reach GitHub\n',
+        );
+        return;
+    }
+    try {
+        releaseDraft(repo, draft, claimOf(plan.meta));
+        process.stdout.write(`# draft ${draft.number} released — the next plan takes it over\n`);
+    } catch (error) {
+        process.stderr.write(
+            `blong-dev: the review draft was not released — ${(error as Error).message}\n`,
+        );
+    }
 }
 
 /**
@@ -870,6 +931,12 @@ async function publishTicket(
                 ticketTypeId: 'plan',
                 workflowId: 'plan',
                 mirrorId: 'github',
+                // Named rather than taken from the workflow row: a published plan is a record for a
+                // person to read and decide on, and `todo` is the state the worker pool takes. A plan
+                // that landed there would be claimed by the host that just wrote it, on its next
+                // free pass, without anyone having chosen to start the work. Promotion to To Do is
+                // the decision to execute it (`@@D-1162`).
+                stateId: 'backlog',
                 ...maxTurns,
             },
             tag: [{tagName: 'plan'}],
@@ -880,12 +947,82 @@ async function publishTicket(
     }
 }
 
+/**
+ * Publish the plan as a draft a person can review from anywhere (`@@D-1163`).
+ *
+ * The reviewer has no access to this host, so the plan file is copied to a GitHub issue — whole, with
+ * the detail `plan init` later moves into memory — and the review happens in its comments. The draft
+ * is claimed by this host so a second host drafting at the same time cannot take it, and it is
+ * released when the plan is approved, which is what lets the next plan reuse the issue instead of
+ * leaving a trail of them.
+ */
+async function draft(
+    root: string,
+    plan: IPlanDocument,
+    options: Map<string, string>,
+    flags: Set<string>,
+    channelId: string,
+): Promise<void> {
+    const title = planTitle(plan);
+    if (!title) fail('the plan has no title — add a `title:` in its front matter or an H1');
+    if (!ghAvailable()) {
+        process.stderr.write('blong-dev: `gh` is not installed — the draft was not published\n');
+        return;
+    }
+    const repo = repoOf(root, options);
+    const login = ghLogin();
+    const claim: IPlanClaim = {host: hostOf(options), at: today(), ...(login ? {by: login} : {})};
+    if (on(flags, options, 'dry-run')) {
+        process.stdout.write(`# would publish a draft of "${title}" in ${repo}\n`);
+        return;
+    }
+    const mine = draftOf(plan);
+    // The issue this plan already drafts into, else one another plan has finished with, else none.
+    const existing = mine ?? releasedDraft(repo);
+    let published: {draft: IDraftRef; reused: boolean};
+    try {
+        published = publishDraft({
+            repo,
+            title: draftTitle(title),
+            body: draftBody({
+                slug: plan.meta.slug ?? planSlug(plan.path),
+                planBody: bodyWithoutFrontMatter(plan),
+                claim,
+                channelId,
+            }),
+            claim,
+            ...(existing && {existing}),
+        });
+    } catch (error) {
+        // A draft the plan records may have been deleted, renamed or made unreachable; the failure is
+        // the answer, not a stack trace over a link the caller was about to offer (`@@D-1163`).
+        fail(`the draft was not published — ${(error as Error).message}`);
+    }
+    // Recorded before anything is said about it: a link a reviewer is given must be one the plan can
+    // later release, and the file is what `plan init` reads at approval time.
+    const recorded = writeMeta(plan, {
+        draft: published.draft.number,
+        draftUrl: published.draft.url,
+    });
+    writeFileSync(recorded.path, renderPlan(recorded), 'utf8');
+    if (published.reused)
+        process.stdout.write(
+            mine
+                ? `# draft ${published.draft.number} updated — it is the one this plan already has\n`
+                : `# draft ${published.draft.number} was released by another plan — reused\n`,
+        );
+    // The one line a caller needs: the link that goes into the review request.
+    process.stdout.write(`# draft ${published.draft.url}\n`);
+}
+
 /** Approve the plan: tasks, issue and channel, recorded in the front matter. */
 async function init(
     root: string,
     plan: IPlanDocument,
     options: Map<string, string>,
     flags: Set<string>,
+    /** The channel the run answers in, resolved once: it names the plan and is recorded on it. */
+    ambient?: IAmbientChannel,
 ): Promise<void> {
     const dryRun = on(flags, options, 'dry-run');
     let current = plan;
@@ -947,7 +1084,16 @@ async function init(
                 ? `# ticket ${published.url}\n`
                 : `# ${published.repo}#${issueNumber} ${published.url}\n`,
         );
+        // A plan is published to be read; the ticket says so by staying out of the pool, and a reader
+        // who never sees this line would wonder why no host picked it up (`@@D-1162`).
+        if (ticketId)
+            process.stdout.write(
+                '# ticket is in the backlog — move it to To Do when a host should work it\n',
+            );
     }
+    // The review is over as soon as the plan is approved: the draft goes back to the pool for the next
+    // plan rather than staying claimed by a plan nobody is reviewing any more (`@@D-1163`).
+    if (!dryRun) releasePlanDraft(root, current, options, flags);
     // The entries created above name the plan file, because that was the only record when they were
     // written; now the plan has a ticket or an issue, and that is what any reader can open
     // (`@@D-967`).
@@ -965,14 +1111,29 @@ async function init(
     let channel:
         | {platform: string; account: string; channelName: string; conversationId: string}
         | undefined;
-    const recorded = options.get('channel')?.trim();
+    // The runtime gives every command the conversation the agent answers in (`BLONG_CHANNEL_*`), or
+    // serves it on a socket when the command runs on the runtime's own host, so a plan started from a
+    // chat does not depend on the model remembering `--channel` (`@@D-1159`, `@@D-1160`).
+    const recorded = options.get('channel')?.trim() ?? ambient?.conversationId;
     if (recorded) {
         // A channel made outside this command — by a deployment that cannot open one, or by a
         // person — is recorded so the plan still has its address.
         channel = {
-            platform: options.get('platform')?.trim() ?? current.meta.platform ?? 'slack',
-            account: options.get('account')?.trim() ?? current.meta.account ?? 'blong-bot',
-            channelName: options.get('channel-name')?.trim() ?? planChannelName(slug),
+            platform:
+                options.get('platform')?.trim() ??
+                current.meta.platform ??
+                ambient?.platform ??
+                'slack',
+            account:
+                options.get('account')?.trim() ??
+                current.meta.account ??
+                ambient?.account ??
+                'blong-bot',
+            channelName:
+                options.get('channel-name')?.trim() ??
+                current.meta.channelName ??
+                ambient?.channelName ??
+                planChannelName(slug),
             conversationId: recorded,
         };
         process.stdout.write(
@@ -1779,6 +1940,9 @@ async function release(
             publishIssue(root, published, options, flags);
         }
     }
+    // A plan released before its approval hands the review back too, so the draft is not held by a plan
+    // nobody is writing (`@@D-1163`).
+    releasePlanDraft(root, published, options, flags);
 }
 
 export async function plan(args: string[]): Promise<void> {
@@ -1805,8 +1969,44 @@ export async function plan(args: string[]): Promise<void> {
                 return;
             }
             case 'init': {
-                const doc = load(root, rest[0]);
-                await init(root, doc, options, flags);
+                // A plan started from its own channel names itself: the channel is `plan-<slug>` and
+                // the folder is the same word without the prefix, so the argument is an override
+                // rather than the way in (`@@D-1159`). The run says which of the two happened, because
+                // that line is how an agent that was not told it is in a channel finds out.
+                const ambient = await resolveAmbientChannel();
+                const {named, derived, only} = namedPlan(root, rest[0], ambient);
+                if (rest[0] === undefined && derived !== undefined) {
+                    process.stdout.write(
+                        `# plan: ${derived} — named by the channel ${ambient?.channelName}\n`,
+                    );
+                }
+                if (rest[0] === undefined && derived === undefined && only !== undefined) {
+                    // Said out loud because silence reads as "the channel named it": an agent that
+                    // was not told it is in a channel learns it here, and one that was can see the
+                    // channel did not name this plan (`@@D-1161`).
+                    process.stdout.write(
+                        `# plan: ${planSlug(only)} — the only plan under plans/, ` +
+                            'no channel named it\n',
+                    );
+                }
+                const doc = load(root, named);
+                await init(root, doc, options, flags, ambient);
+                return;
+            }
+            case 'draft': {
+                // No channel, no remote review: the person is at this machine, and the plan file is
+                // what they read. Nothing is published and nothing is printed, so the caller has no
+                // link to offer (`@@D-1163`).
+                const ambient = await resolveAmbientChannel();
+                const channelId = options.get('channel')?.trim() ?? ambient?.conversationId;
+                if (!channelId) {
+                    process.stderr.write(
+                        'blong-dev: this run has no chat channel — the draft was not published\n',
+                    );
+                    return;
+                }
+                const {named} = namedPlan(root, rest[0], ambient);
+                await draft(root, load(root, named), options, flags, channelId);
                 return;
             }
             case 'sync': {

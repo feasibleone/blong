@@ -112,7 +112,6 @@ test('an answer does not settle a question from another account or conversation'
 test('a typed reply claims a question asked with no account', t => {
     const {account: _account, ...unnamed} = params();
     park({...unnamed, prompt: {promptId: 'p2', kind: 'text', text: 'what next?'}});
-
     const found = pendingForConversation({
         platform: 'slack',
         account: 'blong-bot',
@@ -131,6 +130,23 @@ test('a typed reply claims a question asked with no account', t => {
         }),
         undefined,
         'and a message on another platform does not',
+    );
+    t.end();
+});
+
+test('a typed reply does not claim a question that is answered by its controls', t => {
+    // A conversation of its own, because the answers above are still pending in theirs.
+    const choice = {
+        platform: 'slack' as const,
+        account: 'blong-bot',
+        conversationId: 'C-choice-only',
+        prompt: {promptId: 'p4', kind: 'choice' as const, text: 'which persona?'},
+    };
+    park(choice);
+    t.equal(
+        pendingForConversation(choice),
+        undefined,
+        'a choice is settled by its own interaction, not by whatever is said next',
     );
     t.end();
 });

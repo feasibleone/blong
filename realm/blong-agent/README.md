@@ -327,12 +327,26 @@ issues its own, which may need approval — or, where those are unavailable, a c
 **One script provisions all of it**: `realm/blong-agent/copilot-runtime.sh` creates the user, the
 workspace and state directories, the git defaults and the trusted working root, installs `gh`,
 writes the unit and its environment file (`/etc/blong/copilot-worker.env`, root-only, holding the
-connection and GitHub tokens), proves both credentials against their APIs, and verifies the worker
-answers before reporting success. It pins the runtime to the version the SDK declares — and `gh` to
-a version of its own — checks both archives against their published checksums, and keeps each
-runtime version under `/opt/copilot/releases/` with `/opt/copilot/current` pointing at the active
-one, so an upgrade is reversible. Re-running it upgrades, keeps the secrets the file already holds,
-and applies a new one when the file carries it.
+connection and GitHub tokens and the master key), proves both credentials against their APIs, and
+verifies the worker answers before reporting success. It pins the runtime to the version the SDK
+declares — and `gh` to a version of its own — checks both archives against their published
+checksums, and keeps each runtime version under `/opt/copilot/releases/` with `/opt/copilot/current`
+pointing at the active one, so an upgrade is reversible. Re-running it upgrades, keeps the secrets
+the file already holds, and applies a new one when the file carries it.
+
+The re-run is written for upgrades rather than for first installs (`@@D-1164`):
+
+- **The environment file is merged, not rewritten.** The lines the script owns — `HOME`,
+  `COPILOT_HOME`, the connection token, the provider key, `GH_TOKEN`, `GIT_TERMINAL_PROMPT` and
+  `BLONG_MASTER_KEY` — are updated where they stand, and every other line survives exactly as it was
+  written, so a host-specific variable added by hand is still there after an upgrade.
+- **`BLONG_MASTER_KEY` is minted once.** A file without one gains 64 random hex characters, which is
+  the length AES-256 takes; a file that has one keeps it. Rotating it would stop every value the
+  host already sealed from opening. A worker that must read values the realm sealed needs the
+  realm's key copied in — the script says so when it mints one.
+- **Nothing is reinstalled or restarted without a reason.** A version already unpacked is not
+  downloaded again, the unit file is rewritten only when its text changes, and the worker is
+  restarted only for one of those — because a restart drops the sessions it is holding.
 
 ```bash
 # the secrets first, in the file the worker keeps anyway; nothing secret on the command line
@@ -342,9 +356,9 @@ sudo -e /etc/blong/copilot-worker.env     # GH_TOKEN=... and COPILOT_PROVIDER_AP
 sudo bash realm/blong-agent/copilot-runtime.sh 192.168.8.100
 ```
 
-The script reads `GH_TOKEN` and `COPILOT_PROVIDER_API_KEY` out of that file before it writes it
-back, so a secret seeded there needs no flag, and rotation is an edited line and a re-run. A file is
-also the only quiet way to carry one. `sudo GH_TOKEN=... bash ...` does work — Ubuntu's default
+The script reads `GH_TOKEN` and `COPILOT_PROVIDER_API_KEY` out of that file and merges them back
+into it, so a secret seeded there needs no flag, and rotation is an edited line and a re-run. A file
+is also the only quiet way to carry one. `sudo GH_TOKEN=... bash ...` does work — Ubuntu's default
 `%sudo ALL=(ALL:ALL) ALL` implies the `SETENV` tag, so sudo hands the assignment to the script — but
 the assignment sits in sudo's own argument list, which `/proc/<pid>/cmdline` leaves readable to
 every user on the host, and sudo waits for the script, so that is the whole install; the line you

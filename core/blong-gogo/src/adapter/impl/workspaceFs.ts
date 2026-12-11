@@ -48,6 +48,15 @@ export interface IWorkspaceCommand {
     /** A relative path inside the ticket, or the ticket root. */
     path?: string;
     timeoutMs?: number;
+    /**
+     * Extra environment for this command, merged over the deployment's `shell.env`.
+     *
+     * A session's own context (the chat channel it is answering in) reaches a command this way,
+     * because a tool cannot pass an argument the model did not write (`@@D-1159`). The deployment's
+     * map wins nothing here: what a run knows about its conversation is more specific than a
+     * setting shared by every command.
+     */
+    env?: Record<string, string>;
 }
 
 export interface IWorkspaceCommandResult {
@@ -199,6 +208,7 @@ export const workspaceRun = async (
     const env: Record<string, string> = {
         ...(process.env.PATH && {PATH: process.env.PATH}),
         ...(shell.env ?? {}),
+        ...(params.env ?? {}),
     };
     return await new Promise<IWorkspaceCommandResult>((resolve, reject) => {
         const child = spawn(params.command, params.args ?? [], {

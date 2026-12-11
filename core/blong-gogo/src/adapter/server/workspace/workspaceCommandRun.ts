@@ -14,6 +14,8 @@ export default handler(() => ({
             args?: string[];
             path?: string;
             timeoutMs?: number;
+            /** The session's own environment (its chat channel), merged over the deployment's. */
+            env?: Record<string, string>;
         },
         _$meta: unknown,
     ) {
@@ -24,6 +26,7 @@ export default handler(() => ({
                 args?: string[];
                 path?: string;
                 timeoutMs?: number;
+                env?: Record<string, string>;
             }) => Promise<unknown>;
         };
         return self.commandRun(params);

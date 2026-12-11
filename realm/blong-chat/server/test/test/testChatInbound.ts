@@ -119,6 +119,102 @@ export default handler(context => {
                     );
                 },
 
+                async function aSystemMessageAboutTheChannelIsNotForwarded(assert: IAssert) {
+                    resetForwarded();
+                    // What the app itself does while creating a channel arrives as a `message` event
+                    // with a system subtype. It is plumbing, and posting it to a consumer is how a
+                    // purpose became an answer to the persona question (`@@D-1159`).
+                    const answer = await slackPost(
+                        JSON.stringify({
+                            type: 'event_callback',
+                            event_id: 'Ev7',
+                            event: {
+                                type: 'message',
+                                subtype: 'channel_purpose',
+                                channel: 'D1',
+                                user: 'U9',
+                                text: 'set the channel description: Seed audit',
+                            },
+                        }),
+                    );
+                    assert.equal(answer.status, 200, 'the delivery is acknowledged');
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                    assert.equal(
+                        forwardedMessages().filter(message => message.text?.includes('description'))
+                            .length,
+                        0,
+                        'and no consumer sees it',
+                    );
+                },
+
+                async function theAppBeingAddedIsForwardedAsAnEvent(assert: IAssert) {
+                    resetForwarded();
+                    await slackPost(
+                        JSON.stringify({
+                            type: 'event_callback',
+                            event_id: 'Ev8',
+                            event: {
+                                type: 'message',
+                                subtype: 'channel_join',
+                                channel: 'D1',
+                                user: 'U9',
+                                inviter: 'U1',
+                            },
+                        }),
+                    );
+                    const recorded = await waitFor(() =>
+                        forwardedMessages().find(message => message.kind === 'event'),
+                    );
+                    assert.equal(recorded.event, 'channel.join', 'the join is an event');
+                    assert.equal(recorded.text, undefined, 'with no words to answer');
+                },
+
+                async function theAppJoiningItsOwnChannelIsNotForwarded(assert: IAssert) {
+                    resetForwarded();
+                    // A channel the app created: it is the creator, so the join carries no inviter.
+                    // That is the plan init path, and it must not start an onboarding (`@@D-1159`).
+                    await slackPost(
+                        JSON.stringify({
+                            type: 'event_callback',
+                            event_id: 'Ev10',
+                            event: {
+                                type: 'message',
+                                subtype: 'channel_join',
+                                channel: 'D2',
+                                user: 'U9',
+                            },
+                        }),
+                    );
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                    assert.equal(
+                        forwardedMessages().filter(message => message.kind === 'event').length,
+                        0,
+                        'the app arriving where it was already meant to be is not an invitation',
+                    );
+                },
+
+                async function anotherMemberJoiningIsNotForwarded(assert: IAssert) {
+                    resetForwarded();
+                    await slackPost(
+                        JSON.stringify({
+                            type: 'event_callback',
+                            event_id: 'Ev9',
+                            event: {
+                                type: 'message',
+                                subtype: 'channel_join',
+                                channel: 'D1',
+                                user: 'U1',
+                            },
+                        }),
+                    );
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                    assert.equal(
+                        forwardedMessages().filter(message => message.kind === 'event').length,
+                        0,
+                        'somebody else joining is not this conversation',
+                    );
+                },
+
                 async function anAccountNobodyMappedIsAcknowledgedAndDropped(assert: IAssert) {
                     resetForwarded();
                     // The same listener serves both accounts; `forward` maps only the first, so this

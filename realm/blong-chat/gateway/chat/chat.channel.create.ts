@@ -20,6 +20,16 @@ export default validation(
                     topic: type.Optional(type.String({maxLength: 250})),
                     isPrivate: type.Optional(type.Boolean()),
                     invite: type.Optional(type.Array(type.String({maxLength: 64}))),
+                    /**
+                     * What the channel is for, in the consumer's own vocabulary.
+                     *
+                     * A channel created for a workflow (a plan) carries it from the first moment,
+                     * so its consumer never asks who should answer there (`@@D-1159`). The realm
+                     * stores the three fields and reads none of them (`@@D-725`).
+                     */
+                    bindingKind: type.Optional(type.String({maxLength: 64})),
+                    bindingKey: type.Optional(type.String({maxLength: 64})),
+                    bindingParams: type.Optional(type.String({maxLength: 1000})),
                 }),
                 result: type.Object(
                     {

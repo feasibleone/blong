@@ -117,6 +117,15 @@ export interface IAgentEngineAccount {
     timeoutMs?: number;
     /** The directory a native engine works in, when the caller does not derive one from `workspaceRoot`. */
     workingDirectory?: string;
+    /**
+     * The command that serves the run's channel on that host (`@@D-1160`).
+     *
+     * Defaults to `blong-dev mcp channel`, because the host is a machine this process only reaches
+     * over TCP and the CLI is what the run's own tools are. A deployment whose runtime does not carry
+     * the CLI on its `PATH` — an nvm node is only on a login shell's `PATH`, for instance — names the
+     * command here, e.g. `bash -lc 'exec blong-dev mcp channel'`.
+     */
+    contextServer?: {command: string; args?: string[]};
     /** The dialogue a `sim` account replays, one entry per turn. */
     script?: IAgentScriptEntry[];
 }
@@ -222,6 +231,13 @@ export interface IAgentSessionRequest {
     workspacePath?: string;
     /** The standing instruction block, carried as the engine's system message (`@@D-976`). */
     instructions?: string;
+    /**
+     * The chat channel the run answers in (`@@D-1159`).
+     *
+     * A native engine publishes it where its own tools read it (`@@D-1160`); a step engine exports it
+     * to every command. Absent for a ticket session, which answers nowhere.
+     */
+    channel?: IAgentChannelContext;
     /** Whether the deployment lets this session run commands; a native engine applies its own tools. */
     allowShell?: boolean;
     /** How the engine's own tool call reaches the realm's tool boundary (`@@D-975`). */
@@ -355,4 +371,22 @@ export interface IAgentSessionResult {
      * rides along because the resume states it to an engine that has no transcript to replay.
      */
     suspended?: {promptId?: string; question?: string};
+}
+
+/**
+ * The chat channel a run answers in, as far as a tool or an engine cares (`@@D-1159`).
+ *
+ * Structural rather than a chat realm type, because it crosses into a workspace that has no access to
+ * the realm: a step engine hands it to a command as `BLONG_CHANNEL_*`, and a native engine hands it
+ * to the server that publishes it (`@@D-1160`).
+ */
+export interface IAgentChannelContext {
+    platform?: string;
+    account?: string;
+    conversationId?: string;
+    channelName?: string;
+    /** What the channel is bound to — `persona` or `workflow` (`@@D-1159`). */
+    bindingKind?: string;
+    /** The persona, or the workflow a `workflow` binding names. */
+    bindingKey?: string;
 }

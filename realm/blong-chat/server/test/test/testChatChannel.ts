@@ -22,12 +22,9 @@ interface IBody {
 
 export default handler(({lib: {group}, handler}) => {
     const call = (name: string, params: unknown, $meta: IMeta): Promise<unknown> =>
-        (
-            handler as unknown as Record<
-                string,
-                (params: unknown, $meta: IMeta) => Promise<unknown>
-            >
-        )[name](params, $meta);
+        (handler as unknown as Record<string, (params: unknown, $meta: IMeta) => Promise<unknown>>)[
+            name
+        ](params, $meta);
 
     return {
         testChatChannel: ({name = 'chat channel'}: {name?: string} = {}) =>
@@ -46,6 +43,10 @@ export default handler(({lib: {group}, handler}) => {
                             channelName,
                             title: 'A test plan',
                             invite: ['U1', 'U2'],
+                            // A plan channel carries what it is for from the first second, so
+                            // its consumer never asks who should answer there (`@@D-1159`).
+                            bindingKind: 'workflow',
+                            bindingKey: 'plan',
                         },
                         $meta,
                     )) as {
@@ -53,15 +54,32 @@ export default handler(({lib: {group}, handler}) => {
                     };
                     const conversationId = created.channel?.conversationId;
                     assert.equal(conversationId, 'C-plan', 'the id the platform answered is kept');
-                    assert.equal(created.channel?.channelName, channelName, 'under the name asked for');
+                    assert.equal(
+                        created.channel?.channelName,
+                        channelName,
+                        'under the name asked for',
+                    );
                     assert.equal(
                         created.channel?.topic,
                         'Plan: A test plan',
                         'the title becomes the topic when none is given',
                     );
 
+                    const stored = (await call(
+                        'chatChannelFind',
+                        {platform: 'slack', account: 'demo', conversationId},
+                        $meta,
+                    )) as {channel?: Record<string, unknown>};
+                    assert.equal(
+                        stored.channel?.bindingKey,
+                        'plan',
+                        'the workflow the channel was created for is stored with it',
+                    );
+
                     const requests = simRequests('slack');
-                    const create = requests.find(entry => entry.path.endsWith('conversations.create'));
+                    const create = requests.find(entry =>
+                        entry.path.endsWith('conversations.create'),
+                    );
                     assert.ok(create, 'the channel was created');
                     assert.equal(
                         (create?.body as IBody | undefined)?.name,
@@ -73,7 +91,9 @@ export default handler(({lib: {group}, handler}) => {
                         true,
                         'private by default, because unfinished work is not an announcement',
                     );
-                    const topic = requests.find(entry => entry.path.endsWith('conversations.setTopic'));
+                    const topic = requests.find(entry =>
+                        entry.path.endsWith('conversations.setTopic'),
+                    );
                     assert.equal(
                         (topic?.body as IBody | undefined)?.topic,
                         'Plan: A test plan',
@@ -87,7 +107,9 @@ export default handler(({lib: {group}, handler}) => {
                         'A test plan',
                         'and the readable title reaches the channel that the lowercase name cannot hold',
                     );
-                    const invite = requests.find(entry => entry.path.endsWith('conversations.invite'));
+                    const invite = requests.find(entry =>
+                        entry.path.endsWith('conversations.invite'),
+                    );
                     assert.equal(
                         (invite?.body as IBody | undefined)?.users,
                         'U1,U2',
@@ -132,9 +154,9 @@ export default handler(({lib: {group}, handler}) => {
                     }
                     // The dispatch answers a failed leg as a tuple whose first element is the typed
                     // error, so the name is read from whichever shape arrived.
-                    const first = (
-                        Array.isArray(refused) ? refused[0] : refused
-                    ) as {name?: string} | undefined;
+                    const first = (Array.isArray(refused) ? refused[0] : refused) as
+                        | {name?: string}
+                        | undefined;
                     assert.equal(
                         first?.name,
                         'chat.platformUnsupported',
