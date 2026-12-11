@@ -229,6 +229,17 @@ export interface IKnexConnection {
      * adapter (`core/blong-server/adapter/db.ts`).
      */
     enableKeepAlive?: boolean;
+    /**
+     * Whether mysql2 may ask the server for its RSA public key over a connection without TLS
+     * (`@@D-1165`).
+     *
+     * The adapter sets it to `true` when the connection names neither `ssl` nor `serverPublicKey`,
+     * because an account on MySQL's default `caching_sha2_password` plugin needs that key on the
+     * first login after a restart — which is every CI container and every fresh deployment — and
+     * mysql2 now refuses to fetch it unless asked. `false` keeps that refusal; the alternative is to
+     * give the connection TLS or a pinned `serverPublicKey`, either of which makes the option moot.
+     */
+    allowPublicKeyRetrieval?: boolean;
     [key: string]: unknown;
 }
 

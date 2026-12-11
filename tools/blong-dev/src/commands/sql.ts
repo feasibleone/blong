@@ -45,6 +45,14 @@ export interface IConnectionInfo {
     user?: string;
     password?: string;
     database?: string;
+    /**
+     * Whether mysql2 may fetch the server's RSA public key over a plain connection.
+     *
+     * MySQL 8's default `caching_sha2_password` needs that key on a first login, and mysql2 refuses to
+     * fetch it unless asked — this CLI sets it on its dev defaults for the same reason the framework
+     * adapter does (`@@D-1165`). A `.blong_devrc` that names the option overrides it.
+     */
+    allowPublicKeyRetrieval?: boolean;
 }
 
 /**
@@ -59,6 +67,9 @@ const DEV_CONNECTION_DEFAULTS: IConnectionInfo = {
     port: 3306,
     user: 'blong-admin',
     password: 'password',
+    // The dev MySQL is the integration manifest's: accounts there use MySQL 8's default
+    // `caching_sha2_password`, which needs the server key on a cold server (`@@D-1165`).
+    allowPublicKeyRetrieval: true,
 };
 
 /** The minimal admin-connection surface used by `ensureDatabase`. */
@@ -298,6 +309,8 @@ export async function sql(args: string[]): Promise<void> {
             user: connection.user,
             password: connection.password,
             database: connection.database,
+            // MySQL 8's default plugin asks for the server key on a first login (`@@D-1165`).
+            allowPublicKeyRetrieval: connection.allowPublicKeyRetrieval ?? true,
             // Allow `;`-separated statements; mysql2 returns one result set per
             // statement (rows array or ResultSetHeader) collected in an array.
             multipleStatements: true,

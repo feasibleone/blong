@@ -101,6 +101,9 @@ export async function listDatabases(connection: IConnectionInfo): Promise<string
         port: connection.port ?? 3306,
         user: connection.user,
         password: connection.password,
+        // A cold MySQL 8 server hands out `caching_sha2_password` and the key is refused otherwise
+        // (`@@D-1165`).
+        allowPublicKeyRetrieval: connection.allowPublicKeyRetrieval ?? true,
     });
     try {
         const [rows] = await client.query<
@@ -126,6 +129,8 @@ async function backupDatabase(
         user: connection.user,
         password: connection.password,
         database,
+        // MySQL 8's default plugin asks for the server key on a first login (`@@D-1165`).
+        allowPublicKeyRetrieval: connection.allowPublicKeyRetrieval ?? true,
         // A backup reads rows the driver would otherwise re-type (a JSON column
         // would come back as an object and lose its exact text on the way out).
         jsonStrings: true,

@@ -1,4 +1,4 @@
-import { ulid, withProgress } from '@feasibleone/blong-lib';
+import {ulid, withProgress} from '@feasibleone/blong-lib';
 import {
     adapter,
     type Adapter,
@@ -11,10 +11,10 @@ import {
 } from '@feasibleone/blong/types';
 import KnexLib from 'knex';
 import crypto from 'node:crypto';
-import { type TFunction, type TObject } from 'typebox';
-import { v4 } from 'uuid';
+import {type TFunction, type TObject} from 'typebox';
+import {v4} from 'uuid';
 import yaml from 'yaml';
-import { methodParts } from '../../lib.ts';
+import {methodParts} from '../../lib.ts';
 import {
     aclActionId,
     aclActionName,
@@ -26,7 +26,8 @@ import {
     aclEntityOf,
     aclKeyColumn,
 } from '../impl/acl.ts';
-import { createPathRefresh, type IPathRefresh } from '../impl/pathRefresh.ts';
+import {createPathRefresh, type IPathRefresh} from '../impl/pathRefresh.ts';
+import {withPublicKeyRetrieval} from '../schema/knex/auth.ts';
 import {
     binaryToStr,
     discoverBinaryColumns,
@@ -36,14 +37,14 @@ import {
     prepareResultRows,
     strToBinary,
 } from '../schema/knex/binary.ts';
-import { ensureDatabase } from '../schema/knex/database.ts';
+import {ensureDatabase} from '../schema/knex/database.ts';
 import {
     discoverDateColumns,
     prepareDateParams,
     type DateColumnMap,
 } from '../schema/knex/datetime.ts';
-import { wrapKnex } from '../schema/knex/json.ts';
-import { normalizeOrderBy, orderableTerms } from '../schema/knex/order.ts';
+import {wrapKnex} from '../schema/knex/json.ts';
+import {normalizeOrderBy, orderableTerms} from '../schema/knex/order.ts';
 import {
     cascadeDelete,
     countDependants,
@@ -173,7 +174,7 @@ function ensurePathRefresh(config: {
     return created;
 }
 
-export type { IConfig, ISchemaTable } from '../schema/knex/types.ts';
+export type {IConfig, ISchemaTable} from '../schema/knex/types.ts';
 
 export const errorMap: IErrorMap = {
     // The method and the verb are in the *message*, not only in the log: this is the
@@ -352,10 +353,14 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
         },
         async start() {
             const knexConfig = this.config.knex;
+            // MySQL 8's default `caching_sha2_password` needs the server's key on a first login, and
+            // mysql2 refuses to fetch it over a plain connection unless it is asked to (`@@D-1165`).
+            // Applied to both connections this adapter opens: the bootstrap one and the pool.
+            const connection = withPublicKeyRetrieval(knexConfig.connection);
             // `connect: false` also covers this: `ensureDatabase` opens a connection of its own.
             if (knexConfig.createDatabase && this.config.connect !== false) {
                 try {
-                    const {created, database} = await ensureDatabase(knexConfig.connection ?? {});
+                    const {created, database} = await ensureDatabase(connection ?? {});
                     if (created) {
                         this.signal?.frameworkDbDatabaseCreated?.({database});
                     }
@@ -370,6 +375,7 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 queryBuilder: wrapKnex(
                     KnexLib({
                         ...this.config.knex,
+                        ...(connection && {connection}),
                         pool: poolOptionsWithConnectionLogging(this.config.knex.pool, this.log),
                     } as IKnexConfig),
                     {
@@ -1044,7 +1050,12 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         labelAliases,
                     );
                     for (const column of dropped)
-                        this.signal?.frameworkDbOrderColumnIgnored?.({subject, object, column, table});
+                        this.signal?.frameworkDbOrderColumnIgnored?.({
+                            subject,
+                            object,
+                            column,
+                            table,
+                        });
                     for (const term of terms) {
                         query = query.orderBy(term.column, term.order);
                     }
@@ -2118,7 +2129,7 @@ async function processSeedAssets(
     }
 }
 
-export { attachHandlers, methodId, snakeToCamel };
+export {attachHandlers, methodId, snakeToCamel};
 
 /** Resolved per-table CRUD options (resource-backed + graph-edge bindings). */
 export interface IResolvedTableOptions {

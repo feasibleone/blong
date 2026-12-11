@@ -17,6 +17,15 @@ export interface IEnsureDatabaseOptions {
     user?: string;
     password?: string;
     database?: string;
+    /**
+     * Everything else the pool's connection names — `ssl`, `serverPublicKey`,
+     * `allowPublicKeyRetrieval` — travels with it.
+     *
+     * The bootstrap connection is the deployment's own, so a MySQL 8 account that needs the server's
+     * key needs it here too: rebuilding the config from four fields silently dropped the option that
+     * answers exactly that (`@@D-1165`).
+     */
+    [key: string]: unknown;
 }
 
 export interface IEnsureDatabaseResult {
@@ -45,7 +54,11 @@ export async function ensureDatabase(
 ): Promise<IEnsureDatabaseResult> {
     const database = options.database;
     if (!database) return {created: false, database: ''};
+    // `database` is left out on purpose: this connection checks `information_schema` for it, and
+    // naming a database that does not exist yet is what it cannot do.
+    const {database: _database, ...extra} = options;
     const admin = await connect({
+        ...extra,
         host: options.host ?? 'localhost',
         port: options.port ?? 3306,
         user: options.user,
