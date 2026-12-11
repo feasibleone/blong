@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.65.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.64.2...blong-gogo-v1.65.0) (2026-12-11)
+
+
+### Features
+
+* improve planning ([76b30e0](https://github.com/feasibleone/blong/commit/76b30e068072e8815242c332fe44b33412f14a07))
+
+
+### Bug Fixes
+
+* mysql public key retrieval ([d3a3ac6](https://github.com/feasibleone/blong/commit/d3a3ac6fd7a9ba3f2aa05d002e528c0b2986d866))
+
 ## [1.64.2](https://github.com/feasibleone/blong/compare/blong-gogo-v1.64.1...blong-gogo-v1.64.2) (2026-12-10)
 
 
