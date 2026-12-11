@@ -253,7 +253,7 @@ export interface IPlanTopicInput {
  *
  * The channel is created once and its id recorded, so the topic cannot ride along with a
  * second create — `conversations.create` answers `name_taken` — and this is the repair
- * `plan sync --channel` calls.
+ * `plan sync --topic` calls.
  */
 export async function updatePlanChannelTopic(input: IPlanTopicInput): Promise<{
     conversationId: string;

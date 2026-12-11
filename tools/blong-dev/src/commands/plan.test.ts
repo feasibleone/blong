@@ -744,6 +744,62 @@ test('plan init says so when no channel named the plan', async t => {
     t.end();
 });
 
+test('plan init records the channel --channel names, not the word true', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    // `--channel` took a value, but a boolean guard rewrote it as `--channel=true` and the id became
+    // a positional: the plan recorded the string "true" (`@@F-941`).
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--no-issue',
+            '--no-tasks',
+            '--no-decisions',
+            '--channel',
+            'C0ABCDEF',
+            '--channel-name',
+            'plan-demo',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.match(read(repo.file), /^conversationId: C0ABCDEF$/m, 'the id is recorded as given');
+    t.notMatch(read(repo.file), /^conversationId: "?true"?$/m, 'not the guard word');
+    t.end();
+});
+
+test('plan sync --topic composes the channel topic without calling Slack', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo(`---
+slug: demo
+title: Demo plan — a plan
+status: approved
+conversationId: C0CGRSZ633M
+channelUrl: https://demo.slack.com/archives/C0CGRSZ633M
+---
+
+# Demo plan
+
+## Work breakdown
+
+- [ ] One · area: docs
+`);
+    t.teardown(repo.restore);
+
+    // The sync-side boolean the valued `--channel` used to carry (`@@F-941`): a dry run proves the
+    // branch still reads its flag, and that it does not spend a Slack call to say so.
+    const result = await capture(() =>
+        plan(['sync', 'demo', '--no-issue', '--topic', '--dry-run']),
+    );
+    t.equal(result.code, undefined, `sync succeeded: ${result.err}`);
+    t.match(result.out, /# channel topic `Plan: Demo plan/, 'the topic it would set is printed');
+    t.end();
+});
+
 test('plan init marks the issue it creates as claimed', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -844,7 +900,7 @@ test('plan draft publishes the whole plan as a draft issue', async t => {
         ' ',
     );
     t.match(create, /--label draft/, 'the issue is a draft');
-    t.match(create, /--label status:backlog/, 'and sits in the backlog, never in the work pool');
+    t.notMatch(create, /--label status:/, 'and carries no status label of its own');
     t.match(create, /--title Draft: Demo plan/, 'titled so the list says what it is');
     const edit = (calls.find(args => args[0] === 'issue' && args[1] === 'edit') ?? []).join(' ');
     t.match(
@@ -879,7 +935,7 @@ test('plan draft takes over a released draft instead of adding one', async t => 
         number: 44,
         url: 'https://github.com/feasibleone/blong/issues/44',
         title: 'Draft: Old plan',
-        labels: [{name: 'draft'}, {name: 'status:backlog'}],
+        labels: [{name: 'draft'}],
     };
     setGhRunner((args): IGhResult => {
         calls.push([...args]);
@@ -897,6 +953,7 @@ test('plan draft takes over a released draft instead of adding one', async t => 
                     labels: released.labels,
                     title: released.title,
                     url: released.url,
+                    state: 'CLOSED',
                 }),
             };
         return {ok: true, out: '', err: ''};
@@ -921,6 +978,16 @@ test('plan draft takes over a released draft instead of adding one', async t => 
         calls.filter(args => args[0] === 'issue' && args[1] === 'create').length,
         0,
         'nothing is created while a released draft is waiting',
+    );
+    t.match(
+        (calls.find(args => args[0] === 'issue' && args[1] === 'list') ?? []).join(' '),
+        /--state closed/,
+        'the pool is the closed drafts, which is where a release leaves one',
+    );
+    t.match(
+        (calls.find(args => args[0] === 'issue' && args[1] === 'reopen') ?? []).join(' '),
+        /^issue reopen 44 /,
+        'and the closed issue is reopened to be written in again',
     );
     t.match(
         (calls.find(args => args[0] === 'issue' && args[1] === 'edit') ?? []).join(' '),
@@ -1006,6 +1073,11 @@ test('plan init releases the draft its plan was reviewed in', async t => {
     ).join(' ');
     t.match(edit, /--remove-label plan-claimed/, 'the claim label comes off');
     t.match(edit, /--remove-label plan-host:ms-02/, 'and so does the label naming the host');
+    t.match(
+        (calls.find(args => args[0] === 'issue' && args[1] === 'close') ?? []).join(' '),
+        /^issue close 44 /,
+        'and the draft is closed, so it leaves the open issue list',
+    );
     t.end();
 });
 

@@ -18,10 +18,13 @@ import {
     claimLabelsApply,
     claimLabelsPresent,
     claimLabelsRelease,
+    issueClose,
     issueCreate,
     issueEdit,
     issueListByLabel,
+    issueReopen,
     issueTrack,
+    issueView,
     labelEnsure,
     type IIssueWithLabels,
 } from './planGithub.ts';
@@ -29,9 +32,6 @@ import {CLAIM_LABEL, claimMarker, isHostLabel, type IPlanClaim} from './planOwne
 
 /** The label every draft carries, and the one the pool of reusable drafts is listed by. */
 export const DRAFT_LABEL = 'draft';
-
-/** A draft's status: backlog, because a draft is a document to read, never work the pool may take. */
-export const DRAFT_STATUS_LABEL = 'status:backlog';
 
 /** A draft's title, so the issue list says what it is without opening it. */
 export const DRAFT_TITLE_PREFIX = 'Draft: ';
@@ -81,12 +81,14 @@ export const isReleased = (issue: IIssueWithLabels): boolean =>
 /**
  * The released draft the next plan takes over, when the repository has one.
  *
- * Newest first, because that is the order `gh issue list` answers in and the newest freed draft is the
- * one whose content is least stale. `undefined` means the list has none and a plan drafts into a new
- * issue.
+ * Released drafts are **closed** (`@@D-1163`): a draft is a document that has been read, so leaving
+ * one open would keep an old plan in every issue list as if somebody were working on it. The pool is
+ * therefore the closed issues carrying `draft`, newest first — the order `gh issue list` answers in,
+ * and the newest freed draft is the one whose content is least stale. `undefined` means the pool has
+ * none and a plan drafts into a new issue.
  */
 export function releasedDraft(repo: string): IDraftRef | undefined {
-    const free = issueListByLabel(repo, DRAFT_LABEL).filter(issue => isReleased(issue));
+    const free = issueListByLabel(repo, DRAFT_LABEL, 'closed').filter(issue => isReleased(issue));
     const found = free[0];
     return found ? {number: found.number, url: found.url} : undefined;
 }
@@ -106,16 +108,18 @@ export function publishDraft(input: {
     existing?: IDraftRef;
 }): {draft: IDraftRef; reused: boolean} {
     if (input.existing) {
+        // A draft that came back from a release is closed: reuse begins by reopening it, so the
+        // issue returns to the list as work in progress rather than appearing twice (`@@D-1163`).
+        if (issueView(input.repo, input.existing.number)?.state === 'CLOSED')
+            issueReopen(input.repo, input.existing.number);
         issueEdit({
             repo: input.repo,
             issue: input.existing.number,
             body: input.body,
             title: input.title,
         });
-        // A draft that came back from a release has neither the pool's labels nor a claim.
-        issueTrack(input.repo, input.existing.number, {
-            addLabels: [DRAFT_LABEL, DRAFT_STATUS_LABEL],
-        });
+        // A draft that came back from a release has no claim and may have lost the label.
+        issueTrack(input.repo, input.existing.number, {addLabels: [DRAFT_LABEL]});
         claimLabelsApply(
             input.repo,
             input.existing.number,
@@ -125,18 +129,24 @@ export function publishDraft(input: {
         return {draft: input.existing, reused: true};
     }
     labelEnsure(input.repo, DRAFT_LABEL, 'A plan under review before it is approved', 'FBCA04');
-    labelEnsure(input.repo, DRAFT_STATUS_LABEL, 'Written up, not planned for work', 'C5DEF5');
     const created = issueCreate({
         repo: input.repo,
         title: input.title,
         body: input.body,
-        labels: [DRAFT_LABEL, DRAFT_STATUS_LABEL],
+        labels: [DRAFT_LABEL],
     });
     if (created.number > 0) claimLabelsApply(input.repo, created.number, input.claim, []);
     return {draft: {number: created.number, url: created.url}, reused: false};
 }
 
-/** Let the draft go, so the next plan takes it over rather than the list growing. */
+/**
+ * Let the draft go, so the next plan takes it over rather than the list growing.
+ *
+ * The claim comes off first and the issue is then **closed**: a released draft is a document nobody
+ * is reading any more, so an open issue would sit in every list as work nobody has started
+ * (`@@D-1163`). The `draft` label stays, which is what makes it findable when the next plan drafts.
+ */
 export function releaseDraft(repo: string, draft: IDraftRef, claim?: IPlanClaim): void {
     claimLabelsRelease(repo, draft.number, claim);
+    issueClose(repo, draft.number);
 }

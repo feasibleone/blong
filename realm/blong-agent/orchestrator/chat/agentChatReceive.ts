@@ -88,8 +88,31 @@ export const channelKeyOf = (inbound: {
     conversationId: string;
 }): string => `${inbound.platform}:${inbound.account ?? ''}:${inbound.conversationId}`;
 
-/** The statuses a message may continue: a spent turn is `done`, which is still the same conversation. */
-const OPEN = new Set(['running', 'awaiting', 'suspended', 'claimed', 'done']);
+/**
+ * The statuses a chat message continues.
+ *
+ * Everything but `closed` (`@@D-1175`): a session that ended `failed` still holds the transcript the
+ * next message needs — a retry that opened a fresh session carried none of the context, and the person
+ * saw the work restart from nothing. A spent turn is `done` and is still the same conversation. A
+ * conversation ends when somebody says so, with `/new` or a persona switch, both of which close it.
+ */
+const OPEN = new Set(['running', 'awaiting', 'suspended', 'claimed', 'done', 'failed']);
+
+/** Whether a message continues a session in this status (`@@D-1175`). */
+export const sessionIsOpen = (status: string | undefined): boolean =>
+    OPEN.has(String(status ?? ''));
+
+/**
+ * Whether a session's title is one the channel's name should replace (`@@D-1175`).
+ *
+ * A session is named `#<conversationId>` when no channel row had a title when it opened, and the
+ * channel is often named afterwards (`plan init` creates it). The rename happens on the next message
+ * so a reader sees the name they know, and a title a person chose is left alone.
+ */
+export const takesChannelName = (current: string | undefined, conversationId: string): boolean => {
+    const title = String(current ?? '').trim();
+    return title === '' || title === `#${conversationId}`;
+};
 
 export default handler(
     ({
@@ -209,7 +232,14 @@ export default handler(
                     // The turn was written into a checkpoint above — a cold answer has to find it —
                     // so the loop must not append the same words a second time (`@@D-1054`).
                     promptRecorded: true,
-                    ...(persona.instructions && {instructions: persona.instructions}),
+                    // A workflow channel's instructions come from the workflow and its skills, not from
+                    // a persona: the persona answers, but a deployment's chat preset — "You review code
+                    // and say what to change" — read as the task itself, and a plan session went looking
+                    // for code the plan never mentioned (`@@D-1175`). A persona channel keeps its own.
+                    ...(persona.instructions &&
+                        channel?.bindingKind !== 'workflow' && {
+                            instructions: persona.instructions,
+                        }),
                     // A persona that lists no tool is offered none, so the model cannot park the
                     // conversation on a question nobody is waiting to answer.
                     ...(persona.tools !== undefined && {
@@ -465,11 +495,28 @@ const openOrCreateSession = async (
         $meta,
     )) as {sessions?: Array<Record<string, unknown>>};
     const session = (found.sessions ?? []).find(candidate => {
-        if (!OPEN.has(String(candidate.status ?? ''))) return false;
+        if (!sessionIsOpen(String(candidate.status ?? ''))) return false;
         const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
         return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
     });
-    if (session?.sessionId) return String(session.sessionId);
+    if (session?.sessionId) {
+        const id = String(session.sessionId);
+        // A conversation nobody had seen was forwarded without a channel row, so the session that
+        // opened it was named after the id. The channel is named later — `plan init` creates it — and
+        // the session takes the name a reader knows it by, while it is still the id fallback
+        // (`@@D-1175`).
+        const title = channel?.conversationTitle?.trim();
+        if (
+            title &&
+            takesChannelName(session.ticketTitle as string | undefined, inbound.conversationId)
+        ) {
+            await ports.agentSessionEdit(
+                {sessionId: id, session: {sessionId: id, ticketTitle: title}},
+                $meta,
+            );
+        }
+        return id;
+    }
     const sessionId = randomUUID();
     let workspacePath: string | undefined;
     if (persona.workspaceMode !== 'none') {

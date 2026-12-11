@@ -669,9 +669,10 @@ The channel is created once and its id stored, so a second create cannot update 
 answers `name_taken` — and the topic is not fixed anyway: a plan may be approved before its issue
 exists, and a plan may be retitled after it. The realm therefore has the one primitive the repair
 needs, an authenticated route that sets the topic of a conversation the caller names, and
-`plan sync --channel` is what calls it. Without that route the only way to fix a topic was to delete
+`plan sync --topic` is what calls it. Without that route the only way to fix a topic was to delete
 the channel and open another, which throws away the conversation the plan's questions are answered
-in.
+in. The flag is `--topic` and not `--channel` because `--channel` takes an id on `init` and `draft`,
+and the boolean guard turned the valued form into `--channel=true` (`@@F-941`).
 
 ### D-813 — the plan front matter records where its channel opens
 
@@ -1164,24 +1165,30 @@ review happens in its comments. The body is the whole plan — every section and
 task — because `plan init` is what later moves that detail into memory entries and leaves titles
 behind; a reviewer shown the trimmed form would be approving a list of headings.
 
-The draft is an issue rather than a ticket: it carries the `draft` label and the `status:backlog`
-label, so nothing that reads the work pool mistakes it for planned work, and it is claimed with the
-same labels a plan is — `plan-claimed` and `plan-host:<host>`, plus the body marker — so the claim
-is the one mechanism both readers already understand. The plan keeps `draft` and `draftUrl` in its
-front matter, which is the handle used to release it.
+The draft is an issue rather than a ticket: it carries the `draft` label
+and **no status label at all**, because a draft is a document and not work — the `status:backlog` it
+used to carry put it in the same column as planned work, and a reviewer of the deployed run asked
+why a plan under review wore a backlog badge. It is claimed with the same labels a plan is —
+`plan-claimed` and `plan-host:<host>`, plus the body marker — so the claim is the one mechanism both
+readers already understand. The plan keeps `draft` and `draftUrl` in its front matter, which is the
+handle used to release it.
 
 Drafts are reused rather than accumulated: the command rewrites the draft the plan already records,
-else takes over the newest open `draft` issue nobody holds, else creates one. `plan init` releases
-the draft when the plan is approved and `plan release` releases it when a plan is dropped, which
-keeps one free draft in the repository and makes the link in a conversation stable across rounds.
+else takes over the newest released `draft` issue nobody holds, else creates one. `plan init`
+releases the draft when the plan is approved and `plan release` releases it when a plan is dropped,
+and releasing **closes** the issue: a read draft is a document nobody is reading any more, so an
+open one sits in every list as work nobody started. Reuse therefore expects a closed draft and
+reopens it, which keeps one free draft in the repository and makes the link in a conversation stable
+across rounds.
 
 The command publishes nothing when the run has no chat channel, and prints nothing either: the
 person is at this machine, the plan file is the review, and a link that does not exist must not be
 offered. The line a caller needs is `# draft <url>`, printed last, and the skill says to put it in
 the message that asks for the review and in every message that asks for the next round.
 
-Verified by `plan.test.ts`: creation with the two labels and the claim, reuse of a released draft
-with no create, silence in a run with no channel, and the release when a plan is approved.
+Verified by `plan.test.ts`: creation with the `draft` label and the claim, reuse of a released
+(closed) draft with no create and a reopen, silence in a run with no channel, and the release —
+claim labels off plus a close with reason `completed` — when a plan is approved.
 
 ## Superseded
 

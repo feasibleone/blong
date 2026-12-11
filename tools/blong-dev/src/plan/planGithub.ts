@@ -179,6 +179,22 @@ export function issueEdit(input: {
     if (!result.ok) throw new Error(`gh issue edit failed: ${result.err || result.out}`);
 }
 
+/** Close an issue. Never fatal on its own: the caller reports what it wanted to do. */
+export function issueClose(
+    repo: string,
+    issue: number,
+    reason: 'completed' | 'not planned' = 'completed',
+): void {
+    const result = gh(['issue', 'close', String(issue), '--repo', repo, '--reason', reason]);
+    if (!result.ok) throw new Error(`gh issue close failed: ${result.err || result.out}`);
+}
+
+/** Reopen a closed issue, which is how a released draft goes back into the pool (`@@D-1163`). */
+export function issueReopen(repo: string, issue: number): void {
+    const result = gh(['issue', 'reopen', String(issue), '--repo', repo]);
+    if (!result.ok) throw new Error(`gh issue reopen failed: ${result.err || result.out}`);
+}
+
 /** Add a comment, which is how a completion is announced without rewriting history. */
 export function issueComment(repo: string, issue: number, body: string): void {
     const result = gh(
@@ -296,6 +312,8 @@ export interface IIssueState {
     labels?: string[];
     title?: string;
     url?: string;
+    /** `OPEN` or `CLOSED`, so a reuse knows whether the issue has to be reopened (`@@D-1163`). */
+    state?: string;
 }
 
 /** A reader of one issue, so a test can answer without `gh`. */
@@ -324,7 +342,7 @@ export function issueView(repo: string, issue: number): IIssueState | undefined 
         '--repo',
         repo,
         '--json',
-        'body,labels,title,url',
+        'body,labels,title,url,state',
     ]);
     if (!result.ok) return undefined;
     try {
@@ -333,11 +351,13 @@ export function issueView(repo: string, issue: number): IIssueState | undefined 
             labels?: {name?: string}[];
             title?: string;
             url?: string;
+            state?: string;
         };
         return {
             ...(typeof parsed.body === 'string' ? {body: parsed.body} : {}),
             ...(typeof parsed.title === 'string' ? {title: parsed.title} : {}),
             ...(typeof parsed.url === 'string' ? {url: parsed.url} : {}),
+            ...(typeof parsed.state === 'string' ? {state: parsed.state} : {}),
             labels: (parsed.labels ?? [])
                 .map(label => label.name ?? '')
                 .filter(name => name !== ''),
@@ -502,7 +522,11 @@ export interface IIssueWithLabels {
  * list --label draft` answers with the labels of each row, so deciding which are free needs no second
  * call per issue.
  */
-export function issueListByLabel(repo: string, label: string): IIssueWithLabels[] {
+export function issueListByLabel(
+    repo: string,
+    label: string,
+    state: 'open' | 'closed' | 'all' = 'open',
+): IIssueWithLabels[] {
     const result = gh([
         'issue',
         'list',
@@ -511,7 +535,7 @@ export function issueListByLabel(repo: string, label: string): IIssueWithLabels[
         '--label',
         label,
         '--state',
-        'open',
+        state,
         '--json',
         'number,url,title,labels',
         '--limit',

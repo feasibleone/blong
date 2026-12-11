@@ -485,9 +485,11 @@ export default handler(
             // The words this run was asked with are the reader's own turn, and the trace is the only
             // place a page can find them once the feed is gone: a prompt a person typed is written
             // here, before the engine's events, so a transcript that replays the trace opens with
-            // what was asked rather than with the answer (`@@D-1056`). A chat prompt is not written:
-            // the channel's own feed already holds the message.
-            if (params.prompt && !params.promptRecorded) {
+            // what was asked rather than with the answer (`@@D-1056`). A chat message arrives with
+            // `promptRecorded`, because the caller wrote it into the checkpoint first — but the trace
+            // and the feed are the session's own record, and a plan channel's feedback that lived
+            // only in a checkpoint was a question the transcript page never showed (`@@D-1175`).
+            if (params.prompt && !params.answer) {
                 await logEvent('prompt', {text: params.prompt});
                 // The same turn goes to the live feed, and it has to: the engine reports what it
                 // answered, never what it was asked, so a page reading the feed drew a follow-up as

@@ -6,7 +6,7 @@
  * summaries to one line: they are a menu, and the detail belongs one level down.
  */
 
-import type { IHelpCommand } from './types.ts';
+import type {IHelpCommand} from './types.ts';
 
 export const COMMANDS: readonly IHelpCommand[] = [
     {
@@ -951,7 +951,12 @@ export const COMMANDS: readonly IHelpCommand[] = [
             {
                 name: 'sync',
                 summary: 'Tick the plan and republish the issue from the memory',
-                usage: 'blong-dev plan sync <plan> [--no-issue] [--comment] [--channel] [--check] [--json]',
+                usage: 'blong-dev plan sync <plan> [--no-issue] [--comment] [--topic] [--check] [--json]',
+                description:
+                    '`--topic` repairs the channel topic — the link to the issue, and the title a ' +
+                    'retitled plan left behind. It is not `--channel`, which takes the channel id ' +
+                    'on `init` and `draft`: a bare valued flag was rewritten as `--channel=true` ' +
+                    'and recorded the word true.',
             },
             {
                 name: 'status',

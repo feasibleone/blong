@@ -143,7 +143,7 @@ const BOOLEAN_FLAGS = new Set([
     'json',
     'check',
     'comment',
-    'channel',
+    'topic',
     'draft',
     'dry-run',
     'no-issue',
@@ -1418,7 +1418,12 @@ async function sync(
     // A channel opened before its issue existed carries a topic with no link in it, and a
     // channel opened for a plan that was retitled carries the old title. The create is spent
     // (`name_taken`), so the topic is what this repairs (`@@D-812`).
-    if (on(flags, options, 'channel') && current.meta.conversationId) {
+    //
+    // The flag is `--topic` and not `--channel`: `--channel <conversationId>` takes a value on
+    // `init` and `draft`, and the guard that rewrites bare booleans turned the valued form into
+    // `--channel=true` (`@@F-941`). A dry run composes the topic and prints it without calling
+    // Slack, which is also what lets a test reach the branch.
+    if (on(flags, options, 'topic') && current.meta.conversationId) {
         try {
             const topic = await updatePlanChannelTopic({
                 platform: current.meta.platform,
@@ -1429,6 +1434,7 @@ async function sync(
                 server: options.get('server'),
                 target: options.get('target'),
                 plain: on(flags, options, 'plain'),
+                dryRun: on(flags, options, 'dry-run'),
             });
             process.stdout.write(`# channel topic \`${topic.topic}\`\n`);
         } catch (error) {

@@ -162,6 +162,26 @@ sudo -H -u "${SERVICE_USER}" git config --global user.email "blong.agent@feasibl
 sudo -H -u "${SERVICE_USER}" git config --global init.defaultBranch main
 sudo -H -u "${SERVICE_USER}" git config --global --add safe.directory "${WORKSPACES_DIR}"
 
+# 2b. The agent's own MCP server. A session is told its chat channel by `blong-dev mcp channel`,
+#     which the runtime spawns **with this service's environment** — and that PATH is systemd's
+#     (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/snap/bin`), not a login shell's, so the
+#     nvm node and the `~/.local/bin` shim that resolve for a person are invisible to it. The
+#     server then never starts, and a session has no socket to ask (`@@D-1175`). Both are linked
+#     where any PATH finds them, which is also what an operator expects to be able to type.
+for tool in node blong-dev; do
+    resolved="$(sudo -H -u "${SERVICE_USER}" bash -lc "command -v ${tool}" 2>/dev/null || true)"
+    if [[ -z "${resolved}" ]]; then
+        echo "⚠️  ${tool} is not on ${SERVICE_USER}'s login PATH; the channel MCP server needs it."
+        continue
+    fi
+    if [[ "$(readlink -f "/usr/local/bin/${tool}")" == "$(readlink -f "${resolved}")" ]]; then
+        echo "🔗 /usr/local/bin/${tool} already points at ${resolved}"
+    else
+        ln -sfn "$(readlink -f "${resolved}")" "/usr/local/bin/${tool}"
+        echo "🔗 /usr/local/bin/${tool} → ${resolved}"
+    fi
+done
+
 # 3. GitHub access. The harness's bundled skills call `gh` for pull requests, issues, `gh api`
 #    and CI, and git does the clone and the push, so one token serves both. gh resolves it from
 #    GH_TOKEN, which the unit passes to the runtime and git's helper reads back when asked.

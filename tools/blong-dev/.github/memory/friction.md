@@ -66,9 +66,9 @@ open (55)
 - `F-914` · tools/blong-dev — An ambient types file inside src is invisible to a consumer
 - `F-932` · tools/blong-dev — A skipped index write was repaired only by re-indexing a whole file
 - `F-940` · tools/blong-dev — plan init copies a long code span the memory gate rejects
-- `F-941` · tools/blong-dev — plan init records true for a channel id passed as a separate argument
 - `F-942` · tools/blong-dev — Publishing a plan leaves its support-file links pointing at the
   checkout
+- `F-941` · tools/blong-dev — plan init recorded true for a channel id passed as a separate argument
 
 resolved (19)
 
@@ -835,18 +835,6 @@ memory edit joins a code span split across lines back into one, so the next chec
 workaround is to keep every code span short and put the explanation in prose. Hit on 2026-12-10 when
 publishing the seed-audit plan (T-985, T-964, T-969).
 
-### F-941 — plan init records true for a channel id passed as a separate argument
-
-> _2026-12-11 · tools/blong-dev · open_
-
-Two verbs share the flag name: `plan sync` takes `--channel` as a boolean that re-applies the
-channel topic, and `plan init` documents `--channel <conversationId>`. `guardBooleans` rewrites
-every bare `--channel` to `--channel=true` before the shared parser sees it, so the id becomes a
-stray positional and the plan records `conversationId: "true"` beside a `channelUrl` that points at
-`channel=true`. The only clue is the run's line,
-`# channel plan-primitive-conformance (true) recorded`. The equals form works (`--channel=C0…`).
-Fix: rename the boolean (`--topic`) or let `guardBooleans` take the verb's valued options.
-
 ### F-942 — Publishing a plan leaves its support-file links pointing at the checkout
 
 > _2026-12-11 · tools/blong-dev · open_
@@ -858,6 +846,31 @@ a file that does not exist because support files live under the gitignored `plan
 belongs to a document the repository does not hold. Neither `memory check` nor `plan check` reports
 either. Fix: resolve links against `plans/<slug>/` when publishing (or drop them with a warning) and
 rewrite an in-plan anchor to the issue URL once the issue exists.
+
+### F-941 — plan init recorded true for a channel id passed as a separate argument
+
+> _2026-12-11 · tools/blong-dev · open_
+
+Two verbs shared the flag name. `plan sync` read a bare `--channel` as a boolean that re-applies the
+channel topic, while `plan init` documents `--channel <conversationId>`. The guard that rewrites a
+bare boolean as `--flag=true` before the shared parser sees it therefore turned the valued form into
+`--channel=true`, the id became a stray positional, and the plan recorded `conversationId: "true"`
+beside a `channelUrl` pointing at `channel=true`. The only clue was the run's line,
+`# channel plan-primitive-conformance (true) recorded`; the equals form `--channel=C0…` worked,
+which is why nothing noticed until a plan was started from its own channel.
+
+The fix is the rename and not a smarter guard: `plan sync` takes `--topic`, and `channel` is off the
+boolean list, because a flag whose value a caller must supply is never a boolean. A list of "flags
+that may stand alone" is maintained per flag, and adding a valued one to it fails silently — the
+parse succeeds and only the stored value is wrong. Hit on the deployed agent run of 2026-12-11; the
+test that pins the valued form is `plan init records the channel --channel names, not the word true`
+in `plan.test.ts`.
+
+The rename is in the working tree, with two consequences worth copying: the sync branch now passes
+`dryRun`, so a dry run composes the topic and prints it instead of spending a Slack call — and
+`plan sync --topic composes the channel topic without calling Slack` is what proves the branch still
+reads its flag. This entry stays open until the change is committed, because a site citing a
+resolved entry blocks that commit (`memory comply`).
 
 ## Resolved
 

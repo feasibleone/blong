@@ -319,16 +319,19 @@ blong-dev plan draft
   is what later moves that detail into memory entries and leaves titles behind: a reviewer shown the
   trimmed form would be approving a list of headings (`@@D-1163`).
 - **One draft serves every plan.** A draft this plan already has (`draft:` in its front matter) is
-  updated; an issue an earlier plan released is taken over; only when neither exists is a new issue
-  created. `plan init` releases the draft on approval, and `plan release` releases it when a plan is
-  dropped, which is what keeps the pool at one.
+  updated; a draft an earlier plan **released** is taken over, which means reopening the closed
+  issue (`@@D-1163`); only when neither exists is a new issue created. `plan init` releases the
+  draft on approval, and `plan release` releases it when a plan is dropped, which is what keeps the
+  pool at one. Releasing **closes** the issue, so the pool it draws from is the closed `draft`
+  issues.
 - **It does nothing without a channel.** With no `BLONG_CHANNEL_ID` there is nobody to publish for:
   the person is at this machine and the plan file _is_ the review. The command then publishes
   nothing, prints nothing and succeeds — no link is offered because there is none to offer, and a
   claim that one was published would be a lie.
-- The draft carries the `draft` label and `status:backlog`, so it never looks like work a worker may
-  take, and it is claimed with the same labels a plan is, so a second host cannot draft into it
-  while this one is writing.
+- The draft carries the `draft` label and **no status label** — a draft is a document, not work a
+  worker may take, and a status label put it in the same column as planned work (`@@D-1163`). It is
+  claimed with the same labels a plan is, so a second host cannot draft into it while this one is
+  writing.
 
 The front matter keeps `draft:` and `draftUrl:` for the issue, which is the handle the approval uses
 to release it.
@@ -582,6 +585,13 @@ question asking tool and provide a list of options (check boxes or buttons), or 
 for review buttons. The continue will mean continue as per the plan. If you get answer that the user
 is away, repeat the question in chat with blong-ask.
 
+The conversation element is part of the continuity: a message in the channel continues the session
+the channel is having, whatever the last turn's status was — a run that ended `failed` keeps its
+transcript, and the next message carries on from it rather than opening a session that knows nothing
+(`@@D-1175`). Only `/new`, or a persona switch, ends it. A session opened before the channel had a
+name takes the channel name on its next turn, so the session list shows the channel rather than its
+id.
+
 ### What executing a plan has taught
 
 - **A `verify:` command runs from the package that owns the tool, and names the gate that can
@@ -672,8 +682,10 @@ Never create a second entry for work an existing entry already describes; a dupl
   task line linked to its entry.
 - `blong-dev plan status <slug>` — the progress line the owner reads, with the issue and channel
   links.
-- `blong-dev plan sync <slug>` — the plan and its issue say what the memory says. `--channel`
-  re-applies the channel topic, which is the issue link a reader clicks; `--help` lists the flags.
+- `blong-dev plan sync <slug>` — the plan and its issue say what the memory says. `--topic`
+  re-applies the channel topic, which is the issue link a reader clicks; with `--dry-run` it prints
+  the topic it would set instead of calling Slack. It is `--topic` and not `--channel` because
+  `--channel` takes the channel id on `init` and `draft` (`@@F-941`); `--help` lists the flags.
 - `blong-dev memory check --refs` and `blong-dev memory refs --dangling` — a reference that does not
   resolve blocks the change like a failing test.
 - `blong-dev memory comply` — the plan's citations of an entry this change edited still hold.

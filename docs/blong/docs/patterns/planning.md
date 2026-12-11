@@ -109,7 +109,7 @@ decided or hit on the way, read afterwards.
 | `plan tasks <plan> [--apply]` | Creates a todo per task and a `D-` per decision, writes the links, trims      |
 | `plan init <plan>`            | Approves: tasks, decisions, GitHub issue, Slack channel, front matter         |
 | `plan sync <plan>`            | Re-reads memory, ticks, aligns titles and links, republishes the issue        |
-| `plan sync --channel`         | Also re-applies the channel's topic, which leads with the issue link          |
+| `plan sync --topic`           | Also re-applies the channel's topic, which leads with the issue link          |
 | `plan status <plan>`          | Progress per area, the issue and channel links, the decisions it cites        |
 | `plan adopt <plan> <id…>`     | Puts an existing todo, friction, decision or issue under the plan             |
 
