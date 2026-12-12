@@ -7,9 +7,21 @@
  * halves apart.
  */
 
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'tap';
 
-import {claimLabelsChange, issueBody, issueFrontMatter, stripIssueHeader} from './planGithub.ts';
+import {
+    claimLabelsChange,
+    commitOf,
+    dirtyPaths,
+    issueBody,
+    issueFrontMatter,
+    stripIssueHeader,
+    workspaceState,
+} from './planGithub.ts';
 
 const PLAN_BODY = '# Demo plan\n\n## 3. Work breakdown\n\n- [ ] One · area: docs\n';
 
@@ -97,5 +109,82 @@ test('an issue published without the comment says so by answering nothing', asyn
     t.equal(issueFrontMatter(legacy), undefined, 'a rebuild falls back to defaults');
     t.equal(issueFrontMatter('no comment here'), undefined);
     t.equal(issueFrontMatter('<!-- plan-front-matter\nslug: demo\n'), undefined, 'unclosed');
+    t.end();
+});
+
+/**
+ * What a draft would leave behind (`@@D-1211`).
+ *
+ * A plan describes a tree, so a tree that is already dirty is a plan over work nobody has explained:
+ * the command refuses rather than publishing it, and `--force` is the caller saying the plan is meant
+ * to describe the tree as it stands.
+ */
+test('a dirty working tree is what the draft guard is for', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-dirty-'));
+    t.teardown(() => rmSync(dir, {recursive: true, force: true}));
+    const run = (...args: string[]): void => {
+        execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'});
+    };
+    run('init', '-q');
+    run('config', 'user.email', 'test@example.test');
+    run('config', 'user.name', 'Test');
+    t.same(dirtyPaths(dir), [], 'a fresh checkout has nothing pending');
+
+    writeFileSync(join(dir, 'note.md'), 'a change nobody committed\n');
+    t.same(dirtyPaths(dir), ['?? note.md'], 'an untracked file is a change');
+
+    run('add', 'note.md');
+    run('commit', '-q', '-m', 'note');
+    t.same(dirtyPaths(dir), [], 'a committed change is not');
+
+    writeFileSync(join(dir, 'note.md'), 'a different change\n');
+    t.same(dirtyPaths(dir), ['M note.md'], 'an edit is');
+    t.same(
+        dirtyPaths(join(dir, 'no-such-folder')),
+        [],
+        'and a folder git cannot read says nothing',
+    );
+    t.end();
+});
+
+/**
+ * A checkout a plan can be written from (`@@D-1211`).
+ *
+ * The three refusals are different questions: a dirty tree asks whether to plan over unexplained work,
+ * another branch asks whether to switch, and a checkout behind the base needs no answer at all when it
+ * has nothing of its own — it is a pull and a rerun. A folder git cannot read is not this check's
+ * business.
+ */
+test('a plan is written from the base branch, and the checkout says which tree', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-branch-'));
+    t.teardown(() => rmSync(dir, {recursive: true, force: true}));
+    const run = (...args: string[]): void => {
+        execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'});
+    };
+    run('init', '-q', '-b', 'main');
+    run('config', 'user.email', 'test@example.test');
+    run('config', 'user.name', 'Test');
+    writeFileSync(join(dir, 'note.md'), 'the tree a plan describes\n');
+    run('add', 'note.md');
+    run('commit', '-q', '-m', 'note');
+
+    const onMain = workspaceState(dir);
+    t.equal(onMain.ready, true, 'a clean checkout on the base branch is ready');
+    t.equal(onMain.branch, 'main', 'and names the branch it is on');
+    t.equal(onMain.behind, undefined, 'with no origin to be behind');
+    t.match(String(commitOf(dir)), /^[0-9a-f]{12}$/, 'and the commit it was written from');
+
+    writeFileSync(join(dir, 'note.md'), 'work nobody explained\n');
+    const dirty = workspaceState(dir);
+    t.equal(dirty.ready, false, 'an uncommitted change is not ready');
+    t.match(String(dirty.because), /uncommitted change/, 'and the reason is what a caller asks about');
+
+    run('commit', '-q', '-am', 'explained');
+    run('checkout', '-q', '-b', 'feature');
+    const other = workspaceState(dir);
+    t.equal(other.ready, false, 'another branch is not ready even when it is clean');
+    t.match(String(other.because), /on "feature", not "main"/, 'and names both branches');
+
+    t.equal(workspaceState(join(dir, 'no-such-folder')).ready, true, 'a folder git cannot read says nothing');
     t.end();
 });

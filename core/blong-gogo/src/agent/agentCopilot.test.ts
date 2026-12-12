@@ -7,6 +7,7 @@ import type {CopilotClient, CopilotSession} from '@microsoft/copilot-sdk';
 import {test} from 'tap';
 
 import {
+    COPILOT_SELF_ANSWERED_TOOLS,
     COPILOT_SHELL_TOOLS,
     COPILOT_TOOL_NAMES,
     clientOf,
@@ -500,13 +501,14 @@ test('copilot.session drops the shell tool when the deployment says so', async t
     const off = await created(false);
     t.same(
         (off.tools as {excludedTools?: string[]}).excludedTools,
-        [...COPILOT_SHELL_TOOLS],
+        [...COPILOT_SELF_ANSWERED_TOOLS, ...COPILOT_SHELL_TOOLS],
         'a deployment that forbids commands excludes the runtime shell tools',
     );
     const on = await created(true);
-    t.notOk(
+    t.same(
         (on.tools as {excludedTools?: string[]}).excludedTools,
-        'and offers them when it allows them',
+        [...COPILOT_SELF_ANSWERED_TOOLS],
+        'and offers the shell when it allows it, while the question tool is never offered',
     );
     t.end();
 });

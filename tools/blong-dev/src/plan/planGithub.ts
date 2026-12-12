@@ -575,3 +575,135 @@ export function issueSummary(issue: IIssueRef, repo: string): string {
 export function gitOutput(root: string, args: string[]): string {
     return execFileSync('git', ['-C', root, ...args], {encoding: 'utf8'}).trim();
 }
+
+/**
+ * A git command that may talk to a remote: bounded, and never left waiting for a credential.
+ *
+ * `git fetch` against a private remote prompts for a password when the checkout has none, and a
+ * command that prompts inside a tool is a hang nobody can answer. Ten seconds is longer than a
+ * fetch takes and shorter than a person's patience for a check.
+ */
+const gitRemote = (root: string, args: string[]): string =>
+    execFileSync('git', ['-C', root, ...args], {
+        encoding: 'utf8',
+        timeout: 10_000,
+        env: {...process.env, GIT_TERMINAL_PROMPT: '0'},
+        stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+
+/**
+ * What a plan draft would leave behind: the paths a working tree has changed.
+ *
+ * A draft published from a workspace that is already dirty is a plan written over work nobody has
+ * explained yet — the tool cannot tell an agent's uncommitted edits from a person's half-finished
+ * change, and pretending to is how a reviewer gets a plan that does not match the tree it describes.
+ * The check is the command's rather than the instructions': an agent told to look at `git status` can
+ * still publish, and this cannot. A repo with no git, or one `git` cannot read, is left alone — the
+ * publish is not the place to fail over a tool that is absent.
+ */
+export function dirtyPaths(root: string): string[] {
+    try {
+        return gitOutput(root, ['status', '--porcelain'])
+            .split('\n')
+            .map(line => line.trim())
+            .filter(Boolean);
+    } catch {
+        return [];
+    }
+}
+
+/** The branch a plan is written against, and the one a checkout is pulled to before planning. */
+export const PLAN_BASE_BRANCH = 'main';
+
+/**
+ * The commit a checkout is at, which is what a plan says it was written from.
+ *
+ * A plan's tasks are entry ids and file paths; a reader comparing the plan with the tree needs to know
+ * which tree, and a `baseCommit` in the front matter is that answer without a fetch (`@@D-1211`).
+ */
+export function commitOf(root: string): string | undefined {
+    try {
+        const sha = gitOutput(root, ['rev-parse', 'HEAD']);
+        return /^[0-9a-f]{7,40}$/.test(sha) ? sha.slice(0, 12) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Whether a checkout is a tree a plan can describe (`@@D-1211`).
+ *
+ * Three things make a workspace unfit to plan in, and only the first is a change:
+ *
+ * - **uncommitted changes** — the plan would describe a tree with work in it nobody has explained;
+ * - **another branch** — a plan written from a feature branch describes that branch, and the ids it
+ *   assigns come from a memory tree the base branch does not have yet, which is how two plans end up
+ *   with the same `T-` numbers;
+ * - **behind the base** — the checkout has not seen the work the plan is about to describe, so the
+ *   plan is written against a tree that has already moved.
+ *
+ * Behind is the one a caller may fix without asking anybody: a pull with nothing of its own to lose
+ * is not a decision. The other two are questions for the person, and `because` is the sentence to put
+ * to them. A folder git cannot read answers `ready: true` with no branch — a plan published outside a
+ * checkout is not this check's business.
+ */
+export interface IWorkspaceState {
+    ready: boolean;
+    /** The branch that is checked out, when git can say. */
+    branch?: string;
+    changes: string[];
+    /** How many commits the base branch has that this checkout does not. */
+    behind?: number;
+    /** What is wrong, as the sentence a caller asks a person. */
+    because?: string;
+}
+
+export function workspaceState(root: string, base: string = PLAN_BASE_BRANCH): IWorkspaceState {
+    const changes = dirtyPaths(root);
+    let branch: string | undefined;
+    try {
+        branch = gitOutput(root, ['rev-parse', '--abbrev-ref', 'HEAD']) || undefined;
+    } catch {
+        return {ready: true, changes: []};
+    }
+    if (branch === 'HEAD') branch = undefined;
+    // Fetched quietly before the count: a stale `origin/main` answers yesterday's distance, and a
+    // fetch changes no file the plan would describe.
+    let behind: number | undefined;
+    try {
+        gitRemote(root, ['fetch', '--quiet', 'origin', base]);
+        behind = Number(gitOutput(root, ['rev-list', '--count', `HEAD..origin/${base}`]));
+        if (!Number.isFinite(behind)) behind = undefined;
+    } catch {
+        behind = undefined;
+    }
+    const reasons: string[] = [];
+    if (changes.length > 0) {
+        reasons.push(
+            `${changes.length} uncommitted change(s) (${changes.slice(0, 5).join(', ')}${
+                changes.length > 5 ? ', …' : ''
+            }) — ask whether to plan over them, or commit and stash them first`,
+        );
+    }
+    if (branch !== undefined && branch !== base) {
+        reasons.push(
+            `this checkout is on "${branch}", not "${base}" — ask whether to switch to ${base} ` +
+                'first; a plan written from a branch describes that branch and numbers its entries ' +
+                'from a memory tree the base branch does not have',
+        );
+    }
+    if (behind !== undefined && behind > 0) {
+        reasons.push(
+            behind === 1
+                ? `${base} has one commit this checkout does not`
+                : `${base} has ${behind} commits this checkout does not`,
+        );
+    }
+    return {
+        ready: reasons.length === 0,
+        ...(branch !== undefined && {branch}),
+        changes,
+        ...(behind !== undefined && {behind}),
+        ...(reasons.length > 0 && {because: reasons.join('; ')}),
+    };
+}

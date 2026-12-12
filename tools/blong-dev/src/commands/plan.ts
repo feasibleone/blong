@@ -49,6 +49,8 @@ import {
     claimLabelsApply,
     claimLabelsChange,
     claimLabelsPresent,
+    commitOf,
+    workspaceState,
     ghAvailable,
     ghLogin,
     issueBody,
@@ -970,6 +972,23 @@ async function draft(
         process.stderr.write('blong-dev: `gh` is not installed — the draft was not published\n');
         return;
     }
+    // A draft describes the tree it was written from, so a checkout that is dirty, on another branch or
+    // behind the base is a plan over work nobody has explained — and one whose entry numbers come from
+    // a memory tree the base branch does not have. The instruction to ask is the skill's; this is the
+    // command's, and a caller that has asked says `--force` (`@@D-1211`).
+    const workspace = workspaceState(root);
+    if (!workspace.ready && !on(flags, options, 'force')) {
+        const behind = workspace.behind !== undefined && workspace.behind > 0;
+        fail(
+            `this checkout is not a tree to plan from: ${workspace.because}.` +
+                (behind && workspace.changes.length === 0
+                    ? ` Nothing here is uncommitted, so \`git pull --ff-only\` needs no answer — then ` +
+                      'run the draft again.'
+                    : ' Ask the person, then rerun with --force.') ,
+        );
+    }
+    // What the plan was written against, so a reader can tell a plan from an old tree (`@@D-1211`).
+    const baseCommit = commitOf(root);
     const repo = repoOf(root, options);
     const login = await githubLoginOf(options);
     const claim: IPlanClaim = {host: hostOf(options), at: today(), ...(login ? {by: login} : {})};
@@ -1004,6 +1023,7 @@ async function draft(
     const recorded = writeMeta(plan, {
         draft: published.draft.number,
         draftUrl: published.draft.url,
+        ...(baseCommit ? {baseCommit} : {}),
     });
     writeFileSync(recorded.path, renderPlan(recorded), 'utf8');
     if (published.reused)

@@ -202,7 +202,6 @@ done (71)
 - hindsight: store explore results
 - optimize blong boot in browser
 - sync modified memory during commit
-- blong operator should log the deployment details
 - produce explore results
 - avoid the method naming pitfall that fails to find local method when using the dot notation (try
   to disable this notation)
@@ -211,7 +210,6 @@ done (71)
 - show test progress along a sequence diagram or graph
 - base image with the dependencies only
 - intents pivot table
-- local table creation order
 - check login.expire.deleteAfter, access.session.close
 - generate .http files
 - decisions as tests and code reference

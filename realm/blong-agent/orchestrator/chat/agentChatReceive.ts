@@ -147,14 +147,28 @@ export default handler(
             // A Slack message names its channel by id, so a conversation this realm did not create is
             // stored without a title: the run that answers there is told `#<conversationId>` instead of the
             // name the person sees, and `plan init` cannot tell whether the channel is already a
-            // plan's. Asked once here, before the session is opened, because the row and
-            // the instructions both want it (`@@D-1196`).
-            const learned =
-                found && !found.conversationTitle
-                    ? await channelNameOf(port, inbound, $meta)
-                    : undefined;
-            const channel: IChatChannel | undefined =
-                learned && found ? {...found, conversationTitle: learned} : found;
+            // plan's. Asked once here, before the session is opened, because the row and the
+            // instructions both want it (`@@D-1196`) — and asked even when no row exists yet, since a
+            // first message is exactly the case that opens the session that gets named.
+            const learned = !found?.conversationTitle
+                ? await channelNameOf(port, inbound, $meta)
+                : undefined;
+            // A conversation nobody has stored yet still has a name, and that is what the session and
+            // the binding are named after: the row is what carries a binding, not what carries a
+            // name, so the empty `channelId` here only says there is no row to edit yet.
+            const channel: IChatChannel | undefined = found
+                ? learned
+                    ? {...found, conversationTitle: learned}
+                    : found
+                : learned
+                  ? {
+                        channelId: '',
+                        platform: inbound.platform,
+                        account: inbound.account,
+                        conversationId: inbound.conversationId,
+                        conversationTitle: learned,
+                    }
+                  : undefined;
             let persona = await personaOfBoundChannel(agentPersonaFind, channel, $meta);
             if (!persona) {
                 const picked = await pickPersona(
@@ -495,6 +509,9 @@ const bindPersona = async (
             account: inbound.account ?? '',
             conversationId: inbound.conversationId,
             consumerMethod: $meta.method,
+            // The name the platform answered with, stored with the row the binding creates: the next
+            // run then reads it instead of asking again (`@@D-1196`).
+            ...(channel?.conversationTitle ? {conversationTitle: channel.conversationTitle} : {}),
             ...patch,
         },
         {...$meta, method: 'chat.channel.add', mtid: 'request'},

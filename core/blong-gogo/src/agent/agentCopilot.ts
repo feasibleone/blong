@@ -50,6 +50,17 @@ export const COPILOT_TOOL_NAMES = ['askHuman', 'finish'] as const;
  */
 export const COPILOT_SHELL_TOOLS = ['bash', 'powershell', 'shell'] as const;
 
+/**
+ * The runtime's own question tool, which answers itself (`@@D-1210`).
+ *
+ * `ask_user` waits for a person at a terminal. In a session nobody is looking at, it hands the model
+ * "The person has not answered yet" — and a model that asked there says its question again as prose,
+ * which reaches a Slack channel as a plain message with no controls while the options stay in the
+ * transcript. `askHuman` is the tool that reaches the realm, so the tool that does not is removed and
+ * the model has one question path.
+ */
+export const COPILOT_SELF_ANSWERED_TOOLS = ['ask_user'] as const;
+
 /** How this module reaches a handler of the realm it is running in. */
 export type CopilotDispatch = (
     params: Record<string, unknown>,
@@ -360,8 +371,12 @@ export const copilotSession = async (
         tools: {
             definitions: definitions.map(definition => copilotToolOf(sdk, definition, call, park)),
             // The switch itself: a session offered no shell tool cannot run a command, whatever the
-            // model decides to try (`@@D-974`).
-            ...(request.allowShell === false && {excludedTools: [...COPILOT_SHELL_TOOLS]}),
+            // model decides to try (`@@D-974`) — and a session offered the runtime's own question tool
+            // asks nobody, so it is never offered (`@@D-1210`).
+            excludedTools: [
+                ...COPILOT_SELF_ANSWERED_TOOLS,
+                ...(request.allowShell === false ? COPILOT_SHELL_TOOLS : []),
+            ],
         },
         // The deployment's command switch means here what it means for a step engine (`@@D-974`).
         permissions: {onRequest: copilotPermissionFor(request.allowShell)},
@@ -712,6 +727,8 @@ export const copilotCheck = async (
     workspaceRoot?: string;
     /** The model the account names, so a session can record what answered it (`@@T-854`). */
     modelName?: string;
+    /** The login the account acts as, which a claim assigns (`@@D-1197`). */
+    githubLogin?: string;
 }> => {
     const bound = Math.min(Math.max(account.timeoutMs ?? 5_000, 1_000), 10_000);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -740,6 +757,10 @@ export const copilotCheck = async (
         tools: [...COPILOT_TOOL_NAMES],
         ...(account.workspaceRoot && {workspaceRoot: account.workspaceRoot}),
         ...(account.modelName && {modelName: account.modelName}),
+        // The login the account acts as, which a claim assigns and a plan's issue is assigned to:
+        // without it here a copilot account answered no login at all, and the claim fell back to the
+        // owner of the `gh` token (`@@D-1197`).
+        ...(account.githubLogin && {githubLogin: account.githubLogin}),
     };
 };
 
