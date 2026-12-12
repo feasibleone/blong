@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.0...blong-gogo-v1.66.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* improve planning ([55e9d86](https://github.com/feasibleone/blong/commit/55e9d86faca80b3a846d3ac2660a72e3362ced8d))
+
 ## [1.66.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.65.2...blong-gogo-v1.66.0) (2026-12-12)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.1](https://github.com/feasibleone/blong/compare/blong-v1.57.0...blong-v1.57.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* improve planning ([55e9d86](https://github.com/feasibleone/blong/commit/55e9d86faca80b3a846d3ac2660a72e3362ced8d))
+
 ## [1.57.0](https://github.com/feasibleone/blong/compare/blong-v1.56.1...blong-v1.57.0) (2026-12-12)
 
 
