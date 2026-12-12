@@ -159,7 +159,17 @@ export default server(() => ({
             resolution: {impl: 'kubernetes'},
             // Every process of this deployment sends its records to the `viewer` realm, at the name its
             // port is published under (`@@D-950`).
-            log: {destination: {host: 'viewer', port: 9999}},
+            //
+            // The lukaot service runs in that same process, which is what gives the Observe pages a
+            // ledger to read: a `release` process starts none by default, because a *split*
+            // deployment would start one service per replica, while this suite is a monolith whose
+            // records are its own pod's (`@@D-1184`). A split deployment points `cluster.url` at a
+            // deployed service instead — the observer adapter already prefers the address the
+            // manifest publishes, and falls back to the conventional port.
+            log: {
+                destination: {host: 'viewer', port: 9999},
+                cluster: {enabled: true, port: 9455},
+            },
             // The gateway a deployment serves through: the account page is an administrator's, so
             // the caller is checked against the access realm before a handler runs. It lives here
             // rather than in `default` because a test run must serve without RBAC, and a child

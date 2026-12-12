@@ -1520,7 +1520,35 @@ export default async function loadRealm<T extends TSchema>(
                               return undefined;
                           }
                           const resolved = resolveFromSuite(specifier);
-                          if (resolved === undefined) return undefined;
+                          if (resolved === undefined) {
+                              // A declared framework realm that does not resolve is absent from the
+                              // process while its pages still ship: the manifest is read in all
+                              // three maps, and a deploy closure carries only `dependencies`
+                              // (`@@F-944 @@D-1183`). Say so rather than skip in silence — the
+                              // deployed symptom was a sealed call refused as
+                              // `gateway.mleUndecoded`, which names neither the realm nor the cause.
+                              if (declaredDependencies.has(packageNameOf(specifier))) {
+                                  const message =
+                                      `the suite declares ${packageNameOf(specifier)} but ` +
+                                      `${specifier} does not resolve from it: the "${name}" ` +
+                                      'realm is not loaded — a deploy artifact carries ' +
+                                      'dependencies, not devDependencies';
+                                  logger?.warn?.(
+                                      {
+                                          reason: 'unresolved',
+                                          realm: name,
+                                          package: packageNameOf(specifier),
+                                      },
+                                      message,
+                                  );
+                                  // A tree is the one output nobody can check afterwards: a `k8s`
+                                  // pass that omits the realm writes a deployment whose pages
+                                  // nothing answers, and the omission looks like a cipher problem
+                                  // at runtime (`@@F-944`). Refuse the pass instead.
+                                  if (configNames.includes('k8s')) throw new Error(message);
+                              }
+                              return undefined;
+                          }
                           if (loadedRealmUrls.has(normaliseUrl(resolved))) return undefined;
                           loadedRealmUrls.add(normaliseUrl(resolved));
                           const loaded = await import(/* @vite-ignore */ resolved);

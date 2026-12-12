@@ -243,3 +243,47 @@ test('a realm that names its intents loads only under them', async t => {
         dispose();
     }
 });
+
+test('a declared realm that does not resolve fails a tree pass instead of vanishing', async t => {
+    // The deploy trap: a manifest declares a framework realm that the artifact does not
+    // carry — a `devDependencies` entry beside a deploy closure that ships `dependencies`
+    // only — so the realm is drawn by the browser bundle and absent from every process.
+    // The fixture plants a package at the suite's own `node_modules` that answers a
+    // different subpath, which wins over the ambient resolution exactly as a missing
+    // package does in an artifact: declared, and not resolvable.
+    const dir = mkdtempSync(join(tmpdir(), 'blong-framework-unresolved-'));
+    try {
+        const marker = join(dir, 'node_modules', '@feasibleone', 'blong-server');
+        mkdirSync(marker, {recursive: true});
+        writeFileSync(
+            join(marker, 'package.json'),
+            JSON.stringify({
+                name: 'blong-server',
+                exports: {'./index.ts': './server.cjs'},
+            }),
+        );
+        writeFileSync(join(marker, 'server.cjs'), MARKER_REALM);
+        writeFileSync(join(dir, 'suite.ts'), '');
+        writeFileSync(
+            join(dir, 'package.json'),
+            JSON.stringify({
+                name: 'framework-unresolved-fixture',
+                version: '0.0.0',
+                dependencies: {'@feasibleone/blong-server': '1.0.0'},
+            }),
+        );
+        const url = pathToFileURL(join(dir, 'suite.ts')).href;
+        await t.rejects(
+            load(suite(url) as never, 'unresolved', {}, ['k8s']),
+            /does not resolve from it: the "srv" realm is not loaded/,
+            'the tree pass refuses rather than writing a deployment whose route is absent',
+        );
+        const registry = await load(suite(url) as never, 'unresolved', {}, ['cli']);
+        t.notOk(
+            registry.describe?.().realms.includes('srv'),
+            'while a serving run still starts, having named the realm it could not load',
+        );
+    } finally {
+        rmSync(dir, {recursive: true, force: true});
+    }
+});

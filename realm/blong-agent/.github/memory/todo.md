@@ -33,7 +33,7 @@ open (19)
 - `T-979` · realm/blong-agent — Give the agent tables the prefixed pair beside their legacy
   timestamps
 
-done (96)
+done (97)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -151,6 +151,7 @@ done (96)
 - `T-960` · realm/blong-agent — the plan prompt's ticketUrl is the mirror's address, not the
   ticket's
 - `T-1033` · realm/blong-agent — Renumber the agent tables into the bands
+- `T-1046` · realm/blong-agent — The agent deployment has no lukaot service for the Observe pages
 
 <!-- /memory:index -->
 
@@ -2080,3 +2081,26 @@ and `sessionMetric` 360 (one each, to `agent.session`, and unrelated to each oth
   360; `blong-dev lint --files meta/db/db.ts` from realm/blong-agent
 
 persona/session 350, checkpoint/answer/event/sessionMetric 360 above agent.session.
+
+### T-1046 — The agent deployment has no lukaot service for the Observe pages
+
+> _2026-12-12 · realm/blong-agent · done_
+
+Once the built-in blong realm rides the artifact, `blong.flow.find` reaches the observer adapter,
+which reads the lukaot service at the address the manifest publishes (`blong.log.clusterUrl`) and
+otherwise at `127.0.0.1:9455`. A `release` process starts no such service — the framework's
+`release` block disables the cluster deliberately, because the service is deployed once beside the
+processes whose records it assembles — and this deployment names no `log.cluster.url` and carries no
+service for it. The Observe pages therefore open with an empty table and the adapter's connection
+error in the page (which is the graceful half: the page prints it inline), but nothing is observed.
+Decide the deployment shape: a lukaot service planned as a backing service of this suite with
+`log.cluster.url` pointing at it, or an rc line naming an instance that already runs. The second
+needs an image and a Service nothing in `realm/blong-kustomize`'s services catalog describes yet,
+and `realm/blong-kustomize`'s todo on the same question (the entry numbered T-645 there) is where
+that design was left.
+
+Decided in D-1184: the monolith starts the service in the portal's own process (release log.cluster
+enabled on 9455), which the loader publishes on the manifest and the observer adapter reads.
+Verified with a local release boot: /health answered and /templates and /digest carried the
+process's own records; the Observe panels now have a ledger. A split deployment still needs a
+service and log.cluster.url.

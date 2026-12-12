@@ -93,7 +93,7 @@ open (78)
 - `F-887` · docs — Archify: one anchor per node side, so a hand-set route cannot spread
 - `F-943` · cross-cutting — A realm db change cannot claim a green package lint
 
-resolved (59)
+resolved (60)
 
 - `F-083` · cross-cutting — The workspace markdown validator mis-resolves two link forms
 - `F-084` · cross-cutting — `[CRITICAL_GUARDRAILS]` headings trip a 'No link definition found'
@@ -161,6 +161,7 @@ resolved (59)
 - `F-922` · cross-cutting — A hidden last field in a Card list leaves the previous row's bottom
   margin
 - `F-849` · docs — A workflow diagram is six columns wide, and a nine-column draft cost four renders
+- `F-944` · cross-cutting — The built-in blong realm is missing from a deploy artifact
 
 <!-- /memory:index -->
 
@@ -2331,6 +2332,29 @@ and one screen. The constraints are now in the `blong-docs` skill beside the pip
 
 The constraint and the three gates it produced are now in the docs skill, so the next author starts
 from six columns; the entry keeps the why beside the entry that documents it.
+
+### F-944 — The built-in blong realm is missing from a deploy artifact
+
+> _2026-12-12 · cross-cutting · resolved_
+
+The deployed agent portal drew the Observe menu and every `blong.*` call failed with
+`gateway.mleUndecoded` (`JOSE Header missing` in the browser). `@feasibleone/blong-realm` was
+declared only in `devDependencies` of `realm/blong-agent`, and a Rush deploy closure carries
+`dependencies` only, so the realm was absent from the artifact. The loader reads all three maps when
+it decides which framework realms a suite declares, so it tried to resolve the package, could not
+find it in the artifact and skipped the realm silently, while the browser bundle still carried its
+pages. The k8s child run against the same artifact saw no `blong` realm either, so `blong` never
+became a deployment namespace and the generated Ingress carried no `/rpc/blong` path. The call then
+fell to the `/rpc/` catch-all, reached the web process whose not-found route refuses a sealed body
+with `gateway.mleUndecoded`, and the browser reported the missing JOSE header for an answer that was
+never sealed. The realm is a runtime dependency of every package whose browser half attaches it now,
+and the loader warns when a declared framework realm does not resolve. Diagnosed by reading the
+artifact's `package.json` in the operator's cache and the generated overlay patch, which listed
+seven namespace labels where the shipped base listed eight.
+
+The realm is a runtime dependency of every package whose browser half attaches it, and a k8s pass
+now refuses a tree when a declared framework realm does not resolve; verified by generating the
+agent tree from a rebuilt deploy artifact, whose Ingress carries /rpc/blong.
 
 ## Retired
 

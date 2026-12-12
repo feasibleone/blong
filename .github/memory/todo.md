@@ -184,7 +184,6 @@ done (71)
 - F-244
 - T-276
 - F-490
-- flag handlers or other primitives that are in a wrong folder
 - stateful scheduler
 - blong-ticket frictions
 - portal analytics
@@ -195,10 +194,8 @@ done (71)
 - F-623
 - tunnel
 - qwen2.5-coder:14b,phi4-mini:latest
-- log inactive layers, etc.
 - read the rc file for each intent
 - hindsight: store explore results
-- meta/model meta/type should the validated
 - optimize blong boot in browser
 - sync modified memory during commit
 - blong operator should log the deployment details
@@ -488,12 +485,12 @@ sweep them deliberately with a run of each suite after a baseline regeneration.
 > _2026-09-22 · docs · open_
 
 blong-dev docs check is side-effect-free for artefacts whose generator only writes the registered
-destination, but not for the two produced by Playwright specs: writing their markdown
-needs --update-snapshots, which also rewrites that package's committed _.play.ts-snapshots
-baselines, and check does not snapshot or restore those. So a full docs check can leave modified
-baselines. Both artefacts are already guarded by their own packages (ci-ui runs the same spec, which
-compares the artefact and fails when it is stale), so the workaround is to run check filtered to
-flows._ and png.\*. The proper fix is a second, compare-only command per artefact in
+destination, but not for the two produced by Playwright specs: writing their markdown needs
+--update-snapshots, which also rewrites that package's committed _.play.ts-snapshots baselines, and
+check does not snapshot or restore those. So a full docs check can leave modified baselines. Both
+artefacts are already guarded by their own packages (ci-ui runs the same spec, which compares the
+artefact and fails when it is stale), so the workaround is to run check filtered to flows._ and
+png.\*. The proper fix is a second, compare-only command per artefact in
 docs/blong/docs-artifacts.json. Recorded as item 5 in the Further considerations of
 plans/docs/VISUAL_DOCS_PLAN.md.
 
@@ -1075,9 +1072,9 @@ points at the right entry.
 
 > _2026-11-29 · ci · open_
 
-The new convergence wait depends on kustomize.release.status, which only an operator carrying
-the 0.14.2+ artifact serves; older ones are treated as converging without a wait, so their releases
-stay green-on-announce as before. Upgrade the operator (or dispatch the Deploy workflow with
+The new convergence wait depends on kustomize.release.status, which only an operator carrying the
+0.14.2+ artifact serves; older ones are treated as converging without a wait, so their releases stay
+green-on-announce as before. Upgrade the operator (or dispatch the Deploy workflow with
 `deployment=operator`) once the next release publishes it. Also deferred: the agent 0.4.0 migrate
 Job starts the Kafka adapter and failed once with
 `Kafka topic could not be provisioned — blong.agent.telemetry: Local: Timed out`; a later attempt
@@ -1320,9 +1317,9 @@ of the runner. Deferred on purpose when the CI build was repaired, since reporti
 `.ci-report/storybook.log` (its own file in the directory a bridge would read), and prints one
 summary line from it, so the count a slice needs is already in the log the CI artifact uploads.
 
-Closed by the bridge it proposed: test-storybook writes .ci-report/storybook.json with
---json --outputFile, blong-dev report jest converts it under --runner storybook, and the leg
-passes --status so a non-zero exit always leaves a failing slice.
+Closed by the bridge it proposed: test-storybook writes .ci-report/storybook.json with --json
+--outputFile, blong-dev report jest converts it under --runner storybook, and the leg passes
+--status so a non-zero exit always leaves a failing slice.
 
 ### T-352 — Publish a package's non-tap leg failure in the bundle
 
@@ -1343,8 +1340,8 @@ message, so the bundle no longer names two legs of a three-failure run.
 > _2026-10-16 · ci · done_
 
 Remove or raise the in-file `setTimeout(60_000)` in `demo/blong-cli/index.test.ts` and
-`core/blong-kukum/index.test.ts` so the runner's `--timeout=240` decides (@@D-247). Both files
-ran 2.5x longer on the shared runner than on the previous run and expired there; kukum's expiry was
+`core/blong-kukum/index.test.ts` so the runner's `--timeout=240` decides (@@D-247). Both files ran
+2.5x longer on the shared runner than on the previous run and expired there; kukum's expiry was
 inside `kukum.source.check`, which lints the whole package for a request that names one file, so
 scoping that lint to the named files is the other half of the fix.
 
@@ -1605,10 +1602,10 @@ renders every diagram on 106 pages.
 > _2026-11-12 · ci · done_
 
 The framework's build is `heft build --clean; dts-bundle-generator --config dts-gen.config.json` and
-it is the long pole of both deploy jobs: 98.9 s of the artifact job's 238 s build on 2026-11-12
-(run 43207810220). The declaration bundle is 34.7 s of that, measured locally, and nothing in a
-deployed artifact reads it — `dist/types.js` is what the `default` export condition resolves, and
-the `.d.ts` bundle is for npm consumers only.
+it is the long pole of both deploy jobs: 98.9 s of the artifact job's 238 s build on 2026-11-12 (run
+43207810220). The declaration bundle is 34.7 s of that, measured locally, and nothing in a deployed
+artifact reads it — `dist/types.js` is what the `default` export condition resolves, and the `.d.ts`
+bundle is for npm consumers only.
 
 An artifact build could skip it with a flag the build script honours (an environment variable read
 in a small script rather than `;`-chained in package.json), which saves the same ~35 s twice per
@@ -1886,15 +1883,15 @@ error-signal kind, not a message with a value in it); `core/blong-mock`'s ten ar
 carrying the predicate and the params rather than ten; `core/blong-browser`'s three are an auth
 failure, a token warning, and a component-generation warning.
 
-The seam exists in two shapes, and twelve of the fifteen calls are converted with it.
-A **library on a host's port** declares with `contribute`: the names are registered at the package's
-module load and composed into every port the framework attaches a vocabulary to, ahead of the
-layer's own — so `blong-mock`'s eleven traces are now `signal?.mockCallAnswered?.({predicate, …})`
-and `signal?.mockSurfaceGenerated?.(…)`, with the predicate as a parameter rather than ten call
-sites and ten sentences. A **class handed a logger** gets no port and cannot: `blong-chain`'s
-executor builds a view over its own logger with `signalView`, so `chainStepRetried` and
-`chainStepFailed` report where the executor is constructed, which is a controller or a demo rather
-than a realm (`@@D-918`).
+The seam exists in two shapes, and twelve of the fifteen calls are converted with it. A **library on
+a host's port** declares with `contribute`: the names are registered at the package's module load
+and composed into every port the framework attaches a vocabulary to, ahead of the layer's own — so
+`blong-mock`'s eleven traces are now `signal?.mockCallAnswered?.({predicate, …})` and
+`signal?.mockSurfaceGenerated?.(…)`, with the predicate as a parameter rather than ten call sites
+and ten sentences. A **class handed a logger** gets no port and cannot: `blong-chain`'s executor
+builds a view over its own logger with `signalView`, so `chainStepRetried` and `chainStepFailed`
+report where the executor is constructed, which is a controller or a demo rather than a realm
+(`@@D-918`).
 
 `blong-dev legacy` went 15 → 3. The three left are in `core/blong-browser` and wait on the browser
 half of the same seam: `BrowserLog` has no `signalFor` and the loader skips the attacher for that
@@ -2145,9 +2142,10 @@ a scoped one answers `403`.
 
 blob.scope.issue collects the configured providers' scopes (provider order kept, actor from
 $meta.auth, authenticated added), signs an HMAC-SHA256 cookie in blobScopeSign and sets it through
-$meta.httpResponse.state scoped to /a/; blob/blobSettings.ts is the one place a group slice plus the
-port block becomes settings, and orchestrator/blobDispatch.ts is the port that serves blob.\*; 211
-assertions across 10 files, ci-lint clean.
+$meta.httpResponse.state
+scoped to /a/; blob/blobSettings.ts is the one place a group slice plus the port block becomes
+settings, and orchestrator/blobDispatch.ts is the port that serves blob.\*; 211 assertions across 10
+files, ci-lint clean.
 
 ### T-660 — Scope providers in the consuming realms
 
@@ -2619,13 +2617,13 @@ both pages frame it.
 > _2026-12-03 · docs · done_
 
 The pattern page `docs/blong/docs/patterns/ticket.md` is written through the **blong-docs** skill
-and covers the realm's boundary, the eight tables, the vocabulary
-(`ticket.ticket.*`, `ticket.event.*`, `ticket.sprint.*`, `ticket.next.claim`, `ticket.sync.*`), the
-workflow row and why it is data, a board being one sprint with the backlog as the tickets that name
-no sprint, the resource actors with their external counterparts, the merge rule and the `conflict`
-event, the webhook route with its signature check, and the `blong-dev plan` tracker with its
-front-matter key. Link it from the patterns index. Verify:
-`blong-dev lint --files docs/blong/docs/patterns/ticket.md` is clean.
+and covers the realm's boundary, the eight tables, the vocabulary (`ticket.ticket.*`,
+`ticket.event.*`, `ticket.sprint.*`, `ticket.next.claim`, `ticket.sync.*`), the workflow row and why
+it is data, a board being one sprint with the backlog as the tickets that name no sprint, the
+resource actors with their external counterparts, the merge rule and the `conflict` event, the
+webhook route with its signature check, and the `blong-dev plan` tracker with its front-matter key.
+Link it from the patterns index. Verify: `blong-dev lint --files docs/blong/docs/patterns/ticket.md`
+is clean.
 
 docs/blong/docs/patterns/ticket.md covers the boundary, the eight tables, the full vocabulary table,
 the workflow-as-a-row with its YAML, the resource/external actor split, the three-column merge with
@@ -2640,9 +2638,9 @@ a plan is published section that links it; lint --fix reports cspell and markdow
 
 Planned in [#343](https://github.com/feasibleone/blong/issues/343).
 
-`blong-dev glossary add` for `ticket`, `mirror`, `workflow state`, `claim` and `lease`; extend
-the **blong-plan** skill with the `tracker`/`ticketId`/`ticketUrl` keys, the `--tracker` flag and
-the ticket route in `.blong_callrc`. Verify: `blong-dev glossary check` and
+`blong-dev glossary add` for `ticket`, `mirror`, `workflow state`, `claim` and `lease`; extend the
+**blong-plan** skill with the `tracker`/`ticketId`/`ticketUrl` keys, the `--tracker` flag and the
+ticket route in `.blong_callrc`. Verify: `blong-dev glossary check` and
 `blong-dev memory   check --refs` are clean.
 
 blong-dev glossary add for ticket, mirror, workflow state, claim and lease, each with a one-sentence

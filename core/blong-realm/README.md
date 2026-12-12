@@ -41,6 +41,14 @@ shows the answer.
 - **A capability lists the method names that are called, dotted.** A grant of `blongFlowFind`
   matches nothing: `gateway.authorize` compares `blong.flow.find`. The symptom is a page-level error
   dialog on every page.
+- **A suite that draws these pages declares this realm in `dependencies`.** The framework loads it
+  because the suite's manifest names `@feasibleone/blong-realm`, reading `dependencies`,
+  `devDependencies` and `peerDependencies` alike — but a deploy artifact carries only
+  `dependencies`. Declared as a dev dependency the realm is drawn by the browser bundle and absent
+  from every deployed process: no route, no namespace, no `/rpc/blong` path, and a sealed call falls
+  to the `/rpc/` catch-all and is refused there as an unreadable body. A `k8s` pass now refuses to
+  write a tree when a declared framework realm does not resolve, and a serving run names it in the
+  log.
 - **The emitter's vocabulary is attached, never imported.** `semantic-log`'s ambient context is
   `AsyncLocalStorage`-based and therefore server-only; the shared realm machinery is loaded by the
   browser too, so `loadServer.ts` attaches the vocabulary and `semanticContext.ts` degrades to "no
