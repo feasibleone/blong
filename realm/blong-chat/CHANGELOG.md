@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.0...blong-chat-v0.11.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* improve planning ([55e9d86](https://github.com/feasibleone/blong/commit/55e9d86faca80b3a846d3ac2660a72e3362ced8d))
+
 ## [0.11.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.10.0...blong-chat-v0.11.0) (2026-12-12)
 
 
