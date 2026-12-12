@@ -3,10 +3,10 @@ import {handler} from '@feasibleone/blong';
 /**
  * `meta/db/db.ts` — `agent` schema configuration.
  *
- * The four tables are ordered above every framework table (`core.*` is order 1, party's are 300+),
- * because `agent.checkpoint`, `agent.answer` and `agent.event` carry foreign keys into
- * `agent.session` and the referenced table has to exist first. `agent.persona` comes first of all,
- * because a session points at the persona it ran under.
+ * The numbers are local to this realm and follow the bands (`@@D-1181`): `agent.persona` and
+ * `agent.session` carry no foreign key (350), while `checkpoint`, `answer`, `event` and
+ * `sessionMetric` carry one each into `agent.session` (360). The suite's children decide the order
+ * between realms (`@@D-1176`).
  *
  * `dbTest` is deliberately not pinned here: whether `meta/dbTest/*.yaml` is dispatched is the shared
  * `srv.db` adapter's decision, and a realm that pins it re-enables the test seeds in every intent,
@@ -17,12 +17,12 @@ export default handler(() => ({
     config: {
         schema: {
             tables: {
-                'agent.persona': 490,
-                'agent.session': 500,
-                'agent.checkpoint': 501,
-                'agent.answer': 502,
-                'agent.event': 503,
-                'agent.sessionMetric': 504,
+                'agent.persona': 350,
+                'agent.session': 350,
+                'agent.checkpoint': 360,
+                'agent.answer': 360,
+                'agent.event': 360,
+                'agent.sessionMetric': 360,
             },
         },
     },

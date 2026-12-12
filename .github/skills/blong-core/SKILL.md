@@ -210,8 +210,9 @@ export default handler(() => ({
     config: {
         schema: {
             tables: {
-                // Order > core's tables (core.* uses order 1) so core exists first.
-                'myrealm.item': 400,
+                // Local to this realm: 350 no foreign key, 360 one, 370 more.
+                // `myrealm.item` has one, to `core.resource` (360, because it points at core.type).
+                'myrealm.item': 360,
             },
         },
     },
@@ -286,7 +287,7 @@ This is deliberate: because access's RBAC traversal already understands `belongs
 ### Extending party
 
 - **New party type** (e.g. `party.vendor`): follow the shared-PK pattern above — add the entity with
-  PK = `type.uuid()` + FK to `core.resource.resourceId`, register the table (order > 300), seed the
+  PK = `type.uuid()` + FK to `core.resource.resourceId`, register the table in the 360 band, seed the
   alias in `meta/db/coreTypeMerge.yaml` (or a realm's own `0-`-prefixed seed), and (optionally) seed
   instances with `resourceType`.
 - **New sub-entity** (like contact/address/identifier — details attached to a party): plain table
@@ -632,16 +633,16 @@ These patterns work for any resource-based entity (core, party, access):
 
 ## Checklist — common tasks
 
-| Task                                  | What to do                                                                                                                                        |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New resource-based entity             | schema (`type.uuid()` + FK to `core.resource.resourceId`) → `db.ts` table order > core's → `0-*TypeMerge.yaml` alias → instance seeds with `name` |
-| New party type                        | same pattern; order > 300; add a browser model                                                                                                    |
-| New party sub-entity                  | plain table, increment PK, FK `partyResourceId` → `core.resource.resourceId`                                                                      |
-| New action / capability / role / user | seed via `resourceType` YAML or `accessAuthorizationMerge`; refresh paths                                                                         |
-| Protect an endpoint                   | gateway `validation` wrapper + grant the action via a capability → role → user                                                                    |
-| Turn on RBAC in a suite               | `gateway: {authorize: 'access.authorization.list'}` + include core/access realms as children                                                      |
-| Store a hierarchy                     | `core.triple` edges with `belongsTo` / `isPartOf` (never FK columns)                                                                              |
-| Check "who can do X"                  | `core.path` on `access.effectiveAction`                                                                                                           |
+| Task                                  | What to do                                                                                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New resource-based entity             | schema (`type.uuid()` + FK to `core.resource.resourceId`) → `db.ts` table in the 360 band (one FK) → `0-*TypeMerge.yaml` alias → instance seeds with `name` |
+| New party type                        | same pattern; 360 band (one FK); add a browser model                                                                                                        |
+| New party sub-entity                  | plain table, increment PK, FK `partyResourceId` → `core.resource.resourceId`                                                                                |
+| New action / capability / role / user | seed via `resourceType` YAML or `accessAuthorizationMerge`; refresh paths                                                                                   |
+| Protect an endpoint                   | gateway `validation` wrapper + grant the action via a capability → role → user                                                                              |
+| Turn on RBAC in a suite               | `gateway: {authorize: 'access.authorization.list'}` + include core/access realms as children                                                                |
+| Store a hierarchy                     | `core.triple` edges with `belongsTo` / `isPartOf` (never FK columns)                                                                                        |
+| Check "who can do X"                  | `core.path` on `access.effectiveAction`                                                                                                                     |
 
 ---
 
@@ -649,8 +650,11 @@ These patterns work for any resource-based entity (core, party, access):
 
 - **`remove` doesn't delete the `core_resource` row** (orphaned resource — known gap). Handle
   cleanup explicitly if it matters.
-- **Consider registering tables with order > core's.** `core.*` = order 1; party 300+, access 200+.
-  A lower/equal order can break FK creation.
+- **Take the band your foreign keys name.** `350`–`359` for no foreign key, `360`–`369` for one,
+  `370`–`379` for more; a number repeats between tables that do not relate, and a table must be
+  numbered above every target it points at. The number is local to your realm — the suite's
+  `children` decide the order between realms, so list your realm after the realms its foreign keys
+  name. A realm listed too early is logged as a warning.
 
 ---
 

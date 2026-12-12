@@ -36,7 +36,7 @@ export default adapter(({schema}) => ({
                     // `sql` namespace would never be found.
                     sql_item: {
                         definition: schema.mysql.item, // TypeBox TObject
-                        order: 1, // creation order (FK dependencies)
+                        order: 350, // local to the realm — bands below; no foreign key here
                         dropColumns: true, // allow dropping removed columns
                     },
                 },
@@ -68,7 +68,7 @@ export default adapter(({schema}) => ({
 | Field            | Type                                    | Default | Description                                                       |
 | ---------------- | --------------------------------------- | ------- | ----------------------------------------------------------------- |
 | `sync`           | `boolean`                               | `false` | Enable schema sync (deployment-time job only, not normal startup) |
-| `tables`         | `Record<string, ISchemaTable\|TObject>` | `{}`    | Tables to create/alter                                            |
+| `tables`         | `Record<string, ISchemaTable\|TObject>` | `{}`    | Tables to create/alter; each `order` is local to its realm        |
 | `seed`           | `boolean`                               | `false` | Enable production seed data from `.db.asset` YAML/JSON files      |
 | `dbTest`         | `boolean`                               | `false` | Enable test seed data from `.dbTest.asset` YAML/JSON files        |
 | `procedurePaths` | `string[]`                              | `[]`    | Folders scanned for `*.sql` files (base name = procedure name)    |
@@ -143,6 +143,30 @@ queryBuilder produced by the shared `srv.db` adapter — see
 | `Type.Optional(T)` / `Type.Null()` in a union    | nullable column                                       |
 
 ---
+
+## Order across realms
+
+A table's `order` is local to the realm that declares it, and the number states the table's
+dependency shape rather than a slot in a global sequence:
+
+| Foreign keys in `constraints.foreign` | Band        | Example                                       |
+| ------------------------------------- | ----------- | --------------------------------------------- |
+| none                                  | `350`–`359` | a lookup, such as `core.type` (350)           |
+| one                                   | `360`–`369` | a profile keyed to `core.resource` (360)      |
+| more than one                         | `370`–`379` | a row joining several lookups (370)           |
+
+A number may repeat between tables that do not relate — `party.person`, `party.organization` and
+`party.unit` all take 360 — and a table still has to be created after every target of its foreign
+keys, so a dependency overrides the band: `ticket.tag` carries one foreign key but points at
+`ticket.ticket` (370), so it takes 371. Within the same number, declaration order decides.
+
+Between realms the order is the position of the realm's first handler-group contribution in the
+adapter's attach order, which the loader makes the suite's `children` order, with the framework
+realms (`core`, `access`, ...) loaded before the suite's own children. A realm whose foreign key
+names a table of another realm must be listed after it — `party` before `sport` for the sport
+profiles. When a realm is listed earlier, the sync logs one warning naming the table, both realms
+and the fix ("list `party` before `sport`"), and still runs: the constraint pass fails only when the
+target table really is absent.
 
 ## Constraint definitions
 

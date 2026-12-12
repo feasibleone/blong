@@ -22,7 +22,7 @@ open (10)
 - `T-970` · realm/blong-core — Let core.resource.ensure take a fixed resource id
 - `T-973` · realm/blong-core — Give core_resource the audit columns for every resource-backed table
 
-done (5)
+done (6)
 
 - `T-416` · realm/blong-core — Add core.label table and extend core.translation
 - `T-417` · realm/blong-core — Implement label and resource seed merges with ownership
@@ -30,6 +30,7 @@ done (5)
 - `T-419` · realm/blong-core — Add translation editing pages and their permissions
 - `T-692` · realm/blong-core — Decide whether core and access are carried by every process or only
   the ones that call them
+- `T-1028` · realm/blong-core — Renumber the core tables into the bands
 
 <!-- /memory:index -->
 
@@ -264,3 +265,21 @@ costs a hop; party's super.core*/super.access* sites are all in adapter/dbTest, 
 process runs. Nothing names core or access that should not, so both are now carried by their
 declarers plus their own processes rather than by every pod, and the defaults are untouched for the
 realms nobody names.
+
+### T-1028 — Renumber the core tables into the bands
+
+> _2026-12-12 · realm/blong-core · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `core.type` 350 and `core.counter` 350 (no foreign key); `core.resource` 360 (one,
+to `core.type`); `core.property` 361 and `core.label` 361 (one each, above `core.resource`);
+`core.triple` 370, `core.translation` 370 and `core.path` 370 (two each). Add the header sentence:
+numbers are local to this realm, follow the 350/360/370 bands and may repeat between tables that do
+not relate; core loads before every realm that references it.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-core/meta/db/db.ts` shows only 350, 360,
+  361 and 370; `blong-dev lint --files meta/db/db.ts` from realm/blong-core
+
+core.type/counter 350, resource 360, property/label 361, triple/translation/path 370; header states
+the band rule.

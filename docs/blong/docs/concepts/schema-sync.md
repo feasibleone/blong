@@ -51,6 +51,9 @@ for it, which in the `dev` intent means on every startup:
    inline SQL strings for backward compatibility). Procedures are only re-created when their body
    differs from what is already in the database, so repeated runs are cheap.
 
+A table's `order` is local to the realm that declares it, and the suite's `children` decide the
+order between realms — see [Order across realms](../patterns/schema-sync.md#order-across-realms).
+
 ## Seed data (after sync, when the configuration asks for it)
 
 When `schema.seed` is enabled, the adapter processes **production seed data** from YAML/JSON files

@@ -14,10 +14,11 @@ open (3)
   labelled
 - `T-975` · realm/blong-gateway — Add the audit columns to the gateway seed tables
 
-done (2)
+done (3)
 
 - `T-492` · realm/blong-gateway — Move the gatewayManagement grant out of the gateway test seed
 - `T-617` · realm/blong-gateway — The gateway merge flow no longer announces its checkpoints
+- `T-1036` · realm/blong-gateway — Renumber the gateway tables into the bands
 
 <!-- /memory:index -->
 
@@ -94,6 +95,20 @@ should still show, so do not run docs generate until the capture is fixed.
 Not reproducible: spec green in dev and CI shape, artefact carries the four notes, docs check
 reports it up to date. The spec now captures after its assertions so a failing run cannot rewrite
 the artefact (F-700).
+
+### T-1036 — Renumber the gateway tables into the bands
+
+> _2026-12-12 · realm/blong-gateway · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `application` 370 and `bundle` 370 (two each); `subscription` 371 (two, above the
+`application` and `bundle` it points at). The dropdown override on `gateway.bundle` is unchanged.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-gateway/meta/db/db.ts` shows only 370 and
+  371; `blong-dev lint --files meta/db/db.ts` from realm/blong-gateway
+
+application and bundle 370, subscription 371 above both.
 
 ## Retired
 

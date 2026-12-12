@@ -9,7 +9,7 @@ model and the [rationale](../rationale/acl.md) explains the decisions.
 ```ts
 // realm/<realm>/meta/db/db.ts
 'party.person': {
-    order: 300,
+    order: 360,
     resource: {nameColumn: 'lastName'},
     acl: {mode: 'scoped', scopes: ['belongsTo'], addScope: {predicate: 'belongsTo'}},
 },

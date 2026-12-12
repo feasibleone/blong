@@ -15,7 +15,7 @@ open (5)
 - `T-980` · realm/blong-chat — Give the chat and feedback tables the prefixed pair beside their
   legacy timestamps
 
-done (28)
+done (29)
 
 - `T-529` · realm/blong-chat — Scaffold the blong-chat realm and slim it to server only
 - `T-494` · realm/blong-chat — Register the blong-chat package in rush.json
@@ -45,6 +45,7 @@ done (28)
 - `T-566` · realm/blong-chat — Forward an unmatched chat answer to its consumer
 - `T-567` · realm/blong-chat — Test the chat answer seam
 - `T-568` · realm/blong-chat — Verify blong-chat after the seam
+- `T-1034` · realm/blong-chat — Renumber the chat tables into the bands
 
 <!-- /memory:index -->
 
@@ -494,6 +495,21 @@ exactly as before.
 Planned in [#299](https://github.com/feasibleone/blong/issues/299).
 
 `blong-dev test` in `realm/blong-chat` (its 40+ steps stay green), `blong-dev lint --files`.
+
+### T-1034 — Renumber the chat tables into the bands
+
+> _2026-12-12 · realm/blong-chat · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `workspace` 350, `account` 350 and `channel` 350 — no table carries a foreign key
+(the workspace and account columns are aliases, not references), so the number repeats three times.
+Replace the paragraph about being above the framework's numbers.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-chat/meta/db/db.ts` shows 350 three times;
+  `blong-dev lint --files meta/db/db.ts` from realm/blong-chat
+
+All three chat tables 350, no foreign keys declared.
 
 ## Retired
 

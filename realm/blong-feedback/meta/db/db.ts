@@ -3,9 +3,10 @@ import {handler} from '@feasibleone/blong';
 /**
  * meta/db/db.ts — `feedback` schema configuration (`@@T-455`).
  *
- * The three tables are registered above every framework table (`core.*` is
- * order 1, party's are 300+), because `feedback.session` carries foreign keys
- * into `core.resource` and the referenced tables must exist first.
+ * The numbers are local to this realm and follow the bands (`@@D-1181`):
+ * `feedback.session` carries three foreign keys (370), and `item` and `shot`
+ * carry one each into the session (371) — above the target, because the
+ * dependency overrides the band (`@@D-1182`).
  *
  * `meta/dbTest` seeds an empty-ish database with sessions that the review page can show during
  * development and in the Storybook story. The `dbTest` flag that turns those seeds on belongs to
@@ -18,9 +19,9 @@ export default handler(() => ({
     config: {
         schema: {
             tables: {
-                'feedback.session': 400,
-                'feedback.item': 401,
-                'feedback.shot': 402,
+                'feedback.session': 370,
+                'feedback.item': 371,
+                'feedback.shot': 371,
             },
         },
     },

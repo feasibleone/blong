@@ -57,7 +57,7 @@ Three of the four shapes are declared in `realm/blong-party/meta/db/db.ts`:
 ```ts
 // The record points at its scope: a person is acted on within its unit.
 'party.person': {
-    order: 300,
+    order: 360,
     resource: {nameColumn: 'lastName'},
     acl: {mode: 'scoped', scopes: ['belongsTo'], addScope: {predicate: 'belongsTo'}},
 },
@@ -65,14 +65,14 @@ Three of the four shapes are declared in `realm/blong-party/meta/db/db.ts`:
 // The record is its own scope: the hierarchy points the other way
 // (`unit --belongsTo--> organization`), so there is no scope edge to follow.
 'party.organization': {
-    order: 301,
+    order: 360,
     resource: {nameColumn: 'legalName'},
     acl: {mode: 'scoped', selfScope: true},
 },
 
 // A unit is scoped at its organization, like a person is scoped at its unit.
 'party.unit': {
-    order: 302,
+    order: 360,
     resource: {nameColumn: 'unitName'},
     acl: {mode: 'scoped', scopes: ['belongsTo'], addScope: {predicate: 'belongsTo'}},
 },
@@ -81,7 +81,7 @@ Three of the four shapes are declared in `realm/blong-party/meta/db/db.ts`:
 // scope set for a `scope` target to match, so only `record` and `all` rules can
 // admit a row.
 'party.consent': {
-    order: 306,
+    order: 360,
     resource: {nameColumn: 'consentName'},
     edges: [{predicate: 'belongsTo', table: 'party_person', object: 'person'}],
     acl: {mode: 'explicit'},

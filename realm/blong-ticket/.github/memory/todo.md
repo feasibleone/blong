@@ -12,7 +12,7 @@ open (3)
 - `T-978` · realm/blong-ticket — Add the audit columns to the ticket lookup tables the seeds write
 - `T-981` · realm/blong-ticket — Stamp the custom db handlers that write their own rows
 
-done (39)
+done (40)
 
 - `T-857` · realm/blong-ticket — Scaffold the ticket realm from kukum and register the package
 - `T-858` · realm/blong-ticket — Define the ticket tables, their foreign keys and their seed order
@@ -61,6 +61,7 @@ done (39)
   suite
 - `T-923` · realm/blong-ticket — Draw the board's lane picker and a ticket's sessions in Playwright
 - `T-928` · realm/blong-ticket — A component widget cannot open another component page
+- `T-1032` · realm/blong-ticket — Renumber the ticket tables into the bands
 
 <!-- /memory:index -->
 
@@ -855,3 +856,19 @@ card lists and does not link.
 
 A widget can open a page: `useOpenPage` resolves `component/<page>` and opens a tab, so the ticket's
 sessions card opens `agent.session.open` and a session's status bar opens its ticket (D-1119).
+
+### T-1032 — Renumber the ticket tables into the bands
+
+> _2026-12-12 · realm/blong-ticket · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `type` 350, `workflow` 350, `mirror` 350 and `sprint` 350 (no foreign key);
+`ticket` 370 (five); `tag` 371, `assignee` 371 and `event` 371 — `tag` carries one foreign key and
+would be 360, but it points at `ticket` (370), so the dependency overrides the band. Replace the
+"above every framework table" header with the band rule.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-ticket/meta/db/db.ts` shows only 350, 370
+  and 371; `blong-dev lint --files meta/db/db.ts` from realm/blong-ticket
+
+ticket lookups 350, ticket 370, tag/assignee/event 371 above the target.

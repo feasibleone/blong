@@ -162,6 +162,14 @@ export interface ISchemaTable {
      * in which case the spec only overrides `order` / `dropdown`.
      */
     definition?: TObject;
+    /**
+     * The creation order within the declaring realm, not a slot in a global sequence (`@@D-1176`).
+     *
+     * The realm's position in the suite's `children` decides between realms, and the numbers are
+     * local: follow the bands — `350`–`359` without a foreign key, `360`–`369` with one,
+     * `370`–`379` with more — and repeat a number between tables that do not relate (`@@D-1181`).
+     * A table still has to be created after every target of its foreign keys (`@@D-1182`).
+     */
     order?: number;
     /**
      * Marks the table as resource-backed: its PK is a FK to
@@ -324,6 +332,11 @@ export interface IConfig {
         /**
          * Tables to create / alter. Keys are SQL table names, values are either
          * a plain TypeBox `TObject` or an `ISchemaTable` spec.
+         *
+         * The map stays flat for CRUD and dropdown lookups; the sync recovers
+         * ownership from the handler group that contributed each declaration, so
+         * a table's `order` is local to its realm and the realm order comes from
+         * the suite's `children` (`@@D-1176`).
          */
         tables?: Record<string, ISchemaTable | TObject>;
         /**

@@ -27,7 +27,7 @@ open (18)
 - `T-962` · realm/blong-sport — The register merge nulls photoUrl on party.person
 - `T-977` · realm/blong-sport — Add the audit columns to the sport tables the registers write
 
-done (32)
+done (34)
 
 - `T-385` · realm/blong-sport — Derive conferral recipientKind in a pre-write hook
 - `T-398` · realm/blong-sport — Capture the athlete Results tab from a record with a participation
@@ -61,6 +61,8 @@ done (32)
 - `T-383` · realm/blong-sport — Prove the models with Playwright
 - `T-384` · realm/blong-sport — Verify the POC and close the plan
 - `T-683` · realm/blong-sport — Playwright: the sport document
+- `T-1031` · realm/blong-sport — Renumber the sport tables into the bands
+- `T-1039` · realm/blong-sport — Verify a fresh sport schema syncs in the suite's realm order
 
 <!-- /memory:index -->
 
@@ -771,3 +773,43 @@ with one retry), so the captures repeat.
 
 Spec written and green; the deletion-mode change (D-859) is what unblocked it, and two
 state-dependent captures were replaced with deterministic ones.
+
+### T-1031 — Renumber the sport tables into the bands
+
+> _2026-12-12 · realm/blong-sport · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `sport` 360, `cycle` 360 and `area` 360 (one foreign key each); `discipline`,
+`specialist`, `document`, `award`, `federation`, `club` and `affiliation` 370 (two each, and none
+points at another 370 table); `athlete` 371 (above discipline, federation and club), `coach` 371
+(above federation), `attachment` 371 (above document), `competition` 371 (above discipline and
+federation) and `conferral` 371 (above award and document); `edition` 372 (above competition),
+`campaign` 372 (above athlete), `coaching` 372 (above athlete and coach) and `support` 372 (above
+athlete and specialist); `participation` 373 and `qualification` 373 (above edition); `result` 374
+(above participation; its self-reference is inside the table). Replace the "orders start at 400"
+header with the band rule and the note that the sport suite lists party before sport for the profile
+foreign keys. Once the group's fresh sync is green, close `@@F-582` with a note naming the new rule.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-sport/meta/db/db.ts` shows only 360 and
+  370–374; `blong-dev lint --files meta/db/db.ts` from realm/blong-sport
+
+sport 360/370-374 by dependency, athlete/coach/attachment/competition/conferral at 371 and later
+rings above them; header no longer claims a global band.
+
+### T-1039 — Verify a fresh sport schema syncs in the suite's realm order
+
+> _2026-12-12 · realm/blong-sport · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+The `blong-sport` database is empty on this host, so this is a fresh create rather than a no-op. The
+sport suite lists gateway, party, sport, feedback, which exercises the realm rank and the
+`sport.*` → `party.*` foreign keys. A second run must exit 0 without issuing DDL.
+
+- verify: `blong ./realm/blong-sport/index.ts upgrade` exits 0;
+  `blong-dev sql --database blong-sport "show tables like 'sport%'" --output json` lists the 22
+  sport tables; a second `blong ./realm/blong-sport/index.ts upgrade` is a no-op
+
+Fresh blong-sport upgrade created 22 sport tables and exited 0; a second run exited 0; a temporarily
+swapped suite order logged the cross-realm warning and still synced.

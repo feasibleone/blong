@@ -20,7 +20,7 @@ open (10)
 - `T-972` · realm/blong-access — Verify the migration user cannot log in
 - `T-974` · realm/blong-access — Add the audit columns to the access tables the seeds write
 
-done (6)
+done (7)
 
 - `T-370` · realm/blong-access — Make the authorization flow runnable from the Test runs page
 - `T-371` · realm/blong-access — Give the server test runner a gateway dispatch port
@@ -29,6 +29,7 @@ done (6)
 - `T-740` · realm/blong-access — Put the log viewer behind the portal's authentication
 - `T-675` · realm/blong-access — access: the profile payload carries the photograph
 - `T-676` · realm/blong-access — access: the profile page shows and replaces the avatar
+- `T-1029` · realm/blong-access — Renumber the access tables into the bands
 
 <!-- /memory:index -->
 
@@ -296,3 +297,19 @@ person.photoUrl from the profile payload and renders BlobImage in the same circl
 falling back to them when the picture fails. Access's profile Playwright spec passes on the fallback
 path and its five screenshots were regenerated for the new block; blong-browser 867 tests, both
 packages' ci-lint clean. The with-a-photograph case is T-682's, in a suite that has a person.
+
+### T-1029 — Renumber the access tables into the bands
+
+> _2026-12-12 · realm/blong-access · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `access.audit` 350 (no foreign key); `access.user`, `credential`, `action`,
+`capability`, `role`, `access`, `policy` and `flow` 360 (one each, to `core.resource` — they do not
+relate to each other, so the number repeats); `access.session` 370 (two) and `access.acl` 370
+(three). Update the comment that explains the order.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-access/meta/db/db.ts` shows only 350, 360
+  and 370; `blong-dev lint --files meta/db/db.ts` from realm/blong-access
+
+access.audit 350, the eight one-FK tables 360, session and acl 370; comment explains the bands.

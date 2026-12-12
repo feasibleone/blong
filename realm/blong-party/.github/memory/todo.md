@@ -16,11 +16,12 @@ open (5)
 - `T-976` · realm/blong-party — Add the audit columns to the party tables the seeds and profiles
   write
 
-done (3)
+done (4)
 
 - `T-631` · realm/blong-party — The ACL matrix leaves gateway applications with git client secrets
 - `T-674` · realm/blong-party — party: the photograph becomes a blob
 - `T-682` · realm/blong-party — Playwright: the profile avatar
+- `T-1030` · realm/blong-party — Renumber the party tables into the bands
 
 <!-- /memory:index -->
 
@@ -133,3 +134,20 @@ language. A second case discards an upload and asserts the blob is gone from `bl
 Both cases are in test/profile.play.ts: the photograph is chosen through the widget, saved, and
 drawn on the avatar; a refused .png-as-jpeg leaves no record and no value. Finding the path needed
 the five fixes recorded in F-740.
+
+### T-1030 — Renumber the party tables into the bands
+
+> _2026-12-12 · realm/blong-party · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: all seven take 360 — `person`, `organization`, `unit`, `consent`, `contact`,
+`address` and `identifier` each carry exactly one foreign key (`…Id` → `core.resource.resourceId`)
+and none relates to another, so the number repeats. The comments about the hierarchy and the ACL
+stay; the 300-band sentence goes.
+
+- verify: `grep -nE "order: [0-9]+" realm/blong-party/meta/db/db.ts` shows 360 seven times;
+  `blong-dev lint --files meta/db/db.ts` from realm/blong-party
+
+All seven party tables 360, matching their single foreign key to core.resource; header explains the
+repetition.

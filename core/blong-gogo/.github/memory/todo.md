@@ -66,7 +66,7 @@ open (51)
 - `T-1020` · core/blong-gogo — DeepSeek step mode rejects a replayed tool turn with no
   reasoning_content
 
-done (71)
+done (78)
 
 - `T-341` · core/blong-gogo — Validate a config reload and reject an invalid snapshot
 - `T-217` · core/blong-gogo — Warn when a CLI config key matches no realm, port or framework key
@@ -145,6 +145,13 @@ done (71)
 - `T-908` · core/blong-gogo — Pass the issue `status` through the GitHub adapter
 - `T-913` · core/blong-gogo — Give an engine account a GitHub login and answer it from the account
   check
+- `T-1021` · core/blong-gogo — Record each adapter's handler-group config in load order
+- `T-1023` · core/blong-gogo — Warn when a foreign key crosses into a realm listed later
+- `T-1024` · core/blong-gogo — Prove tables are ordered realm-major and stable inside a realm
+- `T-1025` · core/blong-gogo — Prove the contribution map keeps load order and ignores non-adapters
+- `T-1026` · core/blong-gogo — Prove a misordered cross-realm foreign key is reported
+- `T-1022` · core/blong-gogo — Order schema tables by realm then by the realm's own numbers
+- `T-1027` · core/blong-gogo — Verify the ordering changes with the blong-gogo tests and lint
 
 <!-- /memory:index -->
 
@@ -2211,6 +2218,122 @@ host acts as.
 
 IAgentEngineAccount carries githubLogin and peakHours; engineCheck answers both and
 engine.account.check's route type passes them through.
+
+### T-1021 — Record each adapter's handler-group config in load order
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`_attachHandlers` (core/blong-gogo/src/Registry.ts) already merges each group's `local.config` into
+the adapter's `target.config` in the `adapter` branch. Add a
+`#configContributions: Map<object, Map<string, object>>` keyed by the adapter, then by the group id
+(`name`, e.g. `sport.db`), inserted in attach order — `Map.set` on an existing key keeps its
+position, so a re-attach does not move it. Expose it as `configContributions(port)` and declare it
+optional on `IRegistry` (core/blong/types.ts) so implementations stay valid. Do not change the
+merge: `schema.tables` stays one flat map for CRUD and dropdown lookups.
+
+- verify: `blong-dev lint --files src/Registry.ts ../blong/types.ts` from core/blong-gogo
+
+Registry records each adapter group's config in #configContributions and answers
+configContributions(port); IRegistry declares it optional.
+
+### T-1023 — Warn when a foreign key crosses into a realm listed later
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`ready()` resolves the ordered entries once — `resolveTableSpec` already returns the definition the
+table pass needs — and `misorderedForeignKeys(resolved)` reduces every
+`definition.constraints.foreign` value to its target table (a string `subject.object.column` or
+`{references}`), looks it up among the resolved entries, and returns
+`{table, realm, target, targetRealm}` when both are claimed, the realms differ and the target's rank
+is greater. In `ready()` log one `warn` per record in the style of `logKnexConnectionEvent`, naming
+both realms and the fix ("list `<targetRealm>` before `<realm>` in the suite's children"); never
+fail the sync and never report a same-realm target.
+
+- verify: covered by `tableOrder.test.ts` in the next task;
+  `blong-dev lint --files src/adapter/schema/knex/tableOrder.ts src/adapter/server/knex.ts`
+
+misorderedForeignKeys reports a target in a later realm and ready() logs one warn per pair without
+failing the sync.
+
+### T-1024 — Prove tables are ordered realm-major and stable inside a realm
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+Add `core/blong-gogo/src/adapter/schema/knex/tableOrder.test.ts` (tap). Cases: two realms both
+numbered 360/370 stay realm-major; a repeated number inside a realm keeps declaration order; a table
+no contribution claims follows every realm in its own `order`; a key declared by two realms is
+attributed to the later one; contribution order, not the merged map's insertion order, decides the
+rank.
+
+- verify: `blong-dev test "src/adapter/schema/knex/tableOrder.test.ts"` from core/blong-gogo
+
+tableOrder.test.ts pins realm-major ordering, repeated numbers, unclaimed keys and contribution
+order.
+
+### T-1025 — Prove the contribution map keeps load order and ignores non-adapters
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+Add `core/blong-gogo/src/registry.configContributions.test.ts`, building the `Registry` with the
+stub components `registry.lib.test.ts` uses. Register two `.db` methods that set `local.config`,
+call `_attachHandlers({config: {}}, [/\.db$/], true)` and assert the map's keys are in registration
+order; assert a non-adapter attach records nothing; assert re-attaching the same group keeps its
+position.
+
+- verify: `blong-dev test "src/registry.configContributions.test.ts"` from core/blong-gogo
+
+registry.configContributions.test.ts pins attach order, non-adapter silence and re-attach stability.
+
+### T-1026 — Prove a misordered cross-realm foreign key is reported
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+Add to `tableOrder.test.ts`: a target in a later realm is reported with both realms; an earlier
+target, a same-realm target whose local order is later, and a target no realm claims are all silent.
+
+- verify: `blong-dev test "src/adapter/schema/knex/tableOrder.test.ts"` from core/blong-gogo
+
+tableOrder.test.ts covers later-realm reporting and the silent earlier, same-realm and unclaimed
+cases.
+
+### T-1022 — Order schema tables by realm then by the realm's own numbers
+
+> _2026-12-12 · core/blong-gogo · done_
+
+New `core/blong-gogo/src/adapter/schema/knex/tableOrder.ts` exporting
+`orderSchemaTables(tables, contributions)` and `IOrderedSchemaTable`. Walk the contributions in
+order and read each `config.schema.tables`; the first appearance of a realm (the group id up to its
+first dot) fixes its rank, and a key declared twice belongs to the later contribution. Sort by rank,
+then `order` (number or `ISchemaTable.order`, default 0), then the key's position in the merged map;
+unclaimed keys rank last and keep today's sort. Replace the inline sort in `ready()`
+(core/blong-gogo/src/adapter/server/knex.ts) with the helper; resolve each entry with
+`resolveTableSpec` once into a `resolved` list, and let `tableDefs`, the constraint pass, the
+warning and both progress totals read that list in order. Log the ordered names once at `debug` so a
+dev run can show the sequence. Update the `order` and `schema.tables` JSDoc in
+`src/adapter/schema/knex/types.ts` to say the number is local to the realm and the realm's position
+in the suite's children decides between realms, citing the decision id this plan creates.
+
+- verify: `blong-dev lint --files` on `tableOrder.ts`, `server/knex.ts` and `schema/knex/types.ts`
+
+### T-1027 — Verify the ordering changes with the blong-gogo tests and lint
+
+> _2026-12-12 · core/blong-gogo · done_
+
+Run the two new test files and lint every file the group touched, from core/blong-gogo. This is the
+group's definition of done; it proves the seam, the ordering and the warning together.
+
+- verify: `blong-dev test` on `tableOrder.test.ts` and `registry.configContributions.test.ts`
+- verify: `blong-dev lint --files` on the touched gogo files and `../blong/types.ts`
 
 ## Retired
 

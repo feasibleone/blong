@@ -62,6 +62,12 @@ import {
     schemaTableSyncImpl,
 } from '../schema/knex/schemaTable.ts';
 import {
+    misorderedForeignKeys,
+    orderSchemaTables,
+    type IResolvedSchemaTable,
+    type SchemaTableConfig,
+} from '../schema/knex/tableOrder.ts';
+import {
     type IAclTableSpec,
     type IConfig,
     type IEdgeBinding,
@@ -428,16 +434,43 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
             const self = this as unknown as Record<string, unknown>;
 
             if (schema?.sync && knex && connecting) {
-                // Sort tables by ascending `order` so FK dependencies are respected.
-                const tables = Object.entries(schema.tables ?? {}).sort(([, a], [, b]) => {
-                    const orderOf = (spec: number | ISchemaTable | TObject): number =>
-                        typeof spec === 'number'
-                            ? spec
-                            : typeof spec === 'object' && spec !== null
-                              ? ((spec as ISchemaTable).order ?? 0)
-                              : 0;
-                    return orderOf(a) - orderOf(b);
-                });
+                // Order by the declaring realm's position in the adapter's attach order and then
+                // by the realm's own numbers, so a number never mentions another realm
+                // (`@@D-1176` `@@D-1177`). Resolve each declaration once: the table pass, the
+                // constraint pass and the cross-realm check all read this list.
+                const ordered = orderSchemaTables(
+                    schema.tables as Record<string, SchemaTableConfig> | undefined,
+                    this.registry?.configContributions?.(this as unknown as object),
+                );
+                const resolved: IResolvedSchemaTable[] = [];
+                for (const entry of ordered) {
+                    const [subject, object] = entry.table.split('.');
+                    const {definition} = resolveTableSpec(
+                        objectSchema,
+                        entry.config,
+                        subject,
+                        object,
+                    );
+                    if (!definition) continue;
+                    resolved.push({
+                        table: entry.table,
+                        tableName: entry.table.replaceAll('.', '_'),
+                        realm: entry.realm,
+                        realmRank: entry.realmRank,
+                        definition,
+                    });
+                }
+                this.log?.debug?.(
+                    {tables: resolved.map(entry => entry.tableName)},
+                    'schema sync table order',
+                );
+                for (const {table, realm, target, targetRealm} of misorderedForeignKeys(resolved)) {
+                    this.log?.warn?.(
+                        {table, realm, target, targetRealm},
+                        `foreign key ${table} -> ${target} names a realm listed later; list ` +
+                            `'${targetRealm}' before '${realm}' in the suite's children`,
+                    );
+                }
                 const dropColumns = schema.dropColumns ?? false;
                 const tableDefs: Array<{tableName: string; definition: TObject}> = [];
                 let syncedTables = 0;
@@ -445,25 +478,16 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     this.log,
                     'schema table sync',
                     (async () => {
-                        for (const [tableName, tableConfig] of tables) {
-                            const [subject, object] = tableName.split('.');
-                            const {definition} = resolveTableSpec(
-                                objectSchema,
-                                tableConfig,
-                                subject,
-                                object,
-                            );
-                            if (!definition) continue;
-                            const sqlName = tableName.replaceAll('.', '_');
-                            await schemaTableSyncImpl(knex, sqlName, definition, {
+                        for (const {tableName, definition} of resolved) {
+                            await schemaTableSyncImpl(knex, tableName, definition, {
                                 dropColumns,
                             });
-                            tableDefs.push({tableName: sqlName, definition});
+                            tableDefs.push({tableName, definition});
                             syncedTables += 1;
                         }
                     })(),
                     {
-                        getProgress: () => ({done: syncedTables, total: tables.length}),
+                        getProgress: () => ({done: syncedTables, total: resolved.length}),
                     },
                 );
 

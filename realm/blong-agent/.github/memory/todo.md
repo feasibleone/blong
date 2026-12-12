@@ -33,7 +33,7 @@ open (19)
 - `T-979` · realm/blong-agent — Give the agent tables the prefixed pair beside their legacy
   timestamps
 
-done (95)
+done (96)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -150,6 +150,7 @@ done (95)
 - `T-958` · realm/blong-agent — the deployment prompts should point at the skill, not restate it
 - `T-960` · realm/blong-agent — the plan prompt's ticketUrl is the mirror's address, not the
   ticket's
+- `T-1033` · realm/blong-agent — Renumber the agent tables into the bands
 
 <!-- /memory:index -->
 
@@ -2064,3 +2065,18 @@ from the session or from the claim the realm already made.
 Decided the other way from the entry's own preference: the prompt now names {ticketId} and no URL at
 all (@@D-1143), so no portal base has to be configured and a ticket with no mirror reads correctly.
 The rc's issue and plan prompts were rewritten and cite the decision.
+
+### T-1033 — Renumber the agent tables into the bands
+
+> _2026-12-12 · realm/blong-agent · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `persona` 350 and `session` 350 (no foreign key); `checkpoint`, `answer`, `event`
+and `sessionMetric` 360 (one each, to `agent.session`, and unrelated to each other). Replace the
+"above every framework table" header with the band rule.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-agent/meta/db/db.ts` shows only 350 and
+  360; `blong-dev lint --files meta/db/db.ts` from realm/blong-agent
+
+persona/session 350, checkpoint/answer/event/sessionMetric 360 above agent.session.

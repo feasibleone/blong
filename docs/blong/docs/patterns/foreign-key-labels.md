@@ -47,7 +47,7 @@ The adapter resolves the label from what the target table already declares, in t
 
 ```typescript
 // realm/blong-sport/meta/db/db.ts — the target names its own display column
-'sport.sport': {order: 410, resource: {nameColumn: 'sportName'}},
+'sport.sport': {order: 360, resource: {nameColumn: 'sportName'}},
 ```
 
 A target that is neither resource-backed nor labelled contributes nothing: `sport_competition`'s

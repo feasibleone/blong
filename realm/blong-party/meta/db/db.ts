@@ -7,6 +7,10 @@ export default handler(() => ({
             // `upgrade` or `release` process must not dispatch the test seeds — their handler
             // groups are not loaded there, and the generic merge read an undefined object.
             tables: {
+                // The numbers are local to this realm: every table carries exactly one foreign key
+                // (its id points at `core.resource`) and none relates to another, so all seven share
+                // 360. The suite's children decide the order between realms (`@@D-1181`).
+                //
                 // Party tables are resource-backed with a REAL display-name column
                 // (`resource: {nameColumn}`), not the virtual `${object}Name`:
                 // `core_resource.resourceName` mirrors that column — which is what
@@ -21,7 +25,7 @@ export default handler(() => ({
                 // than a surname. `personName` is filled by the form and the
                 // seeds. `@@D-602`
                 'party.person': {
-                    order: 300,
+                    order: 360,
                     resource: {nameColumn: 'personName'},
                     edges: [
                         {
@@ -43,7 +47,7 @@ export default handler(() => ({
                     },
                 },
                 'party.organization': {
-                    order: 301,
+                    order: 360,
                     resource: {nameColumn: 'legalName'},
                     // An organization is scoped at *itself*: the hierarchy points
                     // the other way (`unit --belongsTo--> organization`), so the
@@ -52,7 +56,7 @@ export default handler(() => ({
                     acl: {mode: 'scoped', selfScope: true},
                 },
                 'party.unit': {
-                    order: 302,
+                    order: 360,
                     resource: {nameColumn: 'unitName'},
                     edges: [
                         {
@@ -81,9 +85,9 @@ export default handler(() => ({
                         addScope: {predicate: 'belongsTo'},
                     },
                 },
-                'party.contact': 303,
-                'party.address': 304,
-                'party.identifier': 305,
+                'party.contact': 360,
+                'party.address': 360,
+                'party.identifier': 360,
                 // The explicit-mode table of the ACL matrix.  `mode: 'explicit'`
                 // means a rule is the only way in: no `hasScope` grant is
                 // consulted, so the fixture can show — side by side — a record
@@ -92,7 +96,7 @@ export default handler(() => ({
                 // `belongsTo` edge is still declared: the models manage it as a
                 // pivot, and the fixture asserts the ownership.
                 'party.consent': {
-                    order: 306,
+                    order: 360,
                     resource: {nameColumn: 'consentName'},
                     edges: [
                         {

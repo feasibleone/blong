@@ -16,12 +16,16 @@ export default handler(() => ({
                 //     `${object}Name` (`resource: true`).
                 // `access.user` / `access.capability` keep their custom handlers
                 // (credentials, session cleanup, and the CRUD-action pivot).
-                'access.user': 200,
-                'access.credential': 201,
-                'access.action': {order: 202, resource: true},
-                'access.capability': {order: 203, resource: true},
+                // The numbers are local to this realm: 360 is one foreign key (to
+                // `core.resource`) and the tables that carry one do not relate, so they share it;
+                // 370 is more than one. The suite's children decide the order between realms
+                // (`@@D-1181`).
+                'access.user': 360,
+                'access.credential': 360,
+                'access.action': {order: 360, resource: true},
+                'access.capability': {order: 360, resource: true},
                 'access.role': {
-                    order: 204,
+                    order: 360,
                     resource: true,
                     edges: [
                         {
@@ -39,15 +43,15 @@ export default handler(() => ({
                         },
                     ],
                 },
-                'access.access': {order: 205, resource: true},
-                'access.policy': {order: 206, resource: true},
-                'access.flow': {order: 207, resource: true},
-                'access.session': 208,
-                'access.audit': 209,
+                'access.access': {order: 360, resource: true},
+                'access.policy': {order: 360, resource: true},
+                'access.flow': {order: 360, resource: true},
+                'access.session': 370,
+                'access.audit': 350,
                 // Record-level ACL rules (explicit allow/deny per principal,
                 // action and target).  Not resource-backed: a rule is identified
                 // by its ULID and displayed through read-time name joins.
-                'access.acl': 210,
+                'access.acl': 370,
             },
             procedurePaths: [_schemaDir],
             accessPathRefresh: true,

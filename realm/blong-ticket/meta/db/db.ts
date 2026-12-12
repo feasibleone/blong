@@ -3,10 +3,11 @@ import {handler} from '@feasibleone/blong';
 /**
  * meta/db/db.ts — `ticket` schema/seed configuration.
  *
- * Declares the eight tables in creation order: the four lookups first (`type`, `workflow`, `mirror`,
- * `sprint`), then `ticket`, then the rows that point at it (`tag`, `assignee`, `event`). The numbers
- * are above every framework table (`core.*` is order 1), because `ticket.ticket` carries foreign
- * keys into `core.resource` and the referenced table has to exist first (`@@T-858`).
+ * Declares the eight tables in dependency order: the four lookups first (`type`, `workflow`,
+ * `mirror`, `sprint`), then `ticket`, then the rows that point at it (`tag`, `assignee`, `event`).
+ * The numbers are local to this realm and follow the bands (`@@D-1181`): the lookups have no
+ * foreign key (350), `ticket` has five (370), and the rows that point at `ticket` take 371 — above
+ * the target, because the dependency overrides the band (`@@D-1182`).
  *
  * No `dbTest` flag: whether `meta/dbTest/*.yaml` is dispatched is the shared `srv.db` adapter's
  * decision, whose `dev` and `ci` activations turn it on and whose `upgrade` and `release`
@@ -21,14 +22,14 @@ export default handler(() => ({
     config: {
         schema: {
             tables: {
-                'ticket.type': 410,
-                'ticket.workflow': 411,
-                'ticket.mirror': 412,
-                'ticket.sprint': 413,
-                'ticket.ticket': 414,
-                'ticket.tag': 415,
-                'ticket.assignee': 416,
-                'ticket.event': 417,
+                'ticket.type': 350,
+                'ticket.workflow': 350,
+                'ticket.mirror': 350,
+                'ticket.sprint': 350,
+                'ticket.ticket': 370,
+                'ticket.tag': 371,
+                'ticket.assignee': 371,
+                'ticket.event': 371,
             },
         },
     },

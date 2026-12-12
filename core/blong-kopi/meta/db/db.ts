@@ -3,7 +3,13 @@ import {handler} from '@feasibleone/blong';
 /**
  * meta/db/db.ts — `$subject` schema/seed configuration.
  *
- * Declares the two tables (`$subject.$object`, `$subject.line`). No `dbTest` flag: whether
+ * Declares the two tables (`$subject.$object`, `$subject.line`). The numbers are local to this
+ * realm and follow the bands: `350`–`359` for a table with no foreign key, `360`–`369` for one,
+ * `370`–`379` for more. A number may repeat between tables that do not relate, and a table is
+ * numbered above every target it points at. The suite's `children` decide the order between realms,
+ * so list the new realm after the realms its foreign keys name.
+ *
+ * No `dbTest` flag: whether
  * `meta/dbTest/*.yaml` is dispatched is the shared `srv.db` adapter's decision, whose `dev` and
  * `ci` activations turn it on and whose `upgrade` and `release` activations leave it off. A realm
  * that pins the flag here re-enables the test seeds in *every* intent — `upgrade` included, where
@@ -24,8 +30,8 @@ export default handler(() => ({
     config: {
         schema: {
             tables: {
-                '$subject.$object': 1,
-                '$subject.line': 2,
+                '$subject.$object': 350,
+                '$subject.line': 360,
             },
         },
     },

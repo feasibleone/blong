@@ -53,12 +53,12 @@ program: `default`, `prod`, `microservice` and `ci` declare no `schema` block, w
 `upgrade` do — so a production pod binds without running DDL and a development run reconciles on
 every startup. Ordered within one `ready()` hook:
 
-| Concern               | Enabled by            | Notes                                          |
-| --------------------- | --------------------- | ---------------------------------------------- |
-| **Schema sync** (DDL) | `schema.sync: true`   | Tables (by `order`) → constraints → procedures |
-| **Seed data**         | `schema.seed: true`   | Runs after sync                                |
-| **Test seed data**    | `schema.dbTest: true` | Runs after sync+seed (`dev`)                   |
-| **Handler binding**   | Every startup         | Always, whether or not `sync` is on            |
+| Concern               | Enabled by            | Notes                                                           |
+| --------------------- | --------------------- | --------------------------------------------------------------- |
+| **Schema sync** (DDL) | `schema.sync: true`   | Tables (by realm then local `order`) → constraints → procedures |
+| **Seed data**         | `schema.seed: true`   | Runs after sync                                                 |
+| **Test seed data**    | `schema.dbTest: true` | Runs after sync+seed (`dev`)                                    |
+| **Handler binding**   | Every startup         | Always, whether or not `sync` is on                             |
 
 ## Folder Structure
 
@@ -359,8 +359,13 @@ export default schema(async ({lib: {type}}) => ({
 ## Step 2: Declare Tables (`meta/db/db.ts`)
 
 Create a `handler()` that exports a `config.schema.tables` map. Each key is a `{schema}.{table}`
-name, and the value is its **creation order** — a number that determines the sequence in which
-tables are created (lowest first), respecting foreign-key dependencies.
+name, and the value is its **creation order within the realm** — a number that says the table's
+dependency shape. It is local: `350`–`359` for no foreign key, `360`–`369` for one, `370`–`379` for
+more, and a number may repeat between tables that do not relate. A table is still created after
+every target of its foreign keys, so a dependency overrides the band. Between realms the order is
+the suite's `children` order, with the framework realms loaded first; a realm whose foreign key
+names another realm's table must be listed after it, and a later listing is logged as a warning
+rather than silently fixed.
 
 ```typescript
 // realmname/meta/db/db.ts
@@ -375,9 +380,9 @@ export default handler(() => ({
         schema: {
             tables: {
                 // Format: '{schema}.{tableName}': order
-                // Tables with lower order numbers are created first.
-                'realmname.category': 1, // Created first (no FK dependencies)
-                'realmname.item': 2, // Created second (may FK to category)
+                // The number is local to this realm and follows the bands.
+                'realmname.category': 350, // No foreign key
+                'realmname.item': 360, // One foreign key, to realmname.category
 
                 // If your table name contains dots, they become underscores in SQL:
                 // e.g. 'core.resource' → SQL table name `core_resource`
@@ -409,7 +414,7 @@ Instead of a plain number, use `ISchemaTable` for more options:
 tables: {
     'realmname.item': {
         definition: schema.realmname.item,  // Explicit TypeBox reference
-        order: 2,                          // Creation order
+        order: 360,                        // Local order; one foreign key
         dropColumns: true,                  // Allow dropping removed schema columns
     },
 },
@@ -775,9 +780,9 @@ order:
 
 ```text
 1. Connect to database (Knex pool established)
-2. For each realm (sorted by package dependency order):
+2. For each realm (framework realms first, then the suite's children):
    a. Create/alter tables (pass 1)         ← schemaTableSyncImpl
-      - Tables created in ascending `order`
+      - Tables ordered by realm rank, then ascending local `order`
       - New columns added to existing tables
       - Columns dropped only if `dropColumns: true`
    b. Apply constraints (pass 2)           ← schemaTableConstraintSyncImpl
@@ -908,7 +913,8 @@ over these helpers.
 ### Adding a new table to an existing realm
 
 1. Add the TypeBox definition to `meta/type/schema.ts`
-2. Add the table entry to `meta/db/db.ts` with an appropriate order number
+2. Add the table entry to `meta/db/db.ts` with the band its foreign keys name (350 no key,
+   360 one, 370 more), above any target it points at
 3. Create seed YAML in `meta/db/` (if production data needed)
 4. Create test seed YAML in `meta/dbTest/` (if test data needed)
 5. Add any stored procedures in `meta/db/schema/`
@@ -922,8 +928,11 @@ over these helpers.
 ### Referencing another realm's table
 
 When your table has a foreign key to another realm's table (e.g., to `core.resource`), you just
-declare the FK in your constraint. The target table must exist in the same database. Since `core` is
-a dependency of most realms, its tables are created first.
+declare the FK in your constraint and take a number above the target's band — a dependency overrides
+the band. The target table must exist in the same database, which it does when the target's realm
+loads first: the framework realms (`core`, `access`, ...) always do, while a suite realm must list
+its target before itself (for example `party` before `sport`). A suite that lists them the other way
+logs a warning naming the table and both realms, and still syncs.
 
 ```typescript
 // realmname/meta/type/schema.ts

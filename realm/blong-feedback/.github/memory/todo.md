@@ -11,7 +11,7 @@ open (2)
 - `T-474` · realm/blong-feedback — Add a Storybook story for the review page
 - `T-486` · realm/blong-feedback — Purge a feedback session from the Playwright run
 
-done (11)
+done (12)
 
 - `T-454` · realm/blong-feedback — Scaffold the feedback realm and register the package
 - `T-455` · realm/blong-feedback — Write the feedback session, item and shot schema
@@ -24,6 +24,7 @@ done (11)
 - `T-477` · realm/blong-feedback — Test the feedback flow with tap
 - `T-479` · realm/blong-feedback — Silence the expected errors and keep the database clean
 - `T-473` · realm/blong-feedback — Build the admin review page
+- `T-1035` · realm/blong-feedback — Renumber the feedback tables into the bands
 
 <!-- /memory:index -->
 
@@ -215,3 +216,18 @@ component/feedbackReview.ts as feedback.review with permission feedback.session.
 from component/feedback.portal.ts. Two readers were added to make it possible: feedback.session.list
 (newest first with item counts) and feedback.session.items (session plus items with ULID ids and
 parsed anchors). Realm type-check and lint clean; the tap flow still passes.
+
+### T-1035 — Renumber the feedback tables into the bands
+
+> _2026-12-12 · realm/blong-feedback · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `session` 370 (three foreign keys); `item` 371 and `shot` 371 (one each, and both
+point at `feedback.session`, so the dependency overrides the band). Replace the "above every
+framework table" header with the band rule.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-feedback/meta/db/db.ts` shows only 370 and
+  371; `blong-dev lint --files meta/db/db.ts` from realm/blong-feedback
+
+feedback.session 370, item and shot 371 above it.

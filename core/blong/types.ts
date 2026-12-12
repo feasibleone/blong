@@ -747,6 +747,14 @@ export interface IRegistry {
      */
     describe?: () => IRegistryDescription;
     /**
+     * The config each group contributed to an adapter, keyed by group id in attach order.
+     *
+     * Optional so existing implementations stay valid; the schema sync falls back to the merged
+     * declaration order when it is absent. The group id carries the realm (`<realm>.<group>`), which
+     * is what lets a table be attributed without parsing its key (`@@D-1177`).
+     */
+    configContributions?: (port: object) => Map<string, object> | undefined;
+    /**
      * Hand the realms' own config over by reference, once every realm has been recorded.
      *
      * By reference rather than by value, and published rather than merged into the config: the root's

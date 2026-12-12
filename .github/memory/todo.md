@@ -99,7 +99,7 @@ open (90)
 - `T-1010` · docs — Document placement and the conformance audit in the handler and layer pages
 - `T-1012` · skills — Teach the primitive skills to run the audit and read the discovery summary
 
-done (65)
+done (71)
 
 - `T-188` · ci — The Storybook leg produces no .ci-report slice
 - `T-352` · ci — Publish a package's non-tap leg failure in the bundle
@@ -167,6 +167,12 @@ done (65)
 - `T-924` · docs — Document the status vocabulary, the claim lease and the board's lanes
 - `T-925` · skills — Teach the blong-plan skill the two ways a ticket starts
 - `T-926` · skills — Document the agent's side of the same flow
+- `T-1038` · cross-cutting — Audit every renumbered realm against its own foreign keys
+- `T-1042` · skills — Explain the bands and the children-order rule in the blong-schema skill
+- `T-1043` · skills — Replace the global-order guidance in the blong-core skill
+- `T-1040` · docs — Document the ownership rule and the bands on the schema-sync pattern page
+- `T-1041` · docs — Update the ACL and foreign-key-label examples to banded orders
+- `T-1045` · docs — Lint the changed documentation and skills
 
 <!-- /memory:index -->
 
@@ -2691,6 +2697,91 @@ the sessions card, so an agent session changing that realm knows what the worker
 
 blong-agent gains 'Assigning a ticket to a host' (busy/peak, the queued tag, the start template, the
 sessions card) and the peak account is named in Running it.
+
+### T-1038 — Audit every renumbered realm against its own foreign keys
+
+> _2026-12-12 · cross-cutting · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+The band is a default and a promotion is a judgement, so read the renumbering back against the
+schema: for each realm above, list its `constraints.foreign` targets in `meta/type/schema.ts` and
+confirm every same-realm target's number is lower than its source's. Only the sport suite is
+exercised end to end, and a wrong number fails the constraint pass rather than the unit tests, so
+this read is what covers the other nine realms.
+
+- verify: for each realm, `grep -n "foreign" -A4 meta/type/schema.ts` cross-checked with
+  `grep -nE "': [0-9]+|order: [0-9]+" meta/db/db.ts`; no same-realm target at or above its source
+
+Every same-realm target lower than its source: core, access, sport, ticket, agent, feedback, gateway
+checked; party/chat/marine have no same-realm foreign key.
+
+### T-1042 — Explain the bands and the children-order rule in the blong-schema skill
+
+> _2026-12-12 · skills · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`.github/skills/blong-schema/SKILL.md`: the "Step 2" creation-order paragraph, the example at line
+~378 and the "Referencing another realm's table" note. State that numbers are local and banded, that
+a number repeats between unrelated tables, that the suite's children decide between realms, that
+framework realms load first, and that a realm referencing another must be listed after it; a later
+listing is warned about, not silently fixed.
+
+- verify: `blong-dev lint --files .github/skills/blong-schema/SKILL.md`
+
+blong-schema Step 2, override example, lifecycle order and the cross-realm note state the bands, the
+children order and the warning.
+
+### T-1043 — Replace the global-order guidance in the blong-core skill
+
+> _2026-12-12 · skills · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`.github/skills/blong-core/SKILL.md` lines 213-214, the recipe table row at 637 and the pitfall
+at 652. Replace "order > core's" and the `core.*` = 1 / party 300+ / access 200+ sentence with the
+banded rule; the only ordering advice left is "take the band your foreign keys name (350 no key, 360
+one, 370 more) and list the realm after the realms its foreign keys name".
+
+- verify: `blong-dev lint --files .github/skills/blong-core/SKILL.md`
+
+blong-core guidance now takes the band its foreign keys name and lists the realm after its target
+realms; no global 200/300 band remains.
+
+### T-1040 — Document the ownership rule and the bands on the schema-sync pattern page
+
+> _2026-12-12 · docs · done_
+
+`docs/blong/docs/patterns/schema-sync.md`: the `order` example and the field table say the number is
+local to the realm and follows the bands (`350`–`359` no foreign key, `360`–`369` one, `370`–`379`
+more), repeating between unrelated tables; add an "Order across realms" subsection with the rank
+rule, the framework-realms-first note and the warning. `docs/blong/docs/concepts/schema-sync.md`
+gets one sentence pointing at it.
+
+- verify: `blong-dev lint --files` on the two schema-sync pages
+
+### T-1041 — Update the ACL and foreign-key-label examples to banded orders
+
+> _2026-12-12 · docs · done_
+
+`docs/blong/docs/patterns/foreign-key-labels.md` (`order: 410` → `360`, `sport.sport` carries one
+foreign key), `docs/blong/docs/concepts/acl.md` (300/301/302/306 → 360 each — the party tables all
+carry one foreign key and repeat the number) and `docs/blong/docs/patterns/acl.md` (the party
+example). The numbers are illustrative; the point is that they state the table's dependency shape,
+never mention another realm, and may repeat between unrelated tables.
+
+- verify: `blong-dev lint --files` on the three ACL and foreign-key pages
+
+### T-1045 — Lint the changed documentation and skills
+
+> _2026-12-12 · docs · done_
+
+Markdown is the only gate for these pages (`blong-dev lint` runs cspell, eslint, tsc and
+markdownlint); run it over every file the group changed so a wrapped paragraph or a table that
+drifted is repaired rather than left for CI.
+
+- verify: `blong-dev lint --files` on the seven changed docs and skills
 
 ## Retired
 

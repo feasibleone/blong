@@ -84,6 +84,14 @@ export default class Registry extends Internal implements IRegistry {
             },
         ]
     > = new Map();
+    /**
+     * The per-group config each adapter was given, in attach order (`@@D-1177`).
+     *
+     * Kept beside the merged config rather than inside it: `schema.tables` must stay one flat map
+     * for CRUD and dropdown lookups, while a schema sync needs to know which realm declared a key
+     * and in which order the realms loaded (`@@D-1176`).
+     */
+    #configContributions: Map<object, Map<string, object>> = new Map();
     #validations: Record<string, GatewaySchema> = {};
 
     #resolution: IResolution;
@@ -362,7 +370,15 @@ export default class Registry extends Internal implements IRegistry {
                     else this.#portAttachments.set(name, [info]);
                     target.importedMap!.set(name, local);
                     if (adapter) {
-                        if (local.config) merge(target.config, local.config);
+                        if (local.config) {
+                            merge(target.config, local.config);
+                            const contributions =
+                                this.#configContributions.get(port) ?? new Map<string, object>();
+                            // `Map.set` keeps an existing key's position, so a re-attach of a
+                            // group does not move the realm it belongs to (`@@D-1176`).
+                            contributions.set(name, local.config);
+                            this.#configContributions.set(port, contributions);
+                        }
                         if (local.namespace)
                             target.config.namespace = target.config.namespace
                                 ? ([] as string[]).concat(target.config.namespace, local.namespace)
@@ -527,6 +543,16 @@ export default class Registry extends Internal implements IRegistry {
 
     public async test(framework: unknown): Promise<void> {
         return await this.#watch.test(framework);
+    }
+
+    /**
+     * The config each group contributed to this adapter, keyed by group id in attach order.
+     *
+     * A schema sync reads `schema.tables` from each contribution to rank a realm by where it
+     * attached and to attribute a table key to the realm that declared it (`@@D-1177`).
+     */
+    public configContributions(port: object): Map<string, object> | undefined {
+        return this.#configContributions.get(port);
     }
 
     /**
