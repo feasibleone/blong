@@ -181,3 +181,37 @@ test('a release moves the state and touches nothing else', async t => {
     assert.equal(released.stateId, 'review');
     t.diagnostic('release mapped');
 });
+
+test('a ticket release takes the host tag off with the state', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            calls.push({method: args[0]!, payload: JSON.parse(args[1]!)});
+            if (args[0] === 'ticket.ticket.get')
+                return {
+                    ticket: {ticketId: 'T1'},
+                    tag: [{tagName: 'plan'}, {tagName: 'plan-host:nuc'}, {tagName: 'plan-claimed'}],
+                    assignee: [
+                        {externalAssigneeId: 'nuc-bot'},
+                        {externalAssigneeId: 'someone-else'},
+                    ],
+                };
+            return {ticket: {ticketId: 'T1', stateId: 'review'}};
+        },
+    });
+    await api.ticketRelease({ticketId: 'T1', stateId: 'review', login: 'nuc-bot'});
+    // `ticketState` alone left `plan-host:nuc` on the ticket, and the mirror put the label back on
+    // the issue after every push — a released plan that still named a host.
+    assert.deepEqual(
+        calls[1]?.payload,
+        {
+            ticketId: 'T1',
+            patch: {stateId: 'review'},
+            tag: [{tagName: 'plan'}],
+            assignee: [{externalAssigneeId: 'someone-else'}],
+        },
+        'the claim tags come off, a person tag and a person assignment stay',
+    );
+    t.diagnostic('release drops the claim');
+});

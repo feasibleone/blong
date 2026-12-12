@@ -209,6 +209,24 @@ export interface IAgentStepRequest {
      */
     allowShell?: boolean;
     toolDispatch?: IAgentToolDispatch;
+    /**
+     * The engine's own session to continue, when the caller kept one.
+     *
+     * A harness that owns its loop keeps a transcript under this key, and a step asked of it is one
+     * turn of that transcript. It is not `sessionKey`: that names the realm's dialogue, and a
+     * scripted kind keys its script by it — handing a realm session id to a harness asks it to
+     * resume a session it never created.
+     */
+    resumeKey?: string;
+    /**
+     * The chat channel the turn answers in, for a kind that owns its loop.
+     *
+     * A harness runs its own tools, so the channel reaches them the way a native run's do — the
+     * values exported into the session and a context server in the workspace (`@@D-1160`). Without
+     * it a step-mode plan channel started a *second* Slack channel, because `plan init` could not
+     * see the one it was answering in.
+     */
+    channel?: IAgentChannelContext;
     /** Where what the turn reports goes, when the realm wants to watch it (`@@D-994`). */
     eventDispatch?: IAgentEventDispatch;
 }
@@ -218,6 +236,13 @@ export interface IAgentStepResult {
     text?: string;
     toolCalls: IAgentToolCall[];
     finishReason?: string;
+    /**
+     * The engine session this turn ran in, so the caller can continue it.
+     *
+     * A harness that owns its loop answers one turn of a transcript it keeps, and the key it names is
+     * the only way to come back to that transcript. Absent from a kind that keeps nothing.
+     */
+    sessionKey?: string;
 }
 
 /** What a `native` engine is asked for: a prompt and the tools it may use on its own. */

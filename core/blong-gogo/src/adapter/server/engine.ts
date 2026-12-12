@@ -69,6 +69,37 @@ const loadKind = async (name: string): Promise<Record<string, unknown>> =>
     (await import(`../../agent/agent${name}.ts`)) as Record<string, unknown>;
 
 /**
+ * The native request a step asks for: one prompt, and everything the harness needs to answer it.
+ *
+ * Three things are easy to lose here and each of them was: the dialogue name a harness never
+ * created, the engine session it *should* resume, and the dispatch its own tools call back
+ * through. A turn asked without the last two is a turn in a cold conversation whose `askHuman`
+ * answers "this session has no tool dispatch to reach the realm" — which is exactly what a deployed
+ * plan channel reported.
+ */
+export const nativeStepRequest = (request: IAgentStepRequest): IAgentSessionRequest => {
+    const lastUser = [...request.history].reverse().find(message => message.role === 'user') as
+        | {text?: string}
+        | undefined;
+    return {
+        account: request.account,
+        prompt: lastUser?.text ?? '',
+        tools: request.tools,
+        instructions: request.instructions,
+        allowShell: request.allowShell,
+        ...(request.toolDispatch && {toolDispatch: request.toolDispatch}),
+        // The harness's transcript, not the realm's dialogue: continued turns are one conversation
+        // only if the engine is told which one.
+        ...(request.resumeKey && {sessionKey: request.resumeKey}),
+        // The channel its own tools read: without it a plan command in a step-mode session sees no
+        // channel at all.
+        ...(request.channel && {channel: request.channel}),
+        // The turn's feed is the session's, so the one dispatch the realm named serves both.
+        ...(request.eventDispatch && {eventDispatch: request.eventDispatch}),
+    };
+};
+
+/**
  * A native engine asked for one turn: a session whose prompt is that turn.
  *
  * Shared by every kind that owns its loop, so the two of them cannot answer a step request two
@@ -79,24 +110,14 @@ const nativeAsStep = async (
     request: IAgentStepRequest,
     dispatch: CopilotDispatch,
 ): Promise<IAgentStepResult> => {
-    const lastUser = [...request.history].reverse().find(message => message.role === 'user') as
-        | {text?: string}
-        | undefined;
-    const native = await sessionOf(
-        self,
-        {
-            account: request.account,
-            prompt: lastUser?.text ?? '',
-            tools: request.tools,
-            instructions: request.instructions,
-            allowShell: request.allowShell,
-            toolDispatch: request.toolDispatch,
-            // The turn's feed is the session's, so the one dispatch the realm named serves both.
-            ...(request.eventDispatch && {eventDispatch: request.eventDispatch}),
-        },
-        dispatch,
-    );
-    return {text: native.text, toolCalls: [], finishReason: native.finishReason ?? 'native'};
+    const native = await sessionOf(self, nativeStepRequest(request), dispatch);
+    return {
+        text: native.text,
+        toolCalls: [],
+        finishReason: native.finishReason ?? 'native',
+        // Handed back so the caller can name the same transcript next time.
+        ...(native.sessionKey && {sessionKey: native.sessionKey}),
+    };
 };
 
 const stepOf = async (

@@ -1,6 +1,8 @@
 import t from 'tap';
 
-import {engineDispatchResult} from './engine.ts';
+import type {IAgentStepRequest} from '@feasibleone/blong/types';
+
+import {engineDispatchResult, nativeStepRequest} from './engine.ts';
 
 /**
  * What a kind reads off a dispatch (`@@T-823`).
@@ -37,5 +39,56 @@ t.test('the framework envelope comes off a dispatched answer', async t => {
         'a second element that is not a response meta is not an envelope',
     );
     t.same(engineDispatchResult(undefined), undefined, 'nothing stays nothing');
+    t.end();
+});
+
+/**
+ * The turn a harness is asked for in step mode.
+ *
+ * Three fields decide whether a step-mode conversation survives and whether its questions reach a
+ * person: the transcript to resume, the dispatch its own tools call back through, and the prompt
+ * being the turn's own words. Each was missing in the deployed run — a plan channel lost the
+ * conversation between messages and its `askHuman` answered that no dispatch existed.
+ */
+const stepOf = (extra: Partial<IAgentStepRequest> = {}): IAgentStepRequest => ({
+    account: 'nuc',
+    sessionKey: 'realm-session-id',
+    instructions: 'You are working one ticket.',
+    history: [
+        {role: 'system', text: 'You are working one ticket.'},
+        {role: 'user', text: 'first question'},
+        {role: 'assistant', text: 'an earlier answer'},
+        {role: 'user', text: 'Carry on with the plan'},
+    ],
+    tools: [],
+    ...extra,
+});
+
+t.test('a step asked of a harness carries the transcript and the tool dispatch', async t => {
+    const toolDispatch = {
+        method: 'agent.tool.run',
+        ticketId: 'slack:blong-bot:C0CRGGYGL9M',
+        sessionId: 'realm-session-id',
+    };
+    const request = nativeStepRequest(
+        stepOf({resumeKey: 'engine-session-id', toolDispatch, allowShell: true}),
+    );
+    t.equal(request.prompt, 'Carry on with the plan', 'the turn is the last thing the person said');
+    t.equal(
+        request.sessionKey,
+        'engine-session-id',
+        'the engine session is resumed, not the realm dialogue name',
+    );
+    t.not(request.sessionKey, 'realm-session-id', 'which a harness never created');
+    t.same(request.toolDispatch, toolDispatch, 'and its own tools reach the realm');
+    t.equal(request.allowShell, true, 'the deployment command switch travels too');
+    t.end();
+});
+
+t.test('a step with no engine session starts the conversation', async t => {
+    const request = nativeStepRequest(stepOf());
+    t.equal(request.sessionKey, undefined, 'nothing is resumed');
+    t.equal(request.toolDispatch, undefined, 'and no dispatch is invented');
+    t.equal(request.prompt, 'Carry on with the plan', 'the words are still the turn');
     t.end();
 });

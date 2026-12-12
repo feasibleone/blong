@@ -374,6 +374,50 @@ export default handler(context => {
                     );
                     assert.ok(labels.includes('board lane'), 'and so is the other one');
                 },
+
+                /**
+                 * A push owns the labels it wrote and nothing else.
+                 *
+                 * The plan tool marks a claimed plan with `plan-claimed` beside the host tag, and a
+                 * deploy showed why that label kept disappearing: every push replaced the issue's
+                 * whole label list with the ticket's tags, so a label no tag backed was deleted by
+                 * the next sync and the plan read as unclaimed in every list.
+                 */
+                async function aPushKeepsALabelItDidNotWrite(assert: IAssert) {
+                    await setMirror(true);
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Claimed ${Date.now()}`,
+                                ticketTypeId: 'issue',
+                                stateId: 'todo',
+                                mirrorId: 'github',
+                            },
+                            tag: [{tagName: 'plan'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const issueNumber = Number(created.ticket.externalId);
+                    const issue = fake.issues.find(item => item.number === issueNumber);
+                    // Written by the plan tool, not by this mirror.
+                    issue?.labels.push({name: 'plan-claimed'});
+
+                    // A tag this mirror does own does change, which is what sends a label list at
+                    // all: the union is only exercised by a push that has labels to send.
+                    await ticketTicketEdit(
+                        {ticketId, patch: {stateId: 'inProgress', tagText: 'plan\nboard'}},
+                        $meta,
+                    );
+                    await ticketSyncPush({ticketId}, $meta);
+
+                    const pushed = fake.issues.find(item => item.number === issueNumber);
+                    const labels = (pushed?.labels ?? []).map(label => label.name);
+                    assert.ok(labels.includes('plan-claimed'), 'the claim label survives the push');
+                    assert.ok(labels.includes('plan'), 'beside the tags the ticket does own');
+                    assert.ok(labels.includes('board'), 'including the one that just arrived');
+                    assert.ok(labels.includes('blong:sync'), 'and the marker');
+                },
             ]),
     };
 });

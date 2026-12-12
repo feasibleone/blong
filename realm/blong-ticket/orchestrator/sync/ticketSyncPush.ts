@@ -230,7 +230,30 @@ export default handler(
                         changing.title = desired.ticketTitle;
                     if (!same(desired.ticketDescription, baseline.ticketDescription))
                         changing.body = desired.ticketDescription;
-                    if (!same(desired.labels, baseline.labels)) changing.labels = desired.labels;
+                    if (!same(desired.labels, baseline.labels)) {
+                        // A push owns the labels it wrote last time and nothing else. Everything
+                        // else on the issue — a plan's `plan-claimed`, a person's triage label, a
+                        // bot's — was written by somebody who is not this mirror, and replacing the
+                        // whole list deleted them: a plan claimed by a host read as unclaimed in
+                        // every list by the next sync. The labels this mirror wrote
+                        // before and no longer wants are the ones it removes.
+                        const owned = new Set(baseline.labels ?? []);
+                        const held = (await githubIssueGet(
+                            {owner: payload.owner, repo: payload.repo, issueNumber},
+                            $meta,
+                        )) as {labels?: Array<string | {name?: unknown}>} | undefined;
+                        const present = (held?.labels ?? [])
+                            .map(label =>
+                                typeof label === 'string'
+                                    ? label
+                                    : String((label as {name?: unknown})?.name ?? ''),
+                            )
+                            .filter(Boolean);
+                        changing.labels = [
+                            ...present.filter(label => !owned.has(label)),
+                            ...labels,
+                        ].filter((label, index, all) => all.indexOf(label) === index);
+                    }
                     if (!same(desired.assignees, baseline.assignees))
                         changing.assignees = desired.assignees;
                     const externalState = externalStateOf(stateId);

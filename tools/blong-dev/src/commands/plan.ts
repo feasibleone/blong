@@ -1904,7 +1904,11 @@ async function release(
             await planTicket({
                 server: options.get('server'),
                 target: options.get('target'),
-            }).ticketState({ticketId, stateId: force ? 'inProgress' : 'review'});
+            }).ticketRelease({
+                ticketId,
+                stateId: force ? 'inProgress' : 'review',
+                ...(claim?.by ? {login: claim.by} : {}),
+            });
         } catch (error) {
             fail(ticketFailure(error));
         }

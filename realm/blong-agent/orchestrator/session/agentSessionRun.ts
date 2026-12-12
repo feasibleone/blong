@@ -133,6 +133,12 @@ const withChannelContext = (
         lines.push(
             'This channel carries a plan: `blong-dev plan init` with no argument takes the plan ' +
                 'name from the channel, and reports whether the channel named it.',
+            // What approval does, said without saying what the conversation may not do: the same
+            // channel is later where the owner asks for the plan to be worked, and an instruction
+            // that forbade it here would be an instruction to refuse them.
+            'Approval publishes the plan — `blong-dev plan init` — as a ticket in the backlog; a ' +
+                'host claims it before the work starts, and `blong-dev plan claim` is how a ' +
+                'session that is asked to work the plan records that it is the one working it.',
         );
     return `${instructions}\n\n${lines.join('\n')}`;
 };
@@ -209,6 +215,11 @@ export default handler(
             };
             const account = String(session.engineAccount ?? '');
             const mode = String(session.engineMode ?? 'step');
+            // The engine's own transcript, when a harness answered an earlier turn of this session.
+            // Read once: the loop below writes it when the harness names one.
+            let engineSessionId = session.engineSessionId
+                ? String(session.engineSessionId)
+                : undefined;
             const workspacePath = String(session.workspacePath ?? '');
             const workerId =
                 params.workerId ?? (session.workerId ? String(session.workerId) : undefined);
@@ -662,9 +673,27 @@ export default handler(
                             // The dialogue is the session's own: two sessions of one scripted
                             // account run at once and each starts at its top (`@@F-899`).
                             sessionKey: params.sessionId,
+                            // The engine's own transcript, when a harness answered an earlier turn
+                            // of this session — a step of it is the next turn of the same
+                            // conversation, not a fresh one that knows only the last message.
+                            ...(engineSessionId ? {resumeKey: engineSessionId} : {}),
                             instructions,
                             history,
                             tools,
+                            // A harness runs its own tools, so its `askHuman` and `finish` reach the
+                            // realm the way a native run's do; without this they answer that there
+                            // is no dispatch, which is what a plan channel reported.
+                            toolDispatch: {
+                                method: 'agent.tool.run',
+                                ticketId: workspaceKey,
+                                sessionId: params.sessionId,
+                                channel: params.channel,
+                            },
+                            // The channel the turn answers in: a harness runs its own commands, so
+                            // the values a `blong-dev` command reads have to be exported into it —
+                            // and the context server put in the workspace — or `plan init` there
+                            // creates a channel of its own.
+                            ...(params.channel ? {channel: params.channel} : {}),
                             // A turn's telemetry is the session's: the same feed, one batch at a time.
                             eventDispatch: {
                                 method: 'agent.telemetry.insert',
@@ -674,6 +703,19 @@ export default handler(
                         },
                         $meta,
                     )) as IAgentStepResult;
+                    if (turn.sessionKey && turn.sessionKey !== engineSessionId) {
+                        // Kept on the row so the next turn of this session resumes the same
+                        // transcript — `agentSessionEdit` and not a local variable, because the next
+                        // message is another run.
+                        engineSessionId = turn.sessionKey;
+                        await agentSessionEdit(
+                            {
+                                sessionId: params.sessionId,
+                                patch: {engineSessionId: turn.sessionKey},
+                            },
+                            $meta,
+                        );
+                    }
                     history.push({
                         role: 'assistant',
                         text: turn.text,

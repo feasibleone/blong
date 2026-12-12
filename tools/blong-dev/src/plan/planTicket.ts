@@ -211,6 +211,43 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
             };
         },
 
+        /**
+         * `ticket.ticket.edit` — a release: the state, without the tags that say a host holds it.
+         *
+         * The claim is a tag, so the release is where it comes off; handing over the state alone left
+         * `plan-host:<host>` on a ticket nobody holds, and the mirror put the label back on the issue
+         * on the next push. The tags a person put on the ticket are kept, and only the
+         * account the claim assigned is unassigned.
+         */
+        ticketRelease: async (payload: {
+            ticketId: string;
+            stateId: string;
+            login?: string;
+        }): Promise<IPlanTicket> => {
+            const current = (await ticketCall('ticket.ticket.get', payload, options)) as {
+                tag?: Array<{tagName?: unknown}>;
+                assignee?: Array<Record<string, unknown>>;
+            };
+            const tags = (current?.tag ?? []).map(row => String(row.tagName ?? ''));
+            const kept = tags.filter(
+                tag => tag !== 'plan-claimed' && !tag.startsWith('plan-host:'),
+            );
+            const assignees = (current?.assignee ?? []).filter(
+                row => !payload.login || String(row.externalAssigneeId ?? '') !== payload.login,
+            );
+            const row = await ticket('ticket.ticket.edit', {
+                ticketId: payload.ticketId,
+                patch: {stateId: payload.stateId},
+                tag: kept.map(tagName => ({tagName})),
+                ...(assignees.length > 0 && {assignee: assignees}),
+            });
+            return {
+                ticketId: String(row.ticketId ?? payload.ticketId),
+                ticketUrl: String(row.externalUrl ?? ''),
+                ...(row.stateId !== undefined && {stateId: String(row.stateId)}),
+            };
+        },
+
         /** `ticket.event.add` — a comment on the plan's timeline. */
         ticketCommentAdd: async (payload: {
             ticketId: string;
