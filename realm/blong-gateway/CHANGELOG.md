@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0](https://github.com/feasibleone/blong/compare/blong-gateway-v1.10.3...blong-gateway-v1.11.0) (2026-12-12)
+
+
+### Features
+
+* per realm table ordering ([8aa06ec](https://github.com/feasibleone/blong/commit/8aa06ec71addc1f6818bb196da6cb6e76d790058))
+
+
+### Bug Fixes
+
+* observe api deployment ([31663aa](https://github.com/feasibleone/blong/commit/31663aa07ce3c2aa77a6963109afafe6bbe8d3fd))
+
 ## [1.10.3](https://github.com/feasibleone/blong/compare/blong-gateway-v1.10.2...blong-gateway-v1.10.3) (2026-12-04)
 
 

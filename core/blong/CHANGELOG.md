@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.0](https://github.com/feasibleone/blong/compare/blong-v1.56.1...blong-v1.57.0) (2026-12-12)
+
+
+### Features
+
+* per realm table ordering ([8aa06ec](https://github.com/feasibleone/blong/commit/8aa06ec71addc1f6818bb196da6cb6e76d790058))
+
 ## [1.56.1](https://github.com/feasibleone/blong/compare/blong-v1.56.0...blong-v1.56.1) (2026-12-12)
 
 

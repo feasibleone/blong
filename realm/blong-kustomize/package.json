@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-kustomize",
-    "version": "0.14.6",
+    "version": "0.14.7",
     "description": "kustomize realm",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"

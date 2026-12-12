@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.11.2...blong-agent-v0.12.0) (2026-12-12)
+
+
+### Features
+
+* per realm table ordering ([8aa06ec](https://github.com/feasibleone/blong/commit/8aa06ec71addc1f6818bb196da6cb6e76d790058))
+
+
+### Bug Fixes
+
+* observe api deployment ([31663aa](https://github.com/feasibleone/blong/commit/31663aa07ce3c2aa77a6963109afafe6bbe8d3fd))
+
 ## [0.11.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.11.1...blong-agent-v0.11.2) (2026-12-12)
 
 
