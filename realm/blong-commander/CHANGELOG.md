@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/feasibleone/blong/compare/blong-commander-v1.10.0...blong-commander-v1.10.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* observe api deployment ([31663aa](https://github.com/feasibleone/blong/commit/31663aa07ce3c2aa77a6963109afafe6bbe8d3fd))
+
 ## [1.10.0](https://github.com/feasibleone/blong/compare/blong-commander-v1.9.0...blong-commander-v1.10.0) (2026-11-28)
 
 
