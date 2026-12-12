@@ -155,6 +155,13 @@ export default handler(({lib: {rowOut, uuidBuf}}) => ({
                     // Where the session works, which is what lets a page show a tool's path the way
                     // the runtime sees it rather than as an absolute one (`@@T-820`).
                     's.workspacePath',
+                    // The conversation it answers in, and the plan it published: the status bar
+                    // links both, and neither is derivable from the row without them
+                    // (`@@D-1113`).
+                    's.channelKey',
+                    's.planSlug',
+                    's.planTicketId',
+                    's.planUrl',
                     's.turnCount',
                     's.lastActivityAt',
                     's.createdAt',

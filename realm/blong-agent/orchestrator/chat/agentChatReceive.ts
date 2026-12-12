@@ -143,7 +143,18 @@ export default handler(
             // The chat realm attaches the row when it forwards; a caller that reached this method another
             // way has not, so the row is read here too — writing the binding and reading it back must not
             // need two different callers.
-            const channel = inbound.channel ?? (await findChannel(port, inbound, $meta));
+            const found = inbound.channel ?? (await findChannel(port, inbound, $meta));
+            // A Slack message names its channel by id, so a conversation this realm did not create is
+            // stored without a title: the run that answers there is told `#<conversationId>` instead of the
+            // name the person sees, and `plan init` cannot tell whether the channel is already a
+            // plan's. Asked once here, before the session is opened, because the row and
+            // the instructions both want it (`@@D-1196`).
+            const learned =
+                found && !found.conversationTitle
+                    ? await channelNameOf(port, inbound, $meta)
+                    : undefined;
+            const channel: IChatChannel | undefined =
+                learned && found ? {...found, conversationTitle: learned} : found;
             let persona = await personaOfBoundChannel(agentPersonaFind, channel, $meta);
             if (!persona) {
                 const picked = await pickPersona(
@@ -279,6 +290,32 @@ export default handler(
 );
 
 /** The conversation this message belongs to, read from the realm that keeps conversations. */
+/** Ask the chat realm what a nameless conversation is called; a platform that refuses costs the name. */
+const channelNameOf = async (
+    port: IAgentDispatchPort,
+    inbound: IChatInbound,
+    $meta: IMeta,
+): Promise<string | undefined> => {
+    if (!port.dispatch) return undefined;
+    try {
+        const answer = await port.dispatch(
+            {
+                platform: inbound.platform,
+                account: inbound.account ?? '',
+                conversationId: inbound.conversationId,
+            },
+            {...$meta, method: 'chat.channel.info', mtid: 'request'},
+        );
+        const value = Array.isArray(answer) ? answer[0] : answer;
+        const name = String(
+            (value as {channelName?: unknown} | undefined)?.channelName ?? '',
+        ).trim();
+        return name === '' ? undefined : name;
+    } catch {
+        return undefined;
+    }
+};
+
 const findChannel = async (
     port: IAgentDispatchPort,
     inbound: IChatInbound,

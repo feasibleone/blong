@@ -17,9 +17,10 @@ import {test} from 'tap';
 
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
+import {setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
-import {plan} from './plan.ts';
+import {plan, setLinkCallRunner} from './plan.ts';
 
 const PLAN = `# Demo plan
 
@@ -848,6 +849,67 @@ test('plan init marks the issue it creates as claimed', async t => {
     t.end();
 });
 
+/**
+ * Approval is the moment the channel can name the issue (`@@D-812`).
+ *
+ * The plan was created in a channel before it had an issue, so the channel's topic carried the plan's
+ * title and nothing to click; a reader who opened it after the ticket existed saw a stale topic. The
+ * topic is repaired here because `plan init` is the only command that holds the plan title and the
+ * issue it has just published at the same time.
+ */
+test('plan init puts the issue link in the channel topic', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    const ok: IGhResult = {ok: true, out: '', err: ''};
+    setGhRunner((args): IGhResult => {
+        const [first, second] = args;
+        if (first === '--version') return {...ok, out: 'gh version 2.0.0'};
+        if (first === 'api') return {...ok, out: 'kalin'};
+        if (first === 'issue' && second === 'list') return {...ok, out: '[]'};
+        if (first === 'issue' && second === 'create')
+            return {...ok, out: 'https://github.com/feasibleone/blong/issues/42'};
+        if (first === 'issue' && second === 'view') return {ok: false, out: '', err: 'none'};
+        return ok;
+    });
+    t.teardown(() => setGhRunner(null));
+    const topics: unknown[] = [];
+    setTopicCallRunner(async args => {
+        topics.push(JSON.parse(String(args[1])));
+        return {conversationId: 'C-demo', topic: 'set'};
+    });
+    t.teardown(() => setTopicCallRunner());
+
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--repo',
+            'feasibleone/blong',
+            '--no-tasks',
+            '--no-decisions',
+            '--channel',
+            'C-demo',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.equal(topics.length, 1, 'the channel topic was set once');
+    t.same(
+        topics[0],
+        {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C-demo',
+            topic: 'https://github.com/feasibleone/blong/issues/42 · Plan: Demo plan',
+        },
+        'with the issue first and the plan named after it',
+    );
+    t.match(result.out, /# channel topic `/, 'and the run says so');
+    t.end();
+});
+
 test('plan draft publishes the whole plan as a draft issue', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -914,6 +976,135 @@ test('plan draft publishes the whole plan as a draft issue', async t => {
         /The detail a reviewer needs\./,
         'the whole plan goes out, not the titles `plan init` would leave',
     );
+    t.end();
+});
+
+/**
+ * The two facts a draft carries besides its body: who holds it, and where the channel points.
+ *
+ * The claim's assignee is the login the session runs as — the deployment names it on the engine
+ * account, and `gh` belongs to whoever owns the token — and the channel's topic names the draft so a
+ * reader arriving from Slack finds the review (`@@D-1113`, `@@D-812`).
+ */
+test('plan draft assigns the account login and puts the draft in the channel topic', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    process.env.BLONG_CHANNEL_ID = 'C-draft-login';
+    process.env.BLONG_CHANNEL_PLATFORM = 'slack';
+    process.env.BLONG_GITHUB_LOGIN = 'blong-efate';
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_CHANNEL_PLATFORM', 'BLONG_GITHUB_LOGIN']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const ok: IGhResult = {ok: true, out: '', err: ''};
+    const calls: string[][] = [];
+    setGhRunner((args): IGhResult => {
+        calls.push([...args]);
+        const [first, second] = args;
+        if (first === '--version') return {...ok, out: 'gh version 2.0.0'};
+        if (first === 'api') return {...ok, out: 'kalin'};
+        if (first === 'issue' && second === 'list') return {...ok, out: '[]'};
+        if (first === 'issue' && second === 'create')
+            return {...ok, out: 'https://github.com/feasibleone/blong/issues/52'};
+        if (first === 'issue' && second === 'view') return {ok: false, out: '', err: 'none'};
+        return ok;
+    });
+    t.teardown(() => setGhRunner(null));
+    const topics: Array<Record<string, unknown>> = [];
+    setTopicCallRunner(async args => {
+        topics.push(JSON.parse(String(args[1])));
+        return {conversationId: 'C-draft-login', topic: 'set'};
+    });
+    t.teardown(() => setTopicCallRunner());
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', '--repo', 'feasibleone/blong']));
+    t.equal(result.code, undefined, `draft published: ${result.err}`);
+
+    const edit = (calls.find(args => args[0] === 'issue' && args[1] === 'edit') ?? []).join(' ');
+    t.match(edit, /--add-assignee blong-efate/, 'the draft is assigned to the account, not to gh');
+    t.notMatch(edit, /--add-assignee kalin/, 'and not to whoever owns the token');
+
+    t.equal(topics.length, 1, 'the channel topic was set once');
+    t.same(
+        topics[0],
+        {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C-draft-login',
+            topic: 'https://github.com/feasibleone/blong/issues/52 · Draft: Demo plan',
+        },
+        'with the draft first, and named as a draft',
+    );
+    t.match(result.out, /# channel topic `/, 'and the run says so');
+    t.end();
+});
+
+/**
+ * The plan a session published, recorded on the session (`agent.session.link`).
+ *
+ * A chat session's row carries its channel rather than a ticket, so the transcript a person is reading
+ * has no way back to the plan it just published unless the tooling says which session published it.
+ * The id arrives in the channel context, the way the channel and the login do.
+ */
+test('plan draft links the session it published from', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    process.env.BLONG_CHANNEL_ID = 'C-draft-link';
+    process.env.BLONG_SESSION_ID = '2f7c1e04-9a3b-4c55-8f0e-2b1a3c4d5e6f';
+    t.teardown(() => {
+        for (const key of ['BLONG_CHANNEL_ID', 'BLONG_SESSION_ID']) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const ok: IGhResult = {ok: true, out: '', err: ''};
+    setGhRunner((args): IGhResult => {
+        const [first, second] = args;
+        if (first === '--version') return {...ok, out: 'gh version 2.0.0'};
+        if (first === 'api') return {...ok, out: 'kalin'};
+        if (first === 'issue' && second === 'list') return {...ok, out: '[]'};
+        if (first === 'issue' && second === 'create')
+            return {...ok, out: 'https://github.com/feasibleone/blong/issues/53'};
+        if (first === 'issue' && second === 'view') return {ok: false, out: '', err: 'none'};
+        return ok;
+    });
+    t.teardown(() => setGhRunner(null));
+    const linked: unknown[] = [];
+    setLinkCallRunner(async args => {
+        linked.push({method: args[0], payload: JSON.parse(String(args[1]))});
+        return {linked: true};
+    });
+    t.teardown(() => setLinkCallRunner());
+    setTopicCallRunner(async () => ({conversationId: 'C-draft-link', topic: 'set'}));
+    t.teardown(() => setTopicCallRunner());
+    const repo = tempRepo('# Demo plan\n\n## Work breakdown\n\n- [ ] One · area: docs\n');
+    t.teardown(repo.restore);
+
+    const result = await capture(() => plan(['draft', '--repo', 'feasibleone/blong']));
+    t.equal(result.code, undefined, `draft published: ${result.err}`);
+    t.same(
+        linked,
+        [
+            {
+                method: 'agent.session.link',
+                payload: {
+                    sessionId: '2f7c1e04-9a3b-4c55-8f0e-2b1a3c4d5e6f',
+                    planSlug: 'demo',
+                    planUrl: 'https://github.com/feasibleone/blong/issues/53',
+                },
+            },
+        ],
+        'the run names its own session and the draft it published',
+    );
+    t.match(result.out, /# session linked to the plan demo/, 'and says the transcript can open it');
     t.end();
 });
 

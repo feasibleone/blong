@@ -39,6 +39,7 @@ export default handler(context => {
         agentSessionGet,
         agentSessionFind,
         agentSessionStart,
+        agentSessionLink,
         agentSessionPrompt,
         agentSessionSuspend,
         agentAnswerReceive,
@@ -120,6 +121,58 @@ export default handler(context => {
                         sessions?: unknown[];
                     };
                     assert.ok(Array.isArray(found.sessions), 'agent.session.find answers a list');
+                },
+
+                /**
+                 * The plan a session published, on the row its transcript reads.
+                 *
+                 * A chat session's `ticketId` is its channel, so the plan it publishes has nowhere to
+                 * sit until `agent.session.link` writes it — and a row that names the plan is what the
+                 * status bar turns into a button. A call with nothing to record is answered, not
+                 * refused: the publish it follows has already happened.
+                 */
+                async function aSessionNamesThePlanItPublished(assert: IAssert) {
+                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    const tick = (await agentWorkerTick(
+                        {workerId: thisHost(), engineAccount: 'local'},
+                        $meta,
+                    )) as ITickResult;
+                    const sessionId = String(tick.sessionId ?? '');
+                    assert.ok(sessionId, 'a session to link');
+
+                    const empty = (await agentSessionLink({sessionId}, $meta)) as {
+                        linked?: boolean;
+                    };
+                    assert.equal(empty.linked, false, 'nothing to record is not a failure');
+
+                    const linked = (await agentSessionLink(
+                        {
+                            sessionId,
+                            planSlug: 'schema-table-order',
+                            planTicketId: '01M9TICKET0000000000000000',
+                            planUrl: 'https://example.test/ticket/01M9',
+                        },
+                        $meta,
+                    )) as {linked?: boolean};
+                    assert.equal(linked.linked, true, 'the row takes the plan');
+                    const row = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        row.session?.planSlug,
+                        'schema-table-order',
+                        'the plan a reader recognises it by',
+                    );
+                    assert.equal(
+                        row.session?.planTicketId,
+                        '01M9TICKET0000000000000000',
+                        'and the ticket the status bar opens',
+                    );
+                    assert.equal(
+                        row.session?.planUrl,
+                        'https://example.test/ticket/01M9',
+                        'and where the plan is read',
+                    );
                 },
 
                 async function aTickClaimsARunsAndCheckpointsEveryStep(assert: IAssert) {

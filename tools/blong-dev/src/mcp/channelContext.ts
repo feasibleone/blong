@@ -36,15 +36,21 @@ export interface IChannelContext {
     conversationId?: string;
     channelName?: string;
     workflow?: string;
+    /** The GitHub login the session's engine account acts as, which a plan claims under. */
+    githubLogin?: string;
+    /** The session this command runs for, which a published plan is linked back to. */
+    sessionId?: string;
 }
 
-/** The five variables, in the order a reader expects them. */
+/** The variables, in the order a reader expects them. */
 const FIELDS = [
     ['platform', 'BLONG_CHANNEL_PLATFORM'],
     ['account', 'BLONG_CHANNEL_ACCOUNT'],
     ['conversationId', 'BLONG_CHANNEL_ID'],
     ['channelName', 'BLONG_CHANNEL_NAME'],
     ['workflow', 'BLONG_CHANNEL_WORKFLOW'],
+    ['githubLogin', 'BLONG_GITHUB_LOGIN'],
+    ['sessionId', 'BLONG_SESSION_ID'],
 ] as const;
 
 /** What the server was started with, as the shape a caller reads. */
@@ -145,6 +151,8 @@ export const channelOfAnswer = (line: string): IChannelContext | undefined => {
         conversationId: text('conversationId'),
         channelName: text('channelName'),
         workflow: text('workflow'),
+        githubLogin: text('githubLogin'),
+        sessionId: text('sessionId'),
     };
     return context.conversationId || context.channelName ? context : undefined;
 };

@@ -43,7 +43,7 @@ t.test('the framework envelope comes off a dispatched answer', async t => {
 });
 
 /**
- * The turn a harness is asked for in step mode.
+ * The turn a harness is asked for in step mode (`@@D-1195`).
  *
  * Three fields decide whether a step-mode conversation survives and whether its questions reach a
  * person: the transcript to resume, the dispatch its own tools call back through, and the prompt

@@ -87,6 +87,10 @@ export interface IAmbientChannel {
     conversationId?: string;
     channelName?: string;
     workflow?: string;
+    /** The GitHub login the session runs as, which a plan's claim assigns (`@@D-1197`). */
+    githubLogin?: string;
+    /** The session the command runs for, which a published plan is linked back to (`@@D-1197`). */
+    sessionId?: string;
 }
 
 export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientChannel | undefined {
@@ -103,6 +107,8 @@ export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientCh
         conversationId,
         channelName,
         workflow: read('BLONG_CHANNEL_WORKFLOW'),
+        githubLogin: read('BLONG_GITHUB_LOGIN'),
+        sessionId: read('BLONG_SESSION_ID'),
     };
 }
 
@@ -136,10 +142,16 @@ export async function resolveAmbientChannel(
  * a reader can click (`@@D-812`). Slack renders a bare URL in a topic as a link, and
  * 250 characters is the limit it accepts.
  */
-export function planChannelTopic(input: {title: string; issueUrl?: string}): string {
+export function planChannelTopic(input: {
+    title: string;
+    issueUrl?: string;
+    /** What the link is: a draft under review, or the published plan. */
+    stage?: 'draft' | 'plan';
+}): string {
+    const label = input.stage === 'draft' ? 'Draft' : 'Plan';
     const topic = input.issueUrl
-        ? `${input.issueUrl} · Plan: ${input.title}`
-        : `Plan: ${input.title}`;
+        ? `${input.issueUrl} · ${label}: ${input.title}`
+        : `${label}: ${input.title}`;
     return topic.slice(0, 250);
 }
 
@@ -241,11 +253,28 @@ export interface IPlanTopicInput {
     conversationId: string;
     title: string;
     issueUrl?: string;
+    /** A draft's link is a draft's: the channel says so until the plan is approved. */
+    stage?: 'draft' | 'plan';
     server?: string;
     target?: string;
     plain?: boolean;
     dryRun?: boolean;
 }
+
+/**
+ * The runner the topic call goes through, replaceable so a test can read the call it makes.
+ *
+ * `plan init` now sets the topic the moment a plan has an address, and the payload is the part worth
+ * pinning — the platform, the channel and the topic the plan title composes. A test that had to run
+ * `blong-dev call` would be a test nobody runs, which is how an unset topic stayed unnoticed
+ * (`@@D-812`).
+ */
+let topicRunner: (args: string[]) => Promise<unknown> = executeCall;
+
+/** Replace the runner, or restore the real one with no argument. */
+export const setTopicCallRunner = (runner?: (args: string[]) => Promise<unknown>): void => {
+    topicRunner = runner ?? executeCall;
+};
 
 /**
  * Re-apply a plan channel's topic, for the channel that was opened before its issue
@@ -261,13 +290,17 @@ export async function updatePlanChannelTopic(input: IPlanTopicInput): Promise<{
 }> {
     const platform = input.platform ?? 'slack';
     const account = input.account ?? 'blong-bot';
-    const topic = planChannelTopic({title: input.title, issueUrl: input.issueUrl});
+    const topic = planChannelTopic({
+        title: input.title,
+        issueUrl: input.issueUrl,
+        ...(input.stage && {stage: input.stage}),
+    });
     if (input.dryRun) return {conversationId: input.conversationId, topic};
     const payload = {platform, account, conversationId: input.conversationId, topic};
     const args = ['chat.channel.topic', JSON.stringify(payload)];
     if (input.server) args.push('--server', input.server);
     if (input.target) args.push('--target', input.target);
     if (input.plain) args.push('--plain=true');
-    await executeCall(args);
+    await topicRunner(args);
     return {conversationId: input.conversationId, topic};
 }

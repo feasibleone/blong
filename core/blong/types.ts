@@ -2149,6 +2149,8 @@ export const agentChannelEnv = (channel?: {
     channelName?: string;
     bindingKind?: string;
     bindingKey?: string;
+    githubLogin?: string;
+    sessionId?: string;
 }): Record<string, string> | undefined => {
     if (!channel?.conversationId && !channel?.channelName) return undefined;
     return {
@@ -2158,6 +2160,12 @@ export const agentChannelEnv = (channel?: {
         ...(channel.channelName && {BLONG_CHANNEL_NAME: channel.channelName}),
         ...(channel.bindingKind === 'workflow' &&
             channel.bindingKey && {BLONG_CHANNEL_WORKFLOW: channel.bindingKey}),
+        // The account the work is done as, which a published plan claims its issue under — the
+        // deployment names it, and the `gh` token's owner is not always the same person.
+        ...(channel.githubLogin && {BLONG_GITHUB_LOGIN: channel.githubLogin}),
+        // The session this command runs for, so what it publishes can be linked back to the
+        // transcript it is running in (`agent.session.link`).
+        ...(channel.sessionId && {BLONG_SESSION_ID: channel.sessionId}),
     };
 };
 

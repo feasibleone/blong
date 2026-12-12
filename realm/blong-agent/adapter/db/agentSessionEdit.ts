@@ -25,6 +25,13 @@ export default handler(({lib: {uuidBuf}}) => ({
                 turnLimit?: number | null;
                 /** The partition the session's telemetry landed on, learned once (`@@D-987`). */
                 kafkaPartition?: number | null;
+                /**
+                 * The plan this session published, when it published one — written by
+                 * `agent.session.link` and read by the transcript's status bar (`@@D-1113`).
+                 */
+                planSlug?: string | null;
+                planTicketId?: string | null;
+                planUrl?: string | null;
             };
             /**
              * The form shape a model Open page submits — `{session: {...}}` — so a Save on the
@@ -61,6 +68,9 @@ export default handler(({lib: {uuidBuf}}) => ({
         if (given.compactionCount !== undefined) patch.compactionCount = given.compactionCount;
         if (given.turnLimit !== undefined) patch.turnLimit = given.turnLimit;
         if (given.kafkaPartition !== undefined) patch.kafkaPartition = given.kafkaPartition;
+        if (given.planSlug !== undefined) patch.planSlug = given.planSlug;
+        if (given.planTicketId !== undefined) patch.planTicketId = given.planTicketId;
+        if (given.planUrl !== undefined) patch.planUrl = given.planUrl;
         const updated = await qb('agent_session')
             .where('sessionId', uuidBuf(sessionId))
             .update(patch);

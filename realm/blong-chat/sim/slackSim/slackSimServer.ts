@@ -55,6 +55,16 @@ export default handler(() => ({
             const channel = (body as {channel?: string} | undefined)?.channel;
             return {code: 200, body: {ok: true, channel}};
         }
+        // A conversation the realm did not create has no name in the message that announced it: the
+        // lookup is the only way to learn one, so the simulator answers a name derived from the id
+        // the caller asked about and records the request.
+        if (path.endsWith('conversations.info')) {
+            const asked = (body as {channel?: string} | undefined)?.channel ?? 'C-unknown';
+            return {
+                code: 200,
+                body: {ok: true, channel: {id: asked, name: `slack-${asked.toLowerCase()}`}},
+            };
+        }
         return {code: 200, body: {ok: false, error: 'unknown_method'}};
     },
 }));

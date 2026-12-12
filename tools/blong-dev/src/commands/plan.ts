@@ -122,6 +122,7 @@ import {planTicket, ticketFailure} from '../plan/planTicket.ts';
 import {repoRoot} from '../report/reportPaths.ts';
 import {usageHint} from '../usage.ts';
 import {UsageError} from '../utils/usageError.ts';
+import {executeCall} from './call.ts';
 import {parseArgs} from './log.ts';
 
 /** The verbs {@link usageHint} may name when a call fails. */
@@ -970,7 +971,7 @@ async function draft(
         return;
     }
     const repo = repoOf(root, options);
-    const login = ghLogin();
+    const login = await githubLoginOf(options);
     const claim: IPlanClaim = {host: hostOf(options), at: today(), ...(login ? {by: login} : {})};
     if (on(flags, options, 'dry-run')) {
         process.stdout.write(`# would publish a draft of "${title}" in ${repo}\n`);
@@ -1013,6 +1014,35 @@ async function draft(
         );
     // The one line a caller needs: the link that goes into the review request.
     process.stdout.write(`# draft ${published.draft.url}\n`);
+    // The transcript this run is answering in can now name the plan: the draft exists, so the row a
+    // reader sees beside the conversation links to it (`agent.session.link`).
+    await linkSession(options, {
+        slug: plan.meta.slug ?? planSlug(plan.path),
+        url: published.draft.url,
+    });
+    // The channel says what it carries from the moment there is something to read: a reviewer who
+    // opens it finds the draft where the plan used to say nothing, and the same repair moves the
+    // topic to the issue on approval (`@@D-812`).
+    if (channelId) {
+        try {
+            const topic = await updatePlanChannelTopic({
+                platform: plan.meta.platform,
+                account: plan.meta.account,
+                conversationId: channelId,
+                title,
+                issueUrl: published.draft.url,
+                stage: 'draft',
+                server: options.get('server'),
+                target: options.get('target'),
+                plain: on(flags, options, 'plain'),
+            });
+            process.stdout.write(`# channel topic \`${topic.topic}\`\n`);
+        } catch (error) {
+            process.stderr.write(
+                `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
+            );
+        }
+    }
 }
 
 /** Approve the plan: tasks, issue and channel, recorded in the front matter. */
@@ -1058,7 +1088,7 @@ async function init(
     if (!on(flags, options, 'no-claim')) {
         // The login is only asked for when there is an issue to publish to: a run that skips the
         // issue must not wait on a network call to record a claim.
-        const by = on(flags, options, 'no-issue') ? undefined : ghLogin();
+        const by = on(flags, options, 'no-issue') ? undefined : await githubLoginOf(options);
         claim = {host: hostOf(options), at: today(), ...(by ? {by} : {})};
         current = writeMeta(current, claimPatch(claim));
     }
@@ -1090,6 +1120,13 @@ async function init(
             process.stdout.write(
                 '# ticket is in the backlog — move it to To Do when a host should work it\n',
             );
+        // The transcript that published it now names it: the status bar opens the ticket, or the
+        // issue when the plan is issue-backed (`agent.session.link`).
+        await linkSession(options, {
+            slug,
+            ...(ticketId && {ticketId}),
+            ...(published.url && {url: published.url}),
+        });
     }
     // The review is over as soon as the plan is approved: the draft goes back to the pool for the next
     // plan rather than staying claimed by a plan nobody is reviewing any more (`@@D-1163`).
@@ -1240,6 +1277,95 @@ async function init(
     if (claim && approved) {
         process.stdout.write(
             `# claimed by ${claim.host}${claim.by ? ` (${claim.by})` : ''} on ${claim.at}\n`,
+        );
+    }
+    // The channel says what it carries once the plan has an address: a reader who opens it sees the
+    // ticket link in the topic rather than a name that says nothing (`@@D-812`). It is the same
+    // repair as `plan sync --topic`, run here because approval is the moment the issue first exists —
+    // and the only moment both halves are in hand.
+    const topicConversation = channel?.conversationId ?? patched.meta.conversationId;
+    if (topicConversation && !on(flags, options, 'no-slack')) {
+        try {
+            const topic = await updatePlanChannelTopic({
+                platform: channel?.platform ?? patched.meta.platform,
+                account: channel?.account ?? patched.meta.account,
+                conversationId: topicConversation,
+                title,
+                issueUrl: published?.url ?? patched.meta.ticketUrl ?? patched.meta.issueUrl,
+                server: options.get('server'),
+                target: options.get('target'),
+                plain: on(flags, options, 'plain'),
+            });
+            process.stdout.write(`# channel topic \`${topic.topic}\`\n`);
+        } catch (error) {
+            process.stderr.write(
+                `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
+            );
+        }
+    }
+}
+
+/**
+ * The GitHub login the work is done as.
+ *
+ * The deployment names it on the engine account (`agent.engine.accounts.<alias>.githubLogin`), and the
+ * session's channel context carries it here; the owner of whatever `gh` token the checkout holds is
+ * only the fallback, because a person's token and the account the work is done as are not always the
+ * same identity — a plan meant for the deployment's own bot was assigned to a person's login
+ * (`@@D-1197`).
+ */
+async function githubLoginOf(options: Map<string, string>): Promise<string | undefined> {
+    const named = options.get('login')?.trim();
+    if (named) return named;
+    const ambient = await resolveAmbientChannel();
+    if (ambient?.githubLogin) return ambient.githubLogin;
+    return ghLogin();
+}
+
+/**
+ * The runner the session link goes through, replaceable so a test can read the call it makes.
+ *
+ * A plan published from a chat has to be reachable from the transcript it was published in, and the
+ * payload is the part worth pinning — the session it names and the plan it records (`@@D-1197`).
+ */
+let linkRunner: (args: string[]) => Promise<unknown> = executeCall;
+
+/** Replace the runner, or restore the real one with no argument. */
+export const setLinkCallRunner = (runner?: (args: string[]) => Promise<unknown>): void => {
+    linkRunner = runner ?? executeCall;
+};
+
+/**
+ * Record the plan this run published on the session it is running in.
+ *
+ * A run outside a chat has no session to link — the person is at the machine and the plan file is the
+ * review — and a link that failed is a warning rather than a failed publication: the issue exists by
+ * then, and nobody's plan should be reported as unpublished because a read-back did not land.
+ */
+async function linkSession(
+    options: Map<string, string>,
+    link: {slug: string; ticketId?: string; url?: string},
+): Promise<void> {
+    const ambient = await resolveAmbientChannel();
+    const sessionId = ambient?.sessionId?.trim();
+    if (!sessionId) return;
+    const args = [
+        'agent.session.link',
+        JSON.stringify({
+            sessionId,
+            planSlug: link.slug,
+            ...(link.ticketId && {planTicketId: link.ticketId}),
+            ...(link.url && {planUrl: link.url}),
+        }),
+    ];
+    if (options.get('server')) args.push('--server', options.get('server') as string);
+    if (options.get('target')) args.push('--target', options.get('target') as string);
+    try {
+        await linkRunner(args);
+        process.stdout.write(`# session linked to the plan ${link.slug}\n`);
+    } catch (error) {
+        process.stderr.write(
+            `blong-dev: the session was not linked to the plan: ${(error as Error).message}\n`,
         );
     }
 }
@@ -1802,7 +1928,7 @@ async function claim(
     const number = plan.meta.issue;
     // The login only matters where it is published: a local-only plan must not wait on a network
     // call to record a claim.
-    const by = number && !on(flags, options, 'no-issue') ? ghLogin() : undefined;
+    const by = number && !on(flags, options, 'no-issue') ? await githubLoginOf(options) : undefined;
     const taken: IPlanClaim = {host, at: today(), ...(by ? {by} : {})};
     const patched = writeMeta(plan, claimPatch(taken));
     writeFileSync(patched.path, renderPlan(patched), 'utf8');
@@ -1822,7 +1948,7 @@ async function claim(
     if (ticketId && !on(flags, options, 'no-issue')) {
         // The login is the account's when a caller names it — the prompt an agent is given does —
         // and otherwise the one the token belongs to; an unauthenticated checkout assigns nobody.
-        const login = options.get('login')?.trim() || ghLogin();
+        const login = await githubLoginOf(options);
         try {
             await planTicket({
                 server: options.get('server'),

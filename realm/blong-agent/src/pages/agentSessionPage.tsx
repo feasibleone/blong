@@ -85,6 +85,8 @@ interface ISessionRow {
     sessionId: string;
     ticketTitle?: string;
     ticketId?: string;
+    /** The conversation a chat session answers in: `platform:account:conversationId`. */
+    channelKey?: string;
     /** How the session was opened: a ticket, a chat channel, a person's prompt, an issue. */
     source?: string;
     status?: string;
@@ -93,6 +95,12 @@ interface ISessionRow {
     modelName?: string;
     /** The directory the session works in, so a tool's absolute path can be shown relative to it. */
     workspacePath?: string;
+    /** The plan this session published, recorded by `agent.session.link`. */
+    planSlug?: string;
+    /** The ticket the plan became, when the ticket realm tracks it. */
+    planTicketId?: string;
+    /** Where the plan is read: its issue, or the ticket's page. */
+    planUrl?: string;
     turnCount?: number;
     lastActivityAt?: string;
     updatedAt?: string;
@@ -748,6 +756,25 @@ const ticketOf = (row: ISessionRow | undefined): string | undefined =>
         ? row.ticketId
         : undefined;
 
+/**
+ * The chat channel a session answers in, as its address and the link to it.
+ *
+ * A chat session is named after the conversation it was opened from — `#<id>` when the realm never
+ * learned the channel's name — and a name that cannot be clicked is a dead end for the reader who
+ * wants to see what was said around it. Slack's `app_redirect` is what `blong-dev` sends a person
+ * too, so a session's link and a plan's channel link open the same place (`@@D-1177`).
+ */
+const channelOf = (row: ISessionRow | undefined): {id: string; href: string} | undefined => {
+    const key = row?.channelKey ?? (row?.source === 'chat' ? row?.ticketId : undefined);
+    const [platform, , ...rest] = String(key ?? '').split(':');
+    const conversationId = rest.join(':');
+    if (platform !== 'slack' || conversationId === '') return undefined;
+    return {
+        id: conversationId,
+        href: `https://slack.com/app_redirect?channel=${encodeURIComponent(conversationId)}`,
+    };
+};
+
 function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessionEvent[]}) {
     // The clock that makes a running tool's elapsed time move. One tick a second, and only while a
     // tool is out: a bar that re-rendered a settled session would be work nobody asked for.
@@ -788,7 +815,20 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
             data-metrics={header.source}
         >
             <h2 className="agent-session-title">
-                {row?.ticketTitle ?? row?.ticketId ?? 'Session'}
+                {/* A chat session's name is its channel, and the channel is somewhere a reader can
+                    go: the bar links it rather than printing an id nobody can act on (`@@D-1177`). */}
+                {channelOf(row) ? (
+                    <a
+                        href={channelOf(row)?.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="agent-session-channel"
+                    >
+                        {row?.ticketTitle ?? `#${channelOf(row)?.id}`}
+                    </a>
+                ) : (
+                    (row?.ticketTitle ?? row?.ticketId ?? 'Session')
+                )}
             </h2>
             {/* The way back to the work: a session a ticket opened can open that ticket, which is
                 the same page-open the menu makes of a page (`@@T-928`). */}
@@ -800,6 +840,29 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
                     openPage="ticket.ticket.open"
                     params={{ticketId: ticketOf(row)}}
                 />
+            )}
+            {/* The plan this conversation produced: a chat session's own row carries the channel
+                rather than a ticket, so the plan it published is recorded by `agent.session.link`
+                and shown here — the ticket's page when there is one, the issue otherwise
+                (`@@D-1113`). */}
+            {row?.planTicketId && (
+                <ActionButton
+                    label={row.planSlug ? `Plan: ${row.planSlug}` : 'Plan'}
+                    icon="pi pi-list-check"
+                    className="p-button-sm p-button-text agent-session-plan"
+                    openPage="ticket.ticket.open"
+                    params={{ticketId: row.planTicketId}}
+                />
+            )}
+            {!row?.planTicketId && row?.planUrl && (
+                <a
+                    className="agent-session-plan"
+                    href={row.planUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    {row.planSlug ? `Plan: ${row.planSlug}` : 'Plan'}
+                </a>
             )}
             <span
                 className="agent-pill"

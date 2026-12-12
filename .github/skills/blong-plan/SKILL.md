@@ -42,6 +42,16 @@ If you see opportunities to improve the plan approach, its tools or the skill it
 own, you are welcome to improve them. You can ask the user for a decision when alternative ways
 exist about how to improve.
 
+## [CRITICAL_GUARDRAILS]
+
+Apply these rules when starting writing or execution, unless explicitly prompted something else:
+
+- Check the git status and confirm with the user if you found a dirty workspace, a current branch
+  which was not pushed, etc.
+- The plan should start on the main branch, which is up to date with the remote.
+- You can switch to the main branch if the current is different, clean and pushed.
+- You can pull the main branch if it is clean, to make sure it is up to date with the remote.
+
 ## Writing a plan
 
 ### The file layout

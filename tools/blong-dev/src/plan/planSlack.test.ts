@@ -19,6 +19,8 @@ import {
     planChannelTopic,
     planChannelUrl,
     resolveAmbientChannel,
+    setTopicCallRunner,
+    updatePlanChannelTopic,
 } from './planSlack.ts';
 
 test('a command reads the channel its run exported', async t => {
@@ -29,10 +31,16 @@ test('a command reads the channel its run exported', async t => {
         BLONG_CHANNEL_NAME: 'plan-seed-audit',
         BLONG_CHANNEL_PLATFORM: 'slack',
         BLONG_CHANNEL_WORKFLOW: 'plan',
+        BLONG_GITHUB_LOGIN: 'blong-efate',
     } as NodeJS.ProcessEnv);
     t.equal(ambient?.conversationId, 'C-plan', 'the id is there');
     t.equal(ambient?.channelName, 'plan-seed-audit', 'with the name the platform holds');
     t.equal(ambient?.workflow, 'plan', 'and the workflow the channel was made for');
+    t.equal(
+        ambient?.githubLogin,
+        'blong-efate',
+        'and the login the session runs as, which a claim assigns the issue to',
+    );
     t.equal(ambientChannel({} as NodeJS.ProcessEnv), undefined, 'a ticket run exports no channel');
     t.equal(
         ambientChannel({BLONG_CHANNEL_ID: '  '} as NodeJS.ProcessEnv),
@@ -127,6 +135,15 @@ test('the topic leads with the issue, because Slack cuts the topic off', async t
         'a plan with no issue yet still names itself',
     );
     t.equal(
+        planChannelTopic({
+            title: 'Plan workflow',
+            issueUrl: 'https://github.com/feasibleone/blong/issues/489',
+            stage: 'draft',
+        }),
+        'https://github.com/feasibleone/blong/issues/489 · Draft: Plan workflow',
+        'and a draft says it is one, because a channel’s header is where a reader looks',
+    );
+    t.equal(
         planChannelTopic({title: 'x'.repeat(300)}).length,
         250,
         'and the platform’s limit is respected rather than refused',
@@ -141,5 +158,42 @@ test('a channel link opens the channel from its id alone', async t => {
     );
     t.equal(planChannelUrl({platform: 'viber', conversationId: 'C1'}), undefined);
     t.equal(planChannelUrl({platform: 'slack'}), undefined, 'no id, no link');
+    t.end();
+});
+
+/**
+ * The call a topic repair makes.
+ *
+ * `plan init` sets the topic the moment the plan has an address, so a payload that lost its channel
+ * or its link is a channel a reader opens to find a name and nothing to click.
+ */
+test('a topic repair names the channel and leads with the issue', async t => {
+    const sent: string[][] = [];
+    setTopicCallRunner(async args => {
+        sent.push(args);
+        return {conversationId: 'C0CGV5Y70LS', topic: 'ok'};
+    });
+    t.teardown(() => setTopicCallRunner());
+    const answer = await updatePlanChannelTopic({
+        platform: 'slack',
+        account: 'blong-bot',
+        conversationId: 'C0CGV5Y70LS',
+        title: 'Schema table order',
+        issueUrl: 'https://github.com/feasibleone/blong/issues/490',
+    });
+    t.equal(sent.length, 1, 'one call');
+    t.equal(sent[0]?.[0], 'chat.channel.topic', 'to the topic route');
+    t.same(
+        JSON.parse(String(sent[0]?.[1])),
+        {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C0CGV5Y70LS',
+            topic:
+                'https://github.com/feasibleone/blong/issues/490 · ' + 'Plan: Schema table order',
+        },
+        'with the link first and the plan named after it',
+    );
+    t.equal(answer.conversationId, 'C0CGV5Y70LS');
     t.end();
 });

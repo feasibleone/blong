@@ -86,6 +86,19 @@ export default schema(async ({lib: {type}}) => ({
             engineSessionId: type.stringNull({maxLength: 128}),
             /** The host that holds the workspace: only this worker may resume the session. */
             workerId: type.stringNotNull({maxLength: 128}),
+            /**
+             * The plan a chat session published, when it published one.
+             *
+             * A chat session's `ticketId` is the channel it answers in, so the work it *creates* has
+             * nowhere to sit on the row — and a reader of the transcript had no way back to the plan
+             * or its ticket. Written by `agent.session.link`, which the plan tooling calls after it
+             * publishes (`@@D-1197`).
+             */
+            planSlug: type.stringNull({maxLength: 64}),
+            /** The ticket the plan became, for a plan the ticket realm tracks. */
+            planTicketId: type.stringNull({maxLength: 64}),
+            /** Where the plan is read: its issue, or the ticket's page when the mirror has one. */
+            planUrl: type.stringNull({maxLength: 512}),
             /** Null when the persona claims no workspace, which is what a toolless chat persona does. */
             workspacePath: type.stringNull({maxLength: 1000}),
             /**

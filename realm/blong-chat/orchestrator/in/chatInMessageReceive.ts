@@ -61,11 +61,52 @@ const receiveChannel = async (
         ),
     );
     if (!found) return undefined;
+    const named = found.conversationTitle ? found : await namedChannel(port, inbound, found, $meta);
     const touched = channelOf(
         await port.dispatch(
-            {channelId: found.channelId, patch: {touch: true}},
+            {channelId: named.channelId, patch: {touch: true}},
             {...$meta, method: 'chat.channel.edit', mtid: 'request'},
         ),
     );
-    return touched ?? found;
+    return touched ?? named;
+};
+
+/**
+ * The name of a conversation a message only pointed at.
+ *
+ * Slack's events carry the channel's id and nothing else, so a conversation this realm did not create
+ * is stored nameless: every reader after that sees `#<conversationId>` where the person sees a name — an
+ * agent that cannot tell whether the channel it answers in is already a plan's, and a `plan init`
+ * that cannot take the plan's name from it. One lookup fills it in, and a platform that
+ * refuses costs the name and never the message (`@@D-1196`).
+ */
+const namedChannel = async (
+    port: IChatDispatchPort,
+    inbound: IChatInbound,
+    found: IChatChannel,
+    $meta: IMeta,
+): Promise<IChatChannel> => {
+    if (String(inbound.platform) !== 'slack') return found;
+    try {
+        const answer = (await port.dispatch(
+            {
+                platform: inbound.platform,
+                account: inbound.account,
+                conversationId: inbound.conversationId,
+            },
+            {...$meta, method: 'chat.channel.info', mtid: 'request'},
+        )) as {channelName?: unknown} | {channelName?: unknown}[] | undefined;
+        const value = Array.isArray(answer) ? answer[0] : answer;
+        const name = String(value?.channelName ?? '').trim();
+        if (name === '') return found;
+        const patched = channelOf(
+            await port.dispatch(
+                {channelId: found.channelId, patch: {conversationTitle: name}},
+                {...$meta, method: 'chat.channel.edit', mtid: 'request'},
+            ),
+        );
+        return patched ?? {...found, conversationTitle: name};
+    } catch {
+        return found;
+    }
 };

@@ -414,4 +414,20 @@ export interface IAgentChannelContext {
     bindingKind?: string;
     /** The persona, or the workflow a `workflow` binding names. */
     bindingKey?: string;
+    /**
+     * The GitHub login the session's engine account acts as (`@@D-1113`).
+     *
+     * A plan published from a chat session claims its issue under this name; without it the claim
+     * fell back to whoever owned the `gh` token, so an issue the deployment meant to be worked as
+     * its bot was assigned to a person's own account.
+     */
+    githubLogin?: string;
+    /**
+     * The session this command runs for, so what it publishes can be linked back to the transcript.
+     *
+     * A chat session's row carries the channel rather than a ticket, so the plan it publishes has
+     * nowhere to sit until something names the session (`agent.session.link`). The id is the run's,
+     * not the channel's, and a command is the only thing that both publishes the plan and knows it.
+     */
+    sessionId?: string;
 }

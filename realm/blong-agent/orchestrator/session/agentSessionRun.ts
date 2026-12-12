@@ -143,6 +143,34 @@ const withChannelContext = (
     return `${instructions}\n\n${lines.join('\n')}`;
 };
 
+/**
+ * The GitHub login an engine account acts as, asked once per process.
+ *
+ * The account names it (`agent.engine.accounts.<alias>.githubLogin`), and a published plan claims its
+ * issue under that name — not under the owner of whatever `gh` token the workspace happens to hold
+ * (`@@D-1113`). Asked lazily and remembered: a step run never asks the engine anything else, and a
+ * lookup that failed is not remembered, so the next run tries again.
+ */
+const accountLogins = new Map<string, string>();
+const loginOf = async (
+    check: (params: {account: string}, $meta: IMeta) => Promise<unknown> | unknown,
+    account: string,
+    $meta: IMeta,
+): Promise<string | undefined> => {
+    if (account === '') return undefined;
+    const known = accountLogins.get(account);
+    if (known !== undefined) return known;
+    try {
+        const answer = (await check({account}, $meta)) as {githubLogin?: unknown};
+        const login = String(answer?.githubLogin ?? '').trim();
+        if (login === '') return undefined;
+        accountLogins.set(account, login);
+        return login;
+    } catch {
+        return undefined;
+    }
+};
+
 export default handler(
     ({
         handler: {
@@ -232,6 +260,20 @@ export default handler(
                 params.instructions ?? DEFAULT_INSTRUCTIONS,
                 params.channel,
             );
+            // The login travels with the channel, because that is the only place a command run for
+            // this session can read it: `blong-dev` exports `BLONG_CHANNEL_*` and now the account's
+            // login beside them (`@@D-1113`). The session's own id travels the same way, because a
+            // plan published from this conversation is linked back to the transcript it came from.
+            const githubLogin = params.channel
+                ? await loginOf(engineAccountCheck, account, $meta)
+                : undefined;
+            const channel = params.channel
+                ? {
+                      ...params.channel,
+                      sessionId: params.sessionId,
+                      ...(githubLogin && {githubLogin}),
+                  }
+                : params.channel;
             // A native engine can only answer for the tools its kind can bridge, and the account says
             // which those are (`@@D-974`); a kind that names none is offered what the realm always
             // offered, because a step engine runs them itself.
@@ -295,7 +337,7 @@ export default handler(
                             'Should this session carry on with the ticket? ' +
                             `It has used ${spent} of the ${budget.ceiling} turns it was given.`,
                         options: ['continue', 'stop'],
-                        ...params.channel,
+                        ...channel,
                     },
                     $meta,
                 )) as {
@@ -366,7 +408,7 @@ export default handler(
                             ticketId: ticketId || undefined,
                             ticketUrl: params.ticketUrl,
                             workerId,
-                            channel: params.channel,
+                            channel,
                             kind,
                             ...(text !== undefined && {text}),
                         },
@@ -386,7 +428,7 @@ export default handler(
                             ticketId: ticketId || undefined,
                             ticketUrl: params.ticketUrl,
                             workerId,
-                            channel: params.channel,
+                            channel,
                         },
                         $meta,
                     ),
@@ -550,13 +592,13 @@ export default handler(
                             allowShell: settings.shellEnabled,
                             // The channel the run answers in, for the engine to publish where its own
                             // tools read it (`@@D-1160`). A step engine exports the same values instead.
-                            ...(params.channel && {channel: params.channel}),
+                            ...(channel ? {channel} : {}),
                             // Where the engine's own tool call reaches this realm (`@@D-975`).
                             toolDispatch: {
                                 method: 'agent.tool.run',
                                 ticketId: workspaceKey,
                                 sessionId: params.sessionId,
-                                channel: params.channel,
+                                channel,
                             },
                             // Where what the engine reports goes (`@@D-994`). The adapter batches it
                             // and dispatches `agent.telemetry.insert`, which publishes the batch and
@@ -592,7 +634,7 @@ export default handler(
                                             sessionId: params.sessionId,
                                             ticketId,
                                             workspacePath,
-                                            channel: params.channel,
+                                            channel,
                                         },
                                         meta: $meta as unknown as Record<string, unknown>,
                                     },
@@ -682,18 +724,18 @@ export default handler(
                             tools,
                             // A harness runs its own tools, so its `askHuman` and `finish` reach the
                             // realm the way a native run's do; without this they answer that there
-                            // is no dispatch, which is what a plan channel reported.
+                            // is no dispatch, which is what a plan channel reported (`@@D-1195`).
                             toolDispatch: {
                                 method: 'agent.tool.run',
                                 ticketId: workspaceKey,
                                 sessionId: params.sessionId,
-                                channel: params.channel,
+                                channel,
                             },
                             // The channel the turn answers in: a harness runs its own commands, so
                             // the values a `blong-dev` command reads have to be exported into it —
                             // and the context server put in the workspace — or `plan init` there
                             // creates a channel of its own.
-                            ...(params.channel ? {channel: params.channel} : {}),
+                            ...(channel ? {channel} : {}),
                             // A turn's telemetry is the session's: the same feed, one batch at a time.
                             eventDispatch: {
                                 method: 'agent.telemetry.insert',
@@ -762,7 +804,7 @@ export default handler(
                                 ticketId: workspaceKey,
                                 sessionId: params.sessionId,
                                 call,
-                                channel: params.channel,
+                                channel,
                             },
                             $meta,
                         )) as {

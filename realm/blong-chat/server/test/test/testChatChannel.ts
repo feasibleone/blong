@@ -200,6 +200,57 @@ export default handler(({lib: {group}, handler}) => {
                         'and nothing was created — the name is used up',
                     );
                 },
+
+                /**
+                 * The name a message cannot carry.
+                 *
+                 * Slack's events name the channel by id, so a conversation this realm did not create is
+                 * stored without a title — and every reader after that, the agent answering there
+                 * included, sees the id where the person sees a name. The lookup is the only place the
+                 * name exists, and the row keeps it so the next reader does not have to ask.
+                 */
+                async function aNamelessChannelLearnsItsName(
+                    assert: IAssert,
+                    {$meta}: {$meta: IMeta},
+                ) {
+                    simReset();
+                    // Unique per run: the address is unique in the store, and a row an earlier run
+                    // left is not this test's channel.
+                    const conversationId = `C-unnamed-${Date.now()}`;
+                    await call(
+                        'chatChannelAdd',
+                        {platform: 'slack', account: 'demo', conversationId},
+                        $meta,
+                    );
+                    const info = (await call(
+                        'chatChannelInfo',
+                        {platform: 'slack', account: 'demo', conversationId},
+                        $meta,
+                    )) as {channelName?: string};
+                    const learned = `slack-${conversationId.toLowerCase()}`;
+                    assert.equal(info.channelName, learned, 'the platform names it');
+
+                    const asked = simRequests('slack').find(entry =>
+                        entry.path.endsWith('conversations.info'),
+                    );
+                    assert.ok(asked, 'and the lookup is what the port made');
+                    assert.equal(
+                        (asked?.body as {channel?: string} | undefined)?.channel,
+                        conversationId,
+                        'for the channel asked about',
+                    );
+
+                    const stored = (await call(
+                        'chatChannelFind',
+                        {platform: 'slack', account: 'demo', conversationId},
+                        $meta,
+                    )) as {channel?: {conversationTitle?: string}};
+                    assert.equal(
+                        stored.channel?.conversationTitle,
+                        learned,
+                        'the row keeps the name, so the next reader does not ask again',
+                    );
+                },
             ]),
     };
 });

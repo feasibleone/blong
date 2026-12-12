@@ -323,6 +323,19 @@ export interface IChatChannelTopicParams {
     topic: string;
 }
 
+/**
+ * A conversation looked up by id, for the name a message never carries.
+ *
+ * Slack's message events name the channel and nothing else, so a conversation the realm did not
+ * create arrives without a title: `conversations.info` is the only place the name is, and a row
+ * without one leaves an agent talking to an id — and `plan init` unable to tell whether the channel
+ * is already a plan's.
+ */
+export interface IChatChannelInfoParams {
+    account?: string;
+    conversationId: string;
+}
+
 /** The channel's readable title, which Slack keeps apart from its lowercase name. */
 export interface IChatChannelPurposeParams {
     account?: string;

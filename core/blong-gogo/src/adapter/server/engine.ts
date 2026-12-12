@@ -75,7 +75,7 @@ const loadKind = async (name: string): Promise<Record<string, unknown>> =>
  * created, the engine session it *should* resume, and the dispatch its own tools call back
  * through. A turn asked without the last two is a turn in a cold conversation whose `askHuman`
  * answers "this session has no tool dispatch to reach the realm" — which is exactly what a deployed
- * plan channel reported.
+ * plan channel reported (`@@D-1195`).
  */
 export const nativeStepRequest = (request: IAgentStepRequest): IAgentSessionRequest => {
     const lastUser = [...request.history].reverse().find(message => message.role === 'user') as
