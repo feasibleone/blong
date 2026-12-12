@@ -472,6 +472,7 @@ words:
   - SIGILL
   - singularize
   - slackrc
+  - slurpfile
   - SMPP
   - softwaregroup
   - spanid
