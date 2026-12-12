@@ -86,6 +86,25 @@ export default handler(context => {
         return status;
     };
     /**
+     * Wait for this host to have nothing running.
+     *
+     * The busy refusal is the worker's own rule, so a tick that asserts `claimed: true` asserts a race
+     * when a run an earlier step started is still in flight: a slower runner kept one alive past the
+     * test that started it and the next tick was refused, which is a test asserting the wrong thing
+     * rather than the realm misbehaving. Bounded, so a session that never ends fails here with a
+     * sentence instead of hanging.
+     */
+    const idle = async (): Promise<void> => {
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+            const found = (await agentSessionFind(
+                {workerId: thisHost(), status: 'running', limit: 5},
+                $meta,
+            )) as {sessions?: Array<Record<string, unknown>>};
+            if ((found.sessions ?? []).length === 0) return;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    };
+    /**
      * The session the previous step left, when no ticket was left to claim.
      *
      * This host's own session, **and one that can be resumed**: a session with no checkpoint has
@@ -133,6 +152,7 @@ export default handler(context => {
                  */
                 async function aSessionNamesThePlanItPublished(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -177,6 +197,7 @@ export default handler(context => {
 
                 async function aTickClaimsARunsAndCheckpointsEveryStep(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -213,6 +234,7 @@ export default handler(context => {
 
                 async function aQuestionIsAnsweredAndTheLoopContinues(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'asking'},
                         $meta,
@@ -275,6 +297,7 @@ export default handler(context => {
 
                 async function aStoredAnswerIsResumedByTheNextTick(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -299,6 +322,7 @@ export default handler(context => {
                         },
                         $meta,
                     );
+                    await idle();
                     const next = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'local'},
                         $meta,
@@ -316,6 +340,7 @@ export default handler(context => {
 
                 async function aQuestionThatIsNeverAnsweredSuspendsTheSession(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'slow'},
                         $meta,
@@ -471,6 +496,7 @@ export default handler(context => {
 
                 async function aNativeSessionRecordsItsEngineIdAndEvents(assert: IAssert) {
                     await seedTickets(ticketTicketAdd, $meta, 1);
+                    await idle();
                     const tick = (await agentWorkerTick(
                         {workerId: thisHost(), engineAccount: 'native'},
                         $meta,
