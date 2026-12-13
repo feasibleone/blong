@@ -51,9 +51,9 @@ wrong conversation is a question the owner may never read.
 
 ## The call
 
-Run it from a folder that carries a `.blong_callrc` (`realm/blong-chat/` is the one in this
-repository); it supplies `platform`, `account` and the server, so the call names only the
-conversation and the question:
+Run it from a folder (or one of its parents) that carries a `.blong_callrc` (`realm/blong-chat/` is
+the one in this repository); it supplies `platform`, `account` and the server, so the call names
+only the conversation and the question:
 
 ```bash
 blong-dev call chat.prompt.ask '{
