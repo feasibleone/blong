@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.4](https://github.com/feasibleone/blong/compare/blong-dev-v1.29.3...blong-dev-v1.29.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve planning ([86cea74](https://github.com/feasibleone/blong/commit/86cea74a0240ae6fcf157d1aadfa3a4388b893ad))
+
 ## [1.29.3](https://github.com/feasibleone/blong/compare/blong-dev-v1.29.2...blong-dev-v1.29.3) (2026-12-12)
 
 

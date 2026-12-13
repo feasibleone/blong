@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.1...blong-agent-v0.12.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve planning ([86cea74](https://github.com/feasibleone/blong/commit/86cea74a0240ae6fcf157d1aadfa3a4388b893ad))
+* improve session and question handling ([e9fe625](https://github.com/feasibleone/blong/commit/e9fe6257d52c3c8424bf02b119f516e31035ef2e))
+* improve session and question handling ([73a315a](https://github.com/feasibleone/blong/commit/73a315ac3360c3e046bbdfc1089fa7c801de0f41))
+
 ## [0.12.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.0...blong-agent-v0.12.1) (2026-12-12)
 
 
