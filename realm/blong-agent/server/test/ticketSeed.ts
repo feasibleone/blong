@@ -31,6 +31,13 @@ export interface ITicketSeed {
      * otherwise be the next thing an unrelated step's tick took.
      */
     pool?: boolean;
+    /**
+     * The tags the seed writes instead of the run's own.
+     *
+     * A step that proves the host filter names its tickets with `plan-host:<worker>` and claims
+     * with an empty filter, which is the shape a deployment has (`@@D-1236`).
+     */
+    tags?: string[];
 }
 
 export const seedTicket = async (
@@ -51,7 +58,11 @@ export const seedTicket = async (
                 }),
                 ...(seed.externalJSON !== undefined && {externalJSON: seed.externalJSON}),
             },
-            tag: seed.pool === false ? [] : [{tagName: TEST_TICKET_TAG}],
+            tag: seed.tags
+                ? seed.tags.map(tagName => ({tagName}))
+                : seed.pool === false
+                  ? []
+                  : [{tagName: TEST_TICKET_TAG}],
         },
         $meta,
     )) as {ticket?: {ticketId?: string}};

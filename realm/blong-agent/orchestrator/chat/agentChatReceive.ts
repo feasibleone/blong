@@ -298,7 +298,9 @@ export default handler(
             const ran = (await agentSessionRun(
                 {
                     sessionId,
-                    workerId: thisHost(),
+                    // The worker is the engine account, which is the host a plan claim names; a chat
+                    // session with no account keeps the host as the last identity it has (`@@D-1236`).
+                    workerId: persona.engineAccount || settings.engineAccount || thisHost(),
                     prompt: text,
                     // The session was settled above, so this run owns the row it is about to mark.
                     claim: true,
@@ -661,7 +663,10 @@ const openOrCreateSession = async (
             engineAccount: persona.engineAccount ?? ports.settings.engineAccount,
             engineMode: persona.engineMode ?? 'step',
             ...(persona.modelName && {modelName: persona.modelName}),
-            workerId: thisHost(),
+            // The account is the worker (`@@D-1236`); the host is only what a session with no
+            // account can put in a column that is not nullable.
+            workerId:
+                persona.engineAccount || ports.settings.engineAccount || thisHost(),
             workspacePath: workspacePath ?? '',
         },
         $meta,

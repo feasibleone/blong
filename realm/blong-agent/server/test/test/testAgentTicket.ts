@@ -21,15 +21,6 @@ interface IClaimResult {
     session?: {sessionId?: string};
 }
 
-/**
- * The pool the integration intent hands a worker.
- *
- * It is the `agentDispatch.ticket` block of `index.ts` — the default's type and assignee merged
- * with the integration block's tag — repeated here because the step that refuses has to look at the
- * same pool the tick does, and a peek with different filters would name a different ticket.
- */
-const TEST_POOL = {ticketTypeId: 'plan', tagName: 'agent-test', assigneeKey: 'blong-bot'};
-
 /** A `ticket.ticket.get` answer, as the tag assertions read it. */
 type ITicketRead = {ticket?: {stateId?: string}; tag?: Array<{tagName?: string}>};
 
@@ -142,6 +133,55 @@ export default handler(context => {
                         found.ticket?.workerId ?? '',
                         '',
                         'and it is left exactly as it was found',
+                    );
+                },
+
+                /**
+                 * A worker takes its own host's tickets and nobody else's (`@@D-1236`).
+                 *
+                 * The filters this step sends name no tag, which is the deployment's shape: a worker's
+                 * identity is the account it runs, so the tag its claim looks for is
+                 * `plan-host:<workerId>`. Two tickets are seeded, one for each host, and the claim
+                 * that names neither must find only its own.
+                 */
+                async function aWorkerTakesOnlyItsOwnHostsTickets(assert: IAssert) {
+                    // A host of this run's own: a ticket an earlier run left with an expired lease
+                    // is a candidate too, so a fixed name would make this step take that one
+                    // (`@@F-656`).
+                    const host = `host-a-${randomUUID().slice(0, 8)}`;
+                    const mine = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A ticket this host was given',
+                        tags: [`plan-host:${host}`],
+                    });
+                    const theirs = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A ticket another host was given',
+                        tags: [`plan-host:${host}-other`],
+                    });
+                    const claimed = (await agentTicketClaim(
+                        {workerId: host, engineAccount: 'local', ticket: {}},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.equal(
+                        claimed.ticket?.ticketId,
+                        mine,
+                        'the worker takes the ticket its own host tag names',
+                    );
+                    const again = (await agentTicketClaim(
+                        {workerId: host, engineAccount: 'local', ticket: {}},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.notEqual(
+                        again.ticket?.ticketId,
+                        theirs,
+                        'and never the one another host was given',
+                    );
+                    const found = (await ticketTicketGet({ticketId: theirs}, $meta)) as {
+                        ticket?: {workerId?: string};
+                    };
+                    assert.equal(
+                        found.ticket?.workerId ?? '',
+                        '',
+                        'the other host’s ticket is still nobody’s',
                     );
                 },
 
@@ -319,8 +359,14 @@ export default handler(context => {
                  * ticket the queue now ranks first, not the one this step is about.
                  */
                 async function aBusyHostQueuesTheTicketAndClearsItWhenItCanStart(assert: IAssert) {
+                    // A pool of this run's own. The tick marks the oldest ticket its filter matches,
+                    // and every earlier run of this suite left free tickets behind — so a step that
+                    // asserted on whichever row it expected could be looking at another one
+                    // (`@@F-656`). The tag is unique, so there is exactly one candidate.
+                    const poolTag = `busy-${randomUUID().slice(0, 8)}`;
                     await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket a busy host leaves waiting',
+                        tags: [poolTag],
                     });
                     // A host of this step's own. The row below stands in for a host that is already
                     // at work, and it has no checkpoint: under `thisHost()` it would be the newest
@@ -349,7 +395,7 @@ export default handler(context => {
                     );
                     const ticketId = String(
                         (
-                            (await taskNextPeek(TEST_POOL, $meta)) as {
+                            (await taskNextPeek({tagName: poolTag}, $meta)) as {
                                 ticket?: {ticketId?: string};
                             }
                         ).ticket?.ticketId ?? '',
@@ -358,7 +404,11 @@ export default handler(context => {
                         assert.ok(ticketId, 'the pool has a ticket this host would take');
                         const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
                         const refusedTick = (await agentWorkerTick(
-                            {workerId: busyHost, engineAccount: 'local'},
+                            {
+                                workerId: busyHost,
+                                engineAccount: 'local',
+                                ticket: {tagName: poolTag},
+                            },
                             $meta,
                         )) as {claimed?: boolean; reason?: string};
                         assert.equal(
@@ -409,17 +459,19 @@ export default handler(context => {
                  * host's state (`@@D-1110`).
                  */
                 async function aPeakWindowQueuesTheTicketAndStartsNothing(assert: IAssert) {
+                    const poolTag = `peak-${randomUUID().slice(0, 8)}`;
                     await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket a peak window leaves waiting',
+                        tags: [poolTag],
                     });
-                    const peeked = (await taskNextPeek(TEST_POOL, $meta)) as {
+                    const peeked = (await taskNextPeek({tagName: poolTag}, $meta)) as {
                         ticket?: {ticketId?: string};
                     };
                     const ticketId = String(peeked.ticket?.ticketId ?? '');
                     assert.ok(ticketId, 'the pool has a ticket to wait on');
                     const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'peak'},
+                        {workerId: thisHost(), engineAccount: 'peak', ticket: {tagName: poolTag}},
                         $meta,
                     )) as {claimed?: boolean; reason?: string};
                     assert.equal(

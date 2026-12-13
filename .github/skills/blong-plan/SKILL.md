@@ -46,11 +46,13 @@ exist about how to improve.
 
 Apply these rules when starting writing or execution, unless explicitly prompted something else:
 
-- Check the git status and confirm with the user if you found a dirty workspace, a current branch
-  which was not pushed, etc.
+- Check the git status and ALWAYS ask the user to confirm if the work can continue, if you found a
+  dirty workspace, a current branch which was not pushed, etc.
 - The plan should start on the main branch, which is up to date with the remote.
-- You can switch to the main branch if the current is different, clean and pushed.
-- You can pull the main branch if it is clean, to make sure it is up to date with the remote.
+- You can switch to the main branch without confirmation if the current is different, clean and
+  pushed.
+- You can pull the main branch branch without confirmation if it is clean, to make sure it is up to
+  date with the remote.
 
 ## Writing a plan
 
@@ -348,7 +350,11 @@ to release it.
 
 ## Publishing a plan
 
-After the plan is approved, it must be published with the `init` verb.
+After the draft plan is approved, it must be published with the `init` verb. Use these rules:
+
+- When the plan started from a channel, approving it means to init it without claiming it, then
+  pushing the memory entries, prefixing the commit message with "plan: ".
+- When the plan has no channel yet, approving it means to init it as claimed.
 
 ### A plan started from its own channel
 
@@ -362,7 +368,7 @@ bound to the `plan` workflow, so its agent answers as the workflow's persona fro
 When the work is a plan, this is the command:
 
 ```bash
-blong-dev plan init
+blong-dev plan init --no-claim
 ```
 
 - **The channel is already there, and the runtime says which one.** Everything the agent runs in a

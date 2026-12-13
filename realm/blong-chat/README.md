@@ -125,11 +125,15 @@ its body, not from its address.
 2. **OAuth & Permissions → Scopes → Bot Token Scopes**: `chat:write` to post, `files:read` to read
    what a person attaches, `channels:history` and `im:history` for the messages it listens to, and
    `groups:history` for a private channel — a plan's channel is private, and without that scope its
-   messages are not delivered at all (`@@D-820`). A realm that opens channels of its own — a plan's
-   channel is the worked example — also needs `channels:manage` (public) and `groups:write`
-   (private), because `conversations.create` and `conversations.invite` answer `fatal_error` without
-   them. Adding a scope to an app that is already installed changes nothing until the app is
-   **reinstalled**; the bot token an old install handed out keeps the old scopes.
+   messages are not delivered at all (`@@D-820`). `channels:read`, `groups:read`, `im:read` and
+   `mpim:read` are what `conversations.info` needs to name a conversation the realm did not create:
+   a Slack message carries only the channel id, so without them a manually created channel stays
+   titled `#<id>` and `plan init` cannot take the plan's name from it (`@@D-1196`). A realm that
+   opens channels of its own — a plan's channel is the worked example — also needs `channels:manage`
+   (public) and `groups:write` (private), because `conversations.create` and `conversations.invite`
+   answer `fatal_error` without them. Adding a scope to an app that is already installed changes
+   nothing until the app is **reinstalled**; the bot token an old install handed out keeps the old
+   scopes.
 3. **Install to Workspace**, then copy the **Bot User OAuth Token** (`xoxb-…`) and, from **Basic
    Information → App Credentials**, the **Signing Secret**. The **App ID** and **Client ID** on the
    same page are the two segments of the webhook path.

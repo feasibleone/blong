@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**
@@ -33,6 +33,9 @@ export default handler(
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
             agentQuestionSupersede,
+            taskTicketClaim,
+            taskTicketEdit,
+            ticketTicketGet,
         },
         errors: {errorAgentSessionNotFound, errorAgentSessionRunning, errorAgentSessionSuspended},
     }) => ({
@@ -77,7 +80,48 @@ export default handler(
                     senderName: 'prompt',
                 };
             }
-            const workerId = session.workerId ? String(session.workerId) : thisHost();
+            const workerId = session.workerId
+                ? String(session.workerId)
+                : String(session.engineAccount ?? '') || thisHost();
+            const settings = agentSettings(port.config);
+            /**
+             * The ticket this prompt works says so before the run starts (`@@D-1236`).
+             *
+             * A ticket handed back for review holds no lease, and a person starting more work on it
+             * is work in progress: without the lease the pool may hand the ticket to a worker while
+             * this run is still going, and a claim that sees the previous session `running` — not
+             * abandoned — opens a second session beside it. The move is skipped when the ticket is
+             * already there, because a workflow lists one move per pair of states.
+             */
+            const ticketId = session.ticketId ? String(session.ticketId) : '';
+            if (ticketId !== '' && String(session.source ?? 'ticket') === 'ticket') {
+                const read = (await Promise.resolve(ticketTicketGet({ticketId}, $meta)).catch(
+                    () => undefined,
+                )) as {ticket?: {stateId?: unknown}} | undefined;
+                await Promise.resolve(
+                    taskTicketClaim({ticketId, workerId, leaseMs: settings.leaseMs}, $meta),
+                ).catch((error: unknown) => {
+                    port.log?.warn?.({
+                        agentSessionPrompt: params.sessionId,
+                        ticketId,
+                        message: 'the ticket could not be leased for the prompt',
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                });
+                if (String(read?.ticket?.stateId ?? '') !== 'inProgress')
+                    await Promise.resolve(
+                        taskTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta),
+                    ).catch((error: unknown) => {
+                        // A workflow that lists no such move is the deployment's row, not a reason
+                        // to refuse work a person asked for.
+                        port.log?.warn?.({
+                            agentSessionPrompt: params.sessionId,
+                            ticketId,
+                            message: 'the ticket could not be moved to in progress',
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                    });
+            }
             await agentSessionEdit(
                 {
                     sessionId: params.sessionId,

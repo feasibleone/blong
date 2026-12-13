@@ -74,7 +74,6 @@ active (70)
 - `D-1113` · tools/blong-dev — `plan claim` and `plan release` are the agent path's only state
   writers
 - `D-1161` · tools/blong-dev — A plan started from its own channel names itself
-- `D-1162` · tools/blong-dev — A published plan ticket waits in the backlog
 - `D-1163` · tools/blong-dev — A plan is reviewed as a draft issue, reused between plans
 - `D-1185` · tools/blong-dev — The verb is named `e2e`
 - `D-1186` · tools/blong-dev — `e2e` is its own verb, not a `--workflow` on `ci failures`
@@ -89,6 +88,8 @@ active (70)
   assignee
 - `D-1211` · tools/blong-dev — A plan draft refuses a checkout that is dirty, off the base branch or
   behind it
+- `D-1162` · tools/blong-dev — A plan ticket is published into the backlog unless the plan is
+  claimed
 
 superseded (3)
 
@@ -1143,31 +1144,6 @@ block tells the session the same thing, so neither route depends on the other.
 Verified by `plan.test.ts` (`plan init names the plan its channel carries` and
 `plan init says so when no channel named the plan`).
 
-### D-1162 — A published plan ticket waits in the backlog
-
-> _2026-12-10 · tools/blong-dev · active_
-
-A plan published as a `blong-ticket` ticket is created in the `backlog` state, named in the create
-call rather than taken from the workflow row. The worker pool draws a candidate when
-`stateId = 'todo'` (or when a lease has expired), and the pool's filter is the `plan` tag alone, so
-a plan created in `todo` is work the host that just wrote it can claim on its next free pass —
-publishing a plan would start executing it, without a person deciding anything.
-
-The alternative was to rely on the `plan` workflow's `initialStateId`, which is `backlog` today.
-That holds only while the row says so: the state is data an editor can change, and a deployment
-whose workflow row starts at `todo` would silently reintroduce the automatic start. Naming the state
-in the create call makes the guarantee a property of `plan init`, and the run prints a line saying
-the ticket waits in the backlog, so a reader who never sees a host pick it up knows why.
-
-Promotion is the decision to execute: the ticket moves to To Do on the portal board or on its issue,
-which the next mirror pull carries in (`ticketSyncPull` maps the issue status back to `todo`), and
-the host's worker tick then claims it. `blong-dev plan claim <ticket>`, from a prompt, is the other
-way in and takes the ticket straight to In Progress. A plan ticket already in flight is untouched:
-the edit path of `publishTicket` changes the title, body and budget only.
-
-Verified by `plan.test.ts`, which asserts the created ticket carries `stateId: 'backlog'` and that
-the run reports the backlog.
-
 ### D-1163 — A plan is reviewed as a draft issue, reused between plans
 
 > _2026-12-11 · tools/blong-dev · active_
@@ -1327,6 +1303,50 @@ The plan records what it was written against: a `baseCommit` (twelve characters)
 matter on the draft, so a reader comparing the plan with the tree needs no fetch to know which tree.
 The fetch the check itself makes is bounded at ten seconds and runs with `GIT_TERMINAL_PROMPT=0`, so
 a private remote cannot turn a draft into a prompt nobody can answer.
+
+### D-1162 — A plan ticket is published into the backlog unless the plan is claimed
+
+> _2026-12-10 · tools/blong-dev · active_
+
+A plan published as a `blong-ticket` ticket follows the claim the plan file carries. A plan with no
+claim is created in `backlog`, named in the create call rather than taken from the workflow row: the
+worker pool draws a candidate when `stateId = 'todo'` (or when a lease has expired), and the pool's
+filter is the `plan` tag alone, so a plan created in `todo` would be work the host that just wrote
+it can claim on its next free pass, without a person deciding anything. `plan init --no-claim` is
+that publication, and the run says the ticket waits in the backlog.
+
+A plan that `plan init` claims by default is published claimed: the ticket is created in `backlog`,
+then `ticketClaim` moves it to `todo` and adds `plan-host:<host>` and the `claimedBy` assignee, the
+login the session runs as. The front matter and the board say the same thing, which the old
+behaviour did not: it recorded a claim locally and published a ticket labelled `plan` alone, so a
+reader of the board saw unclaimed work in a folder a host had taken. Creating the ticket out of the
+pool and moving it in with the claim keeps a failed claim in the backlog, where a re-run's edit path
+claims it, instead of leaving a `todo` ticket no host tag names. The guarantee the earlier rule
+protected survives for a publication without a claim, and a claimed `todo` ticket is not automatic —
+approving the plan is the decision to execute it.
+
+The alternative for the state was the `plan` workflow's `initialStateId`, which is `backlog` today.
+That holds only while the row says so: the state is data an editor can change, and a deployment
+whose workflow row starts at `todo` would silently claim a plan published without one. Naming the
+state in the create call makes the rule a property of `plan init`.
+
+The edit path claims only a ticket still in `backlog` — the way a `--no-claim` publication converges
+when the plan is approved again — and leaves a ticket past it where it is, because that is
+somebody's work in flight. The issue tracker already published claimed labels plus `--add-assignee`;
+the read that decides whether to add them now includes the assignees, so a claim whose login a
+release removed is repaired on the next publication instead of being skipped because its labels
+still hold.
+
+The host tag is the assignment, and since `@@D-1236` the worker enforces it without being told: its
+own claim filters on `plan-host:<engine account>` unless the deployment names another `tagName`, and
+the account alias is also the `host` this verb writes, because the realm exports it as `BLONG_HOST`
+into the session's commands. A tag written from a checkout outside a session still falls back to
+`os.hostname()`, so a plan published by hand names the machine it was published from.
+
+Verified by `plan.test.ts`: a `--no-claim` init asserts `stateId: 'backlog'` and the backlog line; a
+default init asserts the ticket is created in `backlog`, claimed into `todo`, with the
+`plan-host:<host>` tag, the `claimedBy` assignee and the queued line; an existing issue whose labels
+hold but whose assignee was taken off is assigned again without the labels being rewritten.
 
 ## Superseded
 

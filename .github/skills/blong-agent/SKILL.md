@@ -38,8 +38,19 @@ skill is the map of where each idea lives and what to check before changing it.
 ## Assigning a ticket to a host
 
 A ticket is offered to a host by the `plan-host:<host>` tag — written in the portal's chips field,
-or as a label on GitHub, which the ticket realm's pull carries in as a tag. The worker tick decides
-whether to take it:
+or as a label on GitHub, which the ticket realm's pull carries in as a tag. **The host is the engine
+account**: `agentWorkerTick` takes `params.workerId ?? engineAccount`, so the account alias `nuc` is
+the host, the `workerId` on every session it runs, and the value `plan-host:` must name. A pod name
+is not an identity — it changes with every rollout, so a claim written under it matches no worker
+and a session parked by it is never resumed. The alias reaches a session's commands as `BLONG_HOST`
+(exported beside `BLONG_CHANNEL_*`, or served on the session's socket for a native engine), which is
+what makes `blong-dev plan init` and `plan claim` write the tag the worker looks for. Without a
+named tag in `agent.agentDispatch.ticket`, a claim filters on `plan-host:<account>`, so a worker
+takes its own host's tickets and nobody else's; a deployment that keeps another pool (a test's
+`agent-test`, a non-plan ticket type) names `ticket.tagName` and that wins. A worker with no account
+has no identity and claims nothing (`@@D-1236`).
+
+The worker tick decides whether to take it:
 
 - **Busy or peak refuses the start.** A session of this host in `running` or `awaiting` and fresher
   than `busyTtlMs` is work in progress; a `suspended` session, or a stale `running` one a killed
@@ -47,11 +58,12 @@ whether to take it:
   calendar, read in the account's own timezone. Both are refusals, not failures: the work waits for
   this host.
 - **The hold is renewed while the work runs.** Every `heartbeatMs` the run touches the session's
-  `lastActivityAt` — the column "busy" reads, so a tool call longer than `busyTtlMs` does not let the
-  host look idle — and extends the ticket's lease with `ticket.ticket.renew`, which only the holding
-  worker may call. A **parked** session is not busy by design, so the tick renews this host's
-  `suspended` sessions' leases before it claims: a question waits for a person without a second host
-  starting the same ticket. A finished run clears the timer and `unref`s it. (`@@D-1121`)
+  `lastActivityAt` — the column "busy" reads, so a tool call longer than `busyTtlMs` does not let
+  the host look idle — and extends the ticket's lease with `ticket.ticket.renew`, which only the
+  holding worker may call. A **parked** session is not busy by design, so the tick renews this
+  host's `suspended` sessions' leases before it claims: a question waits for a person without a
+  second host starting the same ticket. A finished run clears the timer and `unref`s it.
+  (`@@D-1121`)
 - **The wait is a tag.** A refused pass reads the pool without writing (`task.next.peek`, the same
   candidate query a claim makes) and adds `queued` to the ticket it would have taken, then announces
   `agentTicketQueued`. The claim deletes the same tag, so `queued` means "this host may not start
@@ -62,6 +74,12 @@ whether to take it:
   `blong-dev plan claim` belong to the harness that deploys the realm, not to the realm itself.
 - **The account's GitHub login is the assignee.** `engineAccountCheck` answers `githubLogin`, and
   `blong-dev plan claim` writes it to the ticket; the claim itself does not.
+- **A prompt on a reviewed ticket is work.** `agent.session.prompt` takes the ticket's lease and
+  moves it to `inProgress` before the run — a `review` ticket holds no lease, and without one the
+  pool could hand it to another worker while the run is going, whose claim would see the previous
+  session `running` and open a second one beside it. `ticket.ticket.claim` therefore accepts a
+  `review` ticket for a _named_ claim; the pool (`ticket.next.claim`) still never hands one out
+  (`@@D-1236`).
 
 The card a person reads this on is the ticket realm's: its Open page mounts `ticket.session.list`
 over `agent.session.find` (`src/pages/ticketSessionsPage.tsx`), and the session's own status bar
@@ -84,8 +102,9 @@ drew its rows.
   was not given an answer for, so `agentSessionResume` sets the row to `running` first.
 - **The claim asks the engine account for its mode.** Defaulting to `step` silently runs a native
   account through the step loop.
-- **A session belongs to a host.** Resume and wake compare `workerId` with `HOSTNAME`; a lookup by
-  session should name the worker too. (`@@F-656`)
+- **A session belongs to a host.** Resume and wake compare `workerId` with the worker's identity —
+  the engine account, not `$HOSTNAME` (`@@D-1236`); a lookup by session should name the worker too.
+  (`@@F-656`)
 - **The wake subscription belongs to the orchestrator, not to the adapter.** `agentDispatch` opens
   it in `ready()` through `notify.sub.watch` and dispatches `agent.answer.wake` itself; the adapter
   only carries the channel, and a forwarding adapter method must not come back. (`@@T-816`)

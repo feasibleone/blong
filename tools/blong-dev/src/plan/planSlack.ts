@@ -91,6 +91,14 @@ export interface IAmbientChannel {
     githubLogin?: string;
     /** The session the command runs for, which a published plan is linked back to (`@@D-1197`). */
     sessionId?: string;
+    /**
+     * The worker the session belongs to, which a claim names as its host (`@@D-1236`).
+     *
+     * It is the engine account alias, exported as `BLONG_HOST` or served over the session's socket,
+     * because the pod that runs the realm is a different name after every rollout and a claim
+     * written under it is one no worker ever matches.
+     */
+    host?: string;
 }
 
 export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientChannel | undefined {
@@ -100,7 +108,10 @@ export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientCh
     };
     const conversationId = read('BLONG_CHANNEL_ID');
     const channelName = read('BLONG_CHANNEL_NAME');
-    if (!conversationId && !channelName) return undefined;
+    const host = read('BLONG_HOST');
+    // A host alone is an answer: a ticket session's commands claim under a worker and may name no
+    // conversation at all (`@@D-1236`).
+    if (!conversationId && !channelName && !host) return undefined;
     return {
         platform: read('BLONG_CHANNEL_PLATFORM'),
         account: read('BLONG_CHANNEL_ACCOUNT'),
@@ -109,6 +120,7 @@ export function ambientChannel(env: NodeJS.ProcessEnv = process.env): IAmbientCh
         workflow: read('BLONG_CHANNEL_WORKFLOW'),
         githubLogin: read('BLONG_GITHUB_LOGIN'),
         sessionId: read('BLONG_SESSION_ID'),
+        host,
     };
 }
 

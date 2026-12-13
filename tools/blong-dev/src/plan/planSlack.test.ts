@@ -41,6 +41,16 @@ test('a command reads the channel its run exported', async t => {
         'blong-efate',
         'and the login the session runs as, which a claim assigns the issue to',
     );
+    // The worker the session belongs to, which a claim names as its host: for a ticket session's
+    // command this is the only thing that says which host may take the ticket (`@@D-1236`).
+    const hosted = ambientChannel({
+        BLONG_CHANNEL_ID: 'C-plan',
+        BLONG_HOST: 'nuc',
+    } as NodeJS.ProcessEnv);
+    t.equal(hosted?.host, 'nuc', 'the worker travels with the channel');
+    const workerOnly = ambientChannel({BLONG_HOST: 'nuc'} as NodeJS.ProcessEnv);
+    t.equal(workerOnly?.host, 'nuc', 'and a host alone is an answer');
+    t.equal(workerOnly?.conversationId, undefined, 'with no conversation invented beside it');
     t.equal(ambientChannel({} as NodeJS.ProcessEnv), undefined, 'a ticket run exports no channel');
     t.equal(
         ambientChannel({BLONG_CHANNEL_ID: '  '} as NodeJS.ProcessEnv),

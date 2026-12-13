@@ -77,6 +77,10 @@ export default declare({
             message: 'Workspace {workspacePath} is not on this host',
             statusCode: 409,
         },
+        agentWorkerUnnamed: {
+            message: 'This worker has no engine account, so it has no host to claim a ticket under',
+            statusCode: 400,
+        },
         agentCommandDisabled: {
             message: 'Running commands is disabled in this deployment',
             statusCode: 403,

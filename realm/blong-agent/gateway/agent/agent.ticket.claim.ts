@@ -11,7 +11,10 @@ export default validation(
         function agentTicketClaim() {
             return {
                 params: type.Object({
-                    workerId: type.String({maxLength: 128}),
+                    // Absent, the claim takes the engine account's alias as its worker: a worker's
+                    // identity is the account it runs, and a caller that is the process which will
+                    // run the ticket has nothing better to say (`@@D-1236`).
+                    workerId: type.Optional(type.String({maxLength: 128})),
                     engineAdapter: type.Optional(type.String({maxLength: 64})),
                     engineAccount: type.Optional(type.String({maxLength: 64})),
                     engineMode: type.Optional(

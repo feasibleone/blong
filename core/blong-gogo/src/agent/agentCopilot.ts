@@ -61,6 +61,31 @@ export const COPILOT_SHELL_TOOLS = ['bash', 'powershell', 'shell'] as const;
  */
 export const COPILOT_SELF_ANSWERED_TOOLS = ['ask_user'] as const;
 
+/**
+ * The provider's complaint that a tool turn was replayed without the reasoning that produced it.
+ *
+ * A thinking model — DeepSeek's `deepseek-flash` is one — requires every assistant message carrying
+ * tool calls to replay its `reasoning_content` in the next request, and refuses the request with a
+ * 400 when one does not (`@@T-854 @@D-1234`). The runtime normally carries it; a turn it restored
+ * or rewrote can lose it. The sentence is the only signal the realm gets, so the recovery below
+ * matches it.
+ */
+const REASONING_LOST = /reasoning_content[\s\S]{0,160}(passed back|thinking mode)/i;
+
+/**
+ * What the realm says when the provider refused a tool turn but the conversation can go on.
+ *
+ * A continuation keeps the refused turn — its tool calls, their results and the model's own account
+ * of what it did — and makes the next request a new turn, where the provider tolerates an older
+ * assistant message whose reasoning was not replayed (`@@D-1234`). A rewind would discard the turn
+ * and repeat tools that may not be idempotent, so the recovery never unwinds it. The message is
+ * system-sourced, not a person's.
+ */
+export const COPILOT_CONTINUE_PROMPT =
+    'The previous model call failed before it answered. Continue the task from where you left off ' +
+    'using the tool results already in this conversation; do not repeat tool calls you have ' +
+    'already made. When the task is complete, report the result as you normally would.';
+
 /** How this module reaches a handler of the realm it is running in. */
 export type CopilotDispatch = (
     params: Record<string, unknown>,
@@ -605,44 +630,105 @@ export const copilotSession = async (
      * which is the case the timeout exists for: a runtime that stopped answering.
      */
     const idleMs = account.timeoutMs && account.timeoutMs > 0 ? account.timeoutMs : 0;
-    let seenEvents = events.length;
-    let quietSince = Date.now();
     let stalled = false;
-    const watch =
-        idleMs > 0
-            ? setInterval(
-                  () => {
-                      if (events.length !== seenEvents) {
-                          seenEvents = events.length;
-                          quietSince = Date.now();
-                          return;
-                      }
-                      if (Date.now() - quietSince < idleMs) return;
-                      stalled = true;
-                      run.aborted = true;
-                      void run.session?.abort().catch(() => undefined);
-                  },
-                  Math.min(Math.max(Math.floor(idleMs / 4), 500), 5_000),
-              )
-            : undefined;
+    /**
+     * One wait: the prompt, and the watchdog that makes the account's timeout an idle one.
+     */
+    const sendTurn = async (
+        prompt = request.prompt,
+        source?: 'system',
+    ): Promise<{data?: {content?: string}} | undefined> => {
+        stalled = false;
+        let seenEvents = events.length;
+        let quietSince = Date.now();
+        const watch =
+            idleMs > 0
+                ? setInterval(
+                      () => {
+                          if (events.length !== seenEvents) {
+                              seenEvents = events.length;
+                              quietSince = Date.now();
+                              return;
+                          }
+                          if (Date.now() - quietSince < idleMs) return;
+                          stalled = true;
+                          run.aborted = true;
+                          void run.session?.abort().catch(() => undefined);
+                      },
+                      Math.min(Math.max(Math.floor(idleMs / 4), 500), 5_000),
+                  )
+                : undefined;
+        try {
+            /**
+             * The wait's ceiling is the watchdog's, not the SDK's.
+             *
+             * `sendAndWait` defaults to **60 seconds** waiting for `session.idle`, and that default is
+             * what ended a plan run mid-task: `Timeout after 60000ms waiting for session.idle`, twice, on
+             * a session that was doing exactly what it was told (`@@F-938`). The SDK's number counts the
+             * whole wait, so a *busy* run outlives it while a healthy one is killed. The budget that
+             * matters is the idle one above — quiet for `timeoutMs` and the run is aborted, reported as
+             * stalled — so the SDK's own timer is pushed out of the way and only guards against a wait
+             * that never settles at all.
+             */
+            return await current.sendAndWait(
+                {...{prompt}, ...(source && {source})},
+                SESSION_IDLE_CEILING_MS,
+            );
+        } finally {
+            if (watch) clearInterval(watch);
+        }
+    };
+    /** What the run recorded last as a provider or runtime refusal, if it recorded one. */
+    const refusal = (): string | undefined => {
+        for (let index = events.length - 1; index >= 0; index -= 1) {
+            const event = events[index];
+            if (event?.kind === 'error') return JSON.stringify(event.payload ?? '');
+        }
+        return undefined;
+    };
+    /**
+     * Ask the run to go on after the provider refused it for a lost reasoning field.
+     *
+     * The refused turn stays in the conversation, and a system-sourced notice makes the next request
+     * a new turn — where the provider tolerates an older assistant message whose reasoning was not
+     * replayed (`@@T-854 @@D-1234`). Nothing the model already did is lost and no tool runs twice.
+     * Done once: if the continuation is refused too, the run ends so a person can decide how to go
+     * on, rather than repeating tools that a rewind cannot undo.
+     */
+    let recovered = false;
+    const recoverTurn = async (): Promise<{data?: {content?: string}} | undefined> => {
+        if (recovered || parked.promptId) return undefined;
+        recovered = true;
+        const continued = await sendTurn(COPILOT_CONTINUE_PROMPT, 'system').catch(() => undefined);
+        if (continued === undefined) return undefined;
+        report('note', {
+            text: 'the provider lost the reasoning for a tool turn; the turn was continued instead of repeated',
+        });
+        return continued;
+    };
+    /** Whether what this run saw is the provider refusing a tool turn that lost its reasoning. */
+    const reasoningLost = (error?: unknown): boolean => {
+        const message = String((error as {message?: unknown} | undefined)?.message ?? error ?? '');
+        // The throw may be the SDK's summary of the `session.error`, so the recorded refusal is
+        // checked as well — the two carry the provider's sentence in different places.
+        return REASONING_LOST.test(message) || REASONING_LOST.test(refusal() ?? '');
+    };
     try {
-        /**
-         * The wait's ceiling is the watchdog's, not the SDK's.
-         *
-         * `sendAndWait` defaults to **60 seconds** waiting for `session.idle`, and that default is
-         * what ended a plan run mid-task: `Timeout after 60000ms waiting for session.idle`, twice, on
-         * a session that was doing exactly what it was told (`@@F-938`). The SDK's number counts the
-         * whole wait, so a *busy* run outlives it while a healthy one is killed. The budget that
-         * matters is the idle one above — quiet for `timeoutMs` and the run is aborted, reported as
-         * stalled — so the SDK's own timer is pushed out of the way and only guards against a wait
-         * that never settles at all.
-         */
-        final = await current.sendAndWait({prompt: request.prompt}, SESSION_IDLE_CEILING_MS);
-    } catch (error) {
-        // The abort this module raised to park the session is the outcome, not a failure (`@@D-976`).
-        if (!run.aborted) throw error;
+        try {
+            final = await sendTurn();
+        } catch (error) {
+            // The abort this module raised to park the session is the outcome, not a failure (`@@D-976`).
+            if (run.aborted) final = undefined;
+            else if (reasoningLost(error)) {
+                final = await recoverTurn();
+                if (final === undefined) throw error;
+            } else throw error;
+        }
+        // A runtime that went idle on the refusal instead of rejecting the wait leaves no answer to
+        // return, and the same recovery applies — as long as no abort or stall is what ended the run.
+        if (!final?.data?.content && !parked.promptId && !stalled && reasoningLost())
+            final = await recoverTurn();
     } finally {
-        if (watch) clearInterval(watch);
         offMessage?.();
         offDelta?.();
         offReasoning?.();

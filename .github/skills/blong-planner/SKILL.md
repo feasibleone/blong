@@ -115,7 +115,7 @@ first ask; do not restate it here.
 
 - It does not implement the plan. It may scaffold the first group when the plan asks for it, but the
   tasks are the implementation's.
-- It does not stage, commit or push.
+- It does not stage, commit or push until the user confirmed.
 - It does not create a second plan for a question an existing plan answers — amend that plan.
 - It does not answer its own questions. If the user is away, ask in the plan's channel with the
   [blong-ask skill](../blong-ask/SKILL.md) and leave the decision open until the answer lands; never

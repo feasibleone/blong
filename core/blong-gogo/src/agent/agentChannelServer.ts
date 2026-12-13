@@ -56,7 +56,9 @@ export const agentChannelMcpServers = (
     options: IAgentChannelMcpOptions = {},
 ): Record<string, unknown> | undefined => {
     const env = agentChannelEnv(channel);
-    if (!env) return undefined;
+    // The server exists to answer where the run is talking: a session with no conversation has
+    // nothing to ask, and the host it carries is not a reason to start one (`@@D-1236`).
+    if (!env || (!channel?.conversationId && !channel?.channelName)) return undefined;
     return {
         [AGENT_CHANNEL_MCP_NAME]: {
             type: 'stdio',

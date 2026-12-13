@@ -1,5 +1,4 @@
 import {randomUUID} from 'node:crypto';
-import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
@@ -47,8 +46,6 @@ export interface IAgentSessionStartParams {
 /** The statuses an issue's session may be continued rather than opened again. */
 const OPEN = new Set(['claimed', 'running', 'awaiting', 'suspended']);
 
-const thisHost = (): string => process.env.HOSTNAME ?? hostname();
-
 /** The first line of a prompt as a title, shortened to what the column holds. */
 const titleOf = (prompt: string): string => {
     const line =
@@ -80,7 +77,12 @@ export default handler(
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
             const text = String(params.prompt ?? '').trim();
-            const workerId = thisHost();
+            const account = params.engineAccount?.trim() || settings.engineAccount;
+            if (!account) throw errorAgentEngineAccountMissing();
+            // The account is the worker (`@@D-1236`): one session at a time per account, and the same
+            // value a plan claim names as its host. The pod's own name is not an identity, because the
+            // next rollout changes it.
+            const workerId = account;
             const ticketId = params.ticketId?.trim() || undefined;
             // An issue already being worked is continued rather than opened twice: two clicks are a
             // person asking to see the work, not to start a second one (`@@D-1054`).
@@ -93,8 +95,6 @@ export default handler(
                 );
                 if (open) return {session: open, existing: true};
             }
-            const account = params.engineAccount?.trim() || settings.engineAccount;
-            if (!account) throw errorAgentEngineAccountMissing();
             const checked = (await engineAccountCheck({account}, $meta)) as {
                 reachable?: boolean;
                 kind?: string;

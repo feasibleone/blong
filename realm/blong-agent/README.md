@@ -21,12 +21,30 @@ todo ──claim──► claimed ──run──► running ──┬──► 
   is not the one this host prepared.
 - **Run** drives the loop in the mode the account reports. Every step's calls run through one tool
   boundary, and a checkpoint follows every step.
+- **Extra work** on a ticket a person has reviewed is a prompt on its session: the ticket takes the
+  lease and moves to `inProgress` before the run, so the board says work is happening and the pool
+  cannot offer the ticket to another worker while it does. A finished or failed run hands it back to
+  `review` in both cases.
 - **Suspend** happens when `askHuman` goes unanswered for `questionTimeoutMs`. The pending
   checkpoint is written _before_ the question, which is what makes the wait cold-safe.
 - **Resume** replays the transcript (step mode) or names the engine's own session (native mode),
   folding the answer in as the result of the call that was parked.
 - **Recover** asks a person, per suspended session this host left behind, whether to resume it,
   purge its workspace, or leave it.
+
+**A worker is the engine account it runs.** The account alias (`nuc`, `minisforum`) is the identity
+a session's `workerId` carries, the value a pool claim filters on and the host a plan names as
+`plan-host:<alias>`. The pod that runs this process is not an identity: its name changes with every
+rollout, so a claim written under it is one no worker ever matches and a parked session left by it
+is never resumed. A worker that names no account has no identity and claims nothing. The account
+travels into the session's commands as `BLONG_HOST` — beside `BLONG_CHANNEL_*` — so a plan published
+or claimed from that session writes the tag this host looks for; a native engine's command, whose
+shell inherits its own host's environment, reads it from the session's channel socket instead.
+
+A checkout that is not a session's — a person at the machine, or CI — has no `BLONG_HOST` and no
+socket to ask, so its claims name the machine itself (`os.hostname()`, or `--host`). That is the
+host a worker on that machine would have, if one runs there at all; on a host that runs no agent the
+claim still records who holds the folder, which is what the local plan file is for.
 
 ## Engines
 
@@ -191,7 +209,8 @@ The realm contributes what it can from its own layer files, so a tree generated 
   the `release` block names the directory the claim is mounted at, so the two cannot drift apart
   unnoticed — an unmounted root is a directory the container writes into and a restart throws away.
 - **One process per volume.** The workspace is the thing that cannot move between hosts; the worker
-  resumes only a session whose `workerId` is its own `HOSTNAME`.
+  resumes only a session whose `workerId` is its own engine account, which is what lets a restarted
+  pod of the same account recover the work the previous one left parked.
 - **A model credential** in a Secret, never in a committed rc file: the Secret above supplies
   `AGENT_ENGINE_API_KEY`, and an account names it with `apiKeyEnv` rather than carrying `apiKey`. A
   deployment that creates the Secret with another name patches the reference, or names the variable

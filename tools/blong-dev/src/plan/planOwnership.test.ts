@@ -6,6 +6,8 @@
  * the thing that matters, not the command that writes it.
  */
 
+import {hostname} from 'node:os';
+
 import {test} from 'tap';
 
 import {issueBody} from './planGithub.ts';
@@ -18,6 +20,7 @@ import {
     isHostLabel,
     isMine,
     parseClaimMarker,
+    thisHost,
 } from './planOwnership.ts';
 
 test('a host label names the machine, and nothing a label cannot hold', async t => {
@@ -31,6 +34,28 @@ test('a host label names the machine, and nothing a label cannot hold', async t 
     t.equal(hostLabel('a'.repeat(80)).length, 50, 'and a long one stays inside the fifty allowed');
     t.ok(isHostLabel('plan-host:ms-02'));
     t.notOk(isHostLabel('plan-claimed'), 'the bare claim label is not a host');
+    t.end();
+});
+
+/**
+ * The host a claim records, decided by where the command runs (`@@D-1236`).
+ *
+ * A session's command is told the worker it belongs to and claims under it; a checkout on a machine
+ * that runs no agent has nothing to ask, so the claim names the machine — which is what a person at
+ * that machine recognises and what a worker there would be called.
+ */
+test('a run outside a session claims as the machine it runs on', async t => {
+    const previous = process.env['BLONG_HOST'];
+    t.teardown(() => {
+        if (previous === undefined) delete process.env['BLONG_HOST'];
+        else process.env['BLONG_HOST'] = previous;
+    });
+    delete process.env['BLONG_HOST'];
+    t.equal(thisHost(), hostname() || 'unknown', 'no session, so the machine is the host');
+    process.env['BLONG_HOST'] = 'nuc';
+    t.equal(thisHost(), 'nuc', 'a session that exported its worker says so instead');
+    process.env['BLONG_HOST'] = '   ';
+    t.equal(thisHost(), hostname() || 'unknown', 'and a blank value is not an identity');
     t.end();
 });
 

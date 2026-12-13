@@ -36,5 +36,19 @@ export default declare({
             level: 'warn',
             message: 'the question explanation could not be posted, asking without it: {error}',
         },
+        /**
+         * A conversation's name could not be read from the platform.
+         *
+         * A Slack message carries the channel id and not its name, so a channel the realm did not
+         * create — a person's own, for instance — is stored and titled `#<id>` until one lookup
+         * succeeds. The refusal is reported here because it is otherwise invisible: the message is
+         * still answered, and the only symptom is a session named after an id. `missing_scope` is
+         * the one to look for — the bot token needs `channels:read`, `groups:read`, `im:read` and
+         * `mpim:read`, and an installed app keeps its old scopes until it is reinstalled (`@@D-1196`).
+         */
+        chatChannelNameUnavailable: {
+            level: 'warn',
+            message: 'the name of {conversationId} on {platform}/{account} could not be read: {error}',
+        },
     },
 });

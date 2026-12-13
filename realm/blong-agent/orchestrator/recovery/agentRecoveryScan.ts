@@ -4,6 +4,7 @@ import {hostname} from 'node:os';
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
+import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
 
 /**
  * `agent.recovery.scan` — what a host does with the sessions it left suspended.
@@ -32,7 +33,11 @@ export default handler(
         },
     }) => ({
         async agentRecoveryScan(params: IAgentRecoveryScanParams, $meta: IMeta) {
-            const workerId = params.workerId ?? thisHost();
+            // The account is the worker (`@@D-1236`): the sessions a scan owns are the ones its
+            // account ran, whichever pod ran them, which is what lets a restarted host recover its
+            // own parked work.
+            const settings = agentSettings((this as unknown as IAgentDispatchPort).config);
+            const workerId = params.workerId ?? settings.engineAccount ?? thisHost();
             const found = (await agentSessionFind(
                 {status: 'suspended', workerId, limit: params.limit ?? 20},
                 $meta,

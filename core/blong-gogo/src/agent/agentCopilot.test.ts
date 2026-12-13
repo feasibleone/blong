@@ -7,6 +7,7 @@ import type {CopilotClient, CopilotSession} from '@microsoft/copilot-sdk';
 import {test} from 'tap';
 
 import {
+    COPILOT_CONTINUE_PROMPT,
     COPILOT_SELF_ANSWERED_TOOLS,
     COPILOT_SHELL_TOOLS,
     COPILOT_TOOL_NAMES,
@@ -692,6 +693,115 @@ test('copilot.session keeps the provider refusal the runtime reports', async t =
         {error: refusal},
         'and the feed says it while the run is live',
     );
+});
+
+test('copilot.session continues a turn the provider refused for a lost reasoning field', async t => {
+    // A thinking model refuses a tool turn whose assistant message does not replay the reasoning
+    // that produced it (`@@T-854 @@D-1234`). The refused turn keeps its tools and their results, so
+    // the repair is a new system-sourced turn that asks the model to go on — proven against
+    // runtime 1.0.124 by injecting the provider's 400 once into the wire.
+    const reported: Array<{kind: string; payload?: unknown}> = [];
+    let attempts = 0;
+    const session = stubSession('Recovered.', async () => {
+        attempts += 1;
+        session.emitted('tool.execution_start', {
+            data: {toolCallId: 'call-1', toolName: 'bash'},
+        });
+        if (attempts === 1) {
+            const refusal = {
+                errorType: 'query',
+                message:
+                    '400 The `reasoning_content` in the thinking mode must be passed back to the API.',
+                providerErrorType: 'invalid_request_error',
+                statusCode: 400,
+            };
+            session.emitted('session.error', {data: refusal});
+            throw new Error(refusal.message);
+        }
+        session.emitted('assistant.message', {data: {content: 'Recovered.'}});
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(account, request(), async () => ({result: {}}), {
+        sdk: stubSdk(),
+        client,
+        report: (kind, payload) => reported.push({kind, payload}),
+    });
+    const waits = (session as unknown as {waits?: unknown[][]}).waits ?? [];
+    t.equal(attempts, 2, 'the conversation is asked to go on once');
+    t.same(
+        waits[1]?.[0],
+        {prompt: COPILOT_CONTINUE_PROMPT, source: 'system'},
+        'the refused turn is kept and the notice is system-sourced, not a person’s message',
+    );
+    t.equal(result.text, 'Recovered.', 'and the continuation is the run’s answer');
+    t.equal(result.finishReason, 'idle', 'the run finished rather than failing');
+    t.ok(
+        reported.some(
+            entry => entry.kind === 'note' && JSON.stringify(entry.payload).includes('continued'),
+        ),
+        'the feed says the turn was continued',
+    );
+    t.end();
+});
+
+test('copilot.session ends the run when the continuation is refused too', async t => {
+    // A rewind would discard the turn and repeat whatever tools the model already ran, including
+    // non-idempotent ones, so a second refusal is the run's outcome: a person continues from there.
+    let attempts = 0;
+    const session = stubSession('', async () => {
+        attempts += 1;
+        const refusal = {
+            message:
+                '400 The `reasoning_content` in the thinking mode must be passed back to the API.',
+        };
+        session.emitted('session.error', {data: refusal});
+        throw new Error(refusal.message);
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    await t.rejects(
+        copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        }),
+        /reasoning_content/,
+        'the provider’s refusal is the run’s failure',
+    );
+    const waits = (session as unknown as {waits?: unknown[][]}).waits ?? [];
+    t.equal(attempts, 2, 'the original prompt and one continuation');
+    t.equal(waits.length, 2, 'the turn is not repeated a third time');
+    t.end();
+});
+
+test('copilot.session does not recover a refusal that is not the lost reasoning field', async t => {
+    // A continuation costs the turn a message, so only the sentence that names the field earns one.
+    let attempts = 0;
+    const session = stubSession('', async () => {
+        attempts += 1;
+        session.emitted('session.error', {data: {message: 'model not found', statusCode: 404}});
+        throw new Error('model not found');
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    await t.rejects(
+        copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        }),
+        /model not found/,
+        'an unrelated refusal is the run’s failure',
+    );
+    const waits = (session as unknown as {waits?: unknown[][]}).waits ?? [];
+    t.equal(attempts, 1, 'the turn is tried once');
+    t.equal(waits.length, 1, 'no continuation is sent');
+    t.end();
 });
 
 test('copilot.session records the skills the runtime resolved', async t => {

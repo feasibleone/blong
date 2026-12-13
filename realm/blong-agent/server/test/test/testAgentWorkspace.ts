@@ -17,7 +17,8 @@ interface IClaimResult {
 
 export default handler(context => {
     const {group} = context.lib;
-    const {agentTicketClaim, agentToolRun, ticketTicketAdd} = context.handler;
+    const {agentTicketClaim, agentSessionRun, agentToolRun, agentEventFind, ticketTicketAdd} =
+        context.handler;
     const $meta = {} as IMeta;
     const claim = async (): Promise<{ticketId: string; sessionId: string}> => {
         await seedTickets(ticketTicketAdd, $meta, 1);
@@ -153,6 +154,43 @@ export default handler(context => {
                             ? ran.result
                             : String((ran.result as {stdout?: string})?.stdout ?? '');
                     assert.match(output, /C-plan/, 'the run’s channel reached the command');
+                },
+
+                async function aChatRunExportsTheChannelNameAndTheLogin(assert: IAssert) {
+                    // A chat session's channel carries the name a person sees and the login its
+                    // engine account acts as; both must reach the command a plan runs, or
+                    // `plan init` creates a channel of its own and claims its issue under whoever
+                    // owns the `gh` token (`@@D-1159`, `@@D-1113`).
+                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    const claimed = (await agentTicketClaim(
+                        {workerId: 'host-w', engineAccount: 'channelProof'},
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claimed.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session is open beside the claim');
+                    await agentSessionRun(
+                        {
+                            sessionId,
+                            workerId: 'host-w',
+                            prompt: 'Report the channel you answer in.',
+                            channel: {
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId: 'C-plan',
+                                channelName: 'plan-seed-audit',
+                            },
+                        },
+                        $meta,
+                    );
+                    const trace = (await agentEventFind(
+                        {sessionId, limit: 100},
+                        $meta,
+                    )) as {events?: unknown[]};
+                    assert.match(
+                        JSON.stringify(trace.events ?? []),
+                        /plan-seed-audit\|blong-efate/,
+                        'the channel name and the account login reached the command',
+                    );
                 },
             ]),
     };

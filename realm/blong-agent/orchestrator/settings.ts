@@ -276,3 +276,30 @@ export const AGENT_PROMPT_TAG = 'prompt';
 
 /** The two marks a wait leaves on its ticket, whichever of them the suspension chose. */
 export const AGENT_WAIT_TAGS = [AGENT_ASK_TAG, AGENT_PROMPT_TAG];
+
+/**
+ * The prefix of the tag that says which worker may take a ticket (`@@D-1236`).
+ *
+ * The ticket realm leases a row and clears the `queued` mark, but the host a plan belongs to is the
+ * plan tooling's own word, so it is repeated here rather than imported: a realm does not depend on
+ * another package's CLI. A claim filters on `plan-host:<workerId>` unless the deployment names a tag
+ * of its own, which is what stops a worker from taking work another host was given.
+ */
+export const PLAN_HOST_TAG_PREFIX = 'plan-host:';
+
+/**
+ * What a claim asks the pool for: the deployment's own filters, with the worker's host tag.
+ *
+ * A worker's identity is the engine account it runs, and the account alias is also the value the
+ * plan tooling writes as `plan-host:` when a plan is published or claimed (`@@D-1236`). A deployment
+ * that keeps a pool of its own — a test, or tickets that are not plans — names `ticket.tagName` and
+ * that wins; otherwise the worker takes its own host's tickets and nobody else's.
+ */
+export const ticketFilterOf = (
+    ticket: IAgentDispatchSettings['ticket'],
+    workerId: string,
+): {ticketTypeId?: string; tagName: string; assigneeKey?: string} => ({
+    ticketTypeId: ticket?.ticketTypeId,
+    tagName: ticket?.tagName ?? `${PLAN_HOST_TAG_PREFIX}${workerId}`,
+    assigneeKey: ticket?.assigneeKey,
+});

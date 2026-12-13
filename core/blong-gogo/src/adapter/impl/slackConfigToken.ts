@@ -82,7 +82,10 @@ export const slackRotationPatch = (
  * scopes are the ones the realm's README installs by hand; `channels:manage` and `groups:write` are
  * there because a realm may open a channel of its own, and `conversations.create` answers `fatal_error`
  * when the bot scope is missing (`@@D-806`); `groups:history` is there because a message in a private
- * channel is delivered only to an app that holds it (`@@D-821`).
+ * channel is delivered only to an app that holds it (`@@D-821`). The four read scopes are what
+ * `conversations.info` needs to name a conversation a message only pointed at — a Slack event
+ * carries the id and not the name, so without them every channel the bot did not create stays
+ * nameless (`@@D-1196`).
  */
 export const slackManifestDraft = (
     name: string,
@@ -94,6 +97,12 @@ export const slackManifestDraft = (
         'im:history',
         'channels:manage',
         'groups:write',
+        // `conversations.info`, by conversation kind: a public channel, a private one, a DM and a
+        // group DM. Without them the lookup answers `missing_scope` and the name is never learned.
+        'channels:read',
+        'groups:read',
+        'im:read',
+        'mpim:read',
     ],
 ): Record<string, unknown> => ({
     display_information: {name},

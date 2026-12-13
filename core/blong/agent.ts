@@ -430,4 +430,13 @@ export interface IAgentChannelContext {
      * not the channel's, and a command is the only thing that both publishes the plan and knows it.
      */
     sessionId?: string;
+    /**
+     * The worker this session belongs to — the engine account it runs under (`@@D-1236`).
+     *
+     * A plan is claimed by a host, and the host that may work it is the worker that will take the
+     * ticket: the account alias, not the realm pod, whose name the next rollout changes. A command
+     * run for the session reads it as `BLONG_HOST`, so the `plan-host:` tag it writes is the one the
+     * worker's own claim filter looks for.
+     */
+    host?: string;
 }

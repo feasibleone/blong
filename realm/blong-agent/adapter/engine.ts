@@ -67,6 +67,30 @@ export default adapter<
                         {text: 'Wrote NOTES.md and said why.'},
                     ],
                 },
+                // A run whose command reports the conversation it answers in and the login its account
+                // acts as: the two values a chat session's `blong-dev plan` reads from the environment
+                // (`@@D-1159`, `@@D-1113`). The login is the account's, so the test observes the
+                // channel the run built rather than a helper's return value.
+                channelProof: {
+                    kind: 'sim',
+                    mode: 'step',
+                    githubLogin: 'blong-efate',
+                    script: [
+                        {
+                            toolCall: {
+                                toolName: 'runCommand',
+                                args: {
+                                    command: process.execPath,
+                                    args: [
+                                        '-e',
+                                        'process.stdout.write((process.env.BLONG_CHANNEL_NAME||"")+"|"+(process.env.BLONG_GITHUB_LOGIN||""))',
+                                    ],
+                                },
+                            },
+                        },
+                        {text: 'Reported the channel.'},
+                    ],
+                },
                 asking: {
                     kind: 'sim',
                     mode: 'step',

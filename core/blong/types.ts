@@ -2151,22 +2151,27 @@ export const agentChannelEnv = (channel?: {
     bindingKey?: string;
     githubLogin?: string;
     sessionId?: string;
+    host?: string;
 }): Record<string, string> | undefined => {
-    if (!channel?.conversationId && !channel?.channelName) return undefined;
-    return {
-        ...(channel.platform && {BLONG_CHANNEL_PLATFORM: channel.platform}),
-        ...(channel.account && {BLONG_CHANNEL_ACCOUNT: channel.account}),
-        ...(channel.conversationId && {BLONG_CHANNEL_ID: channel.conversationId}),
-        ...(channel.channelName && {BLONG_CHANNEL_NAME: channel.channelName}),
-        ...(channel.bindingKind === 'workflow' &&
+    const named = {
+        ...(channel?.platform && {BLONG_CHANNEL_PLATFORM: channel.platform}),
+        ...(channel?.account && {BLONG_CHANNEL_ACCOUNT: channel.account}),
+        ...(channel?.conversationId && {BLONG_CHANNEL_ID: channel.conversationId}),
+        ...(channel?.channelName && {BLONG_CHANNEL_NAME: channel.channelName}),
+        ...(channel?.bindingKind === 'workflow' &&
             channel.bindingKey && {BLONG_CHANNEL_WORKFLOW: channel.bindingKey}),
         // The account the work is done as, which a published plan claims its issue under — the
         // deployment names it, and the `gh` token's owner is not always the same person.
-        ...(channel.githubLogin && {BLONG_GITHUB_LOGIN: channel.githubLogin}),
+        ...(channel?.githubLogin && {BLONG_GITHUB_LOGIN: channel.githubLogin}),
         // The session this command runs for, so what it publishes can be linked back to the
         // transcript it is running in (`agent.session.link`).
-        ...(channel.sessionId && {BLONG_SESSION_ID: channel.sessionId}),
+        ...(channel?.sessionId && {BLONG_SESSION_ID: channel.sessionId}),
     };
+    // The worker the session belongs to, outside the channel's own names: a ticket session has no
+    // conversation and still has to say which host may work it (`@@D-1236`).
+    const host = channel?.host?.trim();
+    const env = {...named, ...(host && host !== '' && {BLONG_HOST: host})};
+    return Object.keys(env).length > 0 ? env : undefined;
 };
 
 export default {

@@ -942,6 +942,12 @@ test('an app is created bare and read back with the ids Slack gave it', t => {
             manifest.oauth_config.scopes.bot.includes('groups:write'),
         'and may open a channel of its own, because a plan asks for one',
     );
+    t.ok(
+        ['channels:read', 'groups:read', 'im:read', 'mpim:read'].every(scope =>
+            manifest.oauth_config.scopes.bot.includes(scope),
+        ),
+        'and may name a conversation it did not create, which is what a manual channel needs',
+    );
     t.notOk(
         'event_subscriptions' in manifest.settings,
         'no request URL is named before Slack has answered the ids the address carries',

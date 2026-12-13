@@ -296,6 +296,87 @@ test('plan init publishes a blong-ticket plan as a ticket, and calls no gh', asy
     t.end();
 });
 
+test('plan init claims the ticket it publishes, and names the host and the login', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    // The login is read from the session the command runs in, which the runtime exports beside the
+    // channel: an ambient login is only read when the run has a conversation (`@@D-1197`).
+    const previous = {
+        id: process.env.BLONG_CHANNEL_ID,
+        name: process.env.BLONG_CHANNEL_NAME,
+        login: process.env.BLONG_GITHUB_LOGIN,
+    };
+    process.env.BLONG_CHANNEL_ID = 'C-demo';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    process.env.BLONG_GITHUB_LOGIN = 'blong-efate';
+    t.teardown(() => {
+        for (const [key, value] of [
+            ['BLONG_CHANNEL_ID', previous.id],
+            ['BLONG_CHANNEL_NAME', previous.name],
+            ['BLONG_GITHUB_LOGIN', previous.login],
+        ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        calls.push({method: args[0]!, payload: JSON.parse(args[1]!) as Record<string, unknown>});
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                externalUrl: 'https://github.com/feasibleone/blong/issues/77',
+                stateId: 'todo',
+            },
+        };
+    });
+    t.teardown(() => setTicketCall(undefined));
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--tracker',
+            'blong-ticket',
+            '--no-slack',
+            '--no-decisions',
+            '--repo',
+            'feasibleone/blong',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    const created = calls.find(call => call.method === 'ticket.ticket.add')?.payload.ticket as
+        | Record<string, unknown>
+        | undefined;
+    // The ticket is created out of the pool and the claim moves it in, so a claim that fails leaves
+    // it waiting in the backlog rather than in a pool no host may take it from (`@@D-1162`).
+    t.equal(created?.stateId, 'backlog', 'the ticket is created out of the pool');
+    const claimEdit = calls.find(call => call.method === 'ticket.ticket.edit');
+    t.equal(claimEdit?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    const patch = claimEdit?.payload.patch as Record<string, unknown> | undefined;
+    t.equal(patch?.stateId, 'todo', 'and claimed in the state the pool works from');
+    const claimed = read(repo.file).match(/^claimed: (.+)$/m)?.[1];
+    t.ok(claimed, 'the plan records a host');
+    const tags = (claimEdit?.payload.tag as Array<{tagName: string}> | undefined)?.map(
+        row => row.tagName,
+    );
+    t.ok(tags?.includes(`plan-host:${claimed}`), `the host tag names ${claimed}`);
+    const assignees = (
+        claimEdit?.payload.assignee as Array<{externalAssigneeId: string}> | undefined
+    )?.map(row => row.externalAssigneeId);
+    t.ok(assignees?.includes('blong-efate'), 'and the login the work is done as is assigned');
+    t.match(read(repo.file), /^claimedBy: blong-efate$/m, 'the file carries the login too');
+    t.match(
+        result.out,
+        new RegExp(`# ticket is queued for plan-host:${claimed}, assigned to blong-efate`),
+        'the run says where the ticket went',
+    );
+    t.notMatch(result.out, /backlog/, 'and not that it waits in the backlog');
+    t.end();
+});
+
 test('plan sync edits a tracker ticket and status prints it', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -846,6 +927,78 @@ test('plan init marks the issue it creates as claimed', async t => {
         'and the label that names this host',
     );
     t.match(editLine, /--add-assignee kalin/, 'and the login that took the claim');
+    t.end();
+});
+
+test('plan init puts the login back on an issue whose claim labels are already there', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {
+        id: process.env.BLONG_CHANNEL_ID,
+        name: process.env.BLONG_CHANNEL_NAME,
+        login: process.env.BLONG_GITHUB_LOGIN,
+    };
+    process.env.BLONG_CHANNEL_ID = 'C-demo';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    process.env.BLONG_GITHUB_LOGIN = 'blong-efate';
+    t.teardown(() => {
+        for (const [key, value] of [
+            ['BLONG_CHANNEL_ID', previous.id],
+            ['BLONG_CHANNEL_NAME', previous.name],
+            ['BLONG_GITHUB_LOGIN', previous.login],
+        ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    // A release takes the assignee off and leaves the labels, so the next publication must repair the
+    // half it can see rather than skip the claim because the labels still hold (`@@D-967`).
+    setIssueReader(() => ({
+        labels: ['plan-claimed', 'plan-host:demo-host'],
+        assignees: [],
+        body: '',
+        state: 'OPEN',
+    }));
+    const calls: string[][] = [];
+    setGhRunner(args => {
+        calls.push(args);
+        if (args[0] === '--version') return {ok: true, out: 'gh version 2.0.0', err: ''};
+        return {ok: true, out: '', err: ''};
+    });
+    t.teardown(() => {
+        setIssueReader(null);
+        setGhRunner(null);
+    });
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    writeFileSync(repo.file, `---\nissue: 42\nissueUrl: https://x/42\n---\n${read(repo.file)}`);
+
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--host',
+            'demo-host',
+            '--repo',
+            'feasibleone/blong',
+            '--no-tasks',
+            '--no-decisions',
+            '--no-slack',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    const lines = calls
+        .filter(args => args[0] === 'issue' && args[1] === 'edit')
+        .map(args => args.join(' '));
+    t.ok(
+        lines.some(line => line.includes('--add-assignee blong-efate')),
+        'the login the claim records is assigned again',
+    );
+    t.notMatch(
+        lines.join(' '),
+        /--add-label/,
+        'and the labels that already hold are not rewritten',
+    );
     t.end();
 });
 

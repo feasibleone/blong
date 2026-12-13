@@ -1,5 +1,3 @@
-import {hostname} from 'node:os';
-
 import type {IAgentPeakHours} from '@feasibleone/blong';
 import {handler, type IMeta} from '@feasibleone/blong';
 import {decide} from '@feasibleone/lukaot';
@@ -7,7 +5,7 @@ import {decide} from '@feasibleone/lukaot';
 import vocabulary from '../../lukaot/signal.ts';
 import {inPeakWindow} from '../peakWindow.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, ticketFilterOf, type IAgentDispatchPort} from '../settings.ts';
 
 /**
  * `agent.worker.tick` — one pass: the inbox, then a claim.
@@ -24,9 +22,14 @@ export interface IAgentWorkerTickParams {
     engineAdapter?: string;
     engineAccount?: string;
     engineMode?: 'step' | 'native';
+    /**
+     * The pool filters this pass uses, overriding the deployment's block.
+     *
+     * The same statement `agent.ticket.claim` takes (`@@D-1236`): a caller that keeps a pool of its
+     * own names it, and an absent tag still becomes the worker's own host tag.
+     */
+    ticket?: {ticketTypeId?: string; tagName?: string; assigneeKey?: string};
 }
-
-const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 
 /**
  * The states a session of this host is in while it is still spending the host's attention.
@@ -93,7 +96,15 @@ export default handler(
         async agentWorkerTick(params: IAgentWorkerTickParams, $meta: IMeta) {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
-            const workerId = params.workerId ?? thisHost();
+            // A worker is the engine account it runs: one session at a time per account, and the
+            // account alias is the host a plan claim names. The pod that happens to run this
+            // process is not an identity — its name changes with every rollout, so a claim written
+            // under it is one no worker ever matches (`@@D-1236`). Read before the inbox, because
+            // the answer a parked session waits for is matched by the same value.
+            const account = params.engineAccount ?? settings.engineAccount;
+            const workerId = params.workerId ?? account;
+            /** What this worker asks the pool for: its own host's tickets (`@@D-1236`). */
+            const filters = ticketFilterOf(params.ticket ?? settings.ticket, workerId);
             /**
              * Mark the ticket this pass would have taken, so the queue is visible while it waits.
              *
@@ -174,7 +185,6 @@ export default handler(
                 port.signal?.agentSessionResumed?.({sessionId: String(sessionId)});
                 lib.checkpoint?.('agent.session.resumed', {sessionId: String(sessionId)});
             }
-            const account = params.engineAccount ?? settings.engineAccount;
             /**
              * Extend the leases this host still holds for work it is not running right now.
              *
@@ -251,7 +261,7 @@ export default handler(
                 // The wait is recorded where the person who assigned the ticket reads it: this pass
                 // looks at the ticket it would have taken and marks it, rather than taking it and
                 // handing it back (`@@D-1116`).
-                await markQueued(settings.ticket, $meta);
+                await markQueued({...filters, queuedTag: settings.ticket.queuedTag}, $meta);
                 port.signal?.agentWorkerIdle?.({workerId, reason});
                 return {claimed: false, resumed, reason};
             }

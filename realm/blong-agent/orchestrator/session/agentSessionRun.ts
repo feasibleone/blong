@@ -297,6 +297,8 @@ export default handler(
             // this session can read it: `blong-dev` exports `BLONG_CHANNEL_*` and now the account's
             // login beside them (`@@D-1113`). The session's own id travels the same way, because a
             // plan published from this conversation is linked back to the transcript it came from.
+            // The worker travels too, as `BLONG_HOST`: a plan claimed from this conversation has to
+            // name the host that will take its ticket, and that host is the account (`@@D-1236`).
             const githubLogin = params.channel
                 ? await loginOf(engineAccountCheck, account, $meta)
                 : undefined;
@@ -305,6 +307,9 @@ export default handler(
                       ...params.channel,
                       sessionId: params.sessionId,
                       ...(githubLogin && {githubLogin}),
+                      // The row's worker, not the caller's: a resumed session is claimed under the
+                      // account it belongs to, and `agentWorkerTick` passes no id of its own.
+                      ...(workerId && {host: workerId}),
                   }
                 : params.channel;
             // A native engine can only answer for the tools its kind can bridge, and the account says

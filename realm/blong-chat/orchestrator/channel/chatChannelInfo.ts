@@ -37,9 +37,19 @@ export default handler(
             const answer = (await slackChannelInfo(
                 {account: params.account, conversationId: params.conversationId},
                 $meta,
-            )) as {ok?: boolean; channel?: {name?: unknown}} | undefined;
+            )) as {ok?: boolean; channel?: {name?: unknown}; error?: unknown} | undefined;
             const channelName = String(answer?.channel?.name ?? '').trim();
             if (answer?.ok === false || channelName === '') {
+                // The name is optional, so the message is still answered; the refusal is reported
+                // because it is otherwise invisible and leaves the session titled `#<id>`. A token
+                // missing `channels:read` answers `missing_scope` here (`@@D-1196`).
+                if (answer?.ok === false)
+                    this.signal?.chatChannelNameUnavailable?.({
+                        platform,
+                        account: params.account ?? '',
+                        conversationId: params.conversationId,
+                        error: String(answer.error ?? 'no name'),
+                    });
                 return {conversationId: params.conversationId};
             }
             // A row that already exists says the name from now on; a conversation nobody has stored

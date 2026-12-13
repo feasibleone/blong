@@ -33,7 +33,7 @@ open (19)
 - `T-979` · realm/blong-agent — Give the agent tables the prefixed pair beside their legacy
   timestamps
 
-done (99)
+done (100)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -154,6 +154,7 @@ done (99)
 - `T-1046` · realm/blong-agent — The agent deployment has no lukaot service for the Observe pages
 - `T-1095` · realm/blong-agent — A message after a question must close it, in every state
 - `T-1096` · realm/blong-agent — A session's run needs an owner, and the engine map a session id
+- `T-1116` · realm/blong-agent — The worker tick must filter `plan-host:<host>` before taking a todo
 
 <!-- /memory:index -->
 
@@ -2171,3 +2172,43 @@ Closed for the engine map and the abort ordering: sessions and copilotClose are 
 engineSessionId, the park abort waits a turn so the runtime user-input answer lands first, and a run
 waits for a live row unless its caller claimed it. The 14 failing agent-session tests are identical
 on HEAD and are not from this change.
+
+### T-1116 — The worker tick must filter `plan-host:<host>` before taking a todo
+
+> _2026-12-13 · realm/blong-agent · done_
+
+`plan init` now publishes a claimed ticket into `todo` with the `plan-host:<host>` tag and the
+`claimedBy` assignee, so the host tag is the only thing that says which host may work it. The worker
+tick's claim filter comes from `agent.agentDispatch.ticket` (`ticketTypeId`, `tagName`,
+`assigneeKey`), and `agentTicketClaim` passes it to `task.task.nextClaim`, whose own comment says a
+worker that names no tag takes whatever the pool hands out. The deployed `/etc/blong_releaserc` sets
+no `ticket` block, so any host can claim a `todo` plan ticket another host published.
+
+The first option this todo named is not implementable as written: the worker and the plan host are
+different values today. `agent_session.workerId` is the pod name (a `blong-agent-` name followed by
+a per-rollout hash, eight of them in six days), read as `params.workerId ?? thisHost()` in
+`agentWorkerTick` where the port's clock passes `{}`; the tickets carry `plan-host:nuc`, which is
+`blong-dev`'s `thisHost()` — `BLONG_HOST`, else `os.hostname()` of the process that ran the command
+— and `nuc` is the engine account's machine. A `plan-host:<workerId>` default would match none of
+them. `@@D-1236` holds the evidence and the two identities to choose between: worker := engine
+account alias (recommended), or the pod keeps session ownership and a separate plan-host name is
+added.
+
+The same audit found two more places the owner's model is not implemented, and both are worth doing
+whichever identity is chosen. A prompted run on a `review` ticket (`agent.session.prompt`, or
+`agent.ticket.claim` with a review ticket) never moves the ticket to `inProgress` and takes no
+lease, so the board says review while work happens and the pool can hand the ticket to a worker
+whose claim sees the previous session `running`, not abandoned, and opens a second session on the
+same ticket. And a ticket with no `plan-host:` tag that a person moves to `todo` starves under a
+strict filter: either the pool must also offer untagged `todo` tickets, or promotion has to write
+the host.
+
+Decide the identity first (`@@D-1236`), then: default the filter to `plan-host:<the chosen host>`,
+export that value as `BLONG_HOST` into the session so `plan init` and `plan claim` write matching
+tags, move a prompted run's ticket to `inProgress` with a lease, and add worker tests — a `todo`
+ticket tagged for another host is not taken, one tagged for this host is, and one with no tag
+follows the pool rule the owner chooses. The publishing side is the amended `@@D-1162` in
+tools/blong-dev.
+
+Closed by D-1236: the worker is its engine account, the claim filters on `plan-host:<account>`
+unless the deployment names a tag, and `BLONG_HOST` carries that value into a session's commands.

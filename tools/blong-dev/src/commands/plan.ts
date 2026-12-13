@@ -48,9 +48,7 @@ import {
 import {
     claimLabelsApply,
     claimLabelsChange,
-    claimLabelsPresent,
     commitOf,
-    workspaceState,
     ghAvailable,
     ghLogin,
     issueBody,
@@ -64,6 +62,7 @@ import {
     labelEnsure,
     originRepo,
     stripIssueHeader,
+    workspaceState,
 } from '../plan/planGithub.ts';
 import {planFiles, plansRoot, readActivePlan, writeActivePlan} from '../plan/planLink.ts';
 import {entryLink, issueLinks} from '../plan/planLinks.ts';
@@ -332,6 +331,21 @@ function loadRaw(root: string, argument: string | undefined): IPlanDocument {
 function hostOf(options: Map<string, string>): string {
     const named = options.get('host')?.trim();
     return named !== undefined && named !== '' ? named : thisHost();
+}
+
+/**
+ * The worker this run claims for, taken from the session when the shell did not export it.
+ *
+ * A claim names a host, and the host that may work the ticket is the worker: the engine account
+ * alias, not the realm pod whose name the next rollout changes (`@@D-1236`). A step engine's shell
+ * inherits `BLONG_HOST` with the rest of the channel, but a native engine's command runs on the
+ * runtime host and inherits that host's environment — the session's socket is what tells it, and
+ * `thisHost()` is synchronous, so the answer is put where it reads.
+ */
+async function adoptAmbientHost(): Promise<void> {
+    if (process.env['BLONG_HOST']?.trim()) return;
+    const host = (await resolveAmbientChannel())?.host?.trim();
+    if (host !== undefined && host !== '') process.env['BLONG_HOST'] = host;
 }
 
 /**
@@ -844,9 +858,15 @@ function publishIssue(
     if (existing && existing.number > 0) {
         issueEdit({repo, issue: existing.number, body, title});
         if (claim) {
-            const present = claimLabelsPresent(repo, existing.number);
-            if (!claimLabelsChange(claim, present).holds)
-                claimLabelsApply(repo, existing.number, claim, present);
+            const view = issueView(repo, existing.number);
+            const present = view?.labels ?? [];
+            const change = claimLabelsChange(claim, present);
+            if (!change.holds) claimLabelsApply(repo, existing.number, claim, present);
+            // The labels are the claim a list shows, and the assignee is the person the work is
+            // done as: a release takes it off while the labels stay, so a publication that skipped
+            // it here would leave a claimed issue with nobody's name on it (`@@D-967`).
+            else if (change.assignee && !(view?.assignees ?? []).includes(change.assignee))
+                issueTrack(repo, existing.number, {assignee: change.assignee});
         }
         const url =
             existing.url ||
@@ -898,7 +918,7 @@ async function publishTicket(
     plan: IPlanDocument,
     options: Map<string, string>,
     flags: Set<string>,
-): Promise<{url: string; ticketId: string; repo?: string} | undefined> {
+): Promise<{url: string; ticketId: string; stateId?: string; repo?: string} | undefined> {
     if (on(flags, options, 'no-issue')) return undefined;
     const repo = repoOf(root, options);
     const title = planTitle(plan);
@@ -909,6 +929,10 @@ async function publishTicket(
         return undefined;
     }
     const ticket = planTicket({server: options.get('server'), target: options.get('target')});
+    // The claim the plan file carries is the one the ticket must show: a plan whose front matter says
+    // this host holds it, beside a ticket labelled `plan` and nothing else, is a board that disagrees
+    // with the folder it mirrors (`@@D-1162`).
+    const claim = claimOf(plan.meta);
     // A plan may name its own turn budget, which is what makes a limit testable from the plan rather
     // than from the deployment (`@@D-1134`). Absent, the session takes the deployment's.
     const budget = Number(plan.meta.maxTurns);
@@ -921,9 +945,23 @@ async function publishTicket(
                 ticketId: plan.meta.ticketId,
                 patch: {ticketTitle: title, ticketDescription: body, ...maxTurns},
             });
+            // A ticket still in the backlog is one no host has taken; a plan that is now claimed
+            // takes it here, which is also how a publication made with `--no-claim` converges when
+            // the plan is approved again. A ticket past the backlog is somebody's work in flight and
+            // is left where it is (`@@D-1162`).
+            const claimed = Boolean(claim && edited.stateId === 'backlog');
+            if (claim && claimed) {
+                await ticket.ticketClaim({
+                    ticketId: edited.ticketId,
+                    host: claim.host,
+                    stateId: 'todo',
+                    ...(claim.by ? {login: claim.by} : {}),
+                });
+            }
             return {
                 url: edited.ticketUrl || plan.meta.ticketUrl || '',
                 ticketId: edited.ticketId,
+                stateId: claimed ? 'todo' : edited.stateId,
                 repo,
             };
         }
@@ -934,17 +972,43 @@ async function publishTicket(
                 ticketTypeId: 'plan',
                 workflowId: 'plan',
                 mirrorId: 'github',
-                // Named rather than taken from the workflow row: a published plan is a record for a
-                // person to read and decide on, and `todo` is the state the worker pool takes. A plan
-                // that landed there would be claimed by the host that just wrote it, on its next
-                // free pass, without anyone having chosen to start the work. Promotion to To Do is
-                // the decision to execute it (`@@D-1162`).
+                // Named rather than taken from the workflow row: a plan published without a claim is
+                // a record for a person to read and decide on, and it waits in `backlog`; `todo` is
+                // the pool state, so a plan that landed there would be worked without anyone having
+                // chosen to start it. A claimed plan is created here and moved to `todo` by the
+                // claim below, which keeps a failed claim in the backlog rather than in the pool
+                // (`@@D-1162`).
                 stateId: 'backlog',
                 ...maxTurns,
             },
             tag: [{tagName: 'plan'}],
         });
-        return {url: created.ticketUrl, ticketId: created.ticketId, repo};
+        if (claim) {
+            // The ticket is recorded before it is claimed: the claim is a second call, and a plan
+            // whose file never learned its ticket would create a second one on the next run. A
+            // failed claim then leaves a ticket in the backlog that a re-run claims, because the
+            // edit path above takes a backlog ticket whose plan is claimed.
+            const recorded = writeMeta(plan, {
+                ticketId: created.ticketId,
+                ticketUrl: created.ticketUrl,
+            });
+            writeFileSync(recorded.path, renderPlan(recorded), 'utf8');
+            // The claim is two facts a label cannot hold: the host that may take the ticket and the
+            // login the work is done as. `plan claim` writes both, and a publication that claims
+            // writes the same pair rather than a `todo` ticket any host may pick up (`@@D-1162`).
+            await ticket.ticketClaim({
+                ticketId: created.ticketId,
+                host: claim.host,
+                stateId: 'todo',
+                ...(claim.by ? {login: claim.by} : {}),
+            });
+        }
+        return {
+            url: created.ticketUrl,
+            ticketId: created.ticketId,
+            stateId: claim ? 'todo' : 'backlog',
+            repo,
+        };
     } catch (error) {
         fail(ticketFailure(error));
     }
@@ -984,7 +1048,7 @@ async function draft(
                 (behind && workspace.changes.length === 0
                     ? ` Nothing here is uncommitted, so \`git pull --ff-only\` needs no answer — then ` +
                       'run the draft again.'
-                    : ' Ask the person, then rerun with --force.') ,
+                    : ' Ask the person, then rerun with --force.'),
         );
     }
     // What the plan was written against, so a reader can tell a plan from an old tree (`@@D-1211`).
@@ -1134,12 +1198,25 @@ async function init(
                 ? `# ticket ${published.url}\n`
                 : `# ${published.repo}#${issueNumber} ${published.url}\n`,
         );
-        // A plan is published to be read; the ticket says so by staying out of the pool, and a reader
-        // who never sees this line would wonder why no host picked it up (`@@D-1162`).
-        if (ticketId)
-            process.stdout.write(
-                '# ticket is in the backlog — move it to To Do when a host should work it\n',
-            );
+        // The state the ticket actually ended in says where the work is: a claimed plan is in the
+        // pool for this host, and one published without a claim is a record a person promotes — a
+        // line that always said "backlog" left a claimed ticket reading as unclaimed (`@@D-1162`).
+        if (ticketId) {
+            const stateId = (published as {stateId?: string}).stateId;
+            if (stateId === 'todo' && claim)
+                process.stdout.write(
+                    `# ticket is queued for plan-host:${claim.host}` +
+                        `${claim.by ? `, assigned to ${claim.by}` : ''}\n`,
+                );
+            else if (stateId === 'backlog')
+                process.stdout.write(
+                    '# ticket is in the backlog — move it to To Do when a host should work it\n',
+                );
+            else if (stateId)
+                process.stdout.write(
+                    `# ticket is in ${stateId} — this publication left it there\n`,
+                );
+        }
         // The transcript that published it now names it: the status bar opens the ticket, or the
         // issue when the plan is issue-backed (`agent.session.link`).
         await linkSession(options, {
@@ -2108,6 +2185,9 @@ export async function plan(args: string[]): Promise<void> {
     const {options, flags} = parsed;
 
     try {
+        // Before the switch, because every verb that names a host reads it through `thisHost()`
+        // (`@@D-1236`).
+        await adoptAmbientHost();
         switch (verb) {
             case 'check': {
                 const doc = loadRaw(root, rest[0]);

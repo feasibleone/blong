@@ -48,12 +48,22 @@ export default handler(
                     : sqlDateTime(new Date(value as string | Date).toISOString());
             const leaseValue = leaseAt(current.leaseExpiresAt);
             const expired = leaseValue !== null && leaseValue <= nowSql;
-            // A claim is free when nobody holds the lease, and then only where work is planned — or
-            // when a lease that was taken has run out, which is how a worker that died hands its
-            // ticket back (`@@D-1107`). A live lease refuses everybody, including a second caller
-            // for a ticket still in `todo`: the state no longer says who holds it, the lease does.
+            /**
+             * A claim is free when nobody holds the lease, and then only where work is planned — or
+             * when a lease that was taken has run out, which is how a worker that died hands its
+             * ticket back (`@@D-1107`). A live lease refuses everybody, including a second caller
+             * for a ticket still in `todo`: the state no longer says who holds it, the lease does.
+             *
+             * `review` is claimable here and nowhere else. The pool never hands out a ticket a
+             * person finished (`@@F-936`), but a person asking the same worker for more work on one
+             * is a named claim, and it is the lease that lets the run's own release land — a
+             * prompted run that took no lease left the ticket in review while the work happened
+             * (`@@D-1236`).
+             */
             const liveLease = leaseValue !== null && leaseValue > nowSql;
-            const claimable = !liveLease && (current.stateId === 'todo' || expired);
+            const claimable =
+                !liveLease &&
+                (current.stateId === 'todo' || current.stateId === 'review' || expired);
             if (!claimable) {
                 throw ticketNotClaimable(
                     {

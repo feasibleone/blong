@@ -6,6 +6,7 @@ import {
     AGENT_ASK_TAG,
     AGENT_PROMPT_TAG,
     agentSettings,
+    ticketFilterOf,
     type IAgentDispatchPort,
 } from '../settings.ts';
 
@@ -25,7 +26,14 @@ import {
  * "start on this" is the same claim with a different entry (`@@D-1067`).
  */
 export interface IAgentTicketClaimParams {
-    workerId: string;
+    /**
+     * The worker that claims, defaulting to the engine account.
+     *
+     * A worker's identity is the account it runs, because that is the host a plan claim names and the
+     * value its own pool filter looks for (`@@D-1236`). A caller that names a ticket names itself
+     * only where it is not the process that will run it — a test, or a page asking for one ticket.
+     */
+    workerId?: string;
     /** The ticket to take; the next free one when absent. */
     ticketId?: string;
     /** The engine adapter instance that will run it, as the account map is keyed (`@@D-712`). */
@@ -34,6 +42,13 @@ export interface IAgentTicketClaimParams {
     engineMode?: 'step' | 'native';
     /** How long the claim holds; the port's own default when absent. */
     leaseMs?: number;
+    /**
+     * The pool filters this claim uses, overriding the deployment's block.
+     *
+     * A caller that narrows the pool further — a test that owns one host's tickets — names the
+     * filters it means; an absent tag still becomes the worker's own host tag (`@@D-1236`).
+     */
+    ticket?: {ticketTypeId?: string; tagName?: string; assigneeKey?: string};
 }
 
 export default handler(
@@ -52,7 +67,7 @@ export default handler(
             agentSessionSuspend,
             engineAccountCheck,
         },
-        errors: {errorAgentWorkspaceMissing},
+        errors: {errorAgentWorkspaceMissing, errorAgentWorkerUnnamed},
     }) => ({
         async agentTicketClaim(
             params: IAgentTicketClaimParams,
@@ -65,20 +80,26 @@ export default handler(
         }> {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
+            const account = params.engineAccount ?? settings.engineAccount;
+            const workerId = params.workerId?.trim() || account;
+            // A worker with no identity cannot take a ticket: it would claim under an empty host tag,
+            // which no pool filter matches and no claim can be recognised by (`@@D-1236`).
+            if (workerId === '') throw errorAgentWorkerUnnamed({});
+            const filters = ticketFilterOf(params.ticket ?? settings.ticket, workerId);
             const claimed = (await (params.ticketId
                 ? taskTicketClaim(
                       {
                           ticketId: params.ticketId,
-                          workerId: params.workerId,
+                          workerId,
                           leaseMs: params.leaseMs ?? settings.leaseMs,
                       },
                       $meta,
                   )
                 : taskNextClaim(
                       {
-                          workerId: params.workerId,
+                          workerId,
                           leaseMs: params.leaseMs ?? settings.leaseMs,
-                          ...settings.ticket,
+                          ...filters,
                       },
                       $meta,
                   ))) as {ticket?: Record<string, unknown>};
@@ -176,10 +197,7 @@ export default handler(
                             error: error instanceof Error ? error.message : String(error),
                         });
                         await Promise.resolve(
-                            taskTicketRelease(
-                                {ticketId, workerId: params.workerId, ticketStatus: 'todo'},
-                                $meta,
-                            ),
+                            taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta),
                         ).catch(() => undefined);
                         return {};
                     }
@@ -210,10 +228,7 @@ export default handler(
                             ),
                         ).catch(() => undefined);
                         await Promise.resolve(
-                            taskTicketRelease(
-                                {ticketId, workerId: params.workerId, ticketStatus: 'done'},
-                                $meta,
-                            ),
+                            taskTicketRelease({ticketId, workerId, ticketStatus: 'done'}, $meta),
                         ).catch(() => undefined);
                         return {};
                     }
@@ -221,7 +236,6 @@ export default handler(
                     if (!restart) return {ticket, session: previous, resume: true};
                 }
             }
-            const account = params.engineAccount ?? '';
             // The account decides who owns the loop and, for a kind whose workspace lives on a runtime
             // host, where that workspace is (`@@D-708`, `@@D-978`).
             const checked = account
@@ -252,10 +266,7 @@ export default handler(
             if (source && source !== prepared.workspacePath) {
                 // Hand it back before refusing: a ticket this host will not run has to be free for the
                 // host that can.
-                await taskTicketRelease(
-                    {ticketId, workerId: params.workerId, ticketStatus: 'todo'},
-                    $meta,
-                );
+                await taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta);
                 throw errorAgentWorkspaceMissing({workspacePath: source});
             }
             const sessionId = randomUUID();
@@ -270,7 +281,7 @@ export default handler(
                     engineAdapter: params.engineAdapter ?? 'engine',
                     engineAccount: account,
                     engineMode: params.engineMode ?? checked?.mode ?? 'step',
-                    workerId: params.workerId,
+                    workerId,
                     workspacePath: prepared.workspacePath,
                     workspaceKind: remoteRoot ? 'remote' : 'local',
                     baseCommit: prepared.baseCommit,
@@ -306,9 +317,7 @@ export default handler(
                     taskTicketEdit(
                         {
                             ticketId,
-                            assignee: [
-                                {assigneeName: checked.githubLogin, assigneeKind: 'user'},
-                            ],
+                            assignee: [{assigneeName: checked.githubLogin, assigneeKind: 'user'}],
                         },
                         $meta,
                     ),
@@ -398,10 +407,7 @@ export default handler(
                         agentSessionEdit({sessionId, patch: {status: 'failed'}}, $meta),
                     ).catch(() => undefined);
                     await Promise.resolve(
-                        taskTicketRelease(
-                            {ticketId, workerId: params.workerId, ticketStatus: 'todo'},
-                            $meta,
-                        ),
+                        taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta),
                     ).catch(() => undefined);
                     return {};
                 }

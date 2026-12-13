@@ -40,6 +40,8 @@ export interface IChannelContext {
     githubLogin?: string;
     /** The session this command runs for, which a published plan is linked back to. */
     sessionId?: string;
+    /** The worker the session belongs to, which a plan claim names as its host (`@@D-1236`). */
+    host?: string;
 }
 
 /** The variables, in the order a reader expects them. */
@@ -51,6 +53,7 @@ const FIELDS = [
     ['workflow', 'BLONG_CHANNEL_WORKFLOW'],
     ['githubLogin', 'BLONG_GITHUB_LOGIN'],
     ['sessionId', 'BLONG_SESSION_ID'],
+    ['host', 'BLONG_HOST'],
 ] as const;
 
 /** What the server was started with, as the shape a caller reads. */
@@ -153,8 +156,11 @@ export const channelOfAnswer = (line: string): IChannelContext | undefined => {
         workflow: text('workflow'),
         githubLogin: text('githubLogin'),
         sessionId: text('sessionId'),
+        host: text('host'),
     };
-    return context.conversationId || context.channelName ? context : undefined;
+    // A host without a conversation is still an answer: a ticket session's commands need the worker
+    // they claim for, and that session may name no channel at all (`@@D-1236`).
+    return context.conversationId || context.channelName || context.host ? context : undefined;
 };
 
 /** What a run started: the environment the runtime gave it, and the directory it starts in. */

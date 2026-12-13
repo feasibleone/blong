@@ -41,6 +41,7 @@ export default handler(context => {
         agentSessionStart,
         agentSessionLink,
         agentSessionPrompt,
+        agentSessionRun,
         agentSessionSuspend,
         agentAnswerReceive,
         agentAnswerAdd,
@@ -422,6 +423,60 @@ export default handler(context => {
                         ticket.ticket?.workerId ?? '',
                         '',
                         'and its lease is gone with the run',
+                    );
+                },
+
+                /**
+                 * Extra work a person asks for on a reviewed ticket is work in progress (`@@D-1236`).
+                 *
+                 * A ticket the run handed to review holds no lease, so a prompt on it has to take one
+                 * and move the state before the run: otherwise the pool may offer the ticket to
+                 * another worker while this run is still going, and a claim that sees the previous
+                 * session `running` — not abandoned — opens a second session beside it.
+                 */
+                async function aPromptOnAReviewedTicketMovesItBackToInProgress(assert: IAssert) {
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A ticket a person prompts again',
+                        pool: false,
+                    });
+                    const claim = (await agentTicketClaim(
+                        {ticketId, workerId: 'host-p', engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claim.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'the ticket is claimed and the session is open');
+                    await agentSessionRun(
+                        {sessionId, workerId: 'host-p', prompt: 'Work the ticket.'},
+                        $meta,
+                    );
+                    const reviewed = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                    };
+                    assert.equal(
+                        String(reviewed.ticket?.stateId ?? ''),
+                        'review',
+                        'the finished run handed the ticket to a person',
+                    );
+                    assert.equal(reviewed.ticket?.workerId ?? '', '', 'with no lease on it');
+                    const accepted = (await agentSessionPrompt(
+                        {sessionId, prompt: 'Please do one more thing.'},
+                        $meta,
+                    )) as {accepted?: boolean};
+                    assert.equal(accepted.accepted, true, 'the prompt is taken');
+                    // Read once: the run is detached, so a second read can already see the release
+                    // that ends it.
+                    const prompted = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                    };
+                    assert.equal(
+                        String(prompted.ticket?.stateId ?? ''),
+                        'inProgress',
+                        'and the ticket says work is happening again',
+                    );
+                    assert.equal(
+                        prompted.ticket?.workerId ?? '',
+                        'host-p',
+                        'under the worker that started it',
                     );
                 },
 

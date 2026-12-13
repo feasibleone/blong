@@ -310,6 +310,8 @@ function issueHeader(slug: string, ownership: IIssueOwnership): string {
 export interface IIssueState {
     body?: string;
     labels?: string[];
+    /** The logins the issue is assigned to, so a claim can tell whether its own is still there. */
+    assignees?: string[];
     title?: string;
     url?: string;
     /** `OPEN` or `CLOSED`, so a reuse knows whether the issue has to be reopened (`@@D-1163`). */
@@ -342,13 +344,14 @@ export function issueView(repo: string, issue: number): IIssueState | undefined 
         '--repo',
         repo,
         '--json',
-        'body,labels,title,url,state',
+        'body,labels,assignees,title,url,state',
     ]);
     if (!result.ok) return undefined;
     try {
         const parsed = JSON.parse(result.out) as {
             body?: string;
             labels?: {name?: string}[];
+            assignees?: {login?: string}[];
             title?: string;
             url?: string;
             state?: string;
@@ -361,6 +364,9 @@ export function issueView(repo: string, issue: number): IIssueState | undefined 
             labels: (parsed.labels ?? [])
                 .map(label => label.name ?? '')
                 .filter(name => name !== ''),
+            assignees: (parsed.assignees ?? [])
+                .map(assignee => assignee.login ?? '')
+                .filter(login => login !== ''),
         };
     } catch {
         return undefined;
