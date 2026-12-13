@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.2](https://github.com/feasibleone/blong/compare/blong-v1.57.1...blong-v1.57.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve ticket and session handling ([9c1e301](https://github.com/feasibleone/blong/commit/9c1e301fa5fbacbc6789f70d95c34b1851117d25))
+
 ## [1.57.1](https://github.com/feasibleone/blong/compare/blong-v1.57.0...blong-v1.57.1) (2026-12-12)
 
 
