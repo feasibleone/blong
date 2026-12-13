@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.5](https://github.com/feasibleone/blong/compare/blong-dev-v1.29.4...blong-dev-v1.29.5) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve ticket and session handling ([9c1e301](https://github.com/feasibleone/blong/commit/9c1e301fa5fbacbc6789f70d95c34b1851117d25))
+
 ## [1.29.4](https://github.com/feasibleone/blong/compare/blong-dev-v1.29.3...blong-dev-v1.29.4) (2026-12-13)
 
 

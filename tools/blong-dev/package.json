@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-dev",
-    "version": "1.29.4",
+    "version": "1.29.5",
     "private": true,
     "type": "module",
     "exports": {

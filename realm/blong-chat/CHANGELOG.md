@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.1...blong-chat-v0.11.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve ticket and session handling ([9c1e301](https://github.com/feasibleone/blong/commit/9c1e301fa5fbacbc6789f70d95c34b1851117d25))
+
 ## [0.11.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.0...blong-chat-v0.11.1) (2026-12-12)
 
 

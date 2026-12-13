@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.3](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.2...blong-agent-v0.12.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* improve ticket and session handling ([9c1e301](https://github.com/feasibleone/blong/commit/9c1e301fa5fbacbc6789f70d95c34b1851117d25))
+
 ## [0.12.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.1...blong-agent-v0.12.2) (2026-12-13)
 
 
