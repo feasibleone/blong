@@ -44,9 +44,9 @@ open (32)
 - `T-1081` · core/blong-browser — Verify a configuration answer never leaks what the deployment did
   not publish
 - `T-1082` · core/blong-browser — Read the portal's identity from the merged configuration
-- `T-1077` · core/blong-browser — Add a server half to blong-browser that answers its configuration
 - `T-1080` · core/blong-browser — Take the browser's own server half through a database seam that is
   empty today
+- `T-1077` · core/blong-browser — Add a server half to blong-browser that answers its configuration
 
 done (45)
 
@@ -502,6 +502,25 @@ stays the suite's static menu plus the realms' `portalConfigGet` answers.
 - verify: `cd core/blong-browser && blong-dev test` — a component test renders with a served brand
   and title, with a served theme, with neither (static), and with the menu unchanged
 
+### T-1080 — Take the browser's own server half through a database seam that is empty today
+
+> _2026-12-12 · core/blong-browser · open_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`browser.config.databaseSource` names a method; when non-empty `browserConfigGet` calls it through
+`runtime.handler` forwarding `$meta` and merges its answer over the static block, and when empty
+nothing is called — no lookup, no log line. The merge order is stated once, in the library:
+build-time < static rc < database. `blong-core` is not a dependency but a name in configuration,
+exactly as `translation.load.label` names `core.label.list` (`@@D-630`).
+
+The store this seam will reach and the change that points it there belong to `plans/core-config`;
+this task builds the seam and leaves it empty, so neither plan implements the other's half
+(`@@D-1225`).
+
+- verify: `cd core/blong-browser && blong-dev test` — a port test with a stub source asserts one
+  call and that its value wins; one with the key absent asserts no call
+
 ### T-1077 — Add a server half to blong-browser that answers its configuration
 
 > _2026-12-12 · core/blong-browser · open_
@@ -522,29 +541,10 @@ PrimeReact into a process that serves JSON.
 The answer drops the keys the port itself owns — `namespace`, `imports` and the `databaseSource`
 seam — because they configure the loader rather than the deployment (`@@D-1224`). Typecheck the
 server half through a narrow include in `tsconfig.json`: `tsconfig.realm.json` does not typecheck
-its own sources (`@@F-962`).
+its own sources (`@@F-965`).
 
 - verify: `cd core/blong-browser && blong-dev test` — a tap case loads `server.ts` alone in a Node
   process and asserts the method registers
-
-### T-1080 — Take the browser's own server half through a database seam that is empty today
-
-> _2026-12-12 · core/blong-browser · open_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`browser.config.databaseSource` names a method; when non-empty `browserConfigGet` calls it through
-`runtime.handler` forwarding `$meta` and merges its answer over the static block, and when empty
-nothing is called — no lookup, no log line. The merge order is stated once, in the library:
-build-time < static rc < database. `blong-core` is not a dependency but a name in configuration,
-exactly as `translation.load.label` names `core.label.list` (`@@D-630`).
-
-The store this seam will reach and the change that points it there belong to `plans/core-config`;
-this task builds the seam and leaves it empty, so neither plan implements the other's half
-(`@@D-1225`).
-
-- verify: `cd core/blong-browser && blong-dev test` — a port test with a stub source asserts one
-  call and that its value wins; one with the key absent asserts no call
 
 ## Done
 

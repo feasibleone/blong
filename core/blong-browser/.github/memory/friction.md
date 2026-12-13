@@ -52,7 +52,7 @@ open (32)
   ran too early
 - `F-912` · core/blong-browser — A story's play function reads an empty canvas before the decorator
   mounts
-- `F-962` · core/blong-browser — The realm tsconfig does not typecheck its own sources
+- `F-965` · core/blong-browser — The realm tsconfig does not typecheck its own sources
 
 resolved (38)
 
@@ -545,7 +545,7 @@ the mount race is gone; the timeout is for a runner whose first mount is slower 
 A local `test-storybook` run passes with `getBy`, so it cannot reproduce this — the check that finds
 it is the interactions tab or Chromatic itself (`@@F-912`).
 
-### F-962 — The realm tsconfig does not typecheck its own sources
+### F-965 — The realm tsconfig does not typecheck its own sources
 
 > _2026-12-13 · core/blong-browser · open_
 
@@ -1174,3 +1174,7 @@ which is `{expect: 'remote.bindingFailed'}` for a route a deployment does not lo
 the gateway answers for an unbound method; `access.*` and authorization failures can be named the
 same way with a trailing `.*` but were left to raise the dialog, because those are the deployment's
 own mistake.
+
+## Retired
+
+- F-962 — retired 2026-12-13 — renumbered to F-965 because realm/blong-agent holds F-962

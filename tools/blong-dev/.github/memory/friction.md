@@ -71,10 +71,10 @@ open (58)
 - `F-941` · tools/blong-dev — plan init recorded true for a channel id passed as a separate argument
 - `F-945` · tools/blong-dev — Concurrent pushes collide on the next memory id
 - `F-960` · tools/blong-dev — A per-file lint passes while the package type-check fails
-- `F-964` · tools/blong-dev — Re-adding a retired id leaves the old ledger line's wrapped remainder
+- `F-967` · tools/blong-dev — Re-adding a retired id leaves the old ledger line's wrapped remainder
   behind
 
-resolved (20)
+resolved (19)
 
 - `F-080` · tools/blong-dev — `blong-dev` CLI not built
 - `F-090` · tools/blong-dev — `blong-dev` was not built, so `npm run ci-lint` could not find it
@@ -95,8 +95,6 @@ resolved (20)
 - `F-890` · tools/blong-dev — A retire reason longer than the line failed the file's own check
 - `F-891` · tools/blong-dev — memory close does not tick a task whose plan link wrapped
 - `F-930` · tools/blong-dev — The CI excerpt starts mid-stack and drops the failing step's message
-- `F-963` · tools/blong-dev — A dirty workspace blocks the plan draft, and the work in it belongs to
-  another plan
 
 <!-- /memory:index -->
 
@@ -909,7 +907,7 @@ The workaround is to type-check the package, not the files:
 committing. It costs a few seconds and it is the same check the hook runs, so a green run there is a
 green commit; a green `lint --files` is not.
 
-### F-964 — Re-adding a retired id leaves the old ledger line's wrapped remainder behind
+### F-967 — Re-adding a retired id leaves the old ledger line's wrapped remainder behind
 
 > _2026-12-13 · tools/blong-dev · open_
 
@@ -1237,21 +1235,10 @@ tapExcerpt keeps the failing step's own block above the window (the `✖` marker
 names no failure is replaced when the artifact has one; run 47643372103 now names the step, the
 assertion and the file:line.
 
-### F-963 — A dirty workspace blocks the plan draft, and the work in it belongs to another plan
-
-> _2026-12-13 · tools/blong-dev · resolved_
-
-plan draft refused the checkout because 24 uncommitted files are the blong-analytics plan's
-in-flight execution and main is four commits ahead; forcing it would publish a review issue over
-another plan's unrecorded work, so the draft waits on a person. The check is right to refuse, but
-the only ways out are committing someone else's work or forcing past the guard. A draft from a clean
-copy of the planned files, or a flag naming the plan whose dirty files may be left alone, would let
-a plan be reviewed without touching the executing plan's tree.
-
-The owner judged the analytics attempt an error and it was reverted, so the checkout is clean and
-the core-config draft publishes without --force.
-
 ## Retired
 
 - F-886 — retired 2026-12-03 — renumbered to F-889 — the id was also held by
   .github/memory/friction.md (docs), so no citation could resolve it
+- F-963 — retired 2026-12-13 — renumbered to F-966 because realm/blong-agent holds F-963
+- F-964 — retired 2026-12-13 — renumbered to F-967 because realm/blong-agent holds F-963 and the
+  next free ids moved
