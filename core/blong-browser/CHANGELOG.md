@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.45.1](https://github.com/feasibleone/blong/compare/blong-browser-v1.45.0...blong-browser-v1.45.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* Slack channel handling ([81d9043](https://github.com/feasibleone/blong/commit/81d9043124af18f3fa87939c167494841271ba9f))
+
 ## [1.45.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.44.0...blong-browser-v1.45.0) (2026-12-09)
 
 

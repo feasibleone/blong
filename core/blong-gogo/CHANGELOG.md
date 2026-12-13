@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.4](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.3...blong-gogo-v1.66.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* Slack channel handling ([81d9043](https://github.com/feasibleone/blong/commit/81d9043124af18f3fa87939c167494841271ba9f))
+
 ## [1.66.3](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.2...blong-gogo-v1.66.3) (2026-12-13)
 
 
