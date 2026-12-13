@@ -102,8 +102,8 @@ open (96)
 - `T-1059` · docs — Describe the e2e verb in the blong-dev pattern
 - `T-1060` · ci — Retire F-622 once ci e2e answers a red run
 - `T-1076` · docs — Document the metric vocabulary and how a realm registers one
-- `T-1094` · docs — Document the browser configuration channel in the configuration pattern page
 - `T-1092` · ci — Register the analytics realm with release-please and follow it from sport
+- `T-1094` · docs — Document the browser configuration channel in the configuration pattern page
 
 done (71)
 
@@ -1359,22 +1359,6 @@ scrape and history response. Add the page to the concepts index and mention metr
 - verify: `blong-dev lint --files docs/blong/docs/concepts/metrics.md`, the same for the pattern
   page and `concepts/architecture.md`, then the docs build the site runs in CI.
 
-### T-1094 — Document the browser configuration channel in the configuration pattern page
-
-> _2026-12-12 · docs · open_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`docs/blong/docs/patterns/configuration.md` gains a section: `browser.config` is a realm-keyed
-document a deployment writes; `browser.config.get` is public and therefore carries no secret; the
-merge is build-time < rc < database, with the database half a method name `blong-core` will fill; a
-realm describes what a deployment may set with `configSchemaGet`, composed by `configSchemaMerge`
-for the future editor; and a setting served there changes the portal without a rebuild. Link the
-analytics README as the worked example.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/configuration.md` and
-  `blong-dev memory refs --dangling`
-
 ### T-1092 — Register the analytics realm with release-please and follow it from sport
 
 > _2026-12-12 · ci · open_
@@ -1392,6 +1376,23 @@ jq -r --slurpfile manifest .release-please-manifest.json \
   '[ to_entries[].value.follows // [] ] | add | unique
      - [$manifest[0] | keys[] | split("/") | last] | .[]' .github/deployments.json
 ```
+
+### T-1094 — Document the browser configuration channel in the configuration pattern page
+
+> _2026-12-12 · docs · open_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`docs/blong/docs/patterns/configuration.md` gains a section: `browser.config` is a realm-keyed
+document a deployment writes; `browser.config.get` is public and therefore carries no secret; the
+merge is build-time < rc < database, with the database half a method name this plan leaves empty;
+and a setting served there changes the portal without a rebuild. Link the analytics README as the
+worked example. The database store, the realm-keyed tables and the composed editor are documented by
+`plans/core-config`, so this page states where the channel ends and points there rather than
+describing both (`@@D-1225`).
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/configuration.md` and
+  `blong-dev memory refs --dangling`
 
 ## Done
 
