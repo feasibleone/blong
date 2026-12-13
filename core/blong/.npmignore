@@ -30,6 +30,10 @@
 # ---------------------------------------------------------------------------
 # DO NOT MODIFY ABOVE THIS LINE!  Add any project-specific overrides below.
 # ---------------------------------------------------------------------------
+# Every module an `exports` subpath names as its `types` target, because that condition is what a
+# consumer's type-check reads: a subpath whose source stays out of the tarball resolves to nothing
+# (`@@F-488`). One line per entry of the map.
 !types.ts
 !blob.ts
+!chat.ts
 !stream.ts

@@ -265,6 +265,11 @@ expose the other pure helpers of this package; the browser build aliases that su
 in `core/blong-browser/src/vite.ts`, where a subpath nobody aliased would otherwise be read as a
 directory.
 
+One consequence of a subpath whose `types` condition names the source: the file has to be
+re-included in the package's `.npmignore`, whose allow-list publishes `dist/` and the entry modules
+and nothing else. Without it the tarball ships a subpath that resolves to nothing, which is the
+failure `blong-dev publish check` exists for (@@F-488) and what it reported as `chat.ts`.
+
 ## Superseded
 
 ### D-1006 — A perf run reports a distribution and attaches it through five separable pieces
