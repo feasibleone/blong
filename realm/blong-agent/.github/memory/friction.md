@@ -46,8 +46,7 @@ open (26)
 - `F-935` · realm/blong-agent — a card title is not the block limit, and a statement there read as
   half a question
 - `F-962` · realm/blong-agent — A stuck ask_user and two overlapping runs made every prompt abort
-- `F-963` · realm/blong-agent — The agent session suite fails 14 tests on HEAD, with or without a
-  change
+- `F-963` · realm/blong-agent — A run that waits for its own row left the host busy for a minute
 
 resolved (18)
 
@@ -473,21 +472,28 @@ leaked run were replaced rather than reused. `plan init --dry-run` afterwards re
 to create and named the ticket and the channel it would open. The row a failed run leaves is
 `failed`, which `agentSessionPrompt` accepts, so the session continues from a fresh prompt.
 
-### F-963 — The agent session suite fails 14 tests on HEAD, with or without a change
+### F-963 — A run that waits for its own row left the host busy for a minute
 
 > _2026-12-13 · realm/blong-agent · open_
 
-The agent suite reports 14 failures on HEAD — the session, recovery, observability and ticket groups
-— and the first one reads like work left behind: the worker refuses to claim because a session is
-already running on this host, and every later test inherits the refusal. Measured by stashing the
-change and running the same suite on the untouched tree: the failing names and the count are
-identical either way, so none of them belong to the change under test.
+The agent suite reported 14 failures — the session, recovery, observability and ticket groups — and
+a stash-based run on the untouched tree reported the same 14 names, which was read as proof that
+they predated the change. They did not. The change under test had a real fault: the ownership wait
+added to the run also waited when the caller had already put the row in `running`, so
+`agentSessionStart` and `agentSessionRetry` left a session `running` for the whole minute the wait
+lasts. Every later test then found the host busy, the tick refused to claim, and a test that read a
+session id off a refused tick failed with `Session undefined does not exist`.
 
-The lesson is the measurement, not the diagnosis: a suite whose state is the database can fail
-because of what an earlier run left in it, and a run that hangs is the likeliest author. One hanging
-test in the chat group cost two full runs before a stash-based baseline settled it — measure HEAD
-first, then read the failures. The remaining suspicion is a session row left running by a killed
-run, or a genuinely broken claim on main, and neither was chased here.
+The baseline was confounded by the shared test database: the failing run had already left `running`
+rows behind, and the next run inherited them, so the untouched tree looked just as red. A baseline
+compared in the same database is not a baseline — it has to be measured on a clean one, or after the
+stale rows have expired.
+
+The real lesson is narrower and worth keeping: a run that waits for its own row is a deadlock with a
+one-minute fuse. Every caller that marks a session `running` before it calls the run has to say so,
+and the fix was a claim flag on `agentSessionStart` and `agentSessionRetry` beside the two paths
+that already carried it. The suite went from 2 failing tests in CI to 329 of 329 passing, with no
+test changed.
 
 ## Resolved
 

@@ -176,7 +176,7 @@ export default handler(
                         );
                     },
                 },
-                {sessionId, workerId, prompt: text},
+                {sessionId, workerId, prompt: text, claim: true},
                 $meta,
                 port,
             );

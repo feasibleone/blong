@@ -224,7 +224,7 @@ export default handler(
                 );
                 if (handled) return handled;
             }
-            const sessionId = await openOrCreateSession(
+            const opened = await openOrCreateSession(
                 {
                     port,
                     settings,
@@ -241,6 +241,7 @@ export default handler(
                 channel,
                 $meta,
             );
+            const sessionId = opened.sessionId;
             /**
              * A question the session was carrying is closed by the message that follows it (`@@T-1095`).
              *
@@ -259,19 +260,22 @@ export default handler(
              *
              * Closing the card rejects the parked ask, the run parks within moments, and only then are
              * the checkpoint below and this message's own run safe to write: a session has one run at a
-             * time, and the two checkpoint writes would otherwise race for the same sequence.
+             * time, and the two checkpoint writes would otherwise race for the same sequence. A session
+             * this message opened is nobody else's — its row already says running because the insert
+             * wrote it that way, and waiting for it would be waiting for itself (`@@T-1096`).
              */
-            await sessionSettle(
-                async (id, meta) =>
-                    (
-                        (await agentSessionGet({sessionId: id}, meta)) as {
-                            session?: Record<string, unknown>;
-                        }
-                    ).session,
-                sessionId,
-                {freshMs: settings.busyTtlMs},
-                $meta,
-            );
+            if (!opened.created)
+                await sessionSettle(
+                    async (id, meta) =>
+                        (
+                            (await agentSessionGet({sessionId: id}, meta)) as {
+                                session?: Record<string, unknown>;
+                            }
+                        ).session,
+                    sessionId,
+                    {freshMs: settings.busyTtlMs},
+                    $meta,
+                );
             // The transcript is extended before the run, because a run continues from the checkpoint it
             // finds: an opening prompt only reaches a session that has none.
             const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
@@ -296,6 +300,8 @@ export default handler(
                     sessionId,
                     workerId: thisHost(),
                     prompt: text,
+                    // The session was settled above, so this run owns the row it is about to mark.
+                    claim: true,
                     // The turn was written into a checkpoint above — a cold answer has to find it —
                     // so the loop must not append the same words a second time (`@@D-1054`).
                     promptRecorded: true,
@@ -592,7 +598,7 @@ const openOrCreateSession = async (
     channelKey: string,
     channel: IChatChannel | undefined,
     $meta: IMeta,
-): Promise<string> => {
+): Promise<{sessionId: string; created: boolean}> => {
     const windowMinutes =
         Number(persona.continuationMinutes) || ports.settings.continuationMinutes || 1440;
     const found = (await ports.agentSessionFind(
@@ -620,7 +626,7 @@ const openOrCreateSession = async (
                 $meta,
             );
         }
-        return id;
+        return {sessionId: id, created: false};
     }
     const sessionId = randomUUID();
     let workspacePath: string | undefined;
@@ -663,7 +669,7 @@ const openOrCreateSession = async (
     if (persona.greeting) {
         await reply(ports.port, ports.settings, inbound, persona.greeting, $meta);
     }
-    return sessionId;
+    return {sessionId, created: true};
 };
 
 /**

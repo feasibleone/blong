@@ -137,7 +137,7 @@ export default handler(
                         );
                     },
                 },
-                {sessionId: params.sessionId, workerId, prompt},
+                {sessionId: params.sessionId, workerId, prompt, claim: true},
                 $meta,
                 port,
             );
