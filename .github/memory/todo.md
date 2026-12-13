@@ -208,6 +208,7 @@ done (71)
 
     group them by rule and directory and work in batches to address the similar issues easier
 
+- ensure all gateway methods exist in the seeds
 - F-306
 - F-308
 - F-303
@@ -253,7 +254,6 @@ done (71)
 - transient form fields
 - table widget dual role / no singleton
 - remove axios
-- telemetry
 - same queries are repeated in multiple places, they should be refactored into a single function
 - commander ui enhancements for admin tasks
 - cross-reference all docs and critical source code

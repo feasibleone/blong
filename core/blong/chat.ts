@@ -359,4 +359,59 @@ export interface IChatChannelCreated {
     conversationId: string;
     channelName: string;
     topic?: string;
+    /** Where a person opens it, naming the workspace when the account knows one (`@@D-1252`). */
+    channelUrl?: string;
 }
+
+/**
+ * What Slack says about the workspace an account's token belongs to (`@@D-1252`).
+ *
+ * Asked of the platform rather than configured, because the name an account row carries is this
+ * repository's own record key (`feasible`) and not the workspace's Slack name (`feasibleone`) — the
+ * two are not the same string, and a link built from the record opens nothing. `teamId` is the value
+ * a deep link takes; `url` is the workspace's own host, which serves as the fallback.
+ */
+export interface IChatAccountIdentity {
+    /** The team id Slack answers, e.g. `T0CD…`: what `app_redirect?team=` accepts. */
+    teamId?: string;
+    /** The workspace's display name, e.g. `feasible.one`. */
+    team?: string;
+    /** The workspace's Slack address, e.g. `https://feasibleone.slack.com/`. */
+    url?: string;
+}
+
+/**
+ * The link that opens a conversation, scoped to its workspace when one is known (`@@D-1252`).
+ *
+ * `slack.com/app_redirect?channel=<id>` is Slack's deep link, but it does not say **which**
+ * workspace: a person who is signed in to several gets the channel looked up in whichever one the
+ * browser last used, and a channel id that belongs to another answers nothing. Measured against
+ * Slack, `&team=<team id>` is accepted (`T0CD…`; the workspace's *name* is a 404), and the workspace
+ * host answers the same question — so the team id wins, the host is the fallback, and an account that
+ * knows neither gets the unscoped link rather than a wrong one.
+ */
+export const chatChannelUrl = (input: {
+    platform?: string;
+    conversationId?: string;
+    /** The team id Slack answered to `auth.test`. */
+    team?: string;
+    /** A workspace address — `https://feasibleone.slack.com/` or `feasibleone`. */
+    workspaceUrl?: string;
+}): string | undefined => {
+    const conversationId = String(input.conversationId ?? '').trim();
+    if (conversationId === '') return undefined;
+    if (input.platform !== undefined && input.platform !== 'slack') return undefined;
+    const channel = `channel=${encodeURIComponent(conversationId)}`;
+    const team = String(input.team ?? '')
+        .trim()
+        .replace(/[^A-Za-z0-9]/g, '');
+    if (team !== '') return `https://slack.com/app_redirect?${channel}&team=${team}`;
+    const workspace = String(input.workspaceUrl ?? '')
+        .trim()
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/.*$/, '')
+        .replace(/\.slack\.com$/i, '')
+        .replace(/[^A-Za-z0-9-]/g, '');
+    if (workspace !== '') return `https://${workspace}.slack.com/app_redirect?${channel}`;
+    return `https://slack.com/app_redirect?${channel}`;
+};

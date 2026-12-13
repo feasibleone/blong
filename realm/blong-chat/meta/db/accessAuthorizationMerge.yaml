@@ -19,11 +19,16 @@
 # authority, so `chat.prompt.find` sits in `chatView` as well — a viewer may see what is waiting
 # without answering it. An administrator holds both: whoever may ask is the one who has to be able
 # to see what never got answered.
+#
+# `chat.account.identity` is a read in both: it names the Slack workspace a conversation belongs to,
+# which is what a link needs to open in the right one (`@@D-1252`). Not the credential the account
+# page shows, so a viewer may have it — a session's channel link is drawn for whoever may read the
+# session, and a route they cannot reach would leave that link unscoped for them alone.
 replace: true
 role:
   Admin: chatManage,loginCapability
   Chat Admin: chatManage,loginCapability
   Chat Viewer: chatView,loginCapability
 capability:
-  chatView: chat.account.find,chat.account.get,chat.workspace.find,chat.workspace.get,chat.prompt.find,subject.object.schema
-  chatManage: chat.account.find,chat.account.get,chat.account.add,chat.account.edit,chat.account.remove,chat.workspace.find,chat.workspace.get,chat.workspace.add,chat.workspace.edit,chat.workspace.remove,chat.prompt.ask,chat.prompt.find,chat.prompt.close,chat.out.messageSend,chat.in.answerReceive,chat.channel.find,chat.channel.create,chat.channel.topic,subject.object.schema
+  chatView: chat.account.find,chat.account.get,chat.account.identity,chat.workspace.find,chat.workspace.get,chat.prompt.find,subject.object.schema
+  chatManage: chat.account.find,chat.account.get,chat.account.identity,chat.account.add,chat.account.edit,chat.account.remove,chat.workspace.find,chat.workspace.get,chat.workspace.add,chat.workspace.edit,chat.workspace.remove,chat.prompt.ask,chat.prompt.find,chat.prompt.close,chat.out.messageSend,chat.in.answerReceive,chat.channel.find,chat.channel.create,chat.channel.topic,subject.object.schema

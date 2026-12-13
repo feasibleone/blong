@@ -268,6 +268,17 @@ export function defineBlongViteConfig({
                     ).href,
                 },
                 {
+                    // The deep link a conversation is opened with (@@D-1252): the portal draws it and
+                    // the chat realm stores it, so one function decides what it says. Aliased by hand
+                    // like `/blob`, because the rule below it matches any other subpath by prefix and
+                    // would look for a directory named `chat`.
+                    find: '@feasibleone/blong/chat',
+                    replacement: new URL(
+                        './chat.ts',
+                        import.meta.resolve('@feasibleone/blong/types'),
+                    ).href,
+                },
+                {
                     find: '@feasibleone/blong',
                     replacement: new URL(import.meta.resolve('@feasibleone/blong')).pathname,
                 },

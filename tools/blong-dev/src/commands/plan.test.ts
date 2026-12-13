@@ -20,7 +20,7 @@ import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/pl
 import {setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
-import {plan, setLinkCallRunner} from './plan.ts';
+import {plan, setLinkCallRunner, setWorkspaceCallRunner} from './plan.ts';
 
 const PLAN = `# Demo plan
 
@@ -293,6 +293,57 @@ test('plan init publishes a blong-ticket plan as a ticket, and calls no gh', asy
     t.match(text, /^ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV$/m, 'so is the ticket');
     t.match(text, /^ticketUrl: https:\/\/github\.com\/feasibleone\/blong\/issues\/77$/m);
     t.equal(gh.length, 0, 'no gh command ran');
+    t.end();
+});
+
+test('plan init writes the channel link with the workspace the account lives in', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    // A reader signed in to several Slack workspaces had the channel looked up in the wrong one, so
+    // the link a plan stores has to name the workspace (`@@D-1252`). The identity is Slack's own
+    // answer to `auth.test`, which only the chat realm can ask for — the account row's `workspace` is
+    // this repository's record key, not the workspace's name.
+    const asked: string[][] = [];
+    setWorkspaceCallRunner(async args => {
+        asked.push(args);
+        return {identity: {teamId: 'T0CDBAR67EZ', url: 'https://feasibleone.slack.com/'}};
+    });
+    t.teardown(() => setWorkspaceCallRunner(undefined));
+    const previous = {
+        id: process.env.BLONG_CHANNEL_ID,
+        name: process.env.BLONG_CHANNEL_NAME,
+        account: process.env.BLONG_CHANNEL_ACCOUNT,
+    };
+    process.env.BLONG_CHANNEL_ID = 'C-demo';
+    process.env.BLONG_CHANNEL_NAME = 'plan-demo';
+    process.env.BLONG_CHANNEL_ACCOUNT = 'blong-bot';
+    t.teardown(() => {
+        for (const [key, value] of [
+            ['BLONG_CHANNEL_ID', previous.id],
+            ['BLONG_CHANNEL_NAME', previous.name],
+            ['BLONG_CHANNEL_ACCOUNT', previous.account],
+        ] as const) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan(['init', '--no-issue', '--no-tasks', '--no-decisions']),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.equal(
+        asked[0]?.[0],
+        'chat.account.identity',
+        "the workspace is Slack's answer, asked through the chat realm",
+    );
+    t.match(
+        read(repo.file),
+        /^channelUrl: https:\/\/slack\.com\/app_redirect\?channel=C-demo&team=T0CDBAR67EZ$/m,
+        'and the plan stores a link that opens the channel in that workspace',
+    );
     t.end();
 });
 

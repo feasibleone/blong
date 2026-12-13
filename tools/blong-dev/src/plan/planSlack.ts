@@ -170,18 +170,40 @@ export function planChannelTopic(input: {
 /**
  * Where a person opens the channel.
  *
- * `app_redirect` is Slack's own deep link: the client or the browser opens the channel
- * from its id alone, with no workspace id in the URL, which is what lets a plan store one
- * link whatever team the bot belongs to.
+ * `app_redirect` is Slack's own deep link, and the workspace is what tells a reader who is signed in
+ * to several of them which one the channel is in — without it the client looks the id up in whichever
+ * workspace it used last (`@@D-1252`). The workspace's identity is Slack's answer to `auth.test` (the
+ * team id, or its address); a run that could not ask writes the unscoped link rather than a wrong
+ * one.
+ *
+ * The portal builds the same link in `chatChannelUrl` (`@feasibleone/blong/types`). This tool does
+ * not depend on that package — it is a CLI beside the monorepo, not a realm — so the rule is
+ * repeated here, and both are pinned by a test.
  */
 export function planChannelUrl(input: {
     platform?: string;
     conversationId?: string;
+    /** The team id Slack answered to `auth.test`, which `app_redirect?team=` accepts. */
+    teamId?: string;
+    /** The workspace's address, the fallback when only that is known. */
+    url?: string;
 }): string | undefined {
     if (!input.conversationId) return undefined;
     const platform = input.platform ?? 'slack';
     if (platform !== 'slack') return undefined;
-    return `https://slack.com/app_redirect?channel=${encodeURIComponent(input.conversationId)}`;
+    const channel = `channel=${encodeURIComponent(input.conversationId)}`;
+    const team = String(input.teamId ?? '')
+        .trim()
+        .replace(/[^A-Za-z0-9]/g, '');
+    if (team !== '') return `https://slack.com/app_redirect?${channel}&team=${team}`;
+    const workspace = String(input.url ?? '')
+        .trim()
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/.*$/, '')
+        .replace(/\.slack\.com$/i, '')
+        .replace(/[^A-Za-z0-9-]/g, '');
+    if (workspace !== '') return `https://${workspace}.slack.com/app_redirect?${channel}`;
+    return `https://slack.com/app_redirect?${channel}`;
 }
 
 /** Read the answer without trusting one shape too far. */

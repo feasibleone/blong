@@ -328,6 +328,52 @@ function loadRaw(root: string, argument: string | undefined): IPlanDocument {
 }
 
 /** The host a run acts as: `--host` names it, for a test or a second checkout on one machine. */
+/**
+ * The Slack workspace a plan's account belongs to, asked once per run (`@@D-1252`).
+ *
+ * A channel link has to name the workspace or a person signed in to several lands in whichever one
+ * their client used last, and the account row's `workspace` is this repository's record key rather
+ * than the workspace's Slack name — so the answer comes from Slack, through the chat realm, which
+ * caches it per process. A run that is offline keeps the unscoped link rather than failing: the plan
+ * is the work, and the link is how it is found.
+ */
+let identityRunner: (args: string[]) => Promise<unknown> = executeCall;
+
+/** Replace the runner, or restore the real one with no argument. */
+export const setWorkspaceCallRunner = (runner?: (args: string[]) => Promise<unknown>): void => {
+    identityRunner = runner ?? executeCall;
+};
+
+const identities = new Map<string, {teamId?: string; url?: string}>();
+
+async function planIdentity(
+    options: Map<string, string>,
+    account?: string,
+): Promise<{teamId?: string; url?: string}> {
+    const key = account ?? '';
+    const known = identities.get(key);
+    if (known) return known;
+    const args = ['chat.account.identity', JSON.stringify(account ? {accountAlias: account} : {})];
+    if (options.get('server')) args.push('--server', options.get('server') as string);
+    if (options.get('target')) args.push('--target', options.get('target') as string);
+    let identity: {teamId?: string; url?: string} = {};
+    try {
+        const answer = (await identityRunner(args)) as
+            | {identity?: {teamId?: unknown; url?: unknown}}
+            | undefined;
+        const teamId = String(answer?.identity?.teamId ?? '').trim();
+        const url = String(answer?.identity?.url ?? '').trim();
+        identity = {...(teamId && {teamId}), ...(url && {url})};
+    } catch {
+        identity = {};
+    }
+    identities.set(key, identity);
+    return identity;
+}
+
+/**
+ * The host a run acts as: `--host` names it, for a test or a second checkout on one machine.
+ */
 function hostOf(options: Map<string, string>): string {
     const named = options.get('host')?.trim();
     return named !== undefined && named !== '' ? named : thisHost();
@@ -1327,15 +1373,24 @@ async function init(
     }
 
     const approved = !on(flags, options, 'draft');
+    // The workspace is asked for only when this run writes a link: a plan with no channel is not
+    // paying for a call to learn one (`@@D-1252`).
+    const channelId = channel?.conversationId ?? current.meta.conversationId;
+    const identity =
+        channelId === undefined
+            ? {}
+            : await planIdentity(options, channel?.account ?? current.meta.account);
     const channelUrl = channel
         ? planChannelUrl({
               platform: channel.platform,
               conversationId: channel.conversationId,
+              ...identity,
           })
         : (current.meta.channelUrl ??
           planChannelUrl({
               platform: current.meta.platform,
               conversationId: current.meta.conversationId,
+              ...identity,
           }));
     const patched = writeMeta(current, {
         slug,

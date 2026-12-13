@@ -30,6 +30,7 @@ import {
     useBlong,
     type ICodeToken,
 } from '@feasibleone/blong-browser';
+import {chatChannelUrl} from '@feasibleone/blong/chat';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import './agentSession/agentSession.css';
@@ -764,15 +765,34 @@ const ticketOf = (row: ISessionRow | undefined): string | undefined =>
  * wants to see what was said around it. Slack's `app_redirect` is what `blong-dev` sends a person
  * too, so a session's link and a plan's channel link open the same place (`@@D-1177`).
  */
-const channelOf = (row: ISessionRow | undefined): {id: string; href: string} | undefined => {
+const channelOf = (
+    row: ISessionRow | undefined,
+    identity?: {teamId?: string; url?: string},
+): {id: string; href: string} | undefined => {
     const key = row?.channelKey ?? (row?.source === 'chat' ? row?.ticketId : undefined);
     const [platform, , ...rest] = String(key ?? '').split(':');
     const conversationId = rest.join(':');
     if (platform !== 'slack' || conversationId === '') return undefined;
     return {
         id: conversationId,
-        href: `https://slack.com/app_redirect?channel=${encodeURIComponent(conversationId)}`,
+        // The workspace is what tells a reader signed in to several of them which one to open
+        // (`@@D-1252`); without it the client guesses, and a channel of another workspace opens
+        // nothing.
+        href:
+            chatChannelUrl({
+                platform,
+                conversationId,
+                team: identity?.teamId,
+                workspaceUrl: identity?.url,
+            }) ?? `https://slack.com/app_redirect?channel=${encodeURIComponent(conversationId)}`,
     };
+};
+
+/** The account a session's channel runs on, from the key `platform:account:conversationId`. */
+const accountOf = (row: ISessionRow | undefined): string => {
+    const key = row?.channelKey ?? (row?.source === 'chat' ? row?.ticketId : undefined);
+    const [, account] = String(key ?? '').split(':');
+    return String(account ?? '').trim();
 };
 
 function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessionEvent[]}) {
@@ -786,6 +806,38 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
         const timer = setInterval(() => setNow(Date.now()), 1_000);
         return () => clearInterval(timer);
     }, [running]);
+    /**
+     * The Slack workspace the channel belongs to (`@@D-1252`).
+     *
+     * A deep link without it sends a reader who is signed in to several workspaces to whichever one
+     * their client used last, where the channel id means nothing. The workspace is the platform's
+     * answer — the account row's `workspace` is this repository's record key, not the workspace's
+     * name — so it is asked of the chat realm, which asks Slack once and remembers it.
+     */
+    const {handler} = useBlong();
+    const [identity, setIdentity] = useState<{teamId?: string; url?: string} | undefined>(
+        undefined,
+    );
+    const channelAccount = channelOf(row) === undefined ? '' : accountOf(row);
+    useEffect(() => {
+        if (channelAccount === '') return undefined;
+        let cancelled = false;
+        void (async () => {
+            try {
+                const answer = (await (handler as unknown as Record<string, ICall | undefined>)[
+                    'chat.account.identity'
+                ]?.({accountAlias: channelAccount}, {})) as
+                    | {identity?: {teamId?: string; url?: string}}
+                    | undefined;
+                if (!cancelled && answer?.identity) setIdentity(answer.identity);
+            } catch {
+                // The unscoped link is what a single-workspace reader never notices the absence of.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [channelAccount, handler]);
 
     const metric = row?.metric;
     const header = sessionHeaderMerge(
@@ -817,14 +869,14 @@ function StatusBar({row, events}: {row: ISessionRow | undefined; events: ISessio
             <h2 className="agent-session-title">
                 {/* A chat session's name is its channel, and the channel is somewhere a reader can
                     go: the bar links it rather than printing an id nobody can act on (`@@D-1177`). */}
-                {channelOf(row) ? (
+                {channelOf(row, identity) ? (
                     <a
-                        href={channelOf(row)?.href}
+                        href={channelOf(row, identity)?.href}
                         target="_blank"
                         rel="noreferrer"
                         className="agent-session-channel"
                     >
-                        {row?.ticketTitle ?? `#${channelOf(row)?.id}`}
+                        {row?.ticketTitle ?? `#${channelOf(row, identity)?.id}`}
                     </a>
                 ) : (
                     (row?.ticketTitle ?? row?.ticketId ?? 'Session')

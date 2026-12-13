@@ -161,12 +161,37 @@ test('the topic leads with the issue, because Slack cuts the topic off', async t
     t.end();
 });
 
-test('a channel link opens the channel from its id alone', async t => {
+test('a channel link names the workspace when the account has one', async t => {
     t.equal(
         planChannelUrl({platform: 'slack', conversationId: 'C0CGV5Y70LS'}),
         'https://slack.com/app_redirect?channel=C0CGV5Y70LS',
+        'without a workspace the link is the one Slack still understands',
     );
-    t.equal(planChannelUrl({platform: 'viber', conversationId: 'C1'}), undefined);
+    // A reader signed in to several workspaces had the channel looked up in whichever one their
+    // client used last, where the id means nothing (`@@D-1252`). The identity is Slack's answer to
+    // `auth.test`: the team id the deep link accepts, or the workspace's address as the fallback.
+    t.equal(
+        planChannelUrl({
+            platform: 'slack',
+            conversationId: 'C0CGV5Y70LS',
+            teamId: 'T0CDBAR67EZ',
+        }),
+        'https://slack.com/app_redirect?channel=C0CGV5Y70LS&team=T0CDBAR67EZ',
+        'the team id is what picks the workspace',
+    );
+    t.equal(
+        planChannelUrl({
+            platform: 'slack',
+            conversationId: 'C0CGV5Y70LS',
+            url: 'https://feasibleone.slack.com/',
+        }),
+        'https://feasibleone.slack.com/app_redirect?channel=C0CGV5Y70LS',
+        'and the address when only that is known',
+    );
+    t.equal(
+        planChannelUrl({platform: 'viber', conversationId: 'C1', teamId: 'T0CDBAR67EZ'}),
+        undefined,
+    );
     t.equal(planChannelUrl({platform: 'slack'}), undefined, 'no id, no link');
     t.end();
 });

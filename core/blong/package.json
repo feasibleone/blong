@@ -23,6 +23,11 @@
             "types": "./blob.ts",
             "default": "./dist/blob.js"
         },
+        "./chat": {
+            "blong-dev": "./chat.ts",
+            "types": "./chat.ts",
+            "default": "./dist/chat.js"
+        },
         "./stream": {
             "blong-dev": "./stream.ts",
             "types": "./stream.ts",
