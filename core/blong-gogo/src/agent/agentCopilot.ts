@@ -103,7 +103,16 @@ const sdkOf = async (): Promise<Sdk> => {
 };
 
 const clients = new Map<string, CopilotClient>();
+/**
+ * The sessions this process holds, by the runtime's own id.
+ *
+ * The id is what a runtime session *is*: two realm sessions can share a workspace, and one of them
+ * finishing must not disconnect the other's live turn — which is exactly what a map keyed by the
+ * workspace did, and it turned a settled run into the other run's `abort` (`@@T-1096`).
+ */
 const sessions = new Map<string, CopilotSession>();
+/** Which runtime session a workspace was last worked in, for a close that was given no id. */
+const workspaceSessions = new Map<string, string>();
 
 /**
  * How long one `sendAndWait` may wait for `session.idle` before the SDK gives up on it.
@@ -132,7 +141,10 @@ const tokenOf = (account: IAgentEngineAccount): string | undefined =>
 const clientKeyOf = (account: IAgentEngineAccount): string =>
     `${account.runtimeUrl ?? ''}|${tokenOf(account) ?? ''}`;
 
-const sessionKeyOf = (account: IAgentEngineAccount, workspacePath?: string): string =>
+const sessionKeyOf = (account: IAgentEngineAccount, engineSessionId: string): string =>
+    `${clientKeyOf(account)}|${engineSessionId}`;
+
+const workspaceKeyOf = (account: IAgentEngineAccount, workspacePath?: string): string =>
     `${clientKeyOf(account)}|${workspacePath ?? ''}`;
 
 /**
@@ -281,7 +293,17 @@ export const copilotSession = async (
         parked.promptId = promptId ?? parked.promptId;
         parked.question = question ?? parked.question;
         run.aborted = true;
-        void run.session?.abort().catch(() => undefined);
+        /**
+         * The answer the runtime's own question is owed goes back before the abort does.
+         *
+         * An interaction handler can only answer by returning, so an abort that overtakes the return
+         * leaves the runtime's user-input request open in its journal — and the next resume inherits a
+         * session holding a question nobody can answer, which is what made every later prompt die in
+         * seconds (`@@T-1096`). One turn of the loop is enough for the reply to be written.
+         */
+        setImmediate(() => {
+            void run.session?.abort().catch(() => undefined);
+        });
     };
     const toolDispatch = request.toolDispatch;
     const call = async (
@@ -417,8 +439,13 @@ export const copilotSession = async (
               }),
           });
     const current = run.session;
-    const key = sessionKeyOf(account, request.workspacePath);
-    sessions.set(key, current);
+    // Kept under the runtime's own name for the session, and the workspace remembers which one it was:
+    // a close that names the id can then take exactly that session, and a close that cannot still finds
+    // the one the folder was last worked in (`@@T-1096`).
+    if (current.sessionId) {
+        sessions.set(sessionKeyOf(account, current.sessionId), current);
+        workspaceSessions.set(workspaceKeyOf(account, request.workspacePath), current.sessionId);
+    }
 
     const events: Array<{kind: string; payload?: unknown}> = [];
     /**
@@ -770,17 +797,29 @@ export const copilotCheck = async (
  * The runtime keeps the transcript on disk, which is what a resume of a suspended ticket names
  * (`@@D-977`). Deleting a finished session is retention policy, and not this verb's.
  */
-export const copilotClose = (account: IAgentEngineAccount, workspacePath?: string): void => {
-    const key = sessionKeyOf(account, workspacePath);
+export const copilotClose = (
+    account: IAgentEngineAccount,
+    workspacePath?: string,
+    engineSessionId?: string,
+): void => {
+    // The named session, else the one this folder was last worked in. A folder may have held several,
+    // so the id is the only key that can tell them apart (`@@T-1096`).
+    const named =
+        engineSessionId ?? workspaceSessions.get(workspaceKeyOf(account, workspacePath)) ?? '';
+    const key = named ? sessionKeyOf(account, named) : workspaceKeyOf(account, workspacePath);
     const session = sessions.get(key);
     if (!session) return;
     sessions.delete(key);
+    const workspaceKey = workspaceKeyOf(account, workspacePath);
+    if (named && workspaceSessions.get(workspaceKey) === named)
+        workspaceSessions.delete(workspaceKey);
     void session.disconnect().catch(() => undefined);
 };
 
 /** Forget the clients, for a test that starts a fresh runtime on the same endpoint. */
 export const copilotReset = (): void => {
     sessions.clear();
+    workspaceSessions.clear();
     clients.clear();
 };
 
@@ -796,5 +835,6 @@ export const copilotStopClients = async (): Promise<void> => {
     const started = [...clients.values()];
     clients.clear();
     sessions.clear();
+    workspaceSessions.clear();
     for (const client of started) await client.stop().catch(() => undefined);
 };

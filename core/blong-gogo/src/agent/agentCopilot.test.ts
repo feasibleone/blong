@@ -11,6 +11,7 @@ import {
     COPILOT_SHELL_TOOLS,
     COPILOT_TOOL_NAMES,
     clientOf,
+    copilotClose,
     copilotEndpoint,
     copilotPermissionFor,
     copilotReset,
@@ -863,4 +864,73 @@ test('a custom tool hands the realm the call id the runtime gave it', async t =>
         {promptId: 'p-1', answerText: 'yes'},
         'and the answer is what the model is handed, not a bare acknowledgement',
     );
+});
+
+/** Two sessions of one account in one folder, which is what a step run leaves behind. */
+const twoSessions = (): {
+    client: CopilotClient;
+    closed: string[];
+} => {
+    const closed: string[] = [];
+    const named = (sessionId: string): StubSession => {
+        const session = stubSession();
+        (session as unknown as {sessionId: string}).sessionId = sessionId;
+        (session as unknown as {disconnect: () => Promise<void>}).disconnect = async () => {
+            closed.push(sessionId);
+        };
+        return session;
+    };
+    const first = named('s-1');
+    const second = named('s-2');
+    let created = 0;
+    const client = {
+        createSession: async () => (++created === 1 ? first : second),
+        resumeSession: async () => second,
+    } as unknown as CopilotClient;
+    return {client, closed};
+};
+
+test('copilot.close takes the session it names, not the one in the same folder', async t => {
+    // A close keyed by the workspace disconnected whichever session object sat at that key, so the run
+    // that finished first aborted the other run's live turn (`@@T-1096`).
+    const {client, closed} = twoSessions();
+    process.env.COPILOT_CONNECTION_TOKEN = 'test-token';
+    try {
+        await copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        });
+        await copilotSession(account, request({sessionKey: 's-2'}), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        });
+        copilotClose(account, request().workspacePath, 's-2');
+        t.same(closed, ['s-2'], 'only the session the caller named is disconnected');
+    } finally {
+        copilotReset();
+        delete process.env.COPILOT_CONNECTION_TOKEN;
+    }
+    t.end();
+});
+
+test('copilot.close without an id falls back to the folder, once', async t => {
+    const {client, closed} = twoSessions();
+    process.env.COPILOT_CONNECTION_TOKEN = 'test-token';
+    try {
+        await copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        });
+        copilotClose(account, request().workspacePath);
+        copilotClose(account, request().workspacePath);
+        t.same(
+            closed,
+            ['s-1'],
+            'the folder remembers the session it was last worked in, and forgets it',
+        );
+    } finally {
+        copilotReset();
+        delete process.env.COPILOT_CONNECTION_TOKEN;
+    }
+    t.end();
 });

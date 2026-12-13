@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_WAIT_TAGS, type IAgentDispatchPort} from '../settings.ts';
+import type {IAgentDispatchPort} from '../settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**
@@ -29,13 +29,10 @@ export default handler(
         handler: {
             'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
-            'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentEventAdd': agentEventAdd,
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
-            agentQuestionWithdraw,
-            ticketTicketGet,
-            taskTicketEdit,
+            agentQuestionSupersede,
         },
         errors: {errorAgentSessionNotFound, errorAgentSessionRunning, errorAgentSessionSuspended},
     }) => ({
@@ -61,46 +58,24 @@ export default handler(
              */
             let answer: {promptId: string; answerText: string; senderName?: string} | undefined;
             if (status === 'suspended') {
-                const last = (await agentCheckpointLastGet(
-                    {sessionId: params.sessionId},
+                // The question is stale now: the prompt is what the session is answering, and the
+                // card it left in the channel would still take an answer nobody would read
+                // (`@@D-1142`). The verb is the same one a channel message uses (`@@T-1095`), so a
+                // question closes the same way whichever arrives first.
+                const superseded = (await agentQuestionSupersede(
+                    {
+                        sessionId: params.sessionId,
+                        notice: '_Answered from the session page, so this question is closed._',
+                    },
                     $meta,
-                )) as {checkpoint?: Record<string, unknown>};
-                const promptId = last.checkpoint?.pendingPromptId
-                    ? String(last.checkpoint.pendingPromptId)
-                    : '';
-                if (!promptId) throw errorAgentSessionSuspended({sessionId: params.sessionId});
-                answer = {promptId, answerText: params.prompt, senderName: 'prompt'};
-                /**
-                 * The question is stale now: the prompt is what the session is answering, and the
-                 * card it left in the channel would still take an answer nobody would read
-                 * (`@@D-1142`). Best effort — a card that cannot be closed is not a reason to
-                 * refuse the prompt.
-                 */
-                await Promise.resolve(
-                    agentQuestionWithdraw(
-                        {
-                            sessionId: params.sessionId,
-                            promptId,
-                            notice: '_Answered from the session page, so this question is closed._',
-                        },
-                        $meta,
-                    ),
-                ).catch(() => undefined);
-                // The wait is over, so the mark that said so comes off (`@@D-1133`).
-                const ticketId = session.ticketId ? String(session.ticketId) : undefined;
-                if (ticketId) {
-                    const read = (await ticketTicketGet({ticketId}, $meta)) as {
-                        tag?: Array<Record<string, unknown>>;
-                    };
-                    const tagNames = (read.tag ?? [])
-                        .map(row => String(row.tagName ?? ''))
-                        .filter(name => name !== '' && !AGENT_WAIT_TAGS.includes(name));
-                    if (tagNames.length !== (read.tag ?? []).length)
-                        await taskTicketEdit(
-                            {ticketId, tag: tagNames.map(tagName => ({tagName}))},
-                            $meta,
-                        );
-                }
+                )) as {promptId?: string};
+                if (!superseded?.promptId)
+                    throw errorAgentSessionSuspended({sessionId: params.sessionId});
+                answer = {
+                    promptId: superseded.promptId,
+                    answerText: params.prompt,
+                    senderName: 'prompt',
+                };
             }
             const workerId = session.workerId ? String(session.workerId) : thisHost();
             await agentSessionEdit(
@@ -138,6 +113,8 @@ export default handler(
                     sessionId: params.sessionId,
                     workerId,
                     prompt: params.prompt,
+                    // The row was marked running just above, so the run must not wait for itself.
+                    claim: true,
                     ...(answer && {answer}),
                 },
                 $meta,

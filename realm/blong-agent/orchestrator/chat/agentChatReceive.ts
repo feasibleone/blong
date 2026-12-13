@@ -4,6 +4,7 @@ import {hostname} from 'node:os';
 import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
+import {sessionSettle} from '../session/sessionSettle.ts';
 import {agentSettings, type IAgentDispatchPort, type IAgentDispatchSettings} from '../settings.ts';
 import {agentHistory} from '../tools.ts';
 
@@ -103,6 +104,14 @@ export const sessionIsOpen = (status: string | undefined): boolean =>
     OPEN.has(String(status ?? ''));
 
 /**
+ * What the card of a question says when a message took its place.
+ *
+ * The words themselves are the answer, and the run says them below the card; repeating a long answer
+ * inside the question would say it twice and bury the transcript in it.
+ */
+const ANSWERED_BELOW = '_Answered below._';
+
+/**
  * Whether a session's title is one the channel's name should replace (`@@D-1175`).
  *
  * A session is named `#<conversationId>` when no channel row had a title when it opened, and the
@@ -122,10 +131,12 @@ export default handler(
             'db/agentSessionAdd': agentSessionAdd,
             'db/agentSessionEdit': agentSessionEdit,
             'db/agentSessionFind': agentSessionFind,
+            'db/agentSessionGet': agentSessionGet,
             'db/agentCheckpointAdd': agentCheckpointAdd,
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
+            agentQuestionSupersede,
             workspaceRepoPrepare,
         },
     }) => ({
@@ -230,6 +241,37 @@ export default handler(
                 channel,
                 $meta,
             );
+            /**
+             * A question the session was carrying is closed by the message that follows it (`@@T-1095`).
+             *
+             * The words are its answer, and the card must not keep waiting for one that has arrived:
+             * a person who types instead of tapping is answering, and a card left live is a second
+             * answer nobody reads. This is the one path that had no such rule, so a message during the
+             * half hour an ask holds its run started a second run on the same session instead — which is
+             * how two turns came to fight over one runtime session (`@@T-1096`).
+             */
+            const superseded = (await agentQuestionSupersede(
+                {sessionId, notice: ANSWERED_BELOW},
+                $meta,
+            )) as {promptId?: string};
+            /**
+             * Let the run that was waiting on that question finish letting go.
+             *
+             * Closing the card rejects the parked ask, the run parks within moments, and only then are
+             * the checkpoint below and this message's own run safe to write: a session has one run at a
+             * time, and the two checkpoint writes would otherwise race for the same sequence.
+             */
+            await sessionSettle(
+                async (id, meta) =>
+                    (
+                        (await agentSessionGet({sessionId: id}, meta)) as {
+                            session?: Record<string, unknown>;
+                        }
+                    ).session,
+                sessionId,
+                {freshMs: settings.busyTtlMs},
+                $meta,
+            );
             // The transcript is extended before the run, because a run continues from the checkpoint it
             // finds: an opening prompt only reaches a session that has none.
             const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
@@ -257,6 +299,15 @@ export default handler(
                     // The turn was written into a checkpoint above — a cold answer has to find it —
                     // so the loop must not append the same words a second time (`@@D-1054`).
                     promptRecorded: true,
+                    // The message is the answer to the question it closed, so the run continues the
+                    // transcript the question parked on rather than starting a turn beside it.
+                    ...(superseded?.promptId && {
+                        answer: {
+                            promptId: superseded.promptId,
+                            answerText: text,
+                            ...(inbound.sender?.name && {senderName: inbound.sender.name}),
+                        },
+                    }),
                     // A workflow channel's instructions come from the workflow and its skills, not from
                     // a persona: the persona answers, but a deployment's chat preset — "You review code
                     // and say what to change" — read as the task itself, and a plan session went looking

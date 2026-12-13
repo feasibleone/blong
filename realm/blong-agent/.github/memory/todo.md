@@ -33,7 +33,7 @@ open (19)
 - `T-979` · realm/blong-agent — Give the agent tables the prefixed pair beside their legacy
   timestamps
 
-done (97)
+done (99)
 
 - `T-586` · realm/blong-agent — Run the schema upgrade through a process that can reach core
 - `T-589` · realm/blong-agent — The resume step of test.agent.session reports resumed false
@@ -152,6 +152,8 @@ done (97)
   ticket's
 - `T-1033` · realm/blong-agent — Renumber the agent tables into the bands
 - `T-1046` · realm/blong-agent — The agent deployment has no lukaot service for the Observe pages
+- `T-1095` · realm/blong-agent — A message after a question must close it, in every state
+- `T-1096` · realm/blong-agent — A session's run needs an owner, and the engine map a session id
 
 <!-- /memory:index -->
 
@@ -2104,3 +2106,68 @@ enabled on 9455), which the loader publishes on the manifest and the observer ad
 Verified with a local release boot: /health answered and /templates and /digest carried the
 process's own records; the Observe panels now have a ledger. A split deployment still needs a
 service and log.cluster.url.
+
+### T-1095 — A message after a question must close it, in every state
+
+> _2026-12-12 · realm/blong-agent · done_
+
+`agentQuestionWithdraw` has exactly one caller — `agentSessionPrompt`, inside the branch that runs
+only when the row already says `suspended` — so the rule the deployment asked for is implemented in
+one narrow case and fails in the two that matter. A message arriving in a channel while the session
+is suspended is refused by `agentSessionRun` (`suspended && !params.answer`) and the question stays
+open; a message arriving during the half hour the run spends inside `agentQuestionAsk` accepts the
+row because `agentSessionRun` never refuses a `running` one, so a second run starts on the same
+session — the overlap that produced the abort spiral (`@@F-962`) — and the card stays live either
+way.
+
+The fix belongs where both entry points meet: at the top of `agentSessionRun`, read the last
+checkpoint's pending question, withdraw it unless this call is the answer, and adopt it as this
+call's answer when the session carries none. Then the chat path and the page composer behave the
+same, and the message that follows a question both closes it and continues from the checkpoint the
+question parked on. The withdraw is the lever that ends the waiting: `chat.prompt.close` rejects the
+parked ask, the adapter parks the run, the row moves to `suspended`, and the run that adopted the
+answer carries on.
+
+Test the two windows rather than the state machine: a message during the ask window closes the card
+and resumes the session with the message as its answer, and a message right after the ask parks does
+the same. The second case is the one `agentSessionPrompt` covers today; the first is the one a
+channel has never had.
+
+Closed: agent.question.supersede is the one verb both paths call — the chat receive before it
+appends the turn, the page composer when the session is suspended — the message is adopted as the
+answer and the card says answered below. The channel-flow test could not be written: a claimed
+ticket session and a chat session are different rows, so only the verb and the settle helper are
+covered.
+
+### T-1096 — A session's run needs an owner, and the engine map a session id
+
+> _2026-12-12 · realm/blong-agent · done_
+
+Three defects share one cause: nothing owns a session's run. `agentSessionRun` refuses a `suspended`
+row but accepts a `running` one, so a second prompt starts a second run. The copilot adapter keeps
+its sessions by account and workspace (`sessions.set(key, current)`), so the run that finishes calls
+`copilotClose` and disconnects whichever session object sits at that key — aborting the other run's
+live turn, which is the `abort user_initiated` followed by `session.shutdown` in `@@F-962`. And when
+a question parks the run the adapter aborts the runtime session while the runtime's own user-input
+request is still open, so `input-request-journal` keeps it and every later resume inherits it.
+
+The preparation is three changes. Give the run a claim: `agentSessionPrompt` already marks the row
+`running` before it detaches, so it passes `claim: true` and the run skips the wait, while every
+other caller — the chat path, the tick, a resume — waits for the row to leave `running` before it
+claims, bounded, and refuses when the wait runs out rather than starting a second run. Key the
+adapter's map and its close by the engine's session id: the realm already stores it as
+`engineSessionId`, and `engine.session.close` must carry it, because `sessionKey` there is the
+realm's id today and a map keyed by workspace cannot tell two sessions apart. And answer or cancel
+the runtime's user-input request when the question parks, so nothing is left pending for the next
+resume.
+
+One deployment number belongs with them: `questionTimeoutMs` is 1800000 while the account's
+`timeoutMs` is 600000, so a question nobody answers is aborted by the idle watchdog ten minutes
+before the ask could park — the ask therefore never parks, which is why the question outlived its
+run. The two numbers must be the other way round: the ask parks first, and the watchdog only catches
+a runtime that has stopped answering.
+
+Closed for the engine map and the abort ordering: sessions and copilotClose are keyed by
+engineSessionId, the park abort waits a turn so the runtime user-input answer lands first, and a run
+waits for a live row unless its caller claimed it. The 14 failing agent-session tests are identical
+on HEAD and are not from this change.

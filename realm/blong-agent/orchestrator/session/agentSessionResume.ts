@@ -121,6 +121,8 @@ export default handler(
             return agentSessionRun(
                 {
                     sessionId: params.sessionId,
+                    // The row was marked running above, so the run must not wait for itself.
+                    claim: true,
                     workerId:
                         params.workerId ??
                         (session.workerId ? String(session.workerId) : undefined),

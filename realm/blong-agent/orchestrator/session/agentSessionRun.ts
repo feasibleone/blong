@@ -13,6 +13,7 @@ import {
 } from '../settings.ts';
 import {agentHistory, agentToolDefinitions} from '../tools.ts';
 import {continuedCeiling, turnBudgetOf, turnGateOf} from '../turnBudget.ts';
+import {sessionSettle} from './sessionSettle.ts';
 
 /**
  * `agent.session.run` — the loop, in whichever of the two modes the session was opened in.
@@ -83,6 +84,14 @@ export interface IAgentSessionRunParams {
      * the gate exists to collect.
      */
     skipTurnLimit?: boolean;
+    /**
+     * The caller marked the row `running` before it called, so this run owns the session already.
+     *
+     * Two paths do that — the composer and a resume — and both would otherwise wait for a run that is
+     * themselves. Everyone else waits: a session has one run at a time, and a second one starting
+     * beside the first is what made two turns fight over one runtime session (`@@T-1096`).
+     */
+    claim?: boolean;
 }
 
 export interface IAgentSessionRunResult {
@@ -193,7 +202,12 @@ export default handler(
             engineSessionRun,
             engineSessionClose,
         },
-        errors: {errorAgentSessionNotFound, errorAgentSessionSuspended, errorAgentStepLimitReached},
+        errors: {
+            errorAgentSessionNotFound,
+            errorAgentSessionRunning,
+            errorAgentSessionSuspended,
+            errorAgentStepLimitReached,
+        },
     }) => ({
         async agentSessionRun(
             params: IAgentSessionRunParams,
@@ -201,6 +215,25 @@ export default handler(
         ): Promise<IAgentSessionRunResult> {
             const port = this as unknown as IAgentDispatchPort;
             const settings = agentSettings(port.config);
+            // A live run owns the session until it lets go. The wait is what a message that followed a
+            // question needs: closing the question parks that run within moments, and this one then
+            // continues the transcript instead of starting a second turn beside it (`@@T-1095`). A row
+            // nobody has touched for longer than the busy window is not live work, so a killed process
+            // does not hold the session (`@@T-1096`).
+            const owner = params.claim
+                ? true
+                : await sessionSettle(
+                      async (sessionId, meta) =>
+                          (
+                              (await agentSessionGet({sessionId}, meta)) as {
+                                  session?: Record<string, unknown>;
+                              }
+                          ).session,
+                      params.sessionId,
+                      {freshMs: settings.busyTtlMs},
+                      $meta,
+                  );
+            if (!owner) throw errorAgentSessionRunning({sessionId: params.sessionId});
             const found = (await agentSessionGet({sessionId: params.sessionId}, $meta)) as {
                 session?: Record<string, unknown>;
             };
@@ -945,9 +978,16 @@ export default handler(
             } finally {
                 if (beat) clearInterval(beat);
                 // The same key the turns were driven with, so a close forgets this session's cursor and
-                // not another session's of the same account (`@@F-899`).
+                // not another session's of the same account (`@@F-899`). The engine's own transcript id
+                // travels beside it: a runtime holds one session per id, and a close keyed by the
+                // workspace would disconnect whichever session shares the folder (`@@T-1096`).
                 await engineSessionClose(
-                    {account, sessionKey: params.sessionId, workspacePath},
+                    {
+                        account,
+                        sessionKey: params.sessionId,
+                        workspacePath,
+                        ...(engineSessionId && {engineSessionId}),
+                    },
                     $meta,
                 );
             }

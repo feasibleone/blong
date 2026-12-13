@@ -322,7 +322,13 @@ export default adapter<IConfig>(api => {
         /** Release whatever the account is holding: a scripted cursor, or a harness subprocess. */
         async engineClose(
             this: Adapter<IConfig>,
-            params: {account: string; sessionKey?: string; workspacePath?: string},
+            params: {
+                account: string;
+                sessionKey?: string;
+                workspacePath?: string;
+                /** The runtime's own transcript id, which a copilot session is keyed by. */
+                engineSessionId?: string;
+            },
         ) {
             const account = accountOf(this, params.account);
             if (!account) return {closed: false};
@@ -339,8 +345,14 @@ export default adapter<IConfig>(api => {
             if (account.kind === 'copilot') {
                 const {copilotClose} = (await loadKind('Copilot').catch(() =>
                     unavailable(account),
-                )) as {copilotClose: (a: IAgentEngineAccount, w?: string) => void};
-                copilotClose(account, params.workspacePath);
+                )) as {
+                    copilotClose: (
+                        a: IAgentEngineAccount,
+                        w?: string,
+                        engineSessionId?: string,
+                    ) => void;
+                };
+                copilotClose(account, params.workspacePath, params.engineSessionId);
             }
             return {closed: true};
         },

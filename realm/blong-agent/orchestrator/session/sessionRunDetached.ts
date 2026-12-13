@@ -24,6 +24,8 @@ export interface ISessionRunPorts {
             prompt: string;
             /** The answer a parked question was waiting for, when this run is the continuation. */
             answer?: {promptId: string; answerText: string; senderName?: string};
+            /** The caller marked the row running already, so the run must not wait for itself. */
+            claim?: boolean;
         },
         $meta: IMeta,
     ) => Promise<unknown>;
@@ -51,6 +53,7 @@ export function sessionRunDetached(
         workerId: string;
         prompt: string;
         answer?: {promptId: string; answerText: string; senderName?: string};
+        claim?: boolean;
     },
     $meta: IMeta,
     port: IAgentDispatchPort,
