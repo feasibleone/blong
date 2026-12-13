@@ -352,9 +352,9 @@ to release it.
 
 After the draft plan is approved, it must be published with the `init` verb. Use these rules:
 
-- When the plan started from a channel, approving it means to init it without claiming it, then
-  pushing the memory entries, prefixing the commit message with "plan: ".
-- When the plan has no channel yet, approving it means to init it as claimed.
+- When the plan started from a channel, approving it means to publish it without claiming it, then
+  pushing the memory entries, and a commit message `plan: <slug> #<issue>`.
+- When the plan has no channel yet, approving it means to publish it as claimed.
 
 ### A plan started from its own channel
 
