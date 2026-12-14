@@ -17,19 +17,27 @@
  */
 
 import {execFileSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {hostname, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import t from 'tap';
 
 import type {IHindsightDocument} from '../memory/hindsight/hindsightDocument.ts';
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
+import {setMemoryCounter} from '../memory/memoryCounter.ts';
 import type {
     IHindsightDocumentRef,
     IHindsightHit,
     IHindsightStore,
     IRecallOptions,
 } from '../memory/hindsight/hindsightStore.ts';
+import {
+    ensureDoc,
+    entryLines,
+    insertEntry,
+    refreshIndex,
+    writeDoc,
+} from '../memory/memoryEdit.ts';
 import {memory} from './memory.ts';
 
 /** What the injected store was asked to do. */
@@ -108,6 +116,7 @@ function searchHit(tags: string[], similarity: number | null): IHindsightHit {
 
 /** A throwaway repository: `rush.json` is what makes the temp directory the root. */
 function tempRepo(projects: string[] = []): {dir: string; restore: () => void} {
+    installFakeCounter();
     const dir = mkdtempSync(join(tmpdir(), 'blong-dev-memory-'));
     writeFileSync(
         join(dir, 'rush.json'),
@@ -124,6 +133,39 @@ function tempRepo(projects: string[] = []): {dir: string; restore: () => void} {
             rmSync(dir, {recursive: true, force: true});
         },
     };
+}
+
+
+/** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
+function installFakeCounter(): void {
+    const marks = new Map<string, number>();
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {
+            counterName?: string;
+            count?: number;
+            atLeast?: number;
+        };
+        const name = String(payload.counterName);
+        const count = payload.count ?? 1;
+        const atLeast = payload.atLeast ?? 0;
+        const base = Math.max(marks.get(name) ?? 0, atLeast);
+        const first = base + 1;
+        const last = base + count;
+        marks.set(name, last);
+        return {first, last};
+    });
+}
+
+/** Write one todo entry directly, for a fixture that a pinned id can no longer create. */
+function seedRawTodo(root: string, area: string, id: string, title: string): void {
+    const doc = ensureDoc(root, area, 'todo');
+    insertEntry(
+        doc,
+        'Open',
+        entryLines(id, title, {date: '2026-01-01', area, status: 'open'}, []),
+    );
+    refreshIndex(doc);
+    writeDoc(doc);
 }
 
 /** A minimal documentation tree and skills tree, for the page sources. */
@@ -1171,20 +1213,9 @@ t.test('the memory command layer', async t => {
         await capture(() =>
             memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
         );
-        // The counter is global, so a duplicate is what a pin or a migration leaves
-        // behind — exactly the state a bare id cannot answer for.
-        await capture(() =>
-            memory([
-                'add',
-                'todo',
-                '--title',
-                'The other task',
-                '--area',
-                'app/two',
-                '--id',
-                'T-001',
-            ]),
-        );
+        // A duplicate two files hold is what a migration leaves behind — the state a
+        // bare id cannot answer for.
+        seedRawTodo(repo.dir, 'app/two', 'T-001', 'The other task');
 
         const refused = await capture(() => memory(['show', 'T-001']));
 
@@ -1222,18 +1253,7 @@ t.test('the memory command layer', async t => {
         await capture(() =>
             memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
         );
-        await capture(() =>
-            memory([
-                'add',
-                'todo',
-                '--title',
-                'The other task',
-                '--area',
-                'app/two',
-                '--id',
-                'T-001',
-            ]),
-        );
+        seedRawTodo(repo.dir, 'app/two', 'T-001', 'The other task');
 
         const {code} = await capture(() =>
             memory(['edit', 'T-001@app/one', '--title', 'The one task, renamed']),
@@ -1255,18 +1275,7 @@ t.test('the memory command layer', async t => {
         await capture(() =>
             memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
         );
-        await capture(() =>
-            memory([
-                'add',
-                'todo',
-                '--title',
-                'The other task',
-                '--area',
-                'app/two',
-                '--id',
-                'T-001',
-            ]),
-        );
+        seedRawTodo(repo.dir, 'app/two', 'T-001', 'The other task');
 
         const {out, code} = await capture(() => memory(['audit']));
 
@@ -1657,4 +1666,269 @@ t.test('a todo and a question are unaffected by an active plan', async t => {
     } finally {
         repo.restore();
     }
+});
+
+// The shared counter cases, below the main group. Each uses `tempRepo`, which installs a fresh
+// in-memory counter; a case that needs a different answer replaces the seam itself.
+t.test('memory writes allocate their ids through the counter client', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const calls: Array<Record<string, unknown>> = [];
+    const marks = new Map<string, number>();
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {
+            counterName: string;
+            count?: number;
+            atLeast?: number;
+        };
+        calls.push(payload);
+        const base = Math.max(marks.get(payload.counterName) ?? 0, payload.atLeast ?? 0);
+        const count = payload.count ?? 1;
+        marks.set(payload.counterName, base + count);
+        return {first: base + 1, last: base + count};
+    });
+
+    await capture(() =>
+        memory(['add', 'friction', '--title', 'First finding', '--area', 'cross-cutting']),
+    );
+    await capture(() =>
+        memory(['add', 'friction', '--title', 'Second finding', '--area', 'cross-cutting']),
+    );
+
+    const written = readFileSync(join(repo.dir, '.github/memory/friction.md'), 'utf8');
+    t.match(written, /### F-001 — First finding/, 'the first add takes the first value');
+    t.match(written, /### F-002 — Second finding/, 'the next add continues from the mark');
+    t.same(
+        calls.map(call => call.counterName),
+        ['core.memory.friction', 'core.memory.friction'],
+        'each add asks the counter for its kind',
+    );
+    t.equal(calls[1]?.atLeast, 1, 'the second call passes the local high-water mark as a floor');
+    t.end();
+});
+
+t.test('a batch import reserves one range and writes it in order', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const calls: Array<Record<string, unknown>> = [];
+    setMemoryCounter(async args => {
+        calls.push(JSON.parse(args[1] ?? '{}') as Record<string, unknown>);
+        return {first: 10, last: 12};
+    });
+    const batch = join(repo.dir, 'batch.json');
+    writeFileSync(
+        batch,
+        JSON.stringify({
+            kind: 'friction',
+            entries: [
+                {title: 'One', body: '', area: 'cross-cutting'},
+                {title: 'Two', body: '', area: 'cross-cutting'},
+                {title: 'Three', body: '', area: 'cross-cutting'},
+            ],
+        }),
+    );
+
+    const result = await capture(() => memory(['import', batch, '--apply']));
+
+    t.equal(result.code, undefined, `the import succeeded: ${result.err}`);
+    t.equal(calls.length, 1, 'one range for the whole batch');
+    t.equal(calls[0]?.counterName, 'core.memory.friction', 'for the batch kind');
+    t.equal(calls[0]?.count, 3, 'reserving one value per entry');
+    const written = readFileSync(join(repo.dir, '.github/memory/friction.md'), 'utf8');
+    for (const id of ['F-010', 'F-011', 'F-012']) {
+        t.match(written, new RegExp(`### ${id} `), `${id} is in the reserved range`);
+    }
+    t.notMatch(result.out, /taken back from the ledger/, 'a reserved id is not a take-back');
+    t.end();
+});
+
+t.test('migrate reserves its ids before touching the file', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    setMemoryCounter(async () => ({first: 20, last: 21}));
+    const legacy = join(repo.dir, 'legacy.md');
+    writeFileSync(
+        legacy,
+        '# Frictions\n\n## Open\n\n- **First finding.** Detail.\n- **Second finding.** Detail.\n',
+    );
+
+    const result = await capture(() =>
+        memory(['migrate', legacy, '--kind', 'friction', '--apply']),
+    );
+
+    t.equal(result.code, undefined, `the migration succeeded: ${result.err}`);
+    const written = readFileSync(join(repo.dir, '.github/memory/friction.md'), 'utf8');
+    t.match(written, /### F-020 — First finding/, 'first reserved id');
+    t.match(written, /### F-021 — Second finding/, 'second reserved id');
+    t.end();
+});
+
+t.test('renumber without --to takes the next shared id', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'A task', '--area', 'cross-cutting']),
+    );
+
+    const result = await capture(() => memory(['renumber', 'T-001']));
+
+    t.equal(result.code, undefined, `the renumber succeeded: ${result.err}`);
+    t.match(result.out, /T-001 renumbered to T-002/, 'the next shared value is used');
+    const written = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
+    t.match(written, /### T-002 — A task/, 'the entry is under the new id');
+    t.match(written, /- T-001 — renumbered to T-002/, 'the old id points at its successor');
+    t.end();
+});
+
+t.test('renumber --to below the mark is refused unless --force', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    // Pin T-001 locally, then make the shared mark sit above the target we will ask for.
+    await capture(() =>
+        memory([
+            'add',
+            'todo',
+            '--id',
+            'T-001',
+            '--title',
+            'A task',
+            '--area',
+            'cross-cutting',
+        ]),
+    );
+    let mark = 5;
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {atLeast?: number; count?: number};
+        const base = Math.max(mark, payload.atLeast ?? 0);
+        const count = payload.count ?? 1;
+        mark = base + count;
+        return {first: base + 1, last: base + count};
+    });
+
+    const refused = await capture(() => memory(['renumber', 'T-001', '--to', 'T-003']));
+    t.equal(refused.code, 1, 'a below-mark target is refused');
+    t.match(refused.err, /at or below the shared counter mark/, 'and says why');
+    t.notMatch(
+        readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8'),
+        /### T-003/,
+        'the file is untouched before the refusal',
+    );
+
+    mark = 5;
+    const forced = await capture(() =>
+        memory(['renumber', 'T-001', '--to', 'T-003', '--force']),
+    );
+    t.equal(forced.code, undefined, `--force accepts it: ${forced.err}`);
+    t.match(forced.out, /accepted with --force/, 'and prints what it accepted');
+    const written = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
+    t.match(written, /### T-003 — A task/, 'the target is written');
+    t.match(written, /- T-001 — renumbered to T-003/, 'and the old id is retired to it');
+
+    // The counter answered 6 while accepting T-003, so the next allocation skips 6.
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'The next task', '--area', 'cross-cutting']),
+    );
+    const after = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
+    t.match(after, /### T-007 — The next task/, 'a later allocation skips the value force consumed');
+    t.end();
+});
+
+t.test('renumber --to refuses a number retired in another file', async t => {
+    const repo = tempRepo(['app/one', 'app/two']);
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
+    );
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']),
+    );
+    await capture(() => memory(['retire', 'T-002@app/two']));
+
+    const refused = await capture(() => memory(['renumber', 'T-001@app/one', '--to', 'T-002']));
+
+    t.equal(refused.code, 1, 'a retired line in another file is a holder');
+    t.match(refused.err, /T-002 is already in use/, 'and the refusal names the id');
+    t.match(refused.err, /app\/two\/\.github\/memory\/todo\.md \(retired\)/, 'and the file');
+    t.end();
+});
+
+t.test('add --id refuses a holder other than the target file ledger line', async t => {
+    const repo = tempRepo(['app/one', 'app/two']);
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
+    );
+    await capture(() =>
+        memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']),
+    );
+    await capture(() => memory(['retire', 'T-002@app/two']));
+
+    const refused = await capture(() =>
+        memory(['add', 'todo', '--id', 'T-002', '--title', 'take back', '--area', 'app/one']),
+    );
+    t.equal(refused.code, 1, 'the pin is refused');
+    t.match(refused.err, /T-002 is already in use/, 'naming the conflict');
+    t.match(refused.err, /app\/two\/\.github\/memory\/todo\.md \(retired\)/, 'and its file');
+    t.end();
+});
+
+t.test('a workspace without a route refuses a memory write and writes nothing', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    setMemoryCounter();
+
+    const result = await capture(() =>
+        memory(['add', 'friction', '--title', 'No route', '--area', 'cross-cutting']),
+    );
+
+    t.equal(result.code, 1, 'the write is refused');
+    t.match(result.err, /core\.counter\.next/, 'naming the route');
+    t.match(result.err, /\.blong_callrc/, 'and the file search');
+    t.notOk(
+        existsSync(join(repo.dir, '.github/memory/friction.md')),
+        'no local id was minted as a fallback',
+    );
+    t.end();
+});
+
+t.test('a resolved counter call that fails surfaces the gateway message', async t => {
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    setMemoryCounter(async () => {
+        throw new Error('Authorization denied: method "core.counter.next" not allowed');
+    });
+
+    const result = await capture(() =>
+        memory(['add', 'friction', '--title', 'Denied', '--area', 'cross-cutting']),
+    );
+
+    t.equal(result.code, 1, 'the write fails');
+    t.match(
+        result.err,
+        /Authorization denied: method "core\.counter\.next" not allowed/,
+        'the gateway message survives',
+    );
+    t.notOk(
+        existsSync(join(repo.dir, '.github/memory/friction.md')),
+        'nothing was written on the failed call',
+    );
+    t.end();
 });

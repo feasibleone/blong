@@ -17,15 +17,18 @@ import {
     clearRetired,
     ensureDoc,
     entryLines,
+    formatId,
+    highestId,
+    idInUse,
     insertEntry,
-    nextId,
     refreshIndex,
     removeEntry,
     writeDoc,
 } from './memoryEdit.ts';
+import {allocateMemoryIds} from './memoryCounter.ts';
 import {ingestEntries} from './memoryIngest.ts';
 import {parseDoc, readDoc} from './memoryParse.ts';
-import {isKnownArea, listMemoryFiles} from './memoryPaths.ts';
+import {isKnownArea, listMemoryFiles, memoryFile} from './memoryPaths.ts';
 import {
     DEFAULT_STATUS,
     KIND_STATUSES,
@@ -47,6 +50,8 @@ export interface IAddMemoryInput {
     status?: string;
     /** An id to reuse — only for taking one back from the ledger. */
     id?: string;
+    /** The id was reserved by the counter for a batch, not chosen by the caller. */
+    reserved?: boolean;
     /** The entry's date, as `YYYY-MM-DD`; today otherwise. */
     date?: string;
 }
@@ -117,7 +122,33 @@ export async function addMemoryEntry(
         throw new UsageError(`status "${status}" is not one of ${KIND_STATUSES[kind].join(', ')}`);
     }
 
-    const id = (input.id ?? nextId(root, kind)).toUpperCase();
+    const pinned = Boolean(input.id) && !input.reserved;
+    const targetPath = memoryFile(root, area, kind);
+    let id: string;
+    if (input.id) {
+        id = input.id.toUpperCase();
+        if (pinned) {
+            // A pinned id may take back a retired line in the target document, which
+            // `clearRetired` below does; every other holder — an entry anywhere, or a
+            // retired line in another file — is refused (`D-1244`).
+            const blocking = idInUse(root, id).filter(
+                holder => !(holder.kind === 'retired' && holder.file.path === targetPath),
+            );
+            if (blocking.length > 0) {
+                throw new UsageError(
+                    `${id} is already in use — ${blocking
+                        .map(holder => `${relative(root, holder.file.path)} (${holder.kind})`)
+                        .join(', ')}`,
+                );
+            }
+        }
+    } else {
+        const range = await allocateMemoryIds(root, kind, {
+            count: 1,
+            atLeast: highestId(root, kind),
+        });
+        id = formatId(kind, range.first);
+    }
     const date = (input.date ?? today()).trim();
     const body = [...(input.body ?? [])];
 
@@ -129,7 +160,8 @@ export async function addMemoryEntry(
     // reduced to a ledger line, being put back with a body recovered from elsewhere.
     // `check` rejects an id that is both an entry and a retired id, so the line goes
     // with it; the fate it recorded is reported so the caller sees what it replaced.
-    if (input.id) {
+    // A reserved batch id is not a take-back and does not inherit that policy.
+    if (pinned) {
         const previous = clearRetired(doc, id);
         if (previous) process.stdout.write(`# ${id} taken back from the ledger — ${previous}\n`);
     }

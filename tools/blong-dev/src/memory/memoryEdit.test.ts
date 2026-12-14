@@ -26,8 +26,30 @@ import {
     skeleton,
     writeDoc,
 } from './memoryEdit.ts';
+import {setMemoryCounter} from './memoryCounter.ts';
 import {parseDoc, splitLines} from './memoryParse.ts';
 import type {IMemoryDoc} from './memoryTypes.ts';
+
+
+/** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
+function installFakeCounter(): void {
+    const marks = new Map<string, number>();
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {
+            counterName?: string;
+            count?: number;
+            atLeast?: number;
+        };
+        const name = String(payload.counterName);
+        const count = payload.count ?? 1;
+        const atLeast = payload.atLeast ?? 0;
+        const base = Math.max(marks.get(name) ?? 0, atLeast);
+        const first = base + 1;
+        const last = base + count;
+        marks.set(name, last);
+        return {first, last};
+    });
+}
 
 function docFrom(text: string, kind: IMemoryDoc['kind'] = 'friction', scope = 'root'): IMemoryDoc {
     return {path: '/tmp/x.md', kind, scope, lines: splitLines(text)};
@@ -35,6 +57,7 @@ function docFrom(text: string, kind: IMemoryDoc['kind'] = 'friction', scope = 'r
 
 /** A throwaway workspace with a rush.json, so areas resolve to real projects. */
 function workspace(): string {
+    installFakeCounter();
     const dir = mkdtempSync(join(tmpdir(), 'blong-memory-'));
     writeFileSync(
         join(dir, 'rush.json'),
@@ -277,7 +300,7 @@ test('applyEntries groups a batch by file and numbers it in author order', async
     const dir = workspace();
     t.teardown(() => rmSync(dir, {recursive: true, force: true}));
 
-    const applied = applyEntries(dir, 'friction', [
+    const applied = await applyEntries(dir, 'friction', [
         {
             title: 'root one',
             body: 'First.',
@@ -312,7 +335,7 @@ test('applyEntries groups a batch by file and numbers it in author order', async
         'in order',
     );
 
-    const more = applyEntries(dir, 'friction', [
+    const more = await applyEntries(dir, 'friction', [
         {title: 'next', body: '', area: 'core/x', status: 'open', date: '2026-09-15'},
     ]);
     t.equal(more[0]?.id, 'F-004', 'a second batch continues the numbering');
@@ -323,7 +346,7 @@ test('applyEntries writes the manual list to the root document only', async t =>
     const dir = workspace();
     t.teardown(() => rmSync(dir, {recursive: true, force: true}));
 
-    applyEntries(
+    await applyEntries(
         dir,
         'todo',
         [{title: 'a deferred thing', body: '', area: 'core/x', status: 'open', date: '2026-09-15'}],
@@ -343,7 +366,7 @@ test('applyEntries writes the manual list to the root document only', async t =>
         'not the package file',
     );
 
-    const manualOnly = applyEntries(dir, 'todo', [], ['a second item']);
+    const manualOnly = await applyEntries(dir, 'todo', [], ['a second item']);
     t.equal(manualOnly.length, 0, 'a manual-only batch writes no entries');
     const after = readFileSync(join(dir, '.github/memory/todo.md'), 'utf8');
     t.match(after, /- \[ \] a second item/, 'but still writes the item');

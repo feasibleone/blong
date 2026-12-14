@@ -24,7 +24,8 @@ import {basename, dirname} from 'node:path';
 
 import {writeFileSync} from 'node:fs';
 import {addMemoryEntry, replaceMemoryEntry} from '../memory/memoryAdd.ts';
-import {bodyLines} from '../memory/memoryEdit.ts';
+import {allocateMemoryIds} from '../memory/memoryCounter.ts';
+import {bodyLines, formatId, highestId} from '../memory/memoryEdit.ts';
 import {MAX_TITLE_LENGTH} from '../memory/memoryTypes.ts';
 import {listEntries} from '../memory/memoryView.ts';
 import {UsageError} from '../utils/usageError.ts';
@@ -135,6 +136,8 @@ export async function createPlanTasks(
     // already converted gains the link on the next run and a retitled entry gets a new anchor.
     const entries = new Map(listEntries(root).map(entry => [entry.id, entry]));
     let skipped = 0;
+    const toCreate: Array<{task: IPlanTask; area: string; body: string[]}> = [];
+    const toUpdate: IPlanTask[] = [];
 
     for (const task of plan.tasks) {
         const detail = taskBodyText(task);
@@ -150,15 +153,7 @@ export async function createPlanTasks(
             skipped += 1;
             const entry = entries.get(task.id);
             if (entry) links.set(task, entryLink(root, plan.path, entry));
-            if (options.update && detail !== '') {
-                if (options.apply) {
-                    await replaceMemoryEntry(root, task.id, {
-                        title: task.title,
-                        body: taskEntryBody(slug, detail, issue),
-                    });
-                }
-                updated.push({task, id: task.id});
-            }
+            if (options.update && detail !== '') toUpdate.push(task);
             continue;
         }
         const area = task.area ?? options.area;
@@ -173,31 +168,10 @@ export async function createPlanTasks(
             );
             continue;
         }
-        if (!options.apply) {
-            // A dry run reports the title and area it would use and allocates nothing, so
-            // the ids it prints are placeholders a caller must not rely on.
-            created.push({task, id: '(new)'});
-            continue;
-        }
-        const entry = await addMemoryEntry(root, {
-            kind: 'todo',
-            title: task.title,
-            area,
-            body: taskEntryBody(slug, detail, issue),
-            date: options.date,
-        });
-        ids.set(task, entry.id);
-        links.set(
-            task,
-            entryLink(root, plan.path, {
-                id: entry.id,
-                title: task.title,
-                path: entry.path,
-            }),
-        );
-        created.push({task, id: entry.id, path: entry.path});
+        toCreate.push({task, area, body: taskEntryBody(slug, detail, issue)});
     }
 
+    // Validate every task before allocating an id or touching a file (`D-1245`).
     if (failures.length > 0) {
         throw new UsageError(
             `the plan's tasks cannot be created:\n${failures.map(line => `  ${line}`).join('\n')}`,
@@ -205,7 +179,50 @@ export async function createPlanTasks(
     }
 
     if (!options.apply) {
+        // A dry run reports the title and area it would use and allocates nothing, so
+        // the ids it prints are placeholders a caller must not rely on.
+        for (const item of toCreate) created.push({task: item.task, id: '(new)'});
+        for (const task of toUpdate) updated.push({task, id: task.id!});
         return {created, updated, skipped, failures, plan};
+    }
+
+    for (const task of toUpdate) {
+        await replaceMemoryEntry(root, task.id!, {
+            title: task.title,
+            body: taskEntryBody(slug, taskBodyText(task), issue),
+        });
+        updated.push({task, id: task.id!});
+    }
+
+    if (toCreate.length > 0) {
+        const range = await allocateMemoryIds(root, 'todo', {
+            count: toCreate.length,
+            atLeast: highestId(root, 'todo'),
+        });
+        let next = range.first;
+        for (const item of toCreate) {
+            const id = formatId('todo', next);
+            next += 1;
+            const entry = await addMemoryEntry(root, {
+                kind: 'todo',
+                id,
+                reserved: true,
+                title: item.task.title,
+                area: item.area,
+                body: item.body,
+                date: options.date,
+            });
+            ids.set(item.task, entry.id);
+            links.set(
+                item.task,
+                entryLink(root, plan.path, {
+                    id: entry.id,
+                    title: item.task.title,
+                    path: entry.path,
+                }),
+            );
+            created.push({task: item.task, id: entry.id, path: entry.path});
+        }
     }
 
     const trimmed = trimTasksToLines(plan, ids, links);
@@ -255,6 +272,8 @@ export async function createPlanDecisions(
     const links = new Map<IPlanDecision, string>();
     const entries = new Map(listEntries(root).map(entry => [entry.id, entry]));
     let skipped = 0;
+    const toCreate: Array<{decision: IPlanDecision; area: string; body: string[]}> = [];
+    const toUpdate: IPlanDecision[] = [];
 
     for (const decision of plan.decisions) {
         const detail = taskBodyText(decision);
@@ -270,15 +289,7 @@ export async function createPlanDecisions(
             skipped += 1;
             const entry = entries.get(decision.id);
             if (entry) links.set(decision, entryLink(root, plan.path, entry));
-            if (options.update && detail !== '') {
-                if (options.apply) {
-                    await replaceMemoryEntry(root, decision.id, {
-                        title: decision.title,
-                        body: taskEntryBody(slug, detail, issue),
-                    });
-                }
-                updated.push({decision, id: decision.id});
-            }
+            if (options.update && detail !== '') toUpdate.push(decision);
             continue;
         }
         const area = decision.area ?? options.area;
@@ -293,27 +304,7 @@ export async function createPlanDecisions(
             );
             continue;
         }
-        if (!options.apply) {
-            created.push({decision, id: '(new)'});
-            continue;
-        }
-        const entry = await addMemoryEntry(root, {
-            kind: 'decision',
-            title: decision.title,
-            area,
-            body: taskEntryBody(slug, detail, issue),
-            date: options.date,
-        });
-        ids.set(decision, entry.id);
-        links.set(
-            decision,
-            entryLink(root, plan.path, {
-                id: entry.id,
-                title: decision.title,
-                path: entry.path,
-            }),
-        );
-        created.push({decision, id: entry.id, path: entry.path});
+        toCreate.push({decision, area, body: taskEntryBody(slug, detail, issue)});
     }
 
     if (failures.length > 0) {
@@ -322,7 +313,50 @@ export async function createPlanDecisions(
         );
     }
 
-    if (!options.apply) return {created, updated, skipped, plan};
+    if (!options.apply) {
+        for (const item of toCreate) created.push({decision: item.decision, id: '(new)'});
+        for (const decision of toUpdate) updated.push({decision, id: decision.id!});
+        return {created, updated, skipped, plan};
+    }
+
+    for (const decision of toUpdate) {
+        await replaceMemoryEntry(root, decision.id!, {
+            title: decision.title,
+            body: taskEntryBody(slug, taskBodyText(decision), issue),
+        });
+        updated.push({decision, id: decision.id!});
+    }
+
+    if (toCreate.length > 0) {
+        const range = await allocateMemoryIds(root, 'decision', {
+            count: toCreate.length,
+            atLeast: highestId(root, 'decision'),
+        });
+        let next = range.first;
+        for (const item of toCreate) {
+            const id = formatId('decision', next);
+            next += 1;
+            const entry = await addMemoryEntry(root, {
+                kind: 'decision',
+                id,
+                reserved: true,
+                title: item.decision.title,
+                area: item.area,
+                body: item.body,
+                date: options.date,
+            });
+            ids.set(item.decision, entry.id);
+            links.set(
+                item.decision,
+                entryLink(root, plan.path, {
+                    id: entry.id,
+                    title: item.decision.title,
+                    path: entry.path,
+                }),
+            );
+            created.push({decision: item.decision, id: entry.id, path: entry.path});
+        }
+    }
 
     const trimmed = trimDecisionsToLines(plan, ids, links);
     writeFileSync(trimmed.path, renderPlan(trimmed), 'utf8');

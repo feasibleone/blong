@@ -11,6 +11,12 @@ user:
     password: testPassword
     emailAddress: testAdmin@example.com
     roles: Admin
+  # The CLI role added by the agent realm's production seed: proving the shared
+  # counter route is reachable by a user who holds it.
+  testAgentCli:
+    password: testPassword
+    emailAddress: testAgentCli@example.com
+    roles: Agent CLI
   # The Storybook toolbar's Manager option logs in as this user; `Manager` is a
   # seeded production role (meta/db/1-accessRoleMerge.yaml) that would otherwise
   # have no capabilities and therefore be denied every call.

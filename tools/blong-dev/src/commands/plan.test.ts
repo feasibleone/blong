@@ -16,6 +16,7 @@ import {join} from 'node:path';
 import {test} from 'tap';
 
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
+import {setMemoryCounter} from '../memory/memoryCounter.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
 import {setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
@@ -69,12 +70,34 @@ async function capture(run: () => Promise<void>): Promise<ICaptured> {
     }
 }
 
+
+/** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
+function installFakeCounter(): void {
+    const marks = new Map<string, number>();
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {
+            counterName?: string;
+            count?: number;
+            atLeast?: number;
+        };
+        const name = String(payload.counterName);
+        const count = payload.count ?? 1;
+        const atLeast = payload.atLeast ?? 0;
+        const base = Math.max(marks.get(name) ?? 0, atLeast);
+        const first = base + 1;
+        const last = base + count;
+        marks.set(name, last);
+        return {first, last};
+    });
+}
+
 /** A throwaway repository with one plan. */
 function tempRepo(planText = PLAN): {
     dir: string;
     file: string;
     restore: () => void;
 } {
+    installFakeCounter();
     const dir = mkdtempSync(join(tmpdir(), 'blong-dev-plan-'));
     mkdirSync(join(dir, 'realm/blong-agent'), {recursive: true});
     writeFileSync(

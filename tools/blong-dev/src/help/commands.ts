@@ -639,7 +639,9 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     '                         [--body <text>|--body-file <file>] [--status <status>]\n' +
                     '                         [--id <id>] [--plan <file|slug> | --no-plan]',
                 description:
-                    'Writes one entry with the next id of its file, in the section its status names. ' +
+                    'Writes one entry with the next shared id from `core.counter.next`, in the ' +
+                    'section its status names. The route comes from `.blong_callrc`; a workspace ' +
+                    'that cannot resolve it refuses the write rather than minting a local id. ' +
                     'Write the body to a file and use `--body-file` when it carries backticks: bash ' +
                     'substitutes them inside a double-quoted `--body`. A decision or a friction has ' +
                     "to say whether it belongs on a plan: `--plan` lists it on that plan's board, " +
@@ -670,7 +672,9 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     },
                     {
                         flag: '--id <id>',
-                        description: 'the id to use, e.g. F-861, instead of the next one',
+                        description:
+                            'the id to use, e.g. F-861, instead of the next shared one — a ' +
+                            'number held by an entry or retired line in another file is refused',
                     },
                     {
                         flag: '--plan <file|slug>',
@@ -728,6 +732,10 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'retire',
                 summary: 'Remove an entry that should not be in the files',
                 usage: 'blong-dev memory retire <id|id@scope> [--reason <text>] [--purge]',
+                description:
+                    'Removes the entry and leaves its id in the local `## Retired` ledger. ' +
+                    '`--purge` drops the local ledger line too; the shared counter never moves ' +
+                    'back, so the number stays allocated across workspaces.',
             },
             {
                 name: 'reopen',
@@ -736,8 +744,30 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
             {
                 name: 'renumber',
-                summary: 'Move an entry to another id',
-                usage: 'blong-dev memory renumber <id|id@scope> --to <id>',
+                summary: 'Move an entry to the next or a reserved id',
+                usage: 'blong-dev memory renumber <id|id@scope> [--to <id>] [--force]',
+                description:
+                    'Without `--to`, allocates the next shared id from `core.counter.next`. With ' +
+                    '`--to`, reserves the target through the counter: a number held by any entry ' +
+                    'or retired ledger line is refused, and one at or below the shared mark is ' +
+                    'refused unless `--force`, which writes the target anyway and says what the ' +
+                    'counter answered. A workspace whose `.blong_callrc` cannot resolve the route ' +
+                    'refuses before the file is touched.',
+                options: [
+                    {
+                        flag: '--to <id>',
+                        description: 'reserve and move to this id instead of the next shared one',
+                    },
+                    {
+                        flag: '--force',
+                        description:
+                            'write a `--to` target the shared mark has already reached',
+                    },
+                ],
+                examples: [
+                    'blong-dev memory renumber D-001',
+                    'blong-dev memory renumber D-001 --to D-050',
+                ],
             },
             {
                 name: 'comply',

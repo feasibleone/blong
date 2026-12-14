@@ -1578,6 +1578,9 @@ importers:
       '@feasibleone/blong-gogo':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-gogo
+      '@feasibleone/blong-mle':
+        specifier: workspace:^1.0.0
+        version: link:../../core/blong-mle
       '@feasibleone/blong-test':
         specifier: workspace:^1.0.0
         version: link:../blong-test

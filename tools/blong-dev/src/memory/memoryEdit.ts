@@ -11,10 +11,18 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 
 import {formatLines, renderLines, trimBlankRuns, wrapText} from './memoryFormat.ts';
+import {allocateMemoryIds} from './memoryCounter.ts';
 import {withRefreshedIndex} from './memoryIndex.ts';
 import {parseDoc, parseMeta, readDoc, renderMeta} from './memoryParse.ts';
-import {listMemoryFiles, memoryFile, scopeDir, scopeOf} from './memoryPaths.ts';
 import {
+    listMemoryFiles,
+    memoryFile,
+    scopeDir,
+    scopeOf,
+    type IMemoryFileRef,
+} from './memoryPaths.ts';
+import {
+    KIND_BY_PREFIX,
     KIND_FILE,
     KIND_PREFIX,
     KIND_PURPOSE,
@@ -376,12 +384,12 @@ export interface IBatchResult {
  * (`cross-cutting`, `ci`, …) lives in the same document, so a per-area write
  * would rebuild that document and lose the entries written before it.
  */
-export function applyEntries(
+export async function applyEntries(
     root: string,
     kind: MemoryKind,
     entries: readonly IBatchEntry[],
     manual: readonly string[] = [],
-): IBatchResult[] {
+): Promise<IBatchResult[]> {
     const byFile = new Map<string, {area: string; entries: IBatchEntry[]}>();
     for (const entry of entries) {
         const file = memoryFile(root, entry.area, kind);
@@ -399,13 +407,18 @@ export function applyEntries(
         writeDoc(doc);
         return [];
     }
+    // The range is reserved before the first file is touched (`D-1245`).
+    const range = await allocateMemoryIds(root, kind, {
+        count: entries.length,
+        atLeast: highestId(root, kind),
+    });
+    let next = range.first;
     const applied: IBatchResult[] = [];
-    let counter = highestId(root, kind);
     for (const [, bucket] of byFile) {
         const doc = ensureDoc(root, bucket.area, kind);
         for (const entry of bucket.entries) {
-            counter += 1;
-            const id = formatId(kind, counter);
+            const id = formatId(kind, next);
+            next += 1;
             insertEntry(
                 doc,
                 sectionForStatus(entry.status),
@@ -431,6 +444,42 @@ export function applyEntries(
         writeDoc(doc);
     }
     return applied;
+}
+
+/** One place an id is held: an entry or a retired ledger line in a memory file. */
+export interface IIdHolder {
+    file: IMemoryFileRef;
+    kind: 'entry' | 'retired';
+    /** The entry's title when it is an entry. */
+    title?: string;
+}
+
+/**
+ * Every place a memory file of the id's kind holds the number.
+ *
+ * Unlike `findEntry`, which resolves which entry a caller meant, this answers
+ * "is the number taken anywhere" (`D-1244`): entries and `## Retired` lines in
+ * every memory file of that kind.
+ */
+export function idInUse(root: string, id: string): IIdHolder[] {
+    const wanted = id.trim().toUpperCase();
+    const prefix = wanted.split('-')[0] ?? '';
+    const kind = KIND_BY_PREFIX[prefix];
+    if (!kind) return [];
+    const holders: IIdHolder[] = [];
+    for (const file of listMemoryFiles(root)) {
+        if (file.kind !== kind) continue;
+        const doc = readDoc(file.path, file.kind, file.scope);
+        for (const entry of parseDoc(doc.lines).entries) {
+            if (entry.id === wanted) {
+                holders.push({file, kind: 'entry', title: entry.title});
+            }
+        }
+        for (const line of doc.lines) {
+            if (ledgerIdOf(line) === wanted) holders.push({file, kind: 'retired'});
+        }
+    }
+    return holders;
 }
 
 /** Write a document to disk with the canonical line endings and trailing newline. */
