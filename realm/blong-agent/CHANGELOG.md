@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.4...blong-agent-v0.13.0) (2026-12-14)
+
+
+### Features
+
+* allocate memory ids through core.counter.next ([#510](https://github.com/feasibleone/blong/issues/510)) ([#517](https://github.com/feasibleone/blong/issues/517)) ([9c021f2](https://github.com/feasibleone/blong/commit/9c021f27300908dd9d9c7a8cc2293df6ff81edf1))
+
 ## [0.12.4](https://github.com/feasibleone/blong/compare/blong-agent-v0.12.3...blong-agent-v0.12.4) (2026-12-13)
 
 
