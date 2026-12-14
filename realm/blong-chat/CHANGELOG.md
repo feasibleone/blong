@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.3](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.2...blong-chat-v0.11.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* Slack channel handling ([81d9043](https://github.com/feasibleone/blong/commit/81d9043124af18f3fa87939c167494841271ba9f))
+
 ## [0.11.2](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.1...blong-chat-v0.11.2) (2026-12-13)
 
 

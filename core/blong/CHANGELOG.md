@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.57.3](https://github.com/feasibleone/blong/compare/blong-v1.57.2...blong-v1.57.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* CI failure ([71138ac](https://github.com/feasibleone/blong/commit/71138ac873432fcf4e3483a1d021344fa05913b8))
+* Slack channel handling ([81d9043](https://github.com/feasibleone/blong/commit/81d9043124af18f3fa87939c167494841271ba9f))
+
 ## [1.57.2](https://github.com/feasibleone/blong/compare/blong-v1.57.1...blong-v1.57.2) (2026-12-13)
 
 
