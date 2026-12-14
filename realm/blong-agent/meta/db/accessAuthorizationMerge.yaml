@@ -24,13 +24,13 @@
 #
 # Capability names are the NON-dotted handler names (the default convention).
 role:
-  Admin: agentManage
+  Admin: agentManage,agentCli
   Manager: agentMaintain
   Customer: agentView
   Guest: agentView
   # This realm's own roles (`@@D-778`): the same ladder scoped to the agent
   # pages, plus the realm-independent login gate.
-  Agent Admin: agentManage,loginCapability
+  Agent Admin: agentManage,loginCapability,agentCli
   Agent Manager: agentMaintain,loginCapability
   Agent Customer: agentView,loginCapability
   Agent Guest: agentView,loginCapability
@@ -43,4 +43,4 @@ capability:
   agentManage: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionRetry,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive,agentRecoveryScan
   agentMaintain: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionRetry,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive
   agentView: agentSessionGet,agentSessionFind,agentSessionWatch,agentEventFind
-  agentCli: agentSessionLink
+  agentCli: agentSessionLink,core.counter.next

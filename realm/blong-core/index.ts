@@ -31,7 +31,7 @@ export default server(() => ({
         },
         integration: {
             watch: {
-                test: ['test.translation.flow'],
+                test: ['test.translation.flow', 'test.counter.allocation'],
             },
             core: {},
             login: {},

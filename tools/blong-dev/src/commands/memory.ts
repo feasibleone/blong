@@ -23,6 +23,9 @@
  *   blong-dev memory add <friction|todo|decision|faq> --title <title> [--area <area>]
  *                        [--body <text> | --body-file <file>] [--status <status>] [--id <id>]
  *                        [--plan <file|slug> | --no-plan]
+ *                        (ids are reserved from the shared `core.counter.next` route in
+ *                        `.blong_callrc`; a workspace whose file cannot resolve the route
+ *                        refuses the write instead of minting a local id)
  *   blong-dev memory list [--kind <kind>] [--area <area>] [--status <status>] [--search <text>] [--json]
  *   blong-dev memory show <id|id@scope> [--json]
  *   blong-dev memory close <id|id@scope> [--note <text>] [--by <id>] [--reason <text>]
@@ -78,6 +81,7 @@ import {
     type IHindsightStore,
 } from '../memory/hindsight/hindsightStore.ts';
 import {addMemoryEntry, migrationProblem} from '../memory/memoryAdd.ts';
+import {allocateMemoryIds} from '../memory/memoryCounter.ts';
 import {
     checkDoc,
     describeProblem,
@@ -94,6 +98,7 @@ import {
     entryLines,
     formatId,
     highestId,
+    idInUse,
     insertEntry,
     manualItem,
     refreshIndex,
@@ -208,7 +213,9 @@ const USAGE = [
     'blong-dev memory edit <id|id@scope> [--title <title>] [--body <text>|--body-file <file>] [--status <status>]',
     'blong-dev memory close <id|id@scope> [--note <text>] [--by <id>] [--reason <text>] [--plan <file>] [--no-plan]',
     'blong-dev memory retire <id|id@scope> [--reason <text>] [--purge]',
-    'blong-dev memory renumber <id|id@scope> --to <id>',
+    'blong-dev memory renumber <id|id@scope> [--to <id>] [--force]',
+    '                        (no --to takes the next shared id; --to reserves the target and refuses',
+    '                        one at or below the shared mark unless --force; an unresolvable route refuses)',
     'blong-dev memory comply [--since <ref>] [--json]',
     'blong-dev memory reopen <id|id@scope>',
     'blong-dev memory move <id> --area <area>',
@@ -756,8 +763,9 @@ async function close(
  * is no record worth keeping. The number is not freed: the `## Retired` line keeps it,
  * so a reference that outlives the entry is a warning naming its fate rather than a
  * dangling mystery or a silent pointer at a later entry that took the number. `--purge`
- * drops the line too and frees the number, for something that never belonged in a
- * reviewable form at all.
+ * drops the local ledger line too, for something that never belonged in a reviewable form
+ * at all; it does not free the number globally, because the shared counter only moves up
+ * (`D-1243`).
  */
 async function retire(
     root: string,
@@ -775,7 +783,10 @@ async function retire(
 
     removeEntry(doc, entry);
     if (flags.has('purge')) {
-        process.stdout.write(`# ${entry.id} retired and purged — the number is free again\n`);
+        process.stdout.write(
+            `# ${entry.id} retired and purged — the local ledger line is gone; the shared counter ` +
+                'keeps the number allocated\n',
+        );
     } else {
         retireEntry(doc, entry.id, fate);
         process.stdout.write(`# ${entry.id} retired — ${fate}\n`);
@@ -1837,12 +1848,12 @@ function daysSince(date: string): number {
  * Nothing is written unless every entry is valid, and nothing is written at all
  * without `--apply` — a batch is reviewed before it lands.
  */
-function importBatch(
+async function importBatch(
     root: string,
     files: readonly string[],
     options: Options,
     flags: Set<string>,
-): void {
+): Promise<void> {
     if (files.length === 0) fail('memory import <file.json> [<file2.json> ...] [--apply]');
 
     const kind = options.get('kind') ? (kindOf(options.get('kind')!) ?? undefined) : undefined;
@@ -1924,7 +1935,7 @@ function importBatch(
         return;
     }
 
-    const applied = applyEntries(root, plan.kind, plan.entries, plan.manual);
+    const applied = await applyEntries(root, plan.kind, plan.entries, plan.manual);
     for (const entry of applied) {
         process.stdout.write(`# ${entry.id.padEnd(6)} ${entry.area}  ${entry.title}\n`);
     }
@@ -1964,7 +1975,12 @@ function blameDates(root: string, path: string): Map<number, string> {
  * converting those files is exactly its job — and `--drop <file>` takes the
  * reviewed prune list so deletions stay a deliberate act.
  */
-function migrate(root: string, args: string[], options: Options, flags: Set<string>): void {
+async function migrate(
+    root: string,
+    args: string[],
+    options: Options,
+    flags: Set<string>,
+): Promise<void> {
     const source = args[0];
     if (!source)
         fail(
@@ -2055,7 +2071,14 @@ function migrate(root: string, args: string[], options: Options, flags: Set<stri
         byFile.set(file, bucket);
     }
 
-    let counter = highestId(root, kind);
+    const range =
+        result.entries.length > 0
+            ? await allocateMemoryIds(root, kind, {
+                  count: result.entries.length,
+                  atLeast: highestId(root, kind),
+              })
+            : undefined;
+    let next = range?.first ?? 0;
     const written: string[] = [];
     for (const [file, bucket] of byFile) {
         const doc: IMemoryDoc = bucket.rewritesSource
@@ -2063,17 +2086,17 @@ function migrate(root: string, args: string[], options: Options, flags: Set<stri
             : ensureDoc(root, bucket.area, kind);
         if (!bucket.rewritesSource) assertMigrated(doc);
         for (const entry of bucket.entries) {
-            counter += 1;
             insertEntry(
                 doc,
                 sectionForStatus(entry.status),
                 entryLines(
-                    formatId(kind, counter),
+                    formatId(kind, next),
                     entry.title,
                     {date: entry.date, area: entry.area, status: entry.status},
                     formatLines(entry.body),
                 ),
             );
+            next += 1;
         }
         if (bucket.rewritesSource) addManualItems(doc, result.manual);
         refreshIndex(doc);
@@ -2099,24 +2122,69 @@ function migrate(root: string, args: string[], options: Options, flags: Set<stri
  * entry, so a reference that used it becomes a warning that names the successor,
  * instead of a dangling id or, worse, a later entry that took the number.
  */
-async function renumber(root: string, id: string | undefined, options: Options): Promise<void> {
-    if (!id) fail('memory renumber <id|id@scope> --to <id>');
-    const to = options.get('to')?.trim().toUpperCase();
-    if (!to || !new RegExp(String.raw`^[${ID_PREFIXES}]-\d{3,}$`).test(to)) {
-        fail('memory renumber needs --to <F-000>-style id');
+async function renumber(
+    root: string,
+    id: string | undefined,
+    options: Options,
+    flags: Set<string>,
+): Promise<void> {
+    if (!id) fail('memory renumber <id|id@scope> [--to <id>] [--force]');
+    const requested = options.get('to')?.trim().toUpperCase();
+    if (requested && !new RegExp(String.raw`^[${ID_PREFIXES}]-\d{3,}$`).test(requested)) {
+        fail('memory renumber --to needs an <F-000>-style id');
     }
     const found = findEntry(root, id);
     if (!found) fail(`no entry with id ${id}`);
     const {doc, entry} = found;
     assertMigrated(doc);
-    if (entry.id === to) {
-        process.stdout.write(`# ${entry.id} already has that id\n`);
-        return;
+    const kind = doc.kind;
+    let to = requested;
+
+    if (to) {
+        if (entry.id === to) {
+            process.stdout.write(`# ${entry.id} already has that id\n`);
+            return;
+        }
+        if (!to.startsWith(KIND_PREFIX[kind])) {
+            fail(`--to ${to} must share the kind prefix ${KIND_PREFIX[kind]}-`);
+        }
+        const holders = idInUse(root, to);
+        if (holders.length > 0) {
+            fail(
+                `${to} is already in use — ${holders
+                    .map(holder => `${relative(root, holder.file.path)} (${holder.kind})`)
+                    .join(', ')}`,
+            );
+        }
+        const number = Number(to.split('-')[1]);
+        const range = await allocateMemoryIds(root, kind, {count: 1, atLeast: number - 1});
+        if (range.first !== number) {
+            if (!flags.has('force')) {
+                fail(
+                    `${to} is at or below the shared counter mark (the counter answered ` +
+                        `${formatId(kind, range.first)}) — omit --to to take the next id, or pass ` +
+                        `--force to write ${to} anyway`,
+                );
+            }
+            process.stdout.write(
+                `# ${to} accepted with --force — the counter answered ${formatId(kind, range.first)}\n`,
+            );
+        }
+    } else {
+        const range = await allocateMemoryIds(root, kind, {
+            count: 1,
+            atLeast: highestId(root, kind),
+        });
+        to = formatId(kind, range.first);
+        const holders = idInUse(root, to);
+        if (holders.length > 0) {
+            fail(
+                `${to} is already in use — ${holders
+                    .map(holder => `${relative(root, holder.file.path)} (${holder.kind})`)
+                    .join(', ')}`,
+            );
+        }
     }
-    if (!to.startsWith(KIND_PREFIX[doc.kind])) {
-        fail(`--to ${to} must share the kind prefix ${KIND_PREFIX[doc.kind]}-`);
-    }
-    if (findEntry(root, to)) fail(`${to} is already in use — pick a free number`);
 
     removeEntry(doc, entry);
     insertEntry(
@@ -3037,7 +3105,7 @@ export async function memory(args: string[]): Promise<void> {
             case 'retire':
                 return await retire(root, positionals[1], options, flags);
             case 'renumber':
-                return await renumber(root, positionals[1], options);
+                return await renumber(root, positionals[1], options, flags);
             case 'comply':
                 return comply(root, options, flags);
             case 'reopen':
@@ -3067,9 +3135,9 @@ export async function memory(args: string[]): Promise<void> {
             case 'export':
                 return exportIndex(root, options);
             case 'migrate':
-                return migrate(root, rest, options, flags);
+                return await migrate(root, rest, options, flags);
             case 'import':
-                return importBatch(root, positionals.slice(1), options, flags);
+                return await importBatch(root, positionals.slice(1), options, flags);
             case 'prune':
                 return await prune(root, rest, options, flags);
             default:

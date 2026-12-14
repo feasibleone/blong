@@ -444,7 +444,10 @@ export default server(() => ({
         },
         integration: {
             rpcServer: {port: 0},
-            gateway: {port: 0},
+            // The authorization hook is on here as well as in `release`: the tap
+            // authorization test calls the shared counter through the gateway and proves
+            // the two-role grant, so a test run without it would assert nothing.
+            gateway: {port: 0, authorize: 'access.authorization.list'},
             srv: {},
             core: {},
             access: {},

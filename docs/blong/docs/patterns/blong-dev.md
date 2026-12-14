@@ -212,6 +212,7 @@ server:
 route: # method prefix → server alias; the longest match wins, an exact name beats a prefix
     chat: chat
     access: local
+    core: chat # memory ids come from core.counter.next
 default: {server: chat} # a method no route covers
 payload: # what a method starts from, by prefix or by exact name
     chat: {platform: slack, account: blong-bot}
@@ -224,6 +225,25 @@ The resolution order is a flag, the file, the environment: `--server`/`--target`
 with no route falls to `default.server`, then to the file's `target`, then to the one server the
 file declares. A call that cannot tell says so and names the servers it could have picked, rather
 than guessing.
+
+The memory tool needs a route to `core.counter.next` — every memory id is reserved through it — and
+a credential holding `Agent CLI` or `Admin`. The file is found upward from the working directory and
+is gitignored, so a workspace inherits the one above it unless it carries its own:
+
+```yaml
+# /var/lib/blong/.blong_callrc — the file above the workspaces, gitignored
+server:
+    chat:
+        url: 'https://chat.feasible.one'
+        username: blong-dev # holds `Agent CLI`
+        password: '${open('v1.…')}' # or a plain development credential
+route:
+    chat.: chat
+    core.: chat # `core.counter.next` reaches the shared counter
+```
+
+A workspace whose `.blong_callrc` cannot resolve that route refuses a memory write and says which
+route is missing and where it looked for the file.
 
 A credential may be sealed in the file — either form `blong-kustomize secret seal` writes, the
 authenticated `${open('v1.…')}` envelope and the earlier `${decrypt('…')}` — and both commands open

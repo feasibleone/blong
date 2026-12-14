@@ -25,7 +25,8 @@ The nested tap inherited `TAP_CHILD_ID`, concluded it was a child job and report
 the `TAP_*` variables before spawning the inner run.
 ```
 
-- `F-`/`T-`/`D-` plus a number, allocated workspace-wide and never reused.
+- `F-`/`T-`/`D-` plus a number, allocated from the shared `core.counter.next` route and never
+  reused.
 - The title is one line, at most 100 characters, and reads on its own.
 - The line under it — a blockquote, so markdownlint does not read it as a heading — carries the
   date, the area and the status, and is what `list --area` and `list --status` filter on.
@@ -34,6 +35,31 @@ the `TAP_*` variables before spawning the inner run.
 
 The generated index sits between `<!-- memory:index -->` and `<!-- /memory:index -->`. It is
 derived: the CLI writes it, and `check` fails when it drifts from the entries.
+
+## Shared ids
+
+Ids come from the core realm's shared counter, `core.counter.next`, with one counter per kind
+(`core.memory.friction`, `core.memory.todo`, `core.memory.decision`, `core.memory.faq`). Every write
+— `add`, `import`, `migrate`, `renumber`, and the tasks `plan tasks` creates — reserves its range
+through `.blong_callrc`, found upward from the working directory. The file is gitignored and a
+workspace inherits the one above it unless it carries its own:
+
+```yaml
+# /var/lib/blong/.blong_callrc — the file above the workspaces, gitignored
+server:
+  chat:
+    url: 'https://chat.feasible.one'
+    username: blong-dev          # holds `Agent CLI`
+    password: '${open('v1.…')}'  # or a plain development credential
+route:
+  chat.: chat
+  core.: chat                    # `core.counter.next` reaches the shared counter
+```
+
+The credential must belong to a user holding `Agent CLI` or `Admin`. A workspace whose
+`.blong_callrc` cannot resolve the route refuses the write before touching a file, and says which
+route and file search it tried; there is no local fallback. The package's tests inject a counter
+seam, so the suite does not need a backend.
 
 ## Adding and correcting entries
 
@@ -67,7 +93,8 @@ reused. A friction becomes `resolved`, a todo `done`, a decision `superseded` by
 `--by`/`--reason` name, and all three stay readable where they are. An entry that should not be in
 the files at all — a duplicate, a mis-filing, work that was cancelled — is `retire`d instead: the
 entry goes and only its id stays, as a `## Retired` line. `retire` takes `--reason` for the fate the
-line records, and `--purge` to drop the line too, which is the only thing that frees a number.
+line records, and `--purge` to drop the local line too — the shared counter never moves back, so the
+number stays allocated in every workspace.
 
 A body that cites `T-318` when nothing holds that id is an **error**, in every command that checks a
 reference: `check --refs` (the pre-commit hook), `refs --dangling` and `audit` all read the entries
@@ -458,11 +485,18 @@ heading moved and whose replacement is unambiguous, and reports rather than gues
 
 A retired entry, a pruned one or a renumbered one leaves a line in `## Retired`, and its number is
 never reused, so a reference that outlived the entry stays diagnosable. `retire` removes one entry
-(`--purge` deletes it outright), `prune` refuses an id any file cites (`--force` retires it anyway),
-and `renumber <id> --to <new-id>` fixes a collision:
+(`--purge` drops the local ledger line too, but the shared counter only moves up, so the number
+stays allocated across workspaces), and `prune` refuses an id any file cites (`--force` retires it
+anyway).
+
+`renumber <id>` fixes a collision by taking the next shared id, and `renumber <id> --to <new-id>`
+reserves a specific target. Any target held by an entry or a retired ledger line in any file is
+refused; a target at or below the shared mark is refused unless `--force`, which writes it anyway
+and says what the counter answered. The old id stays in the local ledger, pointing at the new one:
 
 ```bash
 blong-dev memory retire T-123 --reason "superseded by the new flow"   # the id stays in the ledger
 blong-dev memory prune F-101 --reason "duplicated by F-090"
-blong-dev memory renumber D-001 --to D-050         # the old id stays in the ledger, pointing at the new
+blong-dev memory renumber D-001                    # the next shared id
+blong-dev memory renumber D-001 --to D-050         # reserve a target; --force to go below the mark
 ```

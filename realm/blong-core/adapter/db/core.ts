@@ -84,6 +84,56 @@ async function nextCounter(
     return {value, commit: () => writeCounter(qb, counterName, value)};
 }
 
+/** Upper bounds for one allocation request, so a caller cannot inflate the mark without limit. */
+export const COUNTER_COUNT_MAX = 1000;
+export const COUNTER_AT_LEAST_MAX = 10_000_000;
+
+/** The inclusive range of values one allocation reserved. */
+export interface ICounterRange {
+    first: number;
+    last: number;
+}
+
+/**
+ * Reserve `count` consecutive values from a named counter, at or above the caller's floor.
+ *
+ * The row is locked `FOR UPDATE` inside one transaction and the mark is raised with `GREATEST`
+ * (`D-1239`). The no-op upsert first is what makes a brand-new counter safe under concurrency: it
+ * creates the row or takes its exclusive lock, so two allocators cannot both read the absent mark
+ * and hand out the same number.
+ */
+async function allocateCounter(
+    qb: KnexQb,
+    counterName: string,
+    options: {count?: number; atLeast?: number} = {},
+): Promise<ICounterRange> {
+    const count = options.count ?? 1;
+    const atLeast = options.atLeast ?? 0;
+    if (!Number.isInteger(count) || count < 1 || count > COUNTER_COUNT_MAX) {
+        throw new Error(`count must be an integer between 1 and ${COUNTER_COUNT_MAX}`);
+    }
+    if (!Number.isInteger(atLeast) || atLeast < 0 || atLeast > COUNTER_AT_LEAST_MAX) {
+        throw new Error(`atLeast must be an integer between 0 and ${COUNTER_AT_LEAST_MAX}`);
+    }
+    const reserve = async (trx: KnexQb): Promise<ICounterRange> => {
+        await trx('core_counter')
+            .insert({counterName, counterValue: -1})
+            .onConflict('counterName')
+            .merge({counterValue: trx.raw('counterValue')});
+        const row = (await trx('core_counter')
+            .select('counterValue')
+            .where({counterName})
+            .forUpdate()
+            .first()) as {counterValue?: number | string | null} | undefined;
+        const mark = Number(row?.counterValue ?? -1);
+        const first = Math.max(Number.isFinite(mark) ? mark : -1, atLeast) + 1;
+        const last = first + count - 1;
+        await writeCounter(trx, counterName, last);
+        return {first, last};
+    };
+    return qb?.isTransaction ? reserve(qb) : qb.transaction(reserve);
+}
+
 /** The high-water mark of a counter, or -1 when it has never been allocated. */
 async function readCounter(qb: KnexQb, counterName: string): Promise<number> {
     const row = (await qb('core_counter').select('counterValue').where({counterName}).first()) as
@@ -197,6 +247,7 @@ export type CoreLib = {
     newUuid: typeof newUuid;
     ensureType: typeof ensureType;
     nextCounter: typeof nextCounter;
+    allocateCounter: typeof allocateCounter;
     seedActor: typeof seedActor;
     parseSeedLines: typeof parseSeedLines;
     editorStamp: typeof editorStamp;
@@ -209,6 +260,7 @@ export default library(
         newUuid,
         ensureType,
         nextCounter,
+        allocateCounter,
         seedActor,
         parseSeedLines,
         editorStamp,

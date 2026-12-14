@@ -15,6 +15,7 @@ import {join} from 'node:path';
 import {test} from 'tap';
 
 import {setHindsightStoreFactory} from './hindsight/hindsightRuntime.ts';
+import {setMemoryCounter} from './memoryCounter.ts';
 import type {IHindsightHit} from './hindsight/hindsightStore.ts';
 import {
     DUPLICATE_SIMILARITY,
@@ -36,8 +37,30 @@ function hit(tags: string[], similarity: number | null = null): IHindsightHit {
     return {text: '…', score: null, similarity, documentId: null, tags, context: null, type: null};
 }
 
+
+/** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
+function installFakeCounter(): void {
+    const marks = new Map<string, number>();
+    setMemoryCounter(async args => {
+        const payload = JSON.parse(args[1] ?? '{}') as {
+            counterName?: string;
+            count?: number;
+            atLeast?: number;
+        };
+        const name = String(payload.counterName);
+        const count = payload.count ?? 1;
+        const atLeast = payload.atLeast ?? 0;
+        const base = Math.max(marks.get(name) ?? 0, atLeast);
+        const first = base + 1;
+        const last = base + count;
+        marks.set(name, last);
+        return {first, last};
+    });
+}
+
 /** A throwaway repository: `rush.json` is what makes the temp directory the root. */
 function tempRepo(projects: string[] = []): {dir: string; restore: () => void} {
+    installFakeCounter();
     const dir = mkdtempSync(join(tmpdir(), 'blong-dev-faq-'));
     writeFileSync(
         join(dir, 'rush.json'),
