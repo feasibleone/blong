@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.5](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.4...blong-gogo-v1.66.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* copilot worker handling ([43b66c2](https://github.com/feasibleone/blong/commit/43b66c2509ba0e5466214f8e81f09a2f30a18c75))
+
 ## [1.66.4](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.3...blong-gogo-v1.66.4) (2026-12-13)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.57.2](https://github.com/feasibleone/blong/compare/blong-docs-v1.57.1...blong-docs-v1.57.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* copilot worker handling ([43b66c2](https://github.com/feasibleone/blong/commit/43b66c2509ba0e5466214f8e81f09a2f30a18c75))
+
 ## [1.57.1](https://github.com/feasibleone/blong/compare/blong-docs-v1.57.0...blong-docs-v1.57.1) (2026-12-15)
 
 
