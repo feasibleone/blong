@@ -50,6 +50,7 @@ export default handler(context => {
         agentTicketRelease,
         agentSessionRun,
         agentWorkerTick,
+        engineAccountList,
         taskNextPeek,
         ticketTicketAdd,
         ticketTicketClaim,
@@ -62,6 +63,18 @@ export default handler(context => {
     return {
         testAgentTicket: ({name = 'agent ticket'}: {name?: string} = {}) =>
             group(name)([
+                async function theEngineAccountsAreListed(assert: IAssert) {
+                    const listed = (await engineAccountList({}, $meta)) as {
+                        accounts?: Array<{account?: string; kind?: string}>;
+                    };
+                    assert.ok(
+                        listed.accounts?.some(
+                            entry => entry.account === 'local' && entry.kind === 'sim',
+                        ),
+                        'the engine lists the accounts a worker tick can see',
+                    );
+                },
+
                 async function eachWorkerTakesADifferentTicket(assert: IAssert) {
                     const poolTag = `two-hosts-${randomUUID().slice(0, 8)}`;
                     const ticketA = await seedTicket(ticketTicketAdd, $meta, {

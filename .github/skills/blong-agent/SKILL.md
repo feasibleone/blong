@@ -38,18 +38,22 @@ skill is the map of where each idea lives and what to check before changing it.
 ## Assigning a ticket to a host
 
 A ticket is offered to a host by the `plan-host:<host>` tag — written in the portal's chips field,
-or as a label on GitHub, which the ticket realm's pull carries in as a tag. **The host is the engine
-account**: `agentWorkerTick` takes `params.workerId ?? engineAccount`, so the account alias `nuc` is
-the host, the `workerId` on every session it runs, and the value `plan-host:` must name. A pod name
-is not an identity — it changes with every rollout, so a claim written under it matches no worker
-and a session parked by it is never resumed. The alias reaches a session's commands as `BLONG_HOST`
-(exported beside `BLONG_CHANNEL_*`, or served on the session's socket for a native engine), which is
-what makes `blong-dev plan init` and `plan claim` write the tag the worker looks for. A worker
-starts only tickets in `todo`: one carrying its own `plan-host:<account>` tag is offered to it, one
-with no `plan-host:` tag at all is unassigned and offered to any idle worker, and one carrying
-another host's tag is left alone. A deployment that keeps another pool (a test's `agent-test`, a
-non-plan ticket type) names `ticket.tagName`, which is required beside host eligibility. A worker
-with no account has no identity and claims nothing (`@@D-1236`).
+or as a label on GitHub, which the ticket realm's pull carries in as a tag. **A worker is a
+`kind: copilot` account** in `agent.engine.accounts`: each account alias is one runtime host, one
+worker identity, and the value `plan-host:` names. `agentWorkerTick` asks `engine.account.list` for
+the accounts and runs one pass per copilot account, so several runtime hosts can run as separate
+workers in one process, while an explicit `workerId` or `engineAccount` narrows a call to one
+worker. The deployment's `agent.agentDispatch.engineAccount` is the default a Slack conversation or
+non-ticket session opens with, not the worker identity. A pod name is not an identity — it changes
+with every rollout, so a claim written under it matches no worker and a session parked by it is
+never resumed. The alias reaches a session's commands as `BLONG_HOST` (exported beside
+`BLONG_CHANNEL_*`, or served on the session's socket for a native engine), which is what makes
+`blong-dev plan init` and `plan claim` write the tag the worker looks for. A worker starts only
+tickets in `todo`: one carrying its own `plan-host:<account>` tag is offered to it, one with no
+`plan-host:` tag at all is unassigned and offered to any idle worker, and one carrying another
+host's tag is left alone. A deployment that keeps another pool (a test's `agent-test`, a non-plan
+ticket type) names `ticket.tagName`, which is required beside host eligibility. A worker with no
+account has no identity and claims nothing (`@@D-1236` `@@D-1270`).
 
 A ticket may also carry the chat channel its work belongs to (`platformName`, `accountAlias`,
 `conversationId`); a plan's ticket gets it from `plan init`, and the session the worker opens asks
@@ -69,9 +73,9 @@ The worker tick decides whether to take it:
   host's `suspended` sessions' leases before it claims: a question waits for a person without a
   second host starting the same ticket. A finished run clears the timer and `unref`s it.
   (`@@D-1121`)
-- **An expired lease goes to review.** After the parked renewals and before the claim, the tick
-  runs `ticket.ticket.expire`: every lease past its expiry moves to `review` with the `expired` tag
-  and the holder cleared, so the next worker never silently takes over work that may have stopped
+- **An expired lease goes to review.** After the parked renewals and before the claim, the tick runs
+  `ticket.ticket.expire`: every lease past its expiry moves to `review` with the `expired` tag and
+  the holder cleared, so the next worker never silently takes over work that may have stopped
   halfway. Starting work claims the ticket and clears `queued`, `error` and `expired`; a failed run
   leaves `error` on the ticket in review the same way (`@@D-1144`).
 - **The wait is a tag.** A refused pass reads the pool without writing (`task.next.peek`, the same
@@ -88,9 +92,8 @@ The worker tick decides whether to take it:
   moves it to `inProgress` before the run — a `review` ticket holds no lease, and without one the
   pool could hand it to another worker while the run is going, whose claim would see the previous
   session `running` and open a second one beside it. `ticket.ticket.claim` therefore accepts a
-  `review` ticket for a _named_ claim; the pool (`ticket.next.claim`) still never hands one out,
-  and a named claim refuses a lease that has expired so the ticket reaches review first
-  (`@@D-1236`).
+  `review` ticket for a _named_ claim; the pool (`ticket.next.claim`) still never hands one out, and
+  a named claim refuses a lease that has expired so the ticket reaches review first (`@@D-1236`).
 
 The card a person reads this on is the ticket realm's: its Open page mounts `ticket.session.list`
 over `agent.session.find` (`src/pages/ticketSessionsPage.tsx`), and the session's own status bar

@@ -10,7 +10,7 @@
 
 import {test} from 'tap';
 
-import {promptOf} from './agentWorkerTick.ts';
+import {promptOf, workerAccountsOf} from './agentWorkerTick.ts';
 
 const plan = {
     ticketId: '01M9DC4PWWNZW5K6D9N2XDYAR5',
@@ -82,6 +82,54 @@ test('a prompt written as one string still serves every kind', t => {
         }),
         'Hooks (01M9)',
         'the older shape is read as the template for all of them',
+    );
+    t.end();
+});
+
+test('an automatic tick runs one worker per copilot account, not the Slack default', t => {
+    const workers = workerAccountsOf(
+        {},
+        {engineAccount: 'slack-default'},
+        [
+            {account: 'qwen', kind: 'vercel'},
+            {account: 'nuc', kind: 'copilot'},
+            {account: 'minisforum', kind: 'copilot'},
+        ],
+    );
+    t.same(
+        workers,
+        [
+            {workerId: 'nuc', engineAccount: 'nuc'},
+            {workerId: 'minisforum', engineAccount: 'minisforum'},
+        ],
+        'each copilot runtime is a worker whose alias names its host and account',
+    );
+    t.end();
+});
+
+test('an explicit tick keeps one worker under the identity it was given', t => {
+    t.same(
+        workerAccountsOf(
+            {workerId: 'host-a', engineAccount: 'local'},
+            {engineAccount: 'nuc'},
+            [{account: 'nuc', kind: 'copilot'}],
+        ),
+        [{workerId: 'host-a', engineAccount: 'local'}],
+        'a caller naming a worker gets that one pass',
+    );
+    t.end();
+});
+
+test('no copilot account leaves the automatic tick without a worker', t => {
+    t.same(
+        workerAccountsOf({}, {engineAccount: 'nuc'}, [{account: 'qwen', kind: 'vercel'}]),
+        [],
+        'a non-copilot account is not a worker',
+    );
+    t.same(
+        workerAccountsOf({}, {engineAccount: 'nuc'}, []),
+        [{workerId: 'nuc', engineAccount: 'nuc'}],
+        'and an unreadable account list keeps the old default fallback',
     );
     t.end();
 });

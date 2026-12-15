@@ -88,8 +88,10 @@ the fixture for it is one file.
 
 ## What carries the work, and what only wakes a host
 
-- **The worker tick** is the mechanism: the inbox first (answers nobody acted on), then a claim. An
-  interval with an in-flight guard, `unref`'d so it never keeps a process alive on its own.
+- **The worker tick** is the mechanism: for every `kind: copilot` account the engine lists
+  (`engine.account.list`) it runs one pass — the inbox for that worker, then a claim filtered to
+  its `plan-host:<account>` or an unassigned ticket. An interval with an in-flight guard, `unref`'d
+  so it never keeps a process alive on its own.
 - **A broker is a nudge.** Publishing a wake on Redis or Kafka shortens the wait for a suspended
   session. It cannot carry the work: a wake that is lost, duplicated, or delivered to the wrong pod
   must change nothing, which is why the answer row is the truth and a wake only decides when a host

@@ -1,4 +1,5 @@
 import type {IMeta} from '@feasibleone/blong';
+import {library} from '@feasibleone/blong';
 
 /**
  * Wait for the run that owns a session to let go of it.
@@ -53,3 +54,12 @@ export const sessionSettle = async (
         await pause(pauseMs);
     }
 };
+
+/**
+ * The group's library export.
+ *
+ * A file in a handler-group folder needs a `library()`/`handler()` default or the loader reports
+ * it as generic source code in the folder. The function stays a plain import for the two routes
+ * that use it; the export makes the folder's shape legal.
+ */
+export default library(() => ({sessionSettle}));

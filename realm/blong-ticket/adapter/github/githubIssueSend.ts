@@ -44,12 +44,11 @@ export default handler(() => ({
         const labels = (params.tag ?? [])
             .map(tag => (tag?.tagName === undefined ? '' : String(tag.tagName)))
             .filter(Boolean);
+        // Only an external identity is a GitHub login. A local assignee row has a null
+        // `externalAssigneeId`, and `String(null)` is the login `"null"` — GitHub refuses it with
+        // a 422 on the `assignees` field. Absent, null and empty all mean nobody to assign.
         const assignees = (params.assignee ?? [])
-            .map(assignee =>
-                assignee?.externalAssigneeId === undefined
-                    ? ''
-                    : String(assignee.externalAssigneeId),
-            )
+            .map(assignee => String(assignee?.externalAssigneeId ?? ''))
             .filter(Boolean);
         return {
             owner,

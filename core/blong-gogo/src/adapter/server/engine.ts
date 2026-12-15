@@ -356,6 +356,15 @@ export default adapter<IConfig>(api => {
             }
             return {closed: true};
         },
+        /** The configured accounts and their kinds, so a worker can find the runtimes it owns (`@@D-1270`). */
+        async engineAccounts(this: Adapter<IConfig>) {
+            const accounts = (this.config as IConfig | undefined)?.accounts ?? {};
+            return Object.entries(accounts).map(([account, accountConfig]) => ({
+                account,
+                kind: accountConfig.kind,
+                mode: modeOf(accountConfig),
+            }));
+        },
         /** Whether this process can answer for the account at all, and in which mode. */
         async engineCheck(this: Adapter<IConfig>, params: {account: string}) {
             const account = accountOf(this, params.account);

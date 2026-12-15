@@ -23,7 +23,11 @@ export default handler(context => {
                                 ticketDescription: 'The body the ticket carries.',
                             },
                             tag: [{tagName: 'plan'}, {tagName: 'urgent'}],
-                            assignee: [{externalAssigneeId: 'blong-bot'}],
+                            assignee: [
+                                {externalAssigneeId: 'blong-bot'},
+                                {assigneeName: 'A local person'},
+                                {externalAssigneeId: null, assigneeName: null},
+                            ],
                             mirror: {mirrorScope: 'feasibleone/blong'},
                         },
                         $meta,
@@ -44,7 +48,11 @@ export default handler(context => {
                         'the description is the issue body',
                     );
                     assert.deepEqual(payload.labels, ['plan', 'urgent'], 'the tags are the labels');
-                    assert.deepEqual(payload.assignees, ['blong-bot'], 'the assignee is the login');
+                    assert.deepEqual(
+                        payload.assignees,
+                        ['blong-bot'],
+                        'only the external login is an assignee; a local or blank row is dropped',
+                    );
                 },
 
                 async function anIssueBecomesTheMergedFields(assert: IAssert) {

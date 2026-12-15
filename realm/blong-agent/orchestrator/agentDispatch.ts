@@ -53,8 +53,9 @@ export default orchestrator<IAgentDispatchSettings & {workerStart?: boolean}>(({
             destination: 'db',
             /** The method a human question is asked through, so a test can answer without chat. */
             questionMethod: 'chat.prompt.ask',
-            /** The engine instance a claim opens a session with, and the account inside it. */
+            /** The engine instance a claim opens a session with and the default account. */
             engineAdapter: 'engine',
+            /** The account a Slack conversation opens with; the workers are the copilot accounts. */
             engineAccount: '',
             /** One pass of the worker. */
             tickMs: 5_000,

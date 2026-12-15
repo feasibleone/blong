@@ -15,8 +15,14 @@ export interface IAgentDispatchSettings {
     questionMethod?: string;
     /** The method a chat turn's answer is sent through. */
     replyMethod?: string;
-    /** The engine adapter instance and the account inside it a claim opens a session with. */
+    /** The engine adapter instance and the default account a non-ticket session opens with. */
     engineAdapter?: string;
+    /**
+     * The account a Slack conversation or non-ticket session opens with.
+     *
+     * The worker tick does not use it to decide which hosts it serves: those are the `kind: copilot`
+     * accounts in `agent.engine.accounts`, one worker per alias (`@@D-1236` `@@D-1270`).
+     */
     engineAccount?: string;
     /** One pass of the worker. */
     tickMs?: number;
