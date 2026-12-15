@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.13.1...blong-agent-v0.13.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* CI failure ([2ac6284](https://github.com/feasibleone/blong/commit/2ac62848417f4abbe6981636c8bcd493c49e8f06))
+* copilot worker handling ([43b66c2](https://github.com/feasibleone/blong/commit/43b66c2509ba0e5466214f8e81f09a2f30a18c75))
+
 ## [0.13.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.13.0...blong-agent-v0.13.1) (2026-12-15)
 
 
