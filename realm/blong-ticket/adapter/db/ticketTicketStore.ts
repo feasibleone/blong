@@ -28,6 +28,10 @@ export interface ITicketStoreParams {
         stateId?: string;
         /** The turns a session on this ticket may spend, when the ticket sets its own (`@@D-1134`). */
         maxTurns?: number;
+        /** The chat channel the ticket's session asks in, when it has one. */
+        platformName?: string;
+        accountAlias?: string;
+        conversationId?: string;
         sprintId?: string;
         mirrorId?: string;
         externalAuthorId?: string;
@@ -93,6 +97,9 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                 workflowId,
                 stateId,
                 maxTurns: ticket.maxTurns ?? null,
+                platformName: ticket.platformName ?? null,
+                accountAlias: ticket.accountAlias ?? null,
+                conversationId: ticket.conversationId ?? null,
                 sprintId: ticket.sprintId ?? null,
                 mirrorId,
                 authorResourceId,

@@ -233,6 +233,19 @@ function channelOf(result: unknown): {
 }
 
 /**
+ * The runner a channel creation goes through, replaceable so a test can answer without a gateway.
+ *
+ * `plan init` creates the channel before it publishes the ticket, so the ticket carries the plan's
+ * conversation; a test that cannot answer `chat.channel.create` would only prove the failure path.
+ */
+let channelRunner: (args: string[]) => Promise<unknown> = executeCall;
+
+/** Replace the runner, or restore the real one with no argument. */
+export const setChannelCallRunner = (runner?: (args: string[]) => Promise<unknown>): void => {
+    channelRunner = runner ?? executeCall;
+};
+
+/**
  * Create (or find) the plan's channel and answer its address.
  *
  * A private channel is the default because a plan discusses unfinished work; `invite`
@@ -264,7 +277,7 @@ export async function createPlanChannel(input: IPlanChannelInput): Promise<IPlan
         return {platform, account, channelName, conversationId: '(dry-run)'};
     }
 
-    const result = await executeCall(args);
+    const result = await channelRunner(args);
     const answer = channelOf(result);
     if (!answer.conversationId) {
         throw new Error(

@@ -15,41 +15,57 @@ import {handler} from './handlerGroup.ts';
 export interface ITicketNextPeekParams {
     ticketTypeId?: string;
     tagName?: string;
+    /** Tags the ticket must all carry, beside a single `tagName` when both are sent. */
+    tagNames?: string[];
+    /** The host assignment the caller owns, and the prefix every host assignment shares. */
+    hostTag?: string;
+    hostTagPrefix?: string;
     assigneeKey?: string;
 }
 
-export default handler(({lib: {sqlDateTime, idStr}}) => ({
+export default handler(({lib: {idStr}}) => ({
     async ticketNextPeek(
         params: ITicketNextPeekParams,
     ): Promise<{ticket?: Record<string, unknown>; tagName: string[]}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
-        const nowSql = sqlDateTime(new Date().toISOString())!;
 
         const query = qb('ticket_ticket').select('*').orderBy('updatedAt', 'asc');
-        // Free is what `ticket.next.claim` calls free: planned for work with nobody holding the
-        // lease, or a lease that has run out — in whatever state its holder left the ticket.
-        query.where(builder => {
-            builder
-                .where(inner =>
-                    inner
-                        .where('stateId', 'todo')
-                        .andWhere(lease =>
-                            lease
-                                .whereNull('leaseExpiresAt')
-                                .orWhere('leaseExpiresAt', '<=', nowSql),
-                        ),
-                )
-                .orWhere('leaseExpiresAt', '<=', nowSql);
-        });
+        // Free is what `ticket.next.claim` calls free: only a ticket in `todo` with no lease. A
+        // lease that ran out is swept to review before the pool is read, and is never offered as
+        // the next ticket.
+        query.where('stateId', 'todo');
+        query.whereNull('leaseExpiresAt');
         if (params?.ticketTypeId) query.where('ticketTypeId', params.ticketTypeId);
-        if (params?.tagName) {
+        const tagNames = [
+            ...new Set([...(params?.tagName ? [params.tagName] : []), ...(params?.tagNames ?? [])]),
+        ];
+        for (const tagName of tagNames) {
             query.whereExists(
                 qb('ticket_tag')
                     .select(qb.raw('1'))
                     .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
-                    .andWhere('tagName', params.tagName),
+                    .andWhere('tagName', tagName),
             );
+        }
+        if (params?.hostTag && params?.hostTagPrefix) {
+            const hostTag = params.hostTag;
+            const prefix = params.hostTagPrefix;
+            query.where(builder => {
+                builder
+                    .whereNotExists(
+                        qb('ticket_tag')
+                            .select(qb.raw('1'))
+                            .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
+                            .andWhere('tagName', 'like', `${prefix}%`),
+                    )
+                    .orWhereExists(
+                        qb('ticket_tag')
+                            .select(qb.raw('1'))
+                            .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
+                            .andWhere('tagName', hostTag),
+                    );
+            });
         }
         if (params?.assigneeKey) {
             const key = params.assigneeKey;

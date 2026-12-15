@@ -1,5 +1,7 @@
 import {handlerGroup} from '@feasibleone/blong';
 
+import type {ExpireLeasesLib} from './expireLease.ts';
+
 /**
  * The `ticket.db` group's handler factory.
  *
@@ -32,6 +34,8 @@ export interface TicketDbLib {
         trx: import('@feasibleone/blong/types').Knex.Transaction,
         workflowId: string,
     ) => Promise<string>;
+    /** Move every expired lease to review, tag it `expired`, and clear its holder. */
+    expireExpiredLeases: ExpireLeasesLib['expireExpiredLeases'];
 }
 
 export const handler = handlerGroup<TicketDbLib>();

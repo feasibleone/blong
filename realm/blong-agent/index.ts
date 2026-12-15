@@ -86,9 +86,9 @@ export default server(() => ({
                             sortOrder: 10,
                         },
                     },
-                    // What the pool hands a worker: a plan ticket, by its tag alone. The type and the
-                    // assignee narrow nothing a tag does not already say, and `plan-host:<host>` is
-                    // what decided whose ticket it is before it was assigned at all (`@@D-1079`).
+                    // What the pool hands a worker: a plan ticket. The pool tag narrows it to plans,
+                    // and host eligibility leaves unassigned tickets open to any idle worker while a
+                    // ticket another host was given is never offered here (`@@D-1236`).
                     ticket: {tagName: 'plan'},
                 },
             },

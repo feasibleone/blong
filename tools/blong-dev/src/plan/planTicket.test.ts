@@ -131,8 +131,16 @@ test('a claim reads the sets it must keep, then adds its own', async t => {
             patch: {stateId: 'inProgress'},
             tag: [{tagName: 'plan'}, {tagName: 'board'}, {tagName: 'plan-host:ms-02'}],
             assignee: [
-                {externalAssigneeId: 'octocat', externalAssigneeName: 'octocat', assigneeKind: 'external'},
-                {externalAssigneeId: 'blong-bot', externalAssigneeName: 'blong-bot', assigneeKind: 'external'},
+                {
+                    externalAssigneeId: 'octocat',
+                    externalAssigneeName: 'octocat',
+                    assigneeKind: 'external',
+                },
+                {
+                    externalAssigneeId: 'blong-bot',
+                    externalAssigneeName: 'blong-bot',
+                    assigneeKind: 'external',
+                },
             ],
         },
         'the tags it found, the host, and both logins',
@@ -161,6 +169,61 @@ test('a claim on a ticket this host already holds does not repeat its tag', asyn
     assert.deepEqual(edit.tag, [{tagName: 'plan-host:ms-02'}], 'one host tag, not two');
     assert.equal(edit.assignee, undefined, 'and nobody is assigned when no login is named');
     t.diagnostic('idempotent claim');
+});
+
+test('a claim replaces the host tag another host left, leaving one host tag', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            calls.push({method: args[0]!, payload: JSON.parse(args[1]!)});
+            if (args[0] === 'ticket.ticket.get')
+                return {
+                    ticket: {ticketId: 'T1'},
+                    tag: [{tagName: 'plan'}, {tagName: 'plan-host:minisforum'}],
+                    assignee: [],
+                };
+            return {ticket: {ticketId: 'T1', stateId: 'inProgress'}};
+        },
+    });
+    await api.ticketClaim({ticketId: 'T1', host: 'nuc'});
+    const edit = calls[1]?.payload as {tag: Array<{tagName: string}>};
+    assert.deepEqual(
+        edit.tag,
+        [{tagName: 'plan'}, {tagName: 'plan-host:nuc'}],
+        'the ticket carries one host tag and keeps the tags a person chose',
+    );
+    t.diagnostic('host tag replaced');
+});
+
+test('a claim clears the failed and expired labels from a previous attempt', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            calls.push({method: args[0]!, payload: JSON.parse(args[1]!)});
+            if (args[0] === 'ticket.ticket.get')
+                return {
+                    ticket: {ticketId: 'T1'},
+                    tag: [
+                        {tagName: 'plan'},
+                        {tagName: 'error'},
+                        {tagName: 'expired'},
+                        {tagName: 'plan-host:old'},
+                    ],
+                    assignee: [],
+                };
+            return {ticket: {ticketId: 'T1', stateId: 'inProgress'}};
+        },
+    });
+    await api.ticketClaim({ticketId: 'T1', host: 'nuc'});
+    const edit = calls[1]?.payload as {tag: Array<{tagName: string}>};
+    assert.deepEqual(
+        edit.tag,
+        [{tagName: 'plan'}, {tagName: 'plan-host:nuc'}],
+        'the pause marks and the old host tag are replaced by this host',
+    );
+    t.diagnostic('failure marks cleared');
 });
 
 test('a release moves the state and touches nothing else', async t => {

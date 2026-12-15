@@ -277,29 +277,43 @@ export const AGENT_PROMPT_TAG = 'prompt';
 /** The two marks a wait leaves on its ticket, whichever of them the suspension chose. */
 export const AGENT_WAIT_TAGS = [AGENT_ASK_TAG, AGENT_PROMPT_TAG];
 
+/** The mark a failed run leaves on the ticket it hands to review (`@@D-1144`). */
+export const AGENT_ERROR_TAG = 'error';
+
+/** The mark a lease expiry leaves on the ticket it hands to review. */
+export const AGENT_EXPIRED_TAG = 'expired';
+
 /**
  * The prefix of the tag that says which worker may take a ticket (`@@D-1236`).
  *
  * The ticket realm leases a row and clears the `queued` mark, but the host a plan belongs to is the
  * plan tooling's own word, so it is repeated here rather than imported: a realm does not depend on
- * another package's CLI. A claim filters on `plan-host:<workerId>` unless the deployment names a tag
- * of its own, which is what stops a worker from taking work another host was given.
+ * another package's CLI. A ticket with no tag under this prefix is unassigned and may be taken by
+ * any idle worker; one that carries a `plan-host:` tag is offered only to the worker it names.
  */
 export const PLAN_HOST_TAG_PREFIX = 'plan-host:';
 
 /**
- * What a claim asks the pool for: the deployment's own filters, with the worker's host tag.
+ * What a claim asks the pool for: the deployment's own filters, with the worker's host eligibility.
  *
  * A worker's identity is the engine account it runs, and the account alias is also the value the
- * plan tooling writes as `plan-host:` when a plan is published or claimed (`@@D-1236`). A deployment
- * that keeps a pool of its own — a test, or tickets that are not plans — names `ticket.tagName` and
- * that wins; otherwise the worker takes its own host's tickets and nobody else's.
+ * plan tooling writes as `plan-host:` when a plan is published or claimed (`@@D-1236`). A ticket is
+ * eligible when it carries no `plan-host:` tag at all, or carries this worker's own host tag; any
+ * `ticket.tagName` the deployment names is still required as a pool tag.
  */
 export const ticketFilterOf = (
     ticket: IAgentDispatchSettings['ticket'],
     workerId: string,
-): {ticketTypeId?: string; tagName: string; assigneeKey?: string} => ({
+): {
+    ticketTypeId?: string;
+    tagNames: string[];
+    hostTag: string;
+    hostTagPrefix: string;
+    assigneeKey?: string;
+} => ({
     ticketTypeId: ticket?.ticketTypeId,
-    tagName: ticket?.tagName ?? `${PLAN_HOST_TAG_PREFIX}${workerId}`,
+    tagNames: ticket?.tagName ? [ticket.tagName] : [],
+    hostTag: `${PLAN_HOST_TAG_PREFIX}${workerId}`,
+    hostTagPrefix: PLAN_HOST_TAG_PREFIX,
     assigneeKey: ticket?.assigneeKey,
 });

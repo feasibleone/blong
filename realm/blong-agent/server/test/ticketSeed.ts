@@ -1,3 +1,5 @@
+import {hostname} from 'node:os';
+
 import type {IMeta} from '@feasibleone/blong';
 
 /**
@@ -5,9 +7,9 @@ import type {IMeta} from '@feasibleone/blong';
  *
  * The pool used to be an array in the realm with five fixed tickets and a reset that put them back;
  * the tickets are rows in `blong-ticket` now, so a group seeds the tickets its step needs and the
- * claim finds them. Every seed carries the run's tag (`agent-test`), which is the filter the
- * `integration` intent gives the claim: a test never takes a real plan ticket, and a ticket another
- * group left behind is not what this step is about (`@@D-1079`).
+ * claim finds them. Every seed carries the run's tag (`agent-test`) and the host tag of the worker
+ * that will claim it: a test never takes a real plan ticket, and a ticket another group left behind
+ * is not what this step is about (`@@D-1079` `@@D-1236`).
  *
  * `add` is the handler proxy's `ticketTicketAdd`, passed in rather than imported: a test group reaches
  * another realm through the proxy, like every other handler does.
@@ -17,6 +19,8 @@ export const TEST_TICKET_TAG = 'agent-test';
 
 /** The handler proxy's own shape: a bound method may answer before or after a hop. */
 export type TicketAdd = (params: object, $meta: IMeta) => unknown;
+
+const thisHost = (): string => process.env.HOSTNAME ?? hostname();
 
 /** One ticket a group claims, as the step that seeds it describes it. */
 export interface ITicketSeed {
@@ -31,6 +35,8 @@ export interface ITicketSeed {
      * otherwise be the next thing an unrelated step's tick took.
      */
     pool?: boolean;
+    /** The worker the ticket is offered to; the run's own host when absent. */
+    workerId?: string;
     /**
      * The tags the seed writes instead of the run's own.
      *
@@ -45,6 +51,7 @@ export const seedTicket = async (
     $meta: IMeta,
     seed: ITicketSeed,
 ): Promise<string> => {
+    const hostTag = `plan-host:${seed.workerId ?? thisHost()}`;
     const created = (await add(
         {
             ticket: {
@@ -62,7 +69,7 @@ export const seedTicket = async (
                 ? seed.tags.map(tagName => ({tagName}))
                 : seed.pool === false
                   ? []
-                  : [{tagName: TEST_TICKET_TAG}],
+                  : [{tagName: TEST_TICKET_TAG}, {tagName: hostTag}],
         },
         $meta,
     )) as {ticket?: {ticketId?: string}};
@@ -75,10 +82,16 @@ export const seedTickets = async (
     $meta: IMeta,
     count: number,
     title = 'Agent ticket',
+    workerId?: string,
 ): Promise<string[]> => {
     const ids: string[] = [];
     for (let index = 1; index <= count; index += 1)
-        ids.push(await seedTicket(add, $meta, {ticketTitle: `${title} ${index}`}));
+        ids.push(
+            await seedTicket(add, $meta, {
+                ticketTitle: `${title} ${index}`,
+                ...(workerId && {workerId}),
+            }),
+        );
     return ids;
 };
 

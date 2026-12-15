@@ -111,6 +111,16 @@ export default schema(async ({lib: {type}}) => ({
              * session opened on it is the one that reaches its ceiling.
              */
             maxTurns: type.integerNull(),
+            /**
+             * The chat channel the ticket's work belongs to.
+             *
+             * A plan's ticket carries the plan's channel so a session working it asks in the
+             * conversation the plan was discussed in, rather than the deployment's fallback. Null is
+             * a ticket with no channel of its own.
+             */
+            platformName: type.stringNull({maxLength: 40}),
+            accountAlias: type.stringNull({maxLength: 64}),
+            conversationId: type.stringNull({maxLength: 255}),
             // Null is the backlog — a ticket that is not on any sprint's board.
             sprintId: type.stringNull({maxLength: 40}),
             authorResourceId: type.uidNull(),

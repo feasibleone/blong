@@ -18,7 +18,7 @@ import {test} from 'tap';
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
 import {setMemoryCounter} from '../memory/memoryCounter.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
-import {setTopicCallRunner} from '../plan/planSlack.ts';
+import {setChannelCallRunner, setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
 import {plan, setLinkCallRunner, setWorkspaceCallRunner} from './plan.ts';
@@ -69,7 +69,6 @@ async function capture(run: () => Promise<void>): Promise<ICaptured> {
         process.exitCode = previousCode;
     }
 }
-
 
 /** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
 function installFakeCounter(): void {
@@ -319,6 +318,84 @@ test('plan init publishes a blong-ticket plan as a ticket, and calls no gh', asy
     t.end();
 });
 
+test('plan init creates a missing channel and puts it on the ticket', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const previous = {...process.env};
+    for (const key of [
+        'BLONG_CHANNEL_ID',
+        'BLONG_CHANNEL_NAME',
+        'BLONG_CHANNEL_ACCOUNT',
+        'BLONG_CHANNEL_PLATFORM',
+    ])
+        delete process.env[key];
+    t.teardown(() => {
+        for (const key of [
+            'BLONG_CHANNEL_ID',
+            'BLONG_CHANNEL_NAME',
+            'BLONG_CHANNEL_ACCOUNT',
+            'BLONG_CHANNEL_PLATFORM',
+        ]) {
+            const value = previous[key];
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+    const channelCalls: string[][] = [];
+    setChannelCallRunner(async args => {
+        channelCalls.push(args);
+        return {channel: {channelName: 'plan-demo', conversationId: 'C-created'}};
+    });
+    setTopicCallRunner(async () => ({conversationId: 'C-created', topic: 'set'}));
+    setWorkspaceCallRunner(async () => ({identity: {teamId: 'T1', url: 'https://x.slack.com/'}}));
+    const ticketCalls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        ticketCalls.push({
+            method: args[0]!,
+            payload: JSON.parse(args[1]!) as Record<string, unknown>,
+        });
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                externalUrl: 'https://github.com/feasibleone/blong/issues/78',
+                stateId: 'backlog',
+            },
+        };
+    });
+    t.teardown(() => {
+        setChannelCallRunner(undefined);
+        setTopicCallRunner(undefined);
+        setWorkspaceCallRunner(undefined);
+        setTicketCall(undefined);
+    });
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan([
+            'init',
+            'demo',
+            '--tracker',
+            'blong-ticket',
+            '--no-claim',
+            '--no-decisions',
+            '--account',
+            'plan-identity-test',
+            '--repo',
+            'feasibleone/blong',
+        ]),
+    );
+    t.equal(result.code, undefined, `init succeeded: ${result.err}`);
+    t.equal(channelCalls[0]?.[0], 'chat.channel.create', 'the missing channel is created');
+    const created = ticketCalls.find(call => call.method === 'ticket.ticket.add')?.payload
+        .ticket as Record<string, unknown> | undefined;
+    t.equal(created?.conversationId, 'C-created', 'the ticket carries the new channel');
+    t.equal(created?.platformName, 'slack', 'and its platform');
+    t.equal(created?.accountAlias, 'plan-identity-test', 'and its account');
+    t.match(read(repo.file), /^conversationId: C-created$/m, 'the plan records the channel');
+    t.end();
+});
+
 test('plan init writes the channel link with the workspace the account lives in', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -427,6 +504,9 @@ test('plan init claims the ticket it publishes, and names the host and the login
     // The ticket is created out of the pool and the claim moves it in, so a claim that fails leaves
     // it waiting in the backlog rather than in a pool no host may take it from (`@@D-1162`).
     t.equal(created?.stateId, 'backlog', 'the ticket is created out of the pool');
+    t.equal(created?.platformName, 'slack', 'the ticket carries the plan’s platform');
+    t.equal(created?.accountAlias, 'blong-bot', 'and its account');
+    t.equal(created?.conversationId, 'C-demo', 'and the channel a worker’s questions go to');
     const claimEdit = calls.find(call => call.method === 'ticket.ticket.edit');
     t.equal(claimEdit?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
     const patch = claimEdit?.payload.patch as Record<string, unknown> | undefined;

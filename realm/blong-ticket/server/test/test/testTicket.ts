@@ -323,6 +323,55 @@ export default handler(
                     );
                 },
 
+                // A ticket may carry the chat channel its session asks in (`@@D-1136`), set when
+                // the plan tooling publishes it and readable by the worker that claims it.
+                async function aTicketCarriesTheChannelItsSessionAsksIn(
+                    assert: IAssert,
+                    {$meta}: {$meta: IMeta},
+                ) {
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `ENT-CHANNEL-${Date.now()}`,
+                                ticketTypeId: 'task',
+                                platformName: 'slack',
+                                accountAlias: 'blong-bot',
+                                conversationId: 'C-plan-1',
+                            },
+                        },
+                        $meta,
+                    )) as {
+                        ticket: {
+                            ticketId: string;
+                            platformName?: string;
+                            accountAlias?: string;
+                            conversationId?: string;
+                        };
+                    };
+                    const ticketId = created.ticket.ticketId;
+                    assert.equal(created.ticket.platformName, 'slack', 'the platform is stored');
+                    assert.equal(created.ticket.accountAlias, 'blong-bot', 'and the account');
+                    assert.equal(created.ticket.conversationId, 'C-plan-1', 'and the conversation');
+                    await ticketTicketEdit({ticketId, patch: {conversationId: 'C-plan-2'}}, $meta);
+                    const found = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket: {
+                            platformName?: string;
+                            accountAlias?: string;
+                            conversationId?: string;
+                        };
+                    };
+                    assert.equal(
+                        found.ticket.conversationId,
+                        'C-plan-2',
+                        'an edit moves the ticket to the channel it names',
+                    );
+                    assert.equal(
+                        found.ticket.platformName,
+                        'slack',
+                        'and leaves the other channel fields alone',
+                    );
+                },
+
                 // The browse page deletes the selected row (`@@D-1098`).
                 async function aTicketCanBeRemoved(assert: IAssert, {$meta}: {$meta: IMeta}) {
                     const ticketTitle = `ENT-REMOVE-${Date.now()}`;

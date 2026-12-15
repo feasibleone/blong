@@ -67,12 +67,13 @@ export default handler(
                         return {ticketId};
                     },
 
-                    // 2. The lease that just expired is reclaimed by a second poll.
+                    // 2. A lease that has run out is handed to review, not reclaimed by the next
+                    // poll: the worker that held it may have stopped part way through.
                     async function expired(assert: IAssert, {$meta}: {$meta: IMeta}) {
                         const {ticketId, tagName} = await newTicket('exp', $meta);
                         const first = await ticketTicketClaim<{
                             ticket: {stateId: string; workerId?: string};
-                        }>({ticketId, workerId: 'worker-old', leaseMs: 1}, $meta);
+                        }>({ticketId, workerId: 'worker-old', leaseMs: -1_000}, $meta);
                         // The lease is what a claim takes; the state says what GitHub says, and a
                         // claim never changes it (`@@D-1107`).
                         assert.equal(
@@ -89,19 +90,74 @@ export default handler(
                             {workerId: 'worker-new', tagName, leaseMs: 5_000},
                             $meta,
                         );
-                        assert.ok(
+                        assert.equal(
                             reclaimed.ticket,
-                            'an expired lease is reclaimed by the next poll',
+                            undefined,
+                            'an expired lease is not reclaimed by the next poll',
+                        );
+                        const moved = (await ticketTicketGet({ticketId}, $meta)) as {
+                            ticket?: {stateId?: string; workerId?: string};
+                            tag?: Array<{tagName?: string}>;
+                        };
+                        assert.equal(
+                            String(moved.ticket?.stateId ?? ''),
+                            'review',
+                            'the ticket waits for a person to review what stopped',
+                        );
+                        assert.equal(
+                            String(moved.ticket?.workerId ?? ''),
+                            '',
+                            'and the dead worker no longer holds it',
+                        );
+                        assert.ok(
+                            (moved.tag ?? []).some(row => row.tagName === 'expired'),
+                            'with the label that names the reason it is there',
+                        );
+
+                        const named = await newTicket('exp-named', $meta);
+                        await ticketTicketClaim(
+                            {ticketId: named.ticketId, workerId: 'worker-old', leaseMs: -1_000},
+                            $meta,
+                        );
+                        let refused = false;
+                        try {
+                            await ticketTicketClaim(
+                                {ticketId: named.ticketId, workerId: 'worker-new'},
+                                $meta,
+                            );
+                        } catch {
+                            refused = true;
+                        }
+                        assert.ok(
+                            refused,
+                            'a named claim does not silently take over an expired lease',
+                        );
+                        const namedMoved = (await ticketTicketGet(
+                            {ticketId: named.ticketId},
+                            $meta,
+                        )) as {
+                            ticket?: {stateId?: string; workerId?: string};
+                            tag?: Array<{tagName?: string}>;
+                        };
+                        assert.equal(
+                            String(namedMoved.ticket?.stateId ?? ''),
+                            'review',
+                            'the named claim leaves the ticket in review too',
+                        );
+                        assert.ok(
+                            (namedMoved.tag ?? []).some(row => row.tagName === 'expired'),
+                            'and marks it expired',
                         );
                         return {ticketId};
                     },
 
                     // 3. A release from a worker that does not hold the lease is refused.
-                    async function wrongWorker(
-                        assert: IAssert,
-                        {$meta, expired}: {$meta: IMeta; expired: Promise<{ticketId: string}>},
-                    ) {
-                        const {ticketId} = await expired;
+                    async function wrongWorker(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                        const {ticketId} = await newTicket('wrong', $meta);
+                        await ticketTicketClaim(
+                            {ticketId, workerId: 'worker-one', leaseMs: 60_000},
+                            $meta,
+                        );
                         let refused = false;
                         try {
                             await ticketTicketRelease(
@@ -127,7 +183,7 @@ export default handler(
                         const released = await ticketTicketRelease<{ticket: {stateId: string}}>(
                             {
                                 ticketId,
-                                workerId: 'worker-new',
+                                workerId: 'worker-one',
                                 ticketStatus: 'done',
                                 summary: 'The summary the session ends with.',
                             },
@@ -179,8 +235,8 @@ export default handler(
                         );
                     },
 
-                    // 6. The mark a waiting pass left is cleared by the claim that ends the wait
-                    // (`@@D-1116`).
+                    // 6. The marks a waiting or failed run left are cleared by the claim that starts
+                    // work (`@@D-1116`).
                     async function aClaimClearsTheQueueMark(
                         assert: IAssert,
                         {$meta}: {$meta: IMeta},
@@ -193,7 +249,12 @@ export default handler(
                                     ticketTypeId: 'task',
                                     stateId: 'todo',
                                 },
-                                tag: [{tagName}, {tagName: 'queued'}],
+                                tag: [
+                                    {tagName},
+                                    {tagName: 'queued'},
+                                    {tagName: 'error'},
+                                    {tagName: 'expired'},
+                                ],
                             },
                             $meta,
                         )) as {ticket: {ticketId: string}};
@@ -205,8 +266,8 @@ export default handler(
                         };
                         assert.deepEqual(
                             (before.tag ?? []).map(row => String(row.tagName ?? '')).sort(),
-                            [tagName, 'queued'].sort(),
-                            'the mark is on the ticket',
+                            [tagName, 'queued', 'error', 'expired'].sort(),
+                            'the wait and failure marks are on the ticket',
                         );
                         await ticketTicketClaim(
                             {ticketId: created.ticket.ticketId, workerId: 'worker-one'},
@@ -221,7 +282,7 @@ export default handler(
                         assert.deepEqual(
                             (after.tag ?? []).map(row => String(row.tagName ?? '')),
                             [tagName],
-                            'and the claim takes it off, leaving the tags a person chose',
+                            'and the claim takes them off, leaving the tags a person chose',
                         );
                     },
 
@@ -265,18 +326,16 @@ export default handler(
                         assert.equal(refused, 'refused', 'and nobody else can extend it');
                     },
 
-                    // 8. A lease that ran out returns a ticket from a state that means the work is
-                    // still open — and from nothing else. A ticket a person finished stays finished:
-                    // the bare `orWhere` this replaced made every expired ticket a candidate, so a
-                    // review ticket from days ago was claimed again and the worker asked whether to
-                    // continue work that was already done (`@@F-936`).
+                    // 8. A worker starts work only on a ticket in `todo`. A ticket a person moved
+                    // to review, or one already in progress, is not returned by an expired lease;
+                    // moving it back to todo makes it eligible again (`@@F-936`).
                     async function aFinishedTicketIsNeverReturnedByItsExpiredLease(
                         assert: IAssert,
                         {$meta}: {$meta: IMeta},
                     ) {
                         const {ticketId, tagName} = await newTicket('finished', $meta);
                         await ticketTicketClaim(
-                            {ticketId, workerId: 'worker-gone', leaseMs: 1},
+                            {ticketId, workerId: 'worker-gone', leaseMs: -1_000},
                             $meta,
                         );
                         // The state a person leaves a finished ticket in, with the dead worker's
@@ -293,16 +352,25 @@ export default handler(
                             undefined,
                             'an expired lease does not return a ticket somebody finished',
                         );
-                        // The state a dead worker leaves behind, which is what the expiry is for.
                         await ticketTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta);
                         const afterProgress = await ticketNextClaim<{ticket?: {ticketId: string}}>(
                             {workerId: 'worker-new', tagName, leaseMs: 5_000},
                             $meta,
                         );
                         assert.equal(
-                            afterProgress.ticket?.ticketId,
+                            afterProgress.ticket,
+                            undefined,
+                            'a ticket already in progress is not offered to another worker',
+                        );
+                        await ticketTicketEdit({ticketId, patch: {stateId: 'todo'}}, $meta);
+                        const afterTodo = await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {workerId: 'worker-new', tagName, leaseMs: 5_000},
+                            $meta,
+                        );
+                        assert.equal(
+                            afterTodo.ticket?.ticketId,
                             ticketId,
-                            'while a ticket left in progress comes back to the pool',
+                            'while a ticket moved back to todo is offered again',
                         );
                     },
 
@@ -327,6 +395,91 @@ export default handler(
                             second.ticket,
                             undefined,
                             'a live lease keeps it out of the pool for the next worker',
+                        );
+                    },
+
+                    // 10. Host eligibility: an unassigned ticket is offered to any idle worker, a
+                    // ticket carrying this host's tag is offered too, and one carrying another
+                    // host's tag is left alone (`@@D-1236`).
+                    async function aHostAssignedTicketIsOfferedOnlyToItsHost(
+                        assert: IAssert,
+                        {$meta}: {$meta: IMeta},
+                    ) {
+                        const poolTag = `host-pool-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                        const hostTag = 'plan-host:worker-one';
+                        const otherHostTag = 'plan-host:worker-two';
+                        const create = async (title: string, tags: string[]) =>
+                            (
+                                await ticketTicketAdd<{ticket: {ticketId: string}}>(
+                                    {
+                                        ticket: {
+                                            ticketTitle: `ENT-${poolTag} ${title}`,
+                                            ticketTypeId: 'task',
+                                            stateId: 'todo',
+                                        },
+                                        tag: tags.map(tagName => ({tagName})),
+                                    },
+                                    $meta,
+                                )
+                            ).ticket.ticketId;
+                        const unassigned = await create('unassigned', [poolTag]);
+                        const claimedUnassigned = (await ticketNextClaim<{
+                            ticket?: {ticketId: string};
+                        }>(
+                            {
+                                workerId: 'worker-one',
+                                tagNames: [poolTag],
+                                hostTag,
+                                hostTagPrefix: 'plan-host:',
+                                leaseMs: 5_000,
+                            },
+                            $meta,
+                        )) as {ticket?: {ticketId: string}};
+                        assert.equal(
+                            claimedUnassigned.ticket?.ticketId,
+                            unassigned,
+                            'a ticket with no host tag is offered to an idle worker',
+                        );
+
+                        const theirs = await create('assigned elsewhere', [poolTag, otherHostTag]);
+                        const refused = (await ticketNextClaim<{ticket?: {ticketId: string}}>(
+                            {
+                                workerId: 'worker-one',
+                                tagNames: [poolTag],
+                                hostTag,
+                                hostTagPrefix: 'plan-host:',
+                                leaseMs: 5_000,
+                            },
+                            $meta,
+                        )) as {ticket?: {ticketId: string}};
+                        assert.equal(
+                            refused.ticket,
+                            undefined,
+                            'a ticket assigned to another host is not offered',
+                        );
+
+                        const mine = await create('assigned to me', [poolTag, hostTag]);
+                        const claimedMine = (await ticketNextClaim<{
+                            ticket?: {ticketId: string};
+                        }>(
+                            {
+                                workerId: 'worker-one',
+                                tagNames: [poolTag],
+                                hostTag,
+                                hostTagPrefix: 'plan-host:',
+                                leaseMs: 5_000,
+                            },
+                            $meta,
+                        )) as {ticket?: {ticketId: string}};
+                        assert.equal(
+                            claimedMine.ticket?.ticketId,
+                            mine,
+                            'a ticket assigned to this host is offered to it',
+                        );
+                        assert.notEqual(
+                            claimedMine.ticket?.ticketId,
+                            theirs,
+                            'and another host’s ticket stays its own',
                         );
                     },
                 ]),

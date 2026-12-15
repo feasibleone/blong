@@ -139,14 +139,15 @@ choice, it is reporting one (`@@D-1115`).
 
 `ticket.ticket.claim` takes a **lease** on one ticket: it writes `workerId`, `claimedAt` and
 `leaseExpiresAt` and leaves `stateId` alone. The pool is `ticket.next.claim` — the oldest ticket
-planned for work with no live lease, or one whose lease has run out — and `ticket.next.peek` is the
-same query with no write, which is what lets a worker that may not start name the ticket it would
-have taken (`@@D-1116`).
+planned for work with no lease — and `ticket.next.peek` is the same query with no write, which is
+what lets a worker that may not start name the ticket it would have taken (`@@D-1116`).
 
 A claim is refused when the ticket has no claimable state or when a live lease exists; a release
 gives the lease back and may leave the run's summary as a comment. Two hosts therefore cannot take
-one ticket, and a host that died does not hold one for ever: the next poll reclaims an expired
-lease.
+one ticket. A lease that has run out is not offered to the next poll: `ticket.ticket.expire` moves
+the ticket to `review`, tags it `expired`, and clears the worker and lease, so a person can inspect
+what a dead or stopped worker left. Starting work again clears `error` and `expired` with the
+`queued` mark.
 
 A minute is shorter than a session, so the hold is **renewed while the work runs**: every
 `heartbeatMs` (20s by default) the run touches the session's `lastActivityAt` — which is what "busy"

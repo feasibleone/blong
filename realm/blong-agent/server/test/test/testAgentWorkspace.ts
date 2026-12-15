@@ -21,7 +21,7 @@ export default handler(context => {
         context.handler;
     const $meta = {} as IMeta;
     const claim = async (): Promise<{ticketId: string; sessionId: string}> => {
-        await seedTickets(ticketTicketAdd, $meta, 1);
+        await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', 'host-w');
         const claimed = (await agentTicketClaim(
             {workerId: 'host-w', engineAccount: 'local'},
             $meta,
@@ -161,7 +161,7 @@ export default handler(context => {
                     // engine account acts as; both must reach the command a plan runs, or
                     // `plan init` creates a channel of its own and claims its issue under whoever
                     // owns the `gh` token (`@@D-1159`, `@@D-1113`).
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', 'host-w');
                     const claimed = (await agentTicketClaim(
                         {workerId: 'host-w', engineAccount: 'channelProof'},
                         $meta,
@@ -182,10 +182,9 @@ export default handler(context => {
                         },
                         $meta,
                     );
-                    const trace = (await agentEventFind(
-                        {sessionId, limit: 100},
-                        $meta,
-                    )) as {events?: unknown[]};
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events?: unknown[];
+                    };
                     assert.match(
                         JSON.stringify(trace.events ?? []),
                         /plan-seed-audit\|blong-efate/,

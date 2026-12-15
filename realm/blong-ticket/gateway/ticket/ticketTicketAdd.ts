@@ -19,6 +19,10 @@ export default validation(
                 stateId: type.Optional(type.String()),
                 // The ticket's own turn budget, when it needs one of its own (`@@D-1134`).
                 maxTurns: type.Optional(type.Number()),
+                /** The chat channel the ticket's session asks in, when it has one. */
+                platformName: type.Optional(type.String()),
+                accountAlias: type.Optional(type.String()),
+                conversationId: type.Optional(type.String()),
                 sprintId: type.Optional(type.String()),
                 mirrorId: type.Optional(type.String()),
                 externalAuthorId: type.Optional(type.String()),

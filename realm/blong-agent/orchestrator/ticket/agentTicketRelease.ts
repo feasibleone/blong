@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import {AGENT_ERROR_TAG, type IAgentDispatchPort} from '../settings.ts';
 
 /**
  * `agent.ticket.release` — finish a ticket, or hand it back.
@@ -79,11 +79,11 @@ export default handler(
                     const tags = (read.tag ?? [])
                         .map(row => String(row.tagName ?? ''))
                         .filter(name => name !== '');
-                    if (!tags.includes('error'))
+                    if (!tags.includes(AGENT_ERROR_TAG))
                         await taskTicketEdit(
                             {
                                 ticketId: params.ticketId,
-                                tag: [...tags, 'error'].map(tagName => ({tagName})),
+                                tag: [...tags, AGENT_ERROR_TAG].map(tagName => ({tagName})),
                             },
                             $meta,
                         );

@@ -26,7 +26,7 @@ export interface IAgentWorkerTickParams {
      * The pool filters this pass uses, overriding the deployment's block.
      *
      * The same statement `agent.ticket.claim` takes (`@@D-1236`): a caller that keeps a pool of its
-     * own names it, and an absent tag still becomes the worker's own host tag.
+     * own names it, and the worker's host tag decides eligibility beside it.
      */
     ticket?: {ticketTypeId?: string; tagName?: string; assigneeKey?: string};
 }
@@ -90,6 +90,7 @@ export default handler(
             engineAccountCheck,
             taskNextPeek,
             taskTicketEdit,
+            taskTicketExpire,
             taskTicketRenew,
         },
     }) => ({
@@ -103,7 +104,7 @@ export default handler(
             // the answer a parked session waits for is matched by the same value.
             const account = params.engineAccount ?? settings.engineAccount;
             const workerId = params.workerId ?? account;
-            /** What this worker asks the pool for: its own host's tickets (`@@D-1236`). */
+            /** What this worker asks the pool for: unassigned tickets or its own host's (`@@D-1236`). */
             const filters = ticketFilterOf(params.ticket ?? settings.ticket, workerId);
             /**
              * Mark the ticket this pass would have taken, so the queue is visible while it waits.
@@ -114,7 +115,9 @@ export default handler(
             const markQueued = async (
                 filters: {
                     ticketTypeId?: string;
-                    tagName?: string;
+                    tagNames?: string[];
+                    hostTag?: string;
+                    hostTagPrefix?: string;
                     assigneeKey?: string;
                     queuedTag?: string;
                 },
@@ -124,7 +127,10 @@ export default handler(
                 const waiting = (await taskNextPeek(
                     {
                         ...(filters.ticketTypeId && {ticketTypeId: filters.ticketTypeId}),
-                        ...(filters.tagName && {tagName: filters.tagName}),
+                        ...(filters.tagNames &&
+                            filters.tagNames.length > 0 && {tagNames: filters.tagNames}),
+                        ...(filters.hostTag && {hostTag: filters.hostTag}),
+                        ...(filters.hostTagPrefix && {hostTagPrefix: filters.hostTagPrefix}),
                         ...(filters.assigneeKey && {assigneeKey: filters.assigneeKey}),
                     },
                     meta,
@@ -208,6 +214,10 @@ export default handler(
                     ) as Promise<unknown>
                 ).catch(() => undefined);
             }
+            // A lease that has run out is not offered to this host: the ticket went to review with
+            // an `expired` tag so a person can see what stopped, and the pool can start something
+            // else (`@@D-1269`). The renewal above keeps this host's own parked work alive first.
+            await (taskTicketExpire({}, $meta) as Promise<unknown>).catch(() => undefined);
             /**
              * Whether to take a ticket, decided where each answer is announced.
              *
@@ -271,6 +281,7 @@ export default handler(
                     engineAdapter: params.engineAdapter ?? settings.engineAdapter,
                     engineAccount: account,
                     engineMode: params.engineMode,
+                    ...(params.ticket && {ticket: params.ticket}),
                 },
                 $meta,
             )) as {

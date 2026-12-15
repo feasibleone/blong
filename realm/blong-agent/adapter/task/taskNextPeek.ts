@@ -10,13 +10,23 @@ import {handler, type IMeta} from '@feasibleone/blong';
  */
 export default handler(({handler: {ticketNextPeek}}) => ({
     async taskNextPeek(
-        params: {ticketTypeId?: string; tagName?: string; assigneeKey?: string},
+        params: {
+            ticketTypeId?: string;
+            tagName?: string;
+            tagNames?: string[];
+            hostTag?: string;
+            hostTagPrefix?: string;
+            assigneeKey?: string;
+        },
         $meta: IMeta,
     ): Promise<{ticket?: unknown; tagName: string[]}> {
         const peeked = (await ticketNextPeek(
             {
                 ...(params?.ticketTypeId && {ticketTypeId: params.ticketTypeId}),
                 ...(params?.tagName && {tagName: params.tagName}),
+                ...(params?.tagNames && params.tagNames.length > 0 && {tagNames: params.tagNames}),
+                ...(params?.hostTag && {hostTag: params.hostTag}),
+                ...(params?.hostTagPrefix && {hostTagPrefix: params.hostTagPrefix}),
                 ...(params?.assigneeKey && {assigneeKey: params.assigneeKey}),
             },
             $meta,

@@ -1,7 +1,7 @@
 import {type IMeta} from '@feasibleone/blong';
 import {ulid} from '@feasibleone/blong-lib';
 
-import {QUEUED_TAG} from '../../queueTag.ts';
+import {CLAIM_CLEARED_TAGS} from '../../queueTag.ts';
 import {handler} from './handlerGroup.ts';
 
 /**
@@ -12,22 +12,36 @@ import {handler} from './handlerGroup.ts';
  * update on the row it selected — `where ticketId = ? and stateId = ? and leaseExpiresAt = ?` — so
  * two workers polling at once take one ticket between them rather than two.
  *
- * A ticket is claimable when it is `todo`, or when the lease a host took on it has run out: the
- * second is how a worker that died returns its work without anybody sweeping the pool. A claim
- * writes the lease and the host, never a state — "somebody has it" is a column, not a status
- * (`@@D-1107`). An empty assignee list is claimable by anyone; a list that names somebody is
- * claimable only by the login the caller was given, which is what makes an assignment made on the
- * GitHub page mean something here.
+ * A ticket is claimable only in `todo` and with no lease. A lease that has run out is handed to
+ * `review` with the `expired` tag before the pool is queried, because the next worker would
+ * otherwise be taking over work without seeing that the previous attempt stopped; a ticket already
+ * in `inProgress` belongs to whoever claimed it. A claim writes the lease and the host, never a
+ * state — "somebody has it" is a column, not a status (`@@D-1107`). An empty assignee list is
+ * claimable by anyone; a list that names somebody is claimable only by the login the caller was
+ * given, which is what makes an assignment made on the GitHub page mean something here. Starting
+ * starting work clears the marks a previous wait or failure left, including `error` and `expired`
+ * (`@@D-1269`).
  */
 export interface ITicketNextClaimParams {
     workerId: string;
     leaseMs?: number;
     ticketTypeId?: string;
     tagName?: string;
+    /** Tags the ticket must all carry, beside a single `tagName` when both are sent. */
+    tagNames?: string[];
+    /**
+     * The tag assigning a ticket to this worker, and the prefix every host assignment shares.
+     *
+     * With both set, a ticket is offered when it carries `hostTag` or carries no tag beginning with
+     * `hostTagPrefix` (unassigned work any idle worker may take). A ticket assigned to another
+     * host is left alone.
+     */
+    hostTag?: string;
+    hostTagPrefix?: string;
     assigneeKey?: string;
 }
 
-export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
+export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases}}) => ({
     async ticketNextClaim(
         params: ITicketNextClaimParams,
         $meta: IMeta,
@@ -39,44 +53,53 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
         const leaseExpiresAt = sqlDateTime(
             new Date(now.getTime() + (params.leaseMs ?? 60_000)).toISOString(),
         )!;
+        const actorResourceId = actorBuf($meta?.auth?.actorId as string | undefined);
+        // An expired lease is a failed attempt before it is a free ticket: sweep those to
+        // review first so this poll cannot quietly start work a dead host may have left half
+        // done.
+        await expireExpiredLeases(qb, {
+            nowSql,
+            idBuf,
+            idStr,
+            actorResourceId,
+        });
 
         const candidatesQuery = qb('ticket_ticket').select('*').orderBy('updatedAt', 'asc');
-        candidatesQuery.where(builder => {
-            // Planned for work **and** free — no lease, or one that ran out — or a lease that ran
-            // out in whatever state its holder left the ticket. The two conditions of the first
-            // branch are grouped: `stateId = 'todo' OR lease <= now` would keep a `todo` ticket a
-            // candidate while another worker's live lease is on it, and the conditional update
-            // below cannot notice, because it compares against the value it just read — two
-            // workers would take one ticket (`@@T-864`).
-            builder
-                .where(inner =>
-                    inner
-                        .where('stateId', 'todo')
-                        .andWhere(lease =>
-                            lease
-                                .whereNull('leaseExpiresAt')
-                                .orWhere('leaseExpiresAt', '<=', nowSql),
-                        ),
-                )
-                // A lease that ran out returns the ticket to the pool only from a state that means
-                // the work is still open. Without that condition the bare `orWhere` made *every*
-                // expired ticket a candidate whatever state it was in, so a ticket a person had
-                // finished — moved to review, or closed — was handed to a worker again and asked
-                // about, which is a question nobody wants (`@@F-936`).
-                .orWhere(inner =>
-                    inner
-                        .whereIn('stateId', ['todo', 'inProgress'])
-                        .andWhere('leaseExpiresAt', '<=', nowSql),
-                );
-        });
+        // A worker starts work only on a ticket in `todo` that nobody holds. A ticket already
+        // in progress belongs to whoever claimed it, and an expired lease was moved to review
+        // by the sweep above (`@@T-864`).
+        candidatesQuery.where('stateId', 'todo');
+        candidatesQuery.whereNull('leaseExpiresAt');
         if (params.ticketTypeId) candidatesQuery.where('ticketTypeId', params.ticketTypeId);
-        if (params.tagName) {
+        const tagNames = [
+            ...new Set([...(params.tagName ? [params.tagName] : []), ...(params.tagNames ?? [])]),
+        ];
+        for (const tagName of tagNames) {
             candidatesQuery.whereExists(
                 qb('ticket_tag')
                     .select(qb.raw('1'))
                     .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
-                    .andWhere('tagName', params.tagName),
+                    .andWhere('tagName', tagName),
             );
+        }
+        if (params.hostTag && params.hostTagPrefix) {
+            const hostTag = params.hostTag;
+            const prefix = params.hostTagPrefix;
+            candidatesQuery.where(builder => {
+                builder
+                    .whereNotExists(
+                        qb('ticket_tag')
+                            .select(qb.raw('1'))
+                            .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
+                            .andWhere('tagName', 'like', `${prefix}%`),
+                    )
+                    .orWhereExists(
+                        qb('ticket_tag')
+                            .select(qb.raw('1'))
+                            .whereRaw('ticket_tag.ticketId = ticket_ticket.ticketId')
+                            .andWhere('tagName', hostTag),
+                    );
+            });
         }
         if (params.assigneeKey) {
             const key = params.assigneeKey;
@@ -123,8 +146,11 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                     updatedAt: nowSql,
                 });
             if (updated !== 1) continue;
-            // The wait is over: the mark a busy pass left goes with the claim (`@@D-1116`).
-            await qb('ticket_tag').where({ticketId, tagName: QUEUED_TAG}).delete();
+            // The wait is over: the marks a wait or failure left go with the claim.
+            await qb('ticket_tag')
+                .where({ticketId})
+                .whereIn('tagName', CLAIM_CLEARED_TAGS)
+                .delete();
             await qb('ticket_event').insert({
                 eventId: idBuf(ulid()),
                 ticketId,
@@ -133,7 +159,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf}}) => ({
                 assetJSON: null,
                 fromStateId: String(candidate.stateId),
                 toStateId: null,
-                actorResourceId: actorBuf($meta?.auth?.actorId as string | undefined),
+                actorResourceId,
                 externalActorId: null,
                 externalActorName: null,
                 externalEventId: null,

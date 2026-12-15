@@ -45,6 +45,10 @@ export interface ITicketChangeParams {
         stateId?: string;
         /** The ticket's own turn budget, or null for the deployment's (`@@D-1134`). */
         maxTurns?: number | null;
+        /** The chat channel the ticket's session asks in, when it has one. */
+        platformName?: string | null;
+        accountAlias?: string | null;
+        conversationId?: string | null;
         sprintId?: string | null;
         mirrorId?: string | null;
         /** The tags as one string — the chips field's view of them (`@@T-892`). */
@@ -58,6 +62,10 @@ export interface ITicketChangeParams {
         stateId?: string;
         /** The ticket's own turn budget, or null for the deployment's (`@@D-1134`). */
         maxTurns?: number | null;
+        /** The chat channel the ticket's session asks in, when it has one. */
+        platformName?: string | null;
+        accountAlias?: string | null;
+        conversationId?: string | null;
         sprintId?: string | null;
         mirrorId?: string | null;
         tagText?: string | null;
@@ -85,6 +93,9 @@ const PATCH_FIELDS = [
     'ticketTypeId',
     'stateId',
     'maxTurns',
+    'platformName',
+    'accountAlias',
+    'conversationId',
     'sprintId',
     'mirrorId',
 ] as const;

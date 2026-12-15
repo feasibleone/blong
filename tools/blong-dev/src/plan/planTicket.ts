@@ -50,6 +50,10 @@ interface ITicketRow {
     stateId?: unknown;
     ticketTitle?: unknown;
     ticketDescription?: unknown;
+    /** The chat channel a plan's questions and execution belong to. */
+    platformName?: unknown;
+    accountAlias?: unknown;
+    conversationId?: unknown;
 }
 
 /** One call, with the server the repository's route names. */
@@ -172,7 +176,13 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
             };
             const tags = (current?.tag ?? []).map(row => String(row.tagName ?? '')).filter(Boolean);
             const hostTag = `plan-host:${payload.host}`;
-            const wanted = tags.includes(hostTag) ? tags : [...tags, hostTag];
+            // A ticket belongs to one host: the claim replaces any host tag it found rather than
+            // adding a second one beside it, leaving the tags a person put there alone. The two
+            // marks a failed or expired run left in review are cleared because work is starting.
+            const kept = tags.filter(
+                tag => !tag.startsWith('plan-host:') && tag !== 'error' && tag !== 'expired',
+            );
+            const wanted = [...kept, hostTag];
             const logins = new Set(
                 (current?.assignee ?? [])
                     .map(row => String(row.externalAssigneeId ?? ''))

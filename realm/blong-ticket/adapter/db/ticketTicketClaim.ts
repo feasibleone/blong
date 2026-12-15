@@ -1,7 +1,7 @@
 import {type IMeta} from '@feasibleone/blong';
 import {ulid} from '@feasibleone/blong-lib';
 
-import {QUEUED_TAG} from '../../queueTag.ts';
+import {CLAIM_CLEARED_TAGS} from '../../queueTag.ts';
 import {handler} from './handlerGroup.ts';
 
 /**
@@ -10,7 +10,9 @@ import {handler} from './handlerGroup.ts';
  * The same lease as `ticket.next.claim`, for a caller that already knows which ticket it wants — a
  * person asking an agent to start on this one. The conditional update is what makes the answer
  * honest: a ticket another worker holds a live lease on is refused with the realm's typed 409 rather
- * than taken twice.
+ * than taken twice. An expired lease is first handed to review with the `expired` tag; only a
+ * ticket a person can see there (or one still in `todo` with no lease) is claimable. Starting work
+ * clears the marks a wait or failure left, including `error` and `expired` (`@@D-1269`).
  */
 export interface ITicketClaimParams {
     ticketId: string;
@@ -20,7 +22,7 @@ export interface ITicketClaimParams {
 
 export default handler(
     ({
-        lib: {sqlDateTime, idBuf, idStr, actorBuf},
+        lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases},
         errors: {ticketNotClaimable, ticketNotFound},
     }) => ({
         async ticketTicketClaim(
@@ -36,23 +38,45 @@ export default handler(
             const leaseExpiresAt = sqlDateTime(
                 new Date(now.getTime() + (params.leaseMs ?? 60_000)).toISOString(),
             )!;
-
-            const current = (await qb('ticket_ticket').where({ticketId: key}).first()) as
+            const actorResourceId = actorBuf($meta?.auth?.actorId as string | undefined);
+            const before = (await qb('ticket_ticket').where({ticketId: key}).first()) as
                 | Record<string, unknown>
                 | undefined;
-            if (!current) throw ticketNotFound({ticketId}, $meta);
+            if (!before) throw ticketNotFound({ticketId}, $meta);
             // A datetime column arrives as a `Date`; MySQL compares strings, so it is normalised.
             const leaseAt = (value: unknown) =>
                 value === null || value === undefined
                     ? null
                     : sqlDateTime(new Date(value as string | Date).toISOString());
+            const leaseBefore = leaseAt(before.leaseExpiresAt);
+            const wasExpired = leaseBefore !== null && leaseBefore <= nowSql;
+            await expireExpiredLeases(qb, {
+                nowSql,
+                idBuf,
+                idStr,
+                actorResourceId,
+            });
+            if (wasExpired) {
+                throw ticketNotClaimable(
+                    {
+                        ticketId,
+                        workerId,
+                        reason: 'the lease expired and the ticket was sent to review',
+                    },
+                    $meta,
+                );
+            }
+
+            const current = (await qb('ticket_ticket').where({ticketId: key}).first()) as
+                | Record<string, unknown>
+                | undefined;
+            if (!current) throw ticketNotFound({ticketId}, $meta);
             const leaseValue = leaseAt(current.leaseExpiresAt);
-            const expired = leaseValue !== null && leaseValue <= nowSql;
             /**
-             * A claim is free when nobody holds the lease, and then only where work is planned — or
-             * when a lease that was taken has run out, which is how a worker that died hands its
-             * ticket back (`@@D-1107`). A live lease refuses everybody, including a second caller
-             * for a ticket still in `todo`: the state no longer says who holds it, the lease does.
+             * A claim is free when nobody holds the lease, and then only where work is planned. A
+             * live lease refuses everybody, including a second caller for a ticket still in `todo`:
+             * the state no longer says who holds it, the lease does. An expired lease was handed to
+             * review above rather than silently taken over (`@@D-1107`).
              *
              * `review` is claimable here and nowhere else. The pool never hands out a ticket a
              * person finished (`@@F-936`), but a person asking the same worker for more work on one
@@ -62,8 +86,7 @@ export default handler(
              */
             const liveLease = leaseValue !== null && leaseValue > nowSql;
             const claimable =
-                !liveLease &&
-                (current.stateId === 'todo' || current.stateId === 'review' || expired);
+                !liveLease && (current.stateId === 'todo' || current.stateId === 'review');
             if (!claimable) {
                 throw ticketNotClaimable(
                     {
@@ -99,9 +122,12 @@ export default handler(
                 );
             }
 
-            // A claim is what the queue was waiting for: the mark that said "not yet" belongs to the
-            // wait, not to the ticket, so it goes with the lease change (`@@D-1116`).
-            await qb('ticket_tag').where({ticketId: key, tagName: QUEUED_TAG}).delete();
+            // A claim is what the queue was waiting for: the marks a wait or failure left belong to
+            // the pause, not to the ticket, so they go with the lease change.
+            await qb('ticket_tag')
+                .where({ticketId: key})
+                .whereIn('tagName', CLAIM_CLEARED_TAGS)
+                .delete();
 
             await qb('ticket_event').insert({
                 eventId: idBuf(ulid()),
@@ -113,7 +139,7 @@ export default handler(
                 // A claim moves no state: the lease and the host are the row's columns, and the
                 // timeline says who took it without inventing a column for it (`@@D-1107`).
                 toStateId: null,
-                actorResourceId: actorBuf($meta?.auth?.actorId as string | undefined),
+                actorResourceId,
                 externalActorId: null,
                 externalActorName: null,
                 externalEventId: null,

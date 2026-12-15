@@ -30,6 +30,10 @@ export default validation(
                 stateId: type.Optional(type.String()),
                 // The ticket's own turn budget; null takes the deployment's (`@@D-1134`).
                 maxTurns: type.Optional(type.Union([type.Number(), type.Null()])),
+                /** The chat channel the ticket's session asks in, when it has one. */
+                platformName: type.Optional(nullable()),
+                accountAlias: type.Optional(nullable()),
+                conversationId: type.Optional(nullable()),
                 sprintId: type.Optional(nullable()),
                 mirrorId: type.Optional(nullable()),
                 // The chips field's view of the tags; replacing the text replaces the rows.
@@ -43,6 +47,10 @@ export default validation(
                 stateId: type.Optional(type.String()),
                 // The ticket's own turn budget; null takes the deployment's (`@@D-1134`).
                 maxTurns: type.Optional(type.Union([type.Number(), type.Null()])),
+                /** The chat channel the ticket's session asks in, when it has one. */
+                platformName: type.Optional(nullable()),
+                accountAlias: type.Optional(nullable()),
+                conversationId: type.Optional(nullable()),
                 sprintId: type.Optional(nullable()),
                 mirrorId: type.Optional(nullable()),
                 tagText: type.Optional(nullable()),

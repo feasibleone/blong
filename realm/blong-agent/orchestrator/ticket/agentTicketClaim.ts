@@ -46,7 +46,7 @@ export interface IAgentTicketClaimParams {
      * The pool filters this claim uses, overriding the deployment's block.
      *
      * A caller that narrows the pool further — a test that owns one host's tickets — names the
-     * filters it means; an absent tag still becomes the worker's own host tag (`@@D-1236`).
+     * filters it means; the worker's host eligibility still applies beside them (`@@D-1236`).
      */
     ticket?: {ticketTypeId?: string; tagName?: string; assigneeKey?: string};
 }
