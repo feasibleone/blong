@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.1](https://github.com/feasibleone/blong/compare/blong-dev-v1.30.0...blong-dev-v1.30.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* ticket workflow ([e942eef](https://github.com/feasibleone/blong/commit/e942eefd7994988de919c6a11ced47d2d8cdf9df))
+
 ## [1.30.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.29.6...blong-dev-v1.30.0) (2026-12-14)
 
 
