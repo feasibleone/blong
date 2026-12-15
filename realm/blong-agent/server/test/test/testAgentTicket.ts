@@ -1,5 +1,4 @@
 import {randomUUID} from 'node:crypto';
-import {hostname} from 'node:os';
 
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
@@ -59,7 +58,6 @@ export default handler(context => {
         ticketMirrorMerge,
     } = context.handler;
     const $meta = {} as IMeta;
-    const thisHost = (): string => process.env.HOSTNAME ?? hostname();
     return {
         testAgentTicket: ({name = 'agent ticket'}: {name?: string} = {}) =>
             group(name)([
@@ -391,13 +389,16 @@ export default handler(context => {
                     const ticketId = String(created.ticket.ticketId);
                     const issueNumber = Number(created.ticket.externalId);
                     assert.ok(issueNumber, 'the plan ticket has its issue when it is created');
+                    // A worker id of this step's own: the groups run in parallel, and a shared host
+                    // would let another group's session make this claim's run look busy.
+                    const workerId = `host-plan-${randomUUID().slice(0, 8)}`;
                     const claimed = (await agentTicketClaim(
-                        {ticketId, workerId: thisHost(), engineAccount: 'local'},
+                        {ticketId, workerId, engineAccount: 'local'},
                         $meta,
                     )) as {session?: {sessionId?: string}};
                     const sessionId = String(claimed.session?.sessionId);
                     const run = (await agentSessionRun(
-                        {sessionId, workerId: thisHost(), prompt: 'Work the plan.'},
+                        {sessionId, workerId, prompt: 'Work the plan.'},
                         $meta,
                     )) as {status?: string; summary?: string};
                     assert.equal(run.status, 'done', 'the sim account finishes the session');
@@ -502,9 +503,9 @@ export default handler(context => {
                     // (`@@F-656`). The tag is unique, so there is exactly one candidate.
                     const poolTag = `busy-${randomUUID().slice(0, 8)}`;
                     // A host of this step's own. The row below stands in for a host that is already
-                    // at work, and it has no checkpoint: under `thisHost()` it would be the newest
-                    // session another group's `latestSessionId` finds, and answering it fails for
-                    // the want of something to resume (`@@F-931`).
+                    // at work, and it has no checkpoint: under the run's own host it would be the
+                    // newest session another group's `latestSessionId` finds, and answering it fails
+                    // for the want of something to resume (`@@F-931`).
                     const busyHost = 'host-busy';
                     await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket a busy host leaves waiting',
@@ -597,9 +598,10 @@ export default handler(context => {
                  */
                 async function aPeakWindowQueuesTheTicketAndStartsNothing(assert: IAssert) {
                     const poolTag = `peak-${randomUUID().slice(0, 8)}`;
+                    const workerId = `host-peak-${randomUUID().slice(0, 8)}`;
                     await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket a peak window leaves waiting',
-                        tags: [poolTag, `plan-host:${thisHost()}`],
+                        tags: [poolTag, `plan-host:${workerId}`],
                     });
                     const peeked = (await taskNextPeek({tagName: poolTag}, $meta)) as {
                         ticket?: {ticketId?: string};
@@ -608,7 +610,7 @@ export default handler(context => {
                     assert.ok(ticketId, 'the pool has a ticket to wait on');
                     const before = (await ticketTicketGet({ticketId}, $meta)) as ITicketRead;
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'peak', ticket: {tagName: poolTag}},
+                        {workerId, engineAccount: 'peak', ticket: {tagName: poolTag}},
                         $meta,
                     )) as {claimed?: boolean; reason?: string};
                     assert.equal(

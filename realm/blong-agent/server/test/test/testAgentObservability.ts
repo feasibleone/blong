@@ -33,13 +33,16 @@ export default handler(context => {
         ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
+    // This group's own worker id: the groups run in parallel, and a shared host would let another
+    // group's running session make the busy check refuse this one's tick.
+    const workerId = `${thisHost()}-observability`;
     return {
         testAgentObservability: ({name = 'agent observability'}: {name?: string} = {}) =>
             group(name)([
                 async function aTickClaimsOneTicketAndRunsIt(assert: IAssert) {
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', workerId);
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as ITickResult;
                     assert.equal(tick.claimed, true, 'a free ticket is claimed');
@@ -53,9 +56,9 @@ export default handler(context => {
                     // The inbox pass is the tick's other half, and the resume it performs is the second
                     // thing a session's flow is drawn from — so the test that reads the log has to have
                     // one (`@@T-717`).
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', workerId);
                     const first = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as ITickResult;
                     const sessionId = String(first.sessionId);
@@ -73,7 +76,7 @@ export default handler(context => {
                         $meta,
                     );
                     const next = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as ITickResult;
                     assert.ok((next.resumed ?? 0) >= 1, 'the waiting answer is resumed');
@@ -83,9 +86,9 @@ export default handler(context => {
                     // The claim creates the session row *before* the run writes its first checkpoint, so
                     // a session suspended in between has nothing to replay. A tick that let that stop it
                     // would leave every other waiting answer behind one session that cannot be replayed (`@@T-717`).
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', workerId);
                     const claimed = (await agentTicketClaim(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as {session?: {sessionId?: string}};
                     const sessionId = String(claimed.session?.sessionId);
@@ -102,7 +105,7 @@ export default handler(context => {
                         $meta,
                     );
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as ITickResult;
                     assert.equal(tick.resumed, 0, 'the answer nobody can replay is not resumed');
@@ -115,9 +118,9 @@ export default handler(context => {
                 async function aTickWithoutAnAccountClaimsNothing(assert: IAssert) {
                     // A configuration mistake must not become a lease the pool waits out: the tick
                     // asks before it takes anything (`@@D-704`).
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', workerId);
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: ''},
+                        {workerId, engineAccount: ''},
                         $meta,
                     )) as ITickResult & {reason?: string};
                     assert.equal(tick.claimed, false, 'no account, no claim');

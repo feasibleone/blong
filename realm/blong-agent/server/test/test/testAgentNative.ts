@@ -37,6 +37,9 @@ export default handler(context => {
         agentEventFind,
     } = context.handler;
     const $meta = {} as IMeta;
+    // This group's own worker id: the groups run in parallel, and a shared host would let another
+    // group's running session make the busy check refuse this one's claim.
+    const workerId = `${thisHost()}-native`;
     const sessionOf = async (sessionId: string): Promise<Record<string, unknown>> => {
         const found = (await agentSessionGet({sessionId}, $meta)) as {
             session?: Record<string, unknown>;
@@ -52,7 +55,7 @@ export default handler(context => {
     /** A session this host left, so a step does not depend on an id the previous one held in memory. */
     const latest = async (status?: string): Promise<string | undefined> => {
         const found = (await agentSessionFind(
-            {workerId: thisHost(), ...(status && {status}), limit: 1},
+            {workerId, ...(status && {status}), limit: 1},
             $meta,
         )) as {sessions?: Array<Record<string, unknown>>};
         const session = found.sessions?.[0];
@@ -66,9 +69,9 @@ export default handler(context => {
         testAgentNative: ({name = 'agent native session'}: {name?: string} = {}) =>
             group(name)([
                 async function aNativeClaimRecordsARemoteWorkspace(assert: IAssert) {
-                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', workerId);
                     const claimed = (await agentTicketClaim(
-                        {workerId: thisHost(), engineAccount: 'parking'},
+                        {workerId, engineAccount: 'parking'},
                         $meta,
                     )) as IClaimResult;
                     const session = claimed.session ?? {};
@@ -94,7 +97,7 @@ export default handler(context => {
                     const sessionId = String(claimedSessionId ?? (await latest()) ?? '');
                     assert.ok(sessionId, 'the claim left a session to run');
                     const ran = (await agentSessionRun(
-                        {sessionId, workerId: thisHost(), prompt: 'Work the ticket.'},
+                        {sessionId, workerId, prompt: 'Work the ticket.'},
                         $meta,
                     )) as IAgentSessionRunResult;
                     assert.equal(
@@ -141,7 +144,7 @@ export default handler(context => {
                     const ran = (await agentSessionResume(
                         {
                             sessionId,
-                            workerId: thisHost(),
+                            workerId,
                             answer: {promptId: 'parking-1', answerText: 'the second one'},
                         },
                         $meta,

@@ -33,6 +33,9 @@ export default handler(context => {
         ticketTicketAdd,
     } = context.handler;
     const $meta = {} as IMeta;
+    // A worker id of this group's own: the groups run in parallel, and a shared host would let a
+    // session another group is running make the busy check refuse this one's tick.
+    const workerId = `${thisHost()}-recovery`;
     const statusOf = async (sessionId: string): Promise<string> => {
         const found = (await agentSessionGet({sessionId}, $meta)) as {
             session?: Record<string, unknown>;
@@ -49,9 +52,10 @@ export default handler(context => {
     const suspendOne = async (account = 'local'): Promise<string> => {
         const ticketId = await seedTicket(ticketTicketAdd, $meta, {
             ticketTitle: 'Agent ticket a recovery scan finds parked',
+            workerId,
         });
         const claimed = (await agentTicketClaim(
-            {ticketId, workerId: thisHost(), engineAccount: account},
+            {ticketId, workerId, engineAccount: account},
             $meta,
         )) as {session?: Record<string, unknown>};
         const sessionId = String(claimed.session?.sessionId ?? '');
@@ -66,7 +70,7 @@ export default handler(context => {
             group(name)([
                 async function aConfirmedSessionIsResumed(assert: IAssert) {
                     const sessionId = await suspendOne();
-                    const scanned = (await agentRecoveryScan({workerId: thisHost()}, $meta)) as {
+                    const scanned = (await agentRecoveryScan({workerId}, $meta)) as {
                         scanned?: number;
                         resumed?: number;
                         decisions?: string[];
@@ -85,10 +89,10 @@ export default handler(context => {
 
                 async function aRefusedSessionIsPurgedAndItsTicketClosed(assert: IAssert) {
                     // Two claims, so the session under test is the one the stub is told to purge.
-                    await seedTickets(ticketTicketAdd, $meta, 2);
-                    await agentWorkerTick({workerId: thisHost(), engineAccount: 'local'}, $meta);
+                    await seedTickets(ticketTicketAdd, $meta, 2, 'Agent ticket', workerId);
+                    await agentWorkerTick({workerId, engineAccount: 'local'}, $meta);
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'local'},
+                        {workerId, engineAccount: 'local'},
                         $meta,
                     )) as ITickResult;
                     const sessionId = String(tick.sessionId);
@@ -99,7 +103,7 @@ export default handler(context => {
                     // The session the scan has to be refused for, named to the stub rather than
                     // recognised by a ticket id that no longer exists (`@@D-1078`).
                     scanStage.purgeSessionId = sessionId;
-                    const scanned = (await agentRecoveryScan({workerId: thisHost()}, $meta)) as {
+                    const scanned = (await agentRecoveryScan({workerId}, $meta)) as {
                         purged?: number;
                         decisions?: string[];
                     };
