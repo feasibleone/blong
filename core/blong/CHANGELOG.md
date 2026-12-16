@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.58.0](https://github.com/feasibleone/blong/compare/blong-v1.57.3...blong-v1.58.0) (2026-12-16)
+
+
+### Features
+
+* agent session export ([5755eb1](https://github.com/feasibleone/blong/commit/5755eb172bbcd6f81bd61edbe4fe66d46087fc4c))
+* basic metrics ([0e1d450](https://github.com/feasibleone/blong/commit/0e1d450b9fd5cf0c360b3015a6ebc00152f09a4b))
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+* schedule orchestrator ([25923ac](https://github.com/feasibleone/blong/commit/25923ac0befd98f9ae752da6828dc12f763e682d))
+
+
+### Bug Fixes
+
+* db naming, exclusion ([4c161d2](https://github.com/feasibleone/blong/commit/4c161d2a8bf1b081c3c68ca964362be747e9a5a1))
+
 ## [1.57.3](https://github.com/feasibleone/blong/compare/blong-v1.57.2...blong-v1.57.3) (2026-12-13)
 
 

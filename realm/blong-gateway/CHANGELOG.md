@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/feasibleone/blong/compare/blong-gateway-v1.11.0...blong-gateway-v1.11.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* update snapshots ([c7aade7](https://github.com/feasibleone/blong/commit/c7aade7904220492c6e58f4a19ac529eae3b8874))
+
 ## [1.11.0](https://github.com/feasibleone/blong/compare/blong-gateway-v1.10.3...blong-gateway-v1.11.0) (2026-12-12)
 
 
