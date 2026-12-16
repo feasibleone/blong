@@ -187,6 +187,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             openLayout,
             parent,
             public: false,
+            pages: spec.pages ?? 'all',
             details: spec.details ?? [],
             schema: {
                 properties: {
@@ -400,7 +401,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
  */
 export function modelWarnings(model: IResolvedModelSpec): string[] {
     const warnings: string[] = [];
-    if (model.browser.sort === false)
+    if (model.pages === 'all' && model.browser.sort === false)
         warnings.push(
             `[${model.subject}.${model.object}] browse page is paged but no sort could be ` +
                 `determined — declare \`nameField\` or \`browser.sort\`; without an order a ` +

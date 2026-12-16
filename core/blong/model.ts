@@ -394,6 +394,12 @@ export interface IModelSpec {
      * helpers, which fill every field in one pass and cannot walk tabs.
      */
     openLayout?: string;
+    /**
+     * Which pages the model registers. Default `all`; `single` is one open page; `none` is a part
+     * consumed by another model's layout card reference (`<subject>.<object>.<card>`), or a realm's
+     * configuration contribution.
+     */
+    pages?: 'all' | 'single' | 'none';
     /** Method name overrides */
     methods?: IMethodsConfig;
     /**

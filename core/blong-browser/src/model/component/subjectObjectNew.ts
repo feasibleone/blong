@@ -15,11 +15,18 @@ export async function subjectObjectNew(model: IResolvedModelSpec, blong: IHandle
         icon: 'pi pi-plus',
         component: async () => {
             const [schemaOverride, {Editor}] = await Promise.all([
-                blong.handler.subjectObjectSchema<IEnrichedSchema>({subject, object}, {}),
+                model.pages === 'single'
+                    ? Promise.resolve(undefined)
+                    : blong.handler.subjectObjectSchema<IEnrichedSchema>(
+                          {subject, object},
+                          {},
+                      ),
                 import('../../components/Editor/Editor.js'),
             ]);
 
-            const schema = blong.lib.merge({}, model.schema, schemaOverride);
+            const schema = schemaOverride
+                ? blong.lib.merge({}, model.schema, schemaOverride)
+                : (model.schema as IEnrichedSchema);
             // Hoisted outside NewPage so the object reference is stable across renders —
             // an inline object literal would create a new identity on every render and
             // trigger the Form's value-sync effect (useEffect([value, reset])) on every

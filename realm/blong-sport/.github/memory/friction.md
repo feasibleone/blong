@@ -28,7 +28,7 @@ open (16)
   portal menu
 - `F-743` · realm/blong-sport — A carried-over editor tab and a find that answers an array
 
-resolved (6)
+resolved (7)
 
 - `F-585` · realm/blong-sport — An overridden CRUD handler cannot delegate to the generic one
 - `F-616` · realm/blong-sport — A JSON import attribute is lost by tap's TypeScript loader
@@ -36,6 +36,8 @@ resolved (6)
 - `F-732` · realm/blong-sport — The sport nomenclature test fails on a database a previous run wrote
 - `F-742` · realm/blong-sport — The shared fixture's page is not the portal's page
 - `F-582` · realm/blong-sport — sport: table order is dependency order
+- `F-972` · realm/blong-sport — A disabled Save is either an unchanged value or an unblurred number
+  field
 
 <!-- /memory:index -->
 
@@ -350,3 +352,16 @@ dropped because the partial sync left tables without keys.
 The schema sync now orders by the declaring realm's rank in the suite's children and then by the
 realm-local number, so a suite order that lists a dependency late warns instead of failing the
 constraint pass.
+
+### F-972 — A disabled Save is either an unchanged value or an unblurred number field
+
+> _2026-12-15 · realm/blong-sport · resolved_
+
+The Playwright spec first read 7 already left in the dev sport config from an earlier partial run,
+so filling 7 again never made the form dirty and editor-save stayed disabled. After reloading,
+filling the field also needed a blur via press Tab because PrimeReact InputNumber commits on blur
+and clicking a disabled Save does not blur it. The spec now picks a target different from the loaded
+value and blurs after both edits.
+
+Spec now chooses a target different from the loaded value and blurs both edits; cd realm/blong-sport
+&& blong-dev playwright test/config.play.ts passes.

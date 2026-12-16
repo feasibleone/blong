@@ -15,12 +15,24 @@ export async function subjectObjectOpen(model: IResolvedModelSpec, blong: IHandl
         icon: 'pi pi-pencil',
         component: async (params?: Record<string, unknown>) => {
             const [schemaOverride, {Editor}] = await Promise.all([
-                blong.handler.subjectObjectSchema<IEnrichedSchema>({subject, object}, {}),
+                model.pages === 'single'
+                    ? Promise.resolve(undefined)
+                    : blong.handler.subjectObjectSchema<IEnrichedSchema>(
+                          {subject, object},
+                          {},
+                      ),
                 import('../../components/Editor/Editor.js'),
             ]);
 
-            const schema = blong.lib.merge({}, model.schema, schemaOverride);
-            const loadParams = params ? {[keyField]: params[keyField]} : undefined;
+            const schema = schemaOverride
+                ? blong.lib.merge({}, model.schema, schemaOverride)
+                : (model.schema as IEnrichedSchema);
+            const loadParams =
+                model.pages === 'single' || !params
+                    ? undefined
+                    : params[keyField] !== undefined
+                      ? {[keyField]: params[keyField]}
+                      : undefined;
             function OpenPage(props: Record<string, unknown>) {
                 return Editor({
                     schema,

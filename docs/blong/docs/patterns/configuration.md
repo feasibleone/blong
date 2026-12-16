@@ -223,3 +223,49 @@ handler group's config key are legitimate without being declared. See the
 
 A root load writes one `config.load` record naming the rc files, the environment variable names and
 the command-line keys it read — names only, never values.
+
+## Stored realm configuration
+
+Startup configuration stays in the rc file; runtime, **non-secret** configuration lives in the
+database in `realm/blong-core`:
+
+| Table                 | Holds                                                                    |
+| --------------------- | ------------------------------------------------------------------------ |
+| `core_config`         | One row per realm: `realmName` (unique), `configVersion`, editor stamp   |
+| `core_configProperty` | One row per leaf property: `configId`, dotted `propertyPath`, JSON value |
+
+A property is read by realm and path through the join of the two tables:
+
+```sql
+SELECT p.propertyValue
+  FROM core_config c
+  JOIN core_configProperty p ON p.configId = c.configId
+ WHERE c.realmName = 'sport' AND p.propertyPath = 'competition.defaultRoundCount'
+```
+
+The public API is two gateway methods guarded by the `configManage` capability: `core.config.get {}`
+returns the realm-keyed document and `core.config.edit` persists it (one transaction per write,
+bumping each named realm's version). `core.config.read {realmName, path?}` is the private in-process
+handler: it has no validation, so no gateway route is published for a realm to call without a
+session. `coreConfigModel` assembles the realms' config models into one left-tabbed page
+(`core.config.open`).
+
+Only non-secret configuration belongs in the store: a credential, private key or token stays in the
+rc file or the vault.
+
+### Adding a realm's configuration to the editor
+
+A realm contributes a model, not a table: add `meta/model/<realm>ConfigModel.ts` with
+`subject: '<realm>'`, `object: 'config'` and `pages: 'none'`. Its schema is rooted at the realm name
+(`sport`) and its card fields use that root (`sport.competition.defaultRoundCount`), because the
+document stores a realm's settings under its `realmName`. The configuration editor (`core.config`)
+auto-discovers every loaded `object: 'config'`, `pages: 'none'` model, merges its schema and cards
+under that realm key, and appends a left tab per realm to its own tab layout — so `core.config`
+names no realm and two realms can both declare a field with the same name. A model can also reuse
+another loaded model's card directly in a layout entry by writing the qualified name
+`<subject>.<object>.<card>` (for example in `editThumbIndex.items.widgets`); the aggregator imports
+the card and merges its schema. The worked example is
+[`sportConfigModel.ts`](../../../../realm/blong-sport/meta/model/sportConfigModel.ts); the editor
+model is [`coreConfigModel.ts`](../../../../realm/blong-core/meta/model/coreConfigModel.ts). The
+browser configuration channel's database seam (`browser.config.databaseSource`, deferred to the
+follow-up todo) will feed from this store later.

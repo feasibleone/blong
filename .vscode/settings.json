@@ -63,5 +63,22 @@
         "editor.defaultFormatter": "esbenp.prettier-vscode"
     },
     "typescript.tsc.autoDetect": "off",
-    "cSpell.import": ["./cspell.config.yaml"]
+    "cSpell.import": ["./cspell.config.yaml"],
+    "sqltools.connections": [
+        {
+            "mysqlOptions": {
+                "authProtocol": "default",
+                "enableSsl": "Disabled"
+            },
+            "ssh": "Disabled",
+            "previewLimit": 50,
+            "server": "localhost",
+            "port": 3306,
+            "driver": "MySQL",
+            "name": "mysql-k3d",
+            "database": "mysql",
+            "username": "blong-admin",
+            "password": "password"
+        }
+    ]
 }

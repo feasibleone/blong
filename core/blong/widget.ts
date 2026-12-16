@@ -631,7 +631,8 @@ export interface ILayoutTabItem {
     label?: string;
     icon?: string;
     /** Card names shown in this tab/step. A string is a single-card deck; a string[] is a
-     *  multi-card deck where all cards are stacked vertically in the same grid column. */
+     *  multi-card deck where all cards are stacked vertically in the same grid column. A card may
+     *  be qualified `<subject>.<object>.<card>` to reuse another loaded model's card. */
     widgets: (string | string[])[];
     /** Optional React component rendered in place of cards (e.g. Explorer) */
     component?: React.ComponentType;

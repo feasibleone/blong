@@ -189,6 +189,45 @@ does; the helper `portalMenuItem(method)` resolves a page to a menu leaf.
 
 ---
 
+## Step 2c — Reusing cards and composing pages across models
+
+A model can reuse a card from another loaded model without importing the package: name it where a
+layout already names cards, as the qualified reference `<subject>.<object>.<card>`. This works in a
+tab item's `widgets` (for example `editThumbIndex.items.widgets`), a flat layout row, or a split
+panel's `cards`:
+
+```typescript
+layouts: {
+    editThumbIndex: {
+        orientation: 'left',
+        items: [
+            {id: 'core', label: 'Core', widgets: ['general']},
+            {id: 'sport', label: 'Sport', widgets: ['sport.config.competition']},
+        ],
+    },
+},
+```
+
+The aggregator (`resolveModelReferences` in `src/model/compose.ts`) imports `sport.config`'s
+`competition` card and merges that model's schema into the consuming form. Card fields keep the
+paths they declare, so a part model roots its schema at the key the form stores — for a
+configuration model that is its realm name (`sport`, not `config`). A referenced model that is not
+loaded is dropped from the layout rather than throwing. A card whose field the referenced schema
+does not declare still obeys the normal `useLayout` filter — reuse never invents a field.
+
+`pages` says which generated pages a model registers: `'all'` (default) = browse/new/open/report,
+`'single'` = one open page (menu leaf `<subject>.<object>.open`, schema used as complete without a
+server schema read), `'none'` = a part only: no page, no menu entry.
+
+A loaded model with `subject: '<realm>'`, `object: 'config'` and `pages: 'none'` is a
+**configuration contribution**: the configuration editor (`core.config`, `object: 'config'` with a
+page) auto-discovers every such model, merges its schema and cards under its realm key, and appends
+one left tab per realm to its declared tab layout. The editor names no realm. The worked example is
+`sportConfigModel.ts`; see the
+[configuration pattern](../../../docs/blong/docs/patterns/configuration.md#adding-a-realms-configuration-to-the-editor).
+
+---
+
 ## Step 2b — Parent, Navigator and Default Order
 
 A browse page is a plain table unless the model says its records hang beneath another object. That

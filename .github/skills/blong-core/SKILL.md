@@ -96,7 +96,7 @@ database. See the library-realms rationale in the docs site.
 Reach for this skill when a task touches any of these:
 
 - **Extending `blong-core`** — adding a new core-level table/entity to the resource graph.
-- **Building a new realm on top of core** — any entity that should be a "resource" (referencable,
+- **Building a new realm on top of core** — any entity that should be a "resource" (referenceable,
   relatable, translatable) should follow the shared-PK pattern.
 - **Working with parties** — persons, organizations, org units, their contacts, addresses,
   identifiers; adding a new party type; querying who belongs to what.
@@ -121,14 +121,16 @@ operations, in `adapter/db/`: `core.resource.ensure` (find-or-create a resource 
 healing a resource whose entity row is missing) and `core.triple.merge` (insert edges idempotently,
 optionally refreshing the materialized paths). No orchestrators.
 
-| Table              | Purpose                                                                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core.resource`    | Universal entity registry. `resourceId` (UUID), `resourceName` (stable logical name, indexed — the lookup key), `typeId` (→ `core.type`).                                                                     |
-| `core.type`        | Discriminator catalog. `typeId` (auto-increment), unique `typeAlias` (e.g. `party.person`, `access.role`).                                                                                                    |
-| `core.property`    | Generic key/value attributes per resource: `(resourceId, propertyName, propertyValue)`. Arbitrary extension without schema changes.                                                                           |
-| `core.triple`      | The relationship graph. `(subjectId, predicateName, objectId)` — both endpoints FK to `core.resource`.                                                                                                        |
-| `core.translation` | i18n display names per resource: `(resourceId, languageCode, translatedName)`.                                                                                                                                |
-| `core.path`        | **Materialized reachability**: `(originId, destinationId, pathType, pathDepth)`. Precomputed "can X reach Y through predicate-chain P" — makes deep RBAC lookups fast (no recursive traversal at query time). |
+| Table                 | Purpose                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.resource`       | Universal entity registry. `resourceId` (UUID), `resourceName` (stable logical name, indexed — the lookup key), `typeId` (→ `core.type`).                                                                     |
+| `core.type`           | Discriminator catalog. `typeId` (auto-increment), unique `typeAlias` (e.g. `party.person`, `access.role`).                                                                                                    |
+| `core.property`       | Generic key/value attributes per resource: `(resourceId, propertyName, propertyValue)`. Arbitrary extension without schema changes.                                                                           |
+| `core.triple`         | The relationship graph. `(subjectId, predicateName, objectId)` — both endpoints FK to `core.resource`.                                                                                                        |
+| `core.translation`    | i18n display names per resource: `(resourceId, languageCode, translatedName)`.                                                                                                                                |
+| `core.path`           | **Materialized reachability**: `(originId, destinationId, pathType, pathDepth)`. Precomputed "can X reach Y through predicate-chain P" — makes deep RBAC lookups fast (no recursive traversal at query time). |
+| `core.config`         | Realm-keyed configuration root: one row per realm (`realmName` unique, `configVersion`, `editorId`, `editedAt`), band `361`.                                                                                  |
+| `core.configProperty` | One row per leaf configuration property `(configId, propertyPath, propertyValue)` — JSON-encoded leaf addressed by dotted path, band `362`, so a property is read by joining to `core.config`.                |
 
 Type aliases are seeded via `meta/db/coreTypeMerge.yaml`:
 
@@ -141,6 +143,22 @@ type:
     - typeAlias: core.country
     - typeAlias: core.city
 ```
+
+---
+
+### Configuration store and API
+
+The configuration editor calls two public gateway methods: `core.config.get {}` returns the
+realm-keyed document and `core.config.edit {<realmName>: {...}}` writes it in one transaction
+(bumping each named realm's `configVersion`). Both are guarded by the `configManage` capability on
+`Admin`. A realm reads its own configuration in-process with the private
+`core.config.read {realmName, path?}` handler — it has no validation, so no route is published. The
+store holds non-secret configuration only.
+
+A realm adds itself to the editor by contributing a config **model** (`subject: <realm>`,
+`object: 'config'`, `pages: 'none'`, schema rooted at the realm name with card fields under it) —
+`core.config` auto-discovers every loaded one and adds a tab per realm, so no realm names another.
+Never add a table or import the realm into `blong-core`.
 
 ---
 
@@ -287,9 +305,9 @@ This is deliberate: because access's RBAC traversal already understands `belongs
 ### Extending party
 
 - **New party type** (e.g. `party.vendor`): follow the shared-PK pattern above — add the entity with
-  PK = `type.uuid()` + FK to `core.resource.resourceId`, register the table in the 360 band, seed the
-  alias in `meta/db/coreTypeMerge.yaml` (or a realm's own `0-`-prefixed seed), and (optionally) seed
-  instances with `resourceType`.
+  PK = `type.uuid()` + FK to `core.resource.resourceId`, register the table in the 360 band, seed
+  the alias in `meta/db/coreTypeMerge.yaml` (or a realm's own `0-`-prefixed seed), and (optionally)
+  seed instances with `resourceType`.
 - **New sub-entity** (like contact/address/identifier — details attached to a party): plain table
   with an auto-increment PK and an FK column (`partyResourceId`) to `core.resource.resourceId`.
   These are **not** resources themselves — they hang off a party resource.
@@ -310,13 +328,13 @@ This is deliberate: because access's RBAC traversal already understands `belongs
 - Contact/address/identifier: registered as declared tables (`meta/db/db.ts`), so the generic CRUD
   reaches them, but the realm ships no handler files and no browser models for them. They are
   sub-entities of a party rather than resources of their own, and nothing in the suite drives them
-  yet — treat their method surface as unexercised.
+  yet — treat their method surface as not exercised.
 
 ---
 
 ## Access realm (`blong-access`)
 
-### What it provides
+### What access provides
 
 | Table               | PK                             | Notes                                                                                                                                      |
 | ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -424,9 +442,9 @@ name and then skips the entity insert, that entity could never be created again 
 4. `loginTokenCreate` signs a JWT carrying `per: permissionMap` (and `sub` = actorId), creates the
    DB session, and sets the restore cookie.
 5. The gateway's `authorize` hook (`access.authorization.list`) decodes `per` from the token, maps
-   role bits → capabilities → actions, and returns allowed methodIds (lowercase, dots stripped —
-   e.g. `accesstestprivate`). A `preHandler` hook compares the requested method's methodId against
-   that list: missing → **403**, no/invalid token → **401**.
+   role bits → capabilities → actions, and returns allowed methodIds (the handler name lowercased
+   with dots removed). A `preHandler` hook compares the requested method's methodId against that
+   list: missing → **403**, no/invalid token → **401**.
 
 Wire it in your suite's `index.ts`:
 
@@ -459,15 +477,15 @@ The login response also returns `permissions` (the resolved action names) for cl
 > `blong-kopi` scaffolds the lines and kukum's `seed` primitive creates them in an older seed. A new
 > realm capability belongs in both the shared role and the realm-scoped role that should hold it.
 
-> **Capability/action naming convention**: use NON-dotted **handler names** by default
-> (`invoiceInvoiceAdd`, `invoiceManage`) in action/capability seeds and in the `permissions` /
-> `permissionMap` matching (the `accessAuthorizationList` handler returns methodIds with dots
-> stripped). Dotted forms (`invoice.invoice.add`) are explicit special cases and discouraged.
-> Matching is dot- and case-insensitive (`invoice.invoice.add`, `invoiceInvoiceAdd`, and
-> `INVOICEINVOICEADD` all resolve to the same methodId), so both styles grant the same permission. A
-> dotted name is only required when the action refers to a **non-handler dotted resource** — e.g.
-> `subject.object.schema` (a schema/type resource) or third-party dotted names like
-> `vision.compute`. For handler-backed RPC methods always use the non-dotted handler name.
+**Capability/action naming convention**: use NON-dotted **handler names** by default
+(`invoiceInvoiceAdd`, `invoiceManage`) in action/capability seeds and in the `permissions` /
+`permissionMap` matching (the `accessAuthorizationList` handler returns methodIds with dots
+stripped). Dotted forms (`invoice.invoice.add`) are explicit special cases and discouraged. Matching
+is dot- and case-insensitive (`invoice.invoice.add` and `invoiceInvoiceAdd` resolve to the same
+methodId), so both styles grant the same permission. A dotted name is only required when the action
+refers to a **non-handler dotted resource** — e.g. `subject.object.schema` (a schema/type resource)
+or third-party dotted names like `vision.compute`. For handler-backed RPC methods always use the
+non-dotted handler name.
 
 - **New action**: seed a row with `resourceType: access.action` + `name` (the NON-dotted handler
   name, e.g. `invoiceInvoiceApprove`) in `meta/db/` (prod) or `meta/dbTest/` (test). Add a gateway
@@ -490,8 +508,8 @@ The login response also returns `permissions` (the resolved action names) for cl
 - **Roles/capabilities/actions in bulk**: use `accessAuthorizationMerge` with the YAML seed pattern
   — reference entities by **name**, never by raw ID. Where a block goes decides when it is
   dispatched: the roles (`Admin`, `Manager`, `Customer`, `Guest`) and the capabilities are
-  production provisioning, so their grants go to `meta/db/`; the accounts that hold those roles in
-  a test run go to `meta/dbTest/`, which only the adapter's `dev`/`ci` activations dispatch:
+  production provisioning, so their grants go to `meta/db/`; the accounts that hold those roles in a
+  test run go to `meta/dbTest/`, which only the adapter's `dev`/`ci` activations dispatch:
 
     ```yaml
     # meta/db/accessAuthorizationMerge.yaml — production grants
@@ -549,7 +567,7 @@ DB-backed and add revocation + inactivity + renewal + audit on top of that fast 
   effectively logged out within one access-token lifetime.
 - **Inactivity / deletion**: sessions idle longer than `login.expire.inactivity` (default 30 m) are
   refused renewal; `access.session.cleanup` purges stale/revoked/expired rows after
-  `login.expire.deleteAfter` (default 24 h). Cleanup is dialect-neutral knex (no stored procs).
+  `login.expire.deleteAfter` (default 24 h). Cleanup is dialect-neutral knex (no stored procedures).
 
 ### Standard method for critical operations
 
@@ -638,6 +656,7 @@ These patterns work for any resource-based entity (core, party, access):
 | New resource-based entity             | schema (`type.uuid()` + FK to `core.resource.resourceId`) → `db.ts` table in the 360 band (one FK) → `0-*TypeMerge.yaml` alias → instance seeds with `name` |
 | New party type                        | same pattern; 360 band (one FK); add a browser model                                                                                                        |
 | New party sub-entity                  | plain table, increment PK, FK `partyResourceId` → `core.resource.resourceId`                                                                                |
+| Add a realm to the configuration page | a config model (`subject: <realm>`, `object: 'config'`, `pages: 'none'`) auto-discovered by `core.config`; no new table                                     |
 | New action / capability / role / user | seed via `resourceType` YAML or `accessAuthorizationMerge`; refresh paths                                                                                   |
 | Protect an endpoint                   | gateway `validation` wrapper + grant the action via a capability → role → user                                                                              |
 | Turn on RBAC in a suite               | `gateway: {authorize: 'access.authorization.list'}` + include core/access realms as children                                                                |

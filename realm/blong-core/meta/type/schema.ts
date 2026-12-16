@@ -148,4 +148,43 @@ export default schema(async ({lib: {type}}) => ({
             },
         },
     ),
+    /**
+     * Realm-keyed configuration: one row per realm, with its version and audit stamp.
+     */
+    config: type.Object(
+        {
+            configId: type.increment(),
+            realmName: type.stringNotNull({maxLength: 100}),
+            configVersion: type.integerNotNull(),
+            editorId: type.uidNull(),
+            editedAt: type.dateTimeNull(),
+        },
+        {
+            constraints: {
+                unique: {realmName: {columns: ['realmName']}},
+                foreign: {
+                    editorId: 'core.resource.resourceId',
+                },
+            },
+        },
+    ),
+    /**
+     * One row per leaf property of a realm's configuration, addressed by a dotted path.
+     */
+    configProperty: type.Object(
+        {
+            configId: type.bigIntNotNull(),
+            propertyPath: type.stringNotNull({maxLength: 255}),
+            propertyValue: type.stringNull({maxLength: 8000}),
+        },
+        {
+            constraints: {
+                primaryKey: {columns: ['configId', 'propertyPath']},
+                index: {propertyPath: {}},
+                foreign: {
+                    configId: 'core.config.configId',
+                },
+            },
+        },
+    ),
 }));

@@ -5,7 +5,8 @@ role:
   # grants a user the `Admin` role gets login eligibility for free — realm
   # seeds only MERGE their own capabilities into this role, never repeat it.
   # It also carries `translationManage`, the right to edit the dictionary itself.
-  Admin: testManagement,accessModelAdmin,loginCapability,blongRealmRead,translationManage
+  # `configManage` is the right to read and write the realm-keyed configuration store.
+  Admin: testManagement,accessModelAdmin,loginCapability,blongRealmRead,translationManage,configManage
   Manager: loginCapability
   Customer: loginCapability
   # No `login` capability → the user cannot establish/renew a session
@@ -71,6 +72,8 @@ capability:
     core.label.add,core.label.edit,core.label.remove,
     core.translation.list,core.translation.find,core.translation.get,
     core.translation.add,core.translation.edit,core.translation.remove
+  # The configuration editor reads the whole document and writes it back through the gateway.
+  configManage: core.config.get,core.config.edit
   testManagement: accessTestPrivate,subject.object.schema
   # Grants the Admin role (testAdmin / testUser) every action the access UI
   # models need, so the Playwright suite can browse/create/edit the entities

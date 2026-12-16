@@ -1,3 +1,4 @@
+// cspell:ignore ABCDEFGHJKMNPQRSTVWXYZ
 import crypto from 'node:crypto';
 
 import {type IMeta, library} from '@feasibleone/blong';
@@ -30,6 +31,40 @@ function bufToUuid(buf: Buffer | string): string {
 /** Generate a random UUID v4 string. */
 function newUuid(): string {
     return crypto.randomUUID();
+}
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Convert a UUID, hex, base64 or 26-character ULID string to its binary(16) Buffer. */
+function toBinary16(value: string): Buffer {
+    if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value)) {
+        return uuidBuf(value);
+    }
+    if (/^[0-9a-fA-F]{32}$/.test(value)) return Buffer.from(value, 'hex');
+    if (value.length === 26) {
+        const upper = value.toUpperCase();
+        if ([...upper].every(c => CROCKFORD.includes(c))) {
+            const output: number[] = [];
+            let bitsRead = 0;
+            let buffer = 0;
+            for (const ch of [...upper].reverse()) {
+                buffer |= CROCKFORD.indexOf(ch) << bitsRead;
+                bitsRead += 5;
+                while (bitsRead >= 8) {
+                    output.unshift(buffer & 0xff);
+                    buffer >>>= 8;
+                    bitsRead -= 8;
+                }
+            }
+            if (bitsRead >= 5 || buffer > 0) output.unshift(buffer & 0xff);
+            const bytes = Buffer.from(output);
+            if (bytes.length === 16) return bytes;
+        }
+    }
+    if (/^[A-Za-z0-9+/]{22}(==)?$/.test(value) || /^[A-Za-z0-9+/]{24}$/.test(value)) {
+        return Buffer.from(value, 'base64');
+    }
+    throw new Error(`Cannot parse value as binary(16): "${value}"`);
 }
 
 /** Ensure a core_type row exists for the given alias, returning its integer typeId. */
@@ -240,17 +275,107 @@ function editorStamp($meta: IMeta | undefined): {editorId?: string; editedAt: Da
     };
 }
 
+/** Flatten a configuration object into dotted leaf paths with JSON-encoded values. */
+function flattenConfig(
+    value: Record<string, unknown>,
+    prefix = '',
+): Array<{propertyPath: string; propertyValue: string}> {
+    const leaves: Array<{propertyPath: string; propertyValue: string}> = [];
+    for (const [key, child] of Object.entries(value ?? {})) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (child !== null && typeof child === 'object' && !Array.isArray(child)) {
+            leaves.push(...flattenConfig(child as Record<string, unknown>, path));
+        } else if (child !== undefined) {
+            leaves.push({propertyPath: path, propertyValue: JSON.stringify(child)});
+        }
+    }
+    return leaves;
+}
+
+/** Reassemble dotted property rows into the realm's nested object. */
+function assembleConfig(
+    rows: Array<{propertyPath: string; propertyValue: string | null}>,
+): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    for (const row of rows) {
+        if (!row.propertyPath) continue;
+        let parsed: unknown;
+        try {
+            parsed =
+                row.propertyValue === null || row.propertyValue === undefined
+                    ? null
+                    : JSON.parse(row.propertyValue);
+        } catch {
+            parsed = row.propertyValue;
+        }
+        const segments = row.propertyPath.split('.');
+        let cursor = result;
+        for (let i = 0; i < segments.length - 1; i++) {
+            const segment = segments[i];
+            if (
+                !cursor[segment] ||
+                typeof cursor[segment] !== 'object' ||
+                Array.isArray(cursor[segment])
+            ) {
+                cursor[segment] = {};
+            }
+            cursor = cursor[segment] as Record<string, unknown>;
+        }
+        cursor[segments[segments.length - 1]] = parsed;
+    }
+    return result;
+}
+
+/** Read every realm's configuration (or one realm's) as `{realmName: {...}}`. */
+async function readConfigDocument(
+    qb: KnexQb,
+    realmName?: string,
+): Promise<Record<string, Record<string, unknown>>> {
+    const realmQuery = qb('core_config').select('configId', 'realmName');
+    if (realmName !== undefined) realmQuery.where({realmName});
+    const realms = (await realmQuery) as Array<{configId: number; realmName: string}>;
+    if (!realms.length) return {};
+    const properties = (await qb('core_configProperty')
+        .whereIn(
+            'configId',
+            realms.map(realm => realm.configId),
+        )
+        .select('configId', 'propertyPath', 'propertyValue')) as Array<{
+        configId: number;
+        propertyPath: string;
+        propertyValue: string | null;
+    }>;
+    const byConfig = new Map<
+        number,
+        Array<{propertyPath: string; propertyValue: string | null}>
+    >();
+    for (const property of properties) {
+        const rows = byConfig.get(property.configId) ?? [];
+        rows.push(property);
+        byConfig.set(property.configId, rows);
+    }
+    const document: Record<string, Record<string, unknown>> = {};
+    for (const realm of realms) {
+        document[realm.realmName] = assembleConfig(byConfig.get(realm.configId) ?? []);
+    }
+    return document;
+}
+
 /** The core.db helpers, as a handler sees them: `lib as unknown as CoreLib`. */
 export type CoreLib = {
     uuidBuf: typeof uuidBuf;
     bufToUuid: typeof bufToUuid;
     newUuid: typeof newUuid;
+    toBinary16: typeof toBinary16;
     ensureType: typeof ensureType;
     nextCounter: typeof nextCounter;
     allocateCounter: typeof allocateCounter;
     seedActor: typeof seedActor;
     parseSeedLines: typeof parseSeedLines;
     editorStamp: typeof editorStamp;
+    flattenConfig: typeof flattenConfig;
+    assembleConfig: typeof assembleConfig;
+    readConfigDocument: typeof readConfigDocument;
 };
 
 export default library(
@@ -258,11 +383,15 @@ export default library(
         uuidBuf,
         bufToUuid,
         newUuid,
+        toBinary16,
         ensureType,
         nextCounter,
         allocateCounter,
         seedActor,
         parseSeedLines,
         editorStamp,
+        flattenConfig,
+        assembleConfig,
+        readConfigDocument,
     }),
 );

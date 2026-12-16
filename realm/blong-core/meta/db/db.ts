@@ -20,6 +20,9 @@ export default handler(() => ({
                 // One each, above `core.resource` which they point at.
                 'core.property': 361,
                 'core.label': 361,
+                'core.config': 361,
+                // One, above `core.config` which it points at.
+                'core.configProperty': 362,
                 // Two each, to `core.resource`.
                 'core.triple': 370,
                 'core.translation': 370,

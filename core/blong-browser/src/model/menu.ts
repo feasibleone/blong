@@ -68,7 +68,7 @@ export interface IMenuPlacement {
 /** Where a model's browse page belongs in the menubar. */
 export function menuPlacement(model: IResolvedModelSpec): IMenuPlacement | undefined {
     const menu: IModelMenu = model.menu ?? {};
-    if (menu.hidden) return undefined;
+    if (menu.hidden || model.pages === 'none') return undefined;
     if (model.classifier) {
         return {
             root: menu.root ?? CLASSIFIER_ROOT,
@@ -86,7 +86,10 @@ export function menuLeaf(model: IResolvedModelSpec): IMenuLeaf {
     const menu: IModelMenu = model.menu ?? {};
     return {
         title: menu.title ?? model.objectTitle,
-        method: `${model.subject}.${model.object}.browse`,
+        method:
+            model.pages === 'single'
+                ? `${model.subject}.${model.object}.open`
+                : `${model.subject}.${model.object}.browse`,
         ...(menu.icon && {icon: menu.icon}),
         ...(menu.order !== undefined && {order: menu.order}),
     };

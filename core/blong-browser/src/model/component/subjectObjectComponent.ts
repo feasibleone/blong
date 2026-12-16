@@ -3,6 +3,7 @@ import {modelWarnings, withDefaults} from '@feasibleone/blong-mock';
 import type {IPortalConfig} from '../../index.js';
 import {mergePortalConfigs} from '../../portalConfig.js';
 import {addMenuEntry, menuGroups, type IMenuNode} from '../menu.js';
+import {resolveModelReferences} from '../compose.js';
 import {subjectObjectBrowse} from './subjectObjectBrowse.js';
 import {subjectObjectNew} from './subjectObjectNew.js';
 import {subjectObjectOpen} from './subjectObjectOpen.js';
@@ -26,19 +27,26 @@ export default async function component(
 ) {
     const components: Record<string, () => Promise<IComponent | IPortalConfig>> = {};
     this.config!.context ||= {menus: {}};
-    this.config!.context.menus ||= {};
+    this.config!.context.menus = {};
+    const modelsByKey = Object.fromEntries(
+        models.map(model => [`${model.subject}.${model.object}`, model]),
+    );
     for (const rawModel of models) {
-        const model = withDefaults(rawModel);
+        const resolved = withDefaults(rawModel);
+        const model = resolveModelReferences(rawModel, resolved, modelsByKey);
         const {subject, object} = model;
         // A model that promises something it does not state — a paged table with
         // no order, a navigator with nothing to list — is reported once, where the
         // pages are built, rather than discovered by whoever reads the screen.
         for (const warning of modelWarnings(model))
             this.signal?.browserModelIncomplete?.({warning});
-        components[`${subject}.${object}.browse`] = await subjectObjectBrowse(model, blong);
-        components[`${subject}.${object}.new`] = await subjectObjectNew(model, blong);
+        if (model.pages === 'none') continue;
+        if (model.pages === 'all') {
+            components[`${subject}.${object}.browse`] = await subjectObjectBrowse(model, blong);
+            components[`${subject}.${object}.new`] = await subjectObjectNew(model, blong);
+        }
         components[`${subject}.${object}.open`] = await subjectObjectOpen(model, blong);
-        if (model.report?.permission) {
+        if (model.pages === 'all' && model.report?.permission) {
             // Default report — always registered when report permission is set
             components[`${subject}.${object}.report`] = await subjectObjectReport(model, blong);
             // Named reports — one component per entry in model.reports

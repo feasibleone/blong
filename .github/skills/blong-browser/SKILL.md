@@ -546,6 +546,18 @@ The shell **hides what the session cannot open**: a page slice declares the acti
 and a group left with no entries — whose name the session does not hold (`@@D-781`). The comparison
 normalizes dots and case, because a capability may be seeded as `accessUserFind`.
 
+The model aggregator (`src/model/component/subjectObjectComponent.ts`) also lets a layout reuse
+cards from other loaded models: a card name written as `<subject>.<object>.<card>` in a tab item's
+`widgets` (`editThumbIndex.items.widgets`), a flat row, or a split panel's `cards` is imported by
+`resolveModelReferences` (`src/model/compose.ts`) together with that model's schema properties. A
+missing referenced model is dropped from the layout rather than failing the page. `pages: 'none'`
+registers no page or menu entry (it is a part); `pages: 'single'` registers only
+`<subject>.<object>.open`, which `menuLeaf` names in the menu — its open page uses the model schema
+directly instead of calling `subjectObjectSchema` and passes no `loadParams`, so its `get` receives
+`{}`. A model with `object: 'config'` that has a page is the configuration editor: it auto-discovers
+every loaded `object: 'config'`, `pages: 'none'` model, merges its schema and cards under its realm
+key, and appends one left tab per realm to its declared tab layout.
+
 ---
 
 ## Adapters and orchestrators
