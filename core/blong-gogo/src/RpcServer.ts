@@ -1,7 +1,15 @@
 // import { DaprServer, CommunicationProtocolEnum } from '@dapr/dapr';
-import {Internal, type ILog, type IManifest, type IMeta, type IRpcServer} from '@feasibleone/blong/types';
+import {
+    Internal,
+    type ILog,
+    type IManifest,
+    type IMeta,
+    type IMetrics,
+    type IRpcServer,
+} from '@feasibleone/blong/types';
 import fastify, {type FastifyReply, type FastifyRequest, type RouteOptions} from 'fastify';
 
+import {registerRequestMetrics} from './requestMetrics.ts';
 import type {IResolution} from './Resolution.ts';
 import {adoptInbound} from './responseContext.ts';
 
@@ -9,12 +17,14 @@ interface IConfig {
     port: number;
     host: string;
     logLevel: Parameters<ILog['logger']>[0];
+    metrics: {enabled: boolean; routePrefix: string};
 }
 export default class RpcServer extends Internal implements IRpcServer {
     #config: IConfig = {
         port: 8091,
         host: '0.0.0.0',
         logLevel: 'info',
+        metrics: {enabled: true, routePrefix: '/metrics'},
     };
 
     // #dapr: DaprServer;
@@ -24,10 +34,16 @@ export default class RpcServer extends Internal implements IRpcServer {
     #handlers: Map<string, {handle: RouteOptions['handler']}> = new Map();
     #attachCheckpoint?: (meta: IMeta) => void;
     #manifest: IManifest | undefined;
+    #metrics?: IMetrics;
 
     public constructor(
-        config: IConfig,
-        {log, resolution, manifest}: {log: ILog; resolution: IResolution; manifest?: IManifest},
+        config: Partial<IConfig>,
+        {
+            log,
+            resolution,
+            manifest,
+            metrics,
+        }: {log?: ILog; resolution?: IResolution; manifest?: IManifest; metrics?: IMetrics},
     ) {
         // https://docs.dapr.io/developing-applications/sdks/js/js-server/
         // this.#dapr = new DaprServer({
@@ -41,8 +57,9 @@ export default class RpcServer extends Internal implements IRpcServer {
         // });
         super({log});
         this.merge(this.#config, config);
-        this.#resolution = resolution;
+        this.#resolution = resolution!;
         this.#manifest = manifest;
+        this.#metrics = metrics;
         this.#server = fastify({
             loggerInstance: log?.child({name: 'rpc'}, {level: this.#config.logLevel}),
         });
@@ -152,7 +169,36 @@ export default class RpcServer extends Internal implements IRpcServer {
         methods.forEach(fn => this._unregister(namespace, fn));
     }
 
+    #registerMetricsRoutes(): void {
+        const metrics = this.#metrics;
+        if (!metrics?.enabled || this.#config.metrics.enabled === false) return;
+        const prefix = this.#config.metrics.routePrefix || '/metrics';
+        this.#server.route({
+            method: 'GET',
+            url: prefix,
+            config: {auth: false},
+            handler: async (request: FastifyRequest, reply: FastifyReply) => {
+                const query = request.query as {delta?: string} | undefined;
+                const result = metrics.scrape({delta: query?.delta === '1'});
+                reply.header('x-blong-metrics-seq', String(result.seq));
+                reply.type('text/plain; version=0.0.4');
+                return reply.send(result.text);
+            },
+        });
+        this.#server.route({
+            method: 'GET',
+            url: `${prefix}/history`,
+            config: {auth: false},
+            handler: async (_request: FastifyRequest, reply: FastifyReply) => {
+                reply.type('application/json');
+                return reply.send(metrics.history());
+            },
+        });
+    }
+
     public async start(): Promise<IRpcServer> {
+        registerRequestMetrics(this.#server, this.#metrics);
+        this.#registerMetricsRoutes();
         this.#routes.forEach(route => this.#server.route(route));
         await this.#server.listen({
             port: this.#config.port,

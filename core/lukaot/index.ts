@@ -144,3 +144,31 @@ export {
     type PolicyPatch,
 } from './src/registry.ts';
 export {captureSite, type ISite} from './src/site.ts';
+export {
+    adapterMetrics,
+    createRegistry as createMetricsRegistry,
+    render as renderMetrics,
+    type IAdapterIdentity,
+    type IAdapterLatencyMember,
+    type IAdapterMetrics,
+    type ICaptureSeries,
+    type ICounter,
+    type IGauge,
+    type IHistoryPoint,
+    type ILatency,
+    type IMetricCapture,
+    type IMetricHistory,
+    type IMetricReading,
+    type IMetricRegistryOptions,
+    type IMetricScheduler,
+    type IMetricTags,
+    type IMetricWindow,
+    type IMetrics,
+    type IMetricsRegistry,
+    type IRingConfig,
+    type IRingDescriptor,
+    type ISeriesHistory,
+    type ISeriesSnapshot,
+    type MetricKind,
+} from './src/metrics.ts';
+export * as metrics from './src/metrics.ts';

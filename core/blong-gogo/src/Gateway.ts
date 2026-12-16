@@ -11,6 +11,7 @@ import type {
     ILog,
     IManifest,
     IMeta,
+    IMetrics,
     IPlatformApi,
 } from '@feasibleone/blong/types';
 import {Internal, type LevelWithSilent} from '@feasibleone/blong/types';
@@ -63,6 +64,7 @@ import {jsonRpcAnswer} from './gatewayAnswer.ts';
 import {caughtError} from './gatewayCaught.ts';
 import {invalidFields, problemsOf} from './gatewayValidation.ts';
 import jwt from './jwt.ts';
+import {registerRequestMetrics} from './requestMetrics.ts';
 import {isExpectedError, methodId, methodParts, snakeToCamel} from './lib.ts';
 import type {IConfig as IConfigMLE} from './mle.ts';
 import isPublic from './public.ts';
@@ -338,6 +340,7 @@ export default class Gateway extends Internal implements IGateway {
     #plugins: {plugin: unknown; options: unknown}[] = [];
     #platform: IPlatformApi;
     #manifest: IManifest | undefined;
+    #metrics?: IMetrics;
 
     public constructor(
         config: IConfig,
@@ -349,6 +352,7 @@ export default class Gateway extends Internal implements IGateway {
             local,
             platform,
             manifest,
+            metrics,
         }: {
             log?: ILog;
             error?: IErrorFactory;
@@ -357,6 +361,7 @@ export default class Gateway extends Internal implements IGateway {
             resolution?: IResolution;
             platform?: IPlatformApi;
             manifest?: IManifest;
+            metrics?: IMetrics;
         },
     ) {
         super({log});
@@ -397,6 +402,7 @@ export default class Gateway extends Internal implements IGateway {
         this.#rpcClient = remote!;
         this.#local = local!;
         this.#manifest = manifest;
+        this.#metrics = metrics;
     }
 
     protected config(): object {
@@ -1085,6 +1091,7 @@ export default class Gateway extends Internal implements IGateway {
                     },
                 },
             }).withTypeProvider<TypeBoxTypeProvider>();
+            registerRequestMetrics(this.#server, this.#metrics);
 
             this.#server.setValidatorCompiler(({schema}: {schema: TSchema}) => {
                 return (data: unknown) => {

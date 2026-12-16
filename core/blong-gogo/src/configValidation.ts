@@ -64,6 +64,7 @@ const FRAMEWORK_CONFIG_KEYS: ReadonlySet<string> = new Set([
     'rpcServer',
     'restFs',
     'systemDebug',
+    'metrics',
     'mcp',
     'apiGateway',
     'exit',

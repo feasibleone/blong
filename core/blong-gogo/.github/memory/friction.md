@@ -90,7 +90,7 @@ open (67)
 - `F-968` · core/blong-gogo — Reproducing the DeepSeek reasoning 400 cost a proxy, a local runtime
   and a flaky provider
 
-resolved (69)
+resolved (70)
 
 - `F-094` · core/blong-gogo — Knex `table.list` prefixed table names with the subject twice
 - `F-095` · core/blong-gogo — tap's order-sensitive snapshots broke on an appended `id` field
@@ -179,6 +179,8 @@ resolved (69)
 - `F-834` · core/blong-gogo — Closing a watching consumer blocks the process for 1.5 s
 - `F-877` · core/blong-gogo — The connect() start guard false-positives on the TCP adapter
 - `F-911` · core/blong-gogo — An unlisted method answers mleUndecoded where notAllowed is the truth
+- `F-975` · core/blong-gogo — A framework config key must join FRAMEWORK_CONFIG_KEYS as well as the
+  default block
 
 <!-- /memory:index -->
 
@@ -2363,6 +2365,17 @@ authorizes it, and that an encrypted call usually means the method is missing fr
 map; core/blong-gogo/src/mle.test.ts matches the new text, 42 of 42 pass. The underlying cause of
 the reported call was a method absent from every capability list, so it still answers notAllowed
 once the gateway decodes it (T-896).
+
+### F-975 — A framework config key must join FRAMEWORK_CONFIG_KEYS as well as the default block
+
+> _2026-12-16 · core/blong-gogo · resolved_
+
+Adding a new framework infrastructure config key to the loader's default block is not enough to make
+it accepted everywhere: `configValidation.ts` keeps a separate `FRAMEWORK_CONFIG_KEYS` set, and
+minimal suites failed with `unknown key 'metrics'` until it was added there too. A new framework
+component key belongs in both the default/schema and the validation allow-list.
+
+Added metrics to FRAMEWORK_CONFIG_KEYS in configValidation.ts; framework config tests green.
 
 ## Retired
 

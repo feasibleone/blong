@@ -5,6 +5,7 @@ import type {
     Errors,
     IApi,
     IContext,
+    IAdapterMetrics,
     IErrorMap,
     IMeta,
     ITypedError,
@@ -110,6 +111,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
      * port's own code type-checks against nothing.
      */
     signal?: VocabularyProxy;
+    metrics?: IAdapterMetrics;
     importedMap?: Map<string, Record<string, (...args: unknown[]) => unknown>>;
     platform: IApi['platform'];
     registry: IApi['registry'];
@@ -129,7 +131,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
     // api.attachHandlers = ... only *after* the port factory returns.  Storing
     // the api object and reading api.attachHandlers lazily (at call time)
     // ensures we always see the real function rather than the initial undefined.
-    _api: Pick<IApi, 'attachHandlers' | 'render' | 'attach' | 'captureFor'>;
+    _api: Pick<IApi, 'attachHandlers' | 'render' | 'attach' | 'captureFor' | 'metrics'>;
     _createLog: IApi['createLog'];
     /**
      * The captures this port may take, by shape family (`@@T-730`).
@@ -167,6 +169,7 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
             | 'platform'
             | 'registry'
             | 'attach'
+            | 'metrics'
         >,
         configBase: string,
         activationNames: string[] = [],
@@ -227,6 +230,12 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
         // record came from (`@@F-800`). The kind rides beside it as its own field, because every
         // adapter of a realm shares the layer id and only the pair tells two of them apart.
         const portType = this.config.type ?? 'dispatch';
+        const adapterId = String(this.config.id ?? this.configBase ?? '');
+        this.metrics = this._api.metrics?.forAdapter?.({
+            realm: adapterId.split('.')[0] ?? '',
+            adapter: adapterId,
+            type: portType,
+        });
         this.log = this._createLog?.(this.config.logLevel || 'info', {
             ...this.config.log,
             context: this.config.id,
@@ -280,6 +289,11 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
      */
     error(error: ITypedError, $meta?: IMeta): ITypedError {
         if ($meta) error.method = $meta.method;
+        const method = String(error.method ?? 'exec');
+        const errorType = String(error.type ?? 'unknown');
+        this.metrics?.errors.inc(1, {m: method, e: errorType});
+        this.metrics?.errors.inc(1, {m: method, e: '*'});
+        this.metrics?.errors.inc(1, {m: '*', e: '*'});
         if (error.silent) return error;
         const expected = isExpectedError(error.type, $meta?.expect);
         const entry = {
@@ -539,12 +553,36 @@ export class AdapterBase<T, C extends IContext> implements AdapterHandlerContext
             // visible: a recorded call is a record written inside it, and the ports that
             // make calls in a served request log nothing at that moment. The leg is
             // bound correctly; whether it can be seen depends on the callee logging.
-            return isFlowId(inboundIdentities($meta as IMeta).flow)
-                ? adoptInbound($meta as IMeta, method, answered)
-                : run();
+            const metrics = this.metrics;
+            metrics?.calls.inc(1, {m: method});
+            metrics?.calls.inc(1, {m: '*'});
+            metrics?.in_flight.inc(1, {m: method});
+            metrics?.in_flight.inc(1, {m: '*'});
+            const started = Date.now();
+            try {
+                return isFlowId(inboundIdentities($meta as IMeta).flow)
+                    ? await adoptInbound($meta as IMeta, method, answered)
+                    : await run();
+            } finally {
+                const elapsed = Math.max(0, Date.now() - started);
+                metrics?.latency.observe(elapsed, {m: method});
+                metrics?.latency.observe(elapsed, {m: '*'});
+                metrics?.in_flight.dec(1, {m: method});
+                metrics?.in_flight.dec(1, {m: '*'});
+            }
         } else {
             throw this.errors['adapter.methodNotFound']({params: {method}});
         }
+    }
+
+    bytesSent(count: number): void {
+        if (!Number.isFinite(count)) return;
+        this.metrics?.bytes.inc(count, {o: 'out'});
+    }
+
+    bytesReceived(count: number): void {
+        if (!Number.isFinite(count)) return;
+        this.metrics?.bytes.inc(count, {o: 'in'});
     }
 
     connect(

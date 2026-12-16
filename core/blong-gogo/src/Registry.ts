@@ -12,6 +12,7 @@ import type {
     ILog,
     IManifest,
     IMeta,
+    IMetrics,
     IObjectSchema,
     IPlatformApi,
     IRegistry,
@@ -101,6 +102,7 @@ export default class Registry extends Internal implements IRegistry {
     #local: ILocal;
     #watch: IWatch;
     #log: ILog;
+    #metrics?: IMetrics;
     #apiSchema: IApiSchema;
     #platform: IPlatformApi;
     #config: IConfig = {};
@@ -132,6 +134,7 @@ export default class Registry extends Internal implements IRegistry {
             apiSchema,
             platform,
             manifest,
+            metrics,
         }: {
             log?: ILog;
             error?: IErrorFactory;
@@ -144,6 +147,7 @@ export default class Registry extends Internal implements IRegistry {
             apiSchema?: IApiSchema;
             platform?: IPlatformApi;
             manifest?: IManifest;
+            metrics?: IMetrics;
         },
     ) {
         super({log});
@@ -155,6 +159,7 @@ export default class Registry extends Internal implements IRegistry {
         this.#gateway = gateway!;
         this.#local = local!;
         this.#log = log!;
+        this.#metrics = metrics;
         this.#watch = watch!;
         this.#apiSchema = apiSchema!;
         this.#platform = platform!;
@@ -236,6 +241,7 @@ export default class Registry extends Internal implements IRegistry {
             attachHandlers: undefined!,
             attach: undefined!,
             createLog: (level, bindings) => this.#log?.logger(level, bindings) || {},
+            metrics: this.#metrics,
             // The captures a component may take, answered by the log the registry holds — the same
             // seam as `createLog`, spread rather than re-typed because the factory's parameters are
             // the log's.

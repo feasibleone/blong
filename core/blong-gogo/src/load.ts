@@ -678,6 +678,7 @@ export default async function loadRealm<T extends TSchema>(
                         gateway: {},
                         restFs: {},
                         systemDebug: {},
+                        metrics: {},
                         mcp: {},
                         apiGateway: {},
                     },
@@ -734,6 +735,13 @@ export default async function loadRealm<T extends TSchema>(
                             encrypt: devEncryptKey,
                         },
                         systemDebug: {enabled: true},
+                        metrics: {
+                            capture: {intervalMs: 10000},
+                            ring: {
+                                minute: {every: 6, points: 60},
+                                hour: {every: 360, points: 24},
+                            },
+                        },
                         apiSchema: {
                             // A stub handler appears in the source tree from an API definition whose
                             // method has no file yet: the loop an interactive developer wants — edit
@@ -1014,13 +1022,18 @@ export default async function loadRealm<T extends TSchema>(
                           load: () => import(/* @vite-ignore */ './RpcClient' + extension),
                       },
                       {
-                          name: 'rpcServer',
+                          name: 'metrics',
                           deps: ['log'],
+                          load: () => import(/* @vite-ignore */ './Metrics' + extension),
+                      },
+                      {
+                          name: 'rpcServer',
+                          deps: ['log', 'metrics'],
                           load: () => import(/* @vite-ignore */ './RpcServer' + extension),
                       },
                       {
                           name: 'gateway',
-                          deps: ['log'],
+                          deps: ['log', 'metrics'],
                           load: () => import(/* @vite-ignore */ './Gateway' + extension),
                       },
                       {
@@ -1054,6 +1067,7 @@ export default async function loadRealm<T extends TSchema>(
                               'local',
                               'watch',
                               'apiSchema',
+                              'metrics',
                           ],
                           load: () => import(/* @vite-ignore */ './Registry' + extension),
                       },

@@ -932,6 +932,8 @@ export interface IApi {
      * nobody named.
      */
     log?: ILog;
+    /** The process's metric registry, when metrics are enabled. */
+    metrics?: IMetrics;
     attachCheckpoint?: (meta: IMeta) => void;
     handlers?: (api: {
         utError: IError;
@@ -999,6 +1001,10 @@ export interface IAdapter<T, C> {
      * kept the adapter sites of `@@T-710` from converting.
      */
     signal?: VocabularyProxy;
+    /**
+     * The process's metric facade for this port, when metrics are enabled.
+     */
+    metrics?: IAdapterMetrics;
     /**
      * The port's declared captures, by shape family — collected at the seam that already carries
      * `signal`, because a port's body has no `this.signal` of its own to reach (`@@T-730`).
@@ -1251,6 +1257,8 @@ export interface IContext {
  */
 import type {
     CaptureSurface,
+    IAdapterMetrics,
+    IMetrics,
     ISignalError as ITypedError,
     VocabularyProxy,
 } from '@feasibleone/lukaot';
@@ -1270,6 +1278,31 @@ export type {
     SignalParams,
     SignalVocabulary,
     VocabularyProxy,
+} from '@feasibleone/lukaot';
+
+export type {
+    IAdapterIdentity,
+    IAdapterLatencyMember,
+    IAdapterMetrics,
+    ICaptureSeries,
+    ICounter,
+    IGauge,
+    IHistoryPoint,
+    ILatency,
+    IMetricCapture,
+    IMetricHistory,
+    IMetricReading,
+    IMetricRegistryOptions,
+    IMetricScheduler,
+    IMetrics,
+    IMetricsRegistry,
+    IMetricTags,
+    IMetricWindow,
+    IRingConfig,
+    IRingDescriptor,
+    ISeriesHistory,
+    ISeriesSnapshot,
+    MetricKind,
 } from '@feasibleone/lukaot';
 
 /** The framework's name for a declared failure, which is lukaot's `ISignalError`. */
@@ -1302,6 +1335,7 @@ export interface IBaseConfig extends TObject<{
     sim: TBoolean | TObject;
     resolution: TBoolean | TObject;
     log: TBoolean | TObject;
+    metrics: TBoolean | TObject;
     apiSchema: TBoolean | TObject;
     registry: TBoolean | TObject;
     port: TBoolean | TObject;

@@ -11,7 +11,7 @@ open (2)
 - `F-762` · core/lukaot — A method named declare made lukaot unloadable by bare node, and tap hid it
 - `F-770` · core/lukaot — A declared-off capture could not be enabled by configuration
 
-resolved (6)
+resolved (7)
 
 - `F-775` · core/lukaot — A configured destination kept the process alive
 - `F-776` · core/lukaot — A public return type nobody could name broke a consumer's build
@@ -19,6 +19,8 @@ resolved (6)
 - `F-779` · core/lukaot — Two silences on one path: the call records and the sink disagreed
 - `F-789` · core/lukaot — An unresolvable collector exited the process that was logging
 - `F-811` · core/lukaot — A failing log destination was consumed and discarded
+- `F-974` · core/lukaot — lukaot source must avoid TypeScript parameter properties for strip-only
+  Node
 
 <!-- /memory:index -->
 
@@ -191,3 +193,15 @@ each kind as a process.emitWarning naming the destination with code BLONG_LOG_DE
 failure counted and kept in IUdpWriter.failures(), and flush's catch routed through the same report.
 Two tests pin it (a .invalid destination counts, keeps the error and warns once; a healthy one
 counts nothing), and the writer still never throws at its caller.
+
+### F-974 — lukaot source must avoid TypeScript parameter properties for strip-only Node
+
+> _2026-12-16 · core/lukaot · resolved_
+
+A new TypeScript source file in lukaot using constructor parameter properties (`private readonly x`
+in a constructor signature) passes tap because tap transpiles with swc, but fails Node's strip-only
+TypeScript loader with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` when the real `blong` CLI spawns. The
+graceful-shutdown.spawn.test.ts child process caught it. Framework source must use explicit fields
+rather than parameter properties.
+
+Fixed by replacing parameter properties with explicit private fields in src/metrics.ts.

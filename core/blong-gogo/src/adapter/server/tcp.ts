@@ -62,6 +62,7 @@ export default adapter<IConfig>(api => {
             conCount = 1;
         }
         streams.push(stream);
+        this.metrics?.gauge('connections').set(streams.length);
 
         const maxConnections = this.config.maxConnections ?? 1000;
         const connectionDropPolicy = this.config.connectionDropPolicy ?? 'oldest';
@@ -73,9 +74,11 @@ export default adapter<IConfig>(api => {
             switch (connectionDropPolicy) {
                 case 'oldest':
                     streams.shift()!.destroy();
+                    this.metrics?.gauge('connections').set(streams.length);
                     break;
                 case 'newest':
                     streams.pop()!.destroy();
+                    this.metrics?.gauge('connections').set(streams.length);
                     return;
             }
         }
@@ -84,6 +87,7 @@ export default adapter<IConfig>(api => {
             const index = streams.indexOf(stream);
             if (index !== -1) {
                 streams.splice(index, 1);
+                this.metrics?.gauge('connections').set(streams.length);
             }
         });
 
@@ -132,6 +136,7 @@ export default adapter<IConfig>(api => {
             },
         },
         async start(this: Adapter<IConfig, AdapterContext>) {
+            this.metrics?.gauge('connections').set(streams.length);
             // The loop is installed per socket (`this.connect(stream, context)` in the connection
             // handler above), because a listener has no outbound transport until a peer arrives —
             // so the port factory's start guard must not wait for a `connect()` here (@@D-1048).
