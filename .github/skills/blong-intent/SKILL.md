@@ -24,10 +24,10 @@ blong ./server.ts db          # load specific file with db intent
 blong integration microservice
 ```
 
-A **target** (a file or folder to run) is only recognised when it is spelled as a path — it carries a
-separator, as in `./server.ts`, `dev/` or `/opt/deploy/suite`. A bare word is *always* an intent, even
-when a folder of that name exists, because a realm that stores files in `dev/blob` grows a `dev/`
-directory and `blong dev` must still mean the intent. To run that folder, write `./dev`.
+A **target** (a file or folder to run) is only recognised when it is spelled as a path — it carries
+a separator, as in `./server.ts`, `dev/` or `/opt/deploy/suite`. A bare word is _always_ an intent,
+even when a folder of that name exists, because a realm that stores files in `dev/blob` grows a
+`dev/` directory and `blong dev` must still mean the intent. To run that folder, write `./dev`.
 
 Intents flow through the entire framework:
 
@@ -204,11 +204,17 @@ export default server(() => ({
 }));
 ```
 
-The message names both intents, so the command line is the answer. Nothing else is checked: an
-intent pair no suite declares merges both blocks in the order given, the later one winning where
-they overlap. A generated command line is a separate matter — the kustomize realm's
-`deploymentIntents` (`realm/blong-kustomize/generator.ts`) _normalises_ a CR's intents rather than
-checking them, so a deployment never carries a developer's intent in the first place.
+The message names both intents, so the command line is the answer. A group may be declared by a
+realm as well as by a suite, and child realms are checked too — `core/blong-server` declares
+`['ci', 'release']`, because the shared db adapter gives `ci` a runner's database and `release` the
+deployment's (`@@F-973`). The check reads the list the blocks are _merged from_, which includes the
+`ci` the loader appends itself on a runner: a group declared against `ci` fires on a CI run even
+though no command line typed it.
+
+Nothing else is checked: an intent pair no suite declares merges both blocks in the order given, the
+later one winning where they overlap. A generated command line is a separate matter — the kustomize
+realm's `deploymentIntents` (`realm/blong-kustomize/generator.ts`) _normalises_ a CR's intents
+rather than checking them, so a deployment never carries a developer's intent in the first place.
 
 ---
 

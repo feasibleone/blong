@@ -21,6 +21,16 @@ const knexResilience = {
     },
 } as const;
 
+/**
+ * The database a run on a person's own machine is given: `<suite>-<user>`.
+ *
+ * One string for both the `dev` and the `ci` block, because a CI-shaped local run — `CI=1
+ * blong-dev test`, the documented invocation — has to land where the plain run does. Naming a
+ * deployment's database from either is what put test rows in a live tenant (@@F-973).
+ */
+const runDatabase =
+    '${[suite, user].map(s => s.toLowerCase().replaceAll("$", "").replace(/[^a-z0-9-]/g, "_")).join("-")}';
+
 export default adapter<{
     knex: {
         createDatabase?: boolean;
@@ -75,7 +85,10 @@ export default adapter<{
             mock: {},
             knex: {
                 connection: {
-                    database: '${suite.replaceAll("$", "")}',
+                    // Never the name a deployment uses: a run no intent names a database for still
+                    // cannot reach a tenant's, and `upgrade` run by hand fails instead of migrating
+                    // one (@@F-973).
+                    database: '${suite.replaceAll("$", "")}-default',
                     user: 'blong-admin',
                     password: 'password',
                 },
@@ -85,8 +98,11 @@ export default adapter<{
         },
         ci: {
             knex: {
+                // `createDatabase` beside the name, so the block does not depend on `dev` being
+                // merged before it to create the database it asks for.
+                createDatabase: true,
                 connection: {
-                    database: '${suite.replaceAll("$", "")}',
+                    database: runDatabase,
                     enableKeepAlive: true,
                 },
                 ...knexResilience,
@@ -97,8 +113,7 @@ export default adapter<{
             knex: {
                 createDatabase: true,
                 connection: {
-                    database:
-                        '${[suite, user].map(s => s.toLowerCase().replaceAll("$", "").replace(/[^a-z0-9-]/g, "_")).join("-")}',
+                    database: runDatabase,
                     enableKeepAlive: true,
                 },
             },
@@ -124,12 +139,20 @@ export default adapter<{
          * the database and skips the test doubles. The connection is the cluster's: the tree names
          * an ExternalName Service `db` unless the suite's `externalServices` says otherwise, so the
          * host is that Service and a suite or a tenant changes it in its own `release` block or in
-         * the `.blong_releaserc` the tree mounts (Q7) — the user, the password and the database stay
-         * the `default` block's templated values unless one of them overrides them.
+         * the `.blong_releaserc` the tree mounts (Q7) — the user and the password stay the `default`
+         * block's templated values unless one of them overrides them, and the database is named
+         * here, because the one name a run on a developer's machine must never resolve to is the
+         * deployment's (`@@F-973`).
          */,
         release: {
             imports: [/\.db$/, /\.model$/],
-            knex: {connection: {host: 'db', port: 3306}},
+            knex: {
+                connection: {
+                    database: '${suite.replaceAll("$", "")}',
+                    host: 'db',
+                    port: 3306,
+                },
+            },
         }, // A planning run has no use for a database. `k8s` loads a suite, derives its tree, writes it
         // and exits, and the database it would connect to is the deployment's — which in a first
         // deployment or a CI run does not exist yet, so the connection failure arrives *after* the

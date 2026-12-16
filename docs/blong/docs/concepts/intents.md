@@ -5,10 +5,15 @@ the framework which configuration blocks, layers, and features to activate for t
 run.
 
 ```bash
-blong                    # default intents: dev + microservice + integration
-blong integration        # only the integration intent
-blong ./server.ts upgrade # load a specific file with the upgrade intent
+blong                               # default intents: dev + microservice + integration
+blong integration                   # only the integration intent
+blong ./server.ts upgrade release   # a migration step: a named file, the deployment's database
 ```
+
+The intents a run is given also pick the database it dials: `dev` and `ci` derive `<suite>-<user>`
+(a CI process gets the `ci` intent without being told), `release` names the deployment's, and the
+`default` block alone names `<suite>-default`, which nothing creates — so a step that brings a
+database up to date says which database it is for.
 
 The framework always merges the `default` configuration block first; every active intent then
 contributes its own block on top. A single code base can therefore behave as a development server,

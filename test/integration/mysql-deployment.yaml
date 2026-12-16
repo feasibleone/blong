@@ -4,17 +4,13 @@ metadata:
   name: mysql-init-config
 data:
   init.sql: |
-    CREATE DATABASE IF NOT EXISTS `blong-subject`;
-    CREATE DATABASE IF NOT EXISTS `blong-kopi`;
+    # One database, because one is dialled by name: the kustomize run's tenant rc and the two
+    # int-sql adapters configure `blong-integration` themselves. Every other database a test
+    # wants is `<suite>-<user>`, derived by the shared db adapter and created on demand — a
+    # pre-created list is a list of names a run would not use (`@@F-973`).
     CREATE DATABASE IF NOT EXISTS `blong-integration`;
-    CREATE DATABASE IF NOT EXISTS `blong-suite`;
-    CREATE DATABASE IF NOT EXISTS `blong-access`;
-    CREATE DATABASE IF NOT EXISTS `blong-party`;
-    CREATE DATABASE IF NOT EXISTS `blong-gateway`;
-    CREATE DATABASE IF NOT EXISTS `blong-sport`;
     FLUSH PRIVILEGES;
-    CREATE USER IF NOT EXISTS 'blong-sport'@'%' IDENTIFIED BY 'password';
-    GRANT ALL ON `blong-sport`.* TO 'blong-sport'@'%';
+    # Every derived database is created by `blong-admin`, which is why that user carries ALL.
     CREATE USER 'blong-admin'@'%' IDENTIFIED BY 'password';
     GRANT ALL ON *.* TO 'blong-admin'@'%';
     FLUSH PRIVILEGES;

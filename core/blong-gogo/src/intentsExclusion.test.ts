@@ -65,6 +65,29 @@ test('an unrelated intent beside one member is still allowed', async t => {
     t.end();
 });
 
+test('the ci the loader appends itself is seen by a group', async t => {
+    // No runner types `ci`: the loader adds it to every process on CI, so a group declared against
+    // it has to be judged on the list the blocks merge from and not on the positionals — otherwise
+    // the pair it forbids is exactly the one nothing refuses.
+    const previous = process.env.CI;
+    process.env.CI = '1';
+    try {
+        await t.rejects(
+            loadWith(['release'], [['ci', 'release']]),
+            /ci and release exclusive/,
+            'a release started on a runner would otherwise merge the ci block over it',
+        );
+        await t.resolves(
+            loadWith(['dev'], [['ci', 'release']]),
+            'and the ordinary test run, dev with the ci beside it, is untouched',
+        );
+    } finally {
+        if (previous === undefined) delete process.env.CI;
+        else process.env.CI = previous;
+    }
+    t.end();
+});
+
 test('a suite that declares no group keeps its command line', async t => {
     await t.resolves(loadWith(['dev', 'integration', 'microservice']));
     t.end();

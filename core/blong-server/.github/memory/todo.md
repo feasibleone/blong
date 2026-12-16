@@ -11,6 +11,11 @@ open (2)
 - `T-223` · core/blong-server — A microservice process crashes validating a model it cannot call
 - `T-276` · core/blong-server — Guard that subject.validation derives the CRUD validations
 
+done (1)
+
+- `T-1167` · core/blong-server — No intent set from a developer machine may name a deployment
+  database
+
 <!-- /memory:index -->
 
 ## Open
@@ -49,3 +54,35 @@ refuses distinguishes them. An empty params object is valid for a reference mode
 created with an auto-generated name), an unknown property is stripped rather than refused, and those
 two probes prove nothing. A wrong _type_ does: `{"role":{"roleName":12345}}` answered
 `Validation failed: must be string`, which no handler would have said.
+
+## Done
+
+### T-1167 — No intent set from a developer machine may name a deployment database
+
+> _2026-12-13 · core/blong-server · done_
+
+The `ci` activation of the shared db adapter names the deployment's database
+(`core/blong-server/adapter/db.ts`: `database: '${suite}'`), and because it merges last it wins over
+the `dev` block's person-scoped name for any local run that sets `CI` — which is the documented way
+to run a suite locally. Fix it so no intent set reachable from a developer's machine can resolve to
+the name a deployment owns.
+
+Options, in the order worth trying: give `ci` a name of its own that no deployment uses (a `-ci`
+suffix, or the same `<suite>-<user>` derivation `dev` has, since a runner's database service is
+ephemeral); and make `blong-dev test` refuse the combination — `CI` set with no runner marker in the
+environment — rather than trust the caller. Whichever is chosen, pin it with a test that resolves
+the merged config for the intent sets a package's test entry actually passes (`microservice`,
+`integration`, `dev`, `dev`+`ci`) and asserts the database each one names, so the next entry that
+adopts the `CI` convention is caught where it is written.
+
+Related: friction F-973 records the contamination this caused (110 sessions and 96 tickets in the
+live `blong-agent` database, cleaned from a `blong-dev db backup` snapshot). The user's own manual
+list already carries the goal as "guard live databases against test intents"; this entry is the
+concrete work.
+
+Done with the same change: the release database is named in the release block, ci names the
+runner's, and ci with release is refused as an exclusion group.
+
+## Retired
+
+- T-1140 — renumbered to T-1167 (2026-12-15)

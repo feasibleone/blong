@@ -382,9 +382,14 @@ const assertIntentsExclusion = (
     const groups = (mod as {intentsExclusionGroups?: readonly (readonly string[])[]} | undefined)
         ?.intentsExclusionGroups;
     if (!Array.isArray(groups)) return;
+    // The list the blocks are merged from, which is not always the one the caller typed: `ci` is
+    // appended to every process on CI (`activeConfigs`), so a group declared against `ci` has to
+    // see it although no runner wrote it (`@@F-973`).
+    const activeIntents =
+        isCI() && !configNames.includes('ci') ? [...configNames, 'ci'] : configNames;
     for (const group of groups) {
         const active = (Array.isArray(group) ? group : []).filter(intent =>
-            configNames.includes(intent),
+            activeIntents.includes(intent),
         );
         if (active.length > 1)
             throw new Error(

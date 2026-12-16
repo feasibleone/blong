@@ -11,7 +11,7 @@ open (1)
 
 - `F-623` · core/blong-server — upgrade dies at subject.validation with rpc-core
 
-resolved (4)
+resolved (5)
 
 - `F-415` · core/blong-server — A released db adapter imported nothing, so no schema existed
 - `F-435` · core/blong-server — A handler call made while the process is loading goes over the
@@ -20,6 +20,7 @@ resolved (4)
   validations
 - `F-767` · core/blong-server — ci-lint errors in `../blong/` were a missing types: `[node]`, not
   the change
+- `F-973` · core/blong-server — A CI-shaped local run writes into the live tenant database
 
 <!-- /memory:index -->
 
@@ -116,3 +117,39 @@ failed until a file in it reached them. `core/blong-mock` and `core/blong-asset`
 clean. The lesson is the order: when `ci-lint` reports errors in files you did not touch, compare
 the package's `tsconfig.json` against a sibling that compiles the same imports before suspecting the
 change.
+
+### F-973 — A CI-shaped local run writes into the live tenant database
+
+> _2026-12-13 · core/blong-server · resolved_
+
+A local run of a realm's own suite went into the live tenant database. The shared db adapter
+declares the database per activation, and the `dev` block derives one that belongs to the person
+running it (`<suite>-<user>`, here `blong-agent-kalin`), which is why a plain run is safe. The `ci`
+block names the suite itself instead — correct on a runner, where the database service is ephemeral
+and the name belongs to nobody. The two blocks are merged in the order the intents are given, and
+the agent realm's test entry lists `dev` before a `ci` that is appended when `CI` is set, so a
+CI-shaped _local_ run resolves to `blong-agent`: the name of the tenant a deployment owns, on the
+cluster MySQL this machine reaches. Schema sync, seeds and the suite's fixtures then write there,
+and the damage is not obvious — a session list looks plausible, and only the worker ids (`host-a`,
+`feed-…`, `local`) and the titles (`Agent ticket 1`) say they are fixtures.
+
+The trap is that `CI=1` is the documented local invocation, for the Playwright preflight rather than
+for the database, so the safe path is the one nobody takes. Evidence measured on 2026-12-13: the
+live database held 110 sessions and 96 tickets created minutes apart at the times two `CI=1` suite
+runs ran, while `blong-agent-kalin` held the runs that had no `CI`. Cleaned up from a
+`blong-dev db backup` snapshot, keeping the sessions a real channel names and the three mirrored
+plan tickets.
+
+The lesson: an activation that names a database is a statement about _where_ the process runs, and a
+name that a deployment also uses must not be reachable from a developer's machine. `blong-dev test`
+should refuse the shape rather than trust the caller to omit `CI`.
+
+Fixed: db.ts adds a -default suffix to the default database and names the deployment database in
+release; dev and ci share one derived name for both (`runDatabase`) and ci also sets createDatabase;
+core/blong-server declares the exclusion group `[['ci', 'release']]` and the loader's check now sees
+the ci it appends itself, so a release started on a CI runner is refused before any block merges;
+the mysql manifest pre-creates only blong-integration.
+
+## Retired
+
+- F-970 — renumbered to F-973 (2026-12-16)
