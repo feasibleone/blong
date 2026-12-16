@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.67.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.5...blong-gogo-v1.67.0) (2026-12-16)
+
+
+### Features
+
+* agent session export ([5755eb1](https://github.com/feasibleone/blong/commit/5755eb172bbcd6f81bd61edbe4fe66d46087fc4c))
+* basic metrics ([0e1d450](https://github.com/feasibleone/blong/commit/0e1d450b9fd5cf0c360b3015a6ebc00152f09a4b))
+* schedule orchestrator ([25923ac](https://github.com/feasibleone/blong/commit/25923ac0befd98f9ae752da6828dc12f763e682d))
+
+
+### Bug Fixes
+
+* db naming, exclusion ([4c161d2](https://github.com/feasibleone/blong/commit/4c161d2a8bf1b081c3c68ca964362be747e9a5a1))
+
 ## [1.66.5](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.4...blong-gogo-v1.66.5) (2026-12-15)
 
 

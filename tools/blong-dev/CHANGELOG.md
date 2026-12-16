@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.30.1...blong-dev-v1.31.0) (2026-12-16)
+
+
+### Features
+
+* agent session export ([5755eb1](https://github.com/feasibleone/blong/commit/5755eb172bbcd6f81bd61edbe4fe66d46087fc4c))
+
 ## [1.30.1](https://github.com/feasibleone/blong/compare/blong-dev-v1.30.0...blong-dev-v1.30.1) (2026-12-15)
 
 

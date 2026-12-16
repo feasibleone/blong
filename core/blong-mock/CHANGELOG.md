@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.9.0...blong-mock-v1.10.0) (2026-12-16)
+
+
+### Features
+
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+
 ## [1.9.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.8.0...blong-mock-v1.9.0) (2026-12-02)
 
 

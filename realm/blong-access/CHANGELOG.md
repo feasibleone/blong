@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/feasibleone/blong/compare/blong-access-v1.28.0...blong-access-v1.29.0) (2026-12-16)
+
+
+### Features
+
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+
 ## [1.28.0](https://github.com/feasibleone/blong/compare/blong-access-v1.27.0...blong-access-v1.28.0) (2026-12-14)
 
 

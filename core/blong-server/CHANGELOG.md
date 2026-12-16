@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.1](https://github.com/feasibleone/blong/compare/blong-server-v1.9.0...blong-server-v1.9.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* db naming, exclusion ([4c161d2](https://github.com/feasibleone/blong/commit/4c161d2a8bf1b081c3c68ca964362be747e9a5a1))
+
 ## [1.9.0](https://github.com/feasibleone/blong/compare/blong-server-v1.8.0...blong-server-v1.9.0) (2026-11-20)
 
 

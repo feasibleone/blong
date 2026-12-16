@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/feasibleone/blong/compare/blong-core-v1.9.0...blong-core-v1.10.0) (2026-12-16)
+
+
+### Features
+
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+* schedule orchestrator ([25923ac](https://github.com/feasibleone/blong/commit/25923ac0befd98f9ae752da6828dc12f763e682d))
+
 ## [1.9.0](https://github.com/feasibleone/blong/compare/blong-core-v1.8.0...blong-core-v1.9.0) (2026-12-14)
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.17.0...blong-sport-v0.18.0) (2026-12-16)
+
+
+### Features
+
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+
+
+### Bug Fixes
+
+* update snapshots ([c7aade7](https://github.com/feasibleone/blong/commit/c7aade7904220492c6e58f4a19ac529eae3b8874))
+
 ## [0.17.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.16.4...blong-sport-v0.17.0) (2026-12-12)
 
 

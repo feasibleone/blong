@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.46.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.45.1...blong-browser-v1.46.0) (2026-12-16)
+
+
+### Features
+
+* agent session export ([5755eb1](https://github.com/feasibleone/blong/commit/5755eb172bbcd6f81bd61edbe4fe66d46087fc4c))
+* config editor ([ca9d15d](https://github.com/feasibleone/blong/commit/ca9d15d0726a141da178ff988fceed7be9ae038f))
+
 ## [1.45.1](https://github.com/feasibleone/blong/compare/blong-browser-v1.45.0...blong-browser-v1.45.1) (2026-12-13)
 
 
