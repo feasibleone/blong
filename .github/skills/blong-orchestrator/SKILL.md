@@ -29,7 +29,7 @@ workflows see **blong-handler**; for adapters see **blong-adapter**.
 
 ## File Structure
 
-```
+```text
 orchestrator/
 ├── dispatch.ts              # Orchestrator definition
 ├── entity1/                 # Handler group: realmname.entity1
@@ -80,14 +80,17 @@ export default orchestrator(blong => ({
 
 ### 2. Schedule Orchestrator
 
-Invokes functionality based on predefined schedules using cron patterns.
+The `schedule` orchestrator is a stateful clock port. It owns no namespace and no jobs of its own:
+the job list and the four store method names are configuration. Jobs are cron expressions in a
+five-field numeric dialect (Vixie's day-of-month OR day-of-week rule, `7` accepted as Sunday; no
+month or weekday names).
 
 **Use Cases:**
 
 - Periodic batch processing
 - Scheduled reports
 - Cleanup tasks
-- Health checks
+- Health checks across replicas without duplicate runs
 
 **Implementation:**
 
@@ -95,22 +98,50 @@ Invokes functionality based on predefined schedules using cron patterns.
 // realmname/orchestrator/schedule.ts
 import {orchestrator} from '@feasibleone/blong';
 
-export default orchestrator(blong => ({
+export default orchestrator(() => ({
     extends: 'orchestrator.schedule',
 
     activation: {
         default: {
-            namespace: ['batch'],
-            imports: ['realmname.batch'],
-            schedule: {
-                batchProcessDaily: '0 2 * * *',      // Run at 2 AM daily
-                batchCleanup: '0 0 * * 0',           // Run at midnight on Sunday
-                batchHealthCheck: '*/5 * * * *'      // Run every 5 minutes
-            }
-        }
-    }
-}
+            namespace: 'schedule', // the port's own verbs: schedule.tick/refresh/run
+            imports: ['realmname.schedule'], // the handler group beside this file
+            refreshMs: 30_000, // re-read the schedule list at least this often
+            leaseMs: 60_000, // a claim nobody renews frees after this
+            heartbeatMs: 20_000, // renewed inside the lease
+            // Store names. `find` and `edit` are the knex adapter's own predicates when
+            // the record is the `schedule` object; `claim` and `complete` are handlers.
+            state: {
+                find: 'core.schedule.find',
+                claim: 'core.schedule.claim',
+                complete: 'core.schedule.complete',
+                edit: 'core.schedule.edit',
+            },
+            job: {}, // jobs for a port with no store
+        },
+    },
+}));
 ```
+
+**The store contract.** Four method names, all optional, each called with `$meta` forwarded:
+
+| method     | default                  | params                                                                                               | answers                       |
+| ---------- | ------------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `find`     | `core.schedule.find`     | `{}` — `filterBy`, `paging` and `orderBy` stay the adapter's own                                     | `IScheduleRecord[]`           |
+| `claim`    | `core.schedule.claim`    | `{scheduleId, occurrence, scheduleNextRunAt, scheduleRunningUntil, now}`                             | `{claimed: boolean}`          |
+| `complete` | `core.schedule.complete` | `{scheduleId, occurrence, status, durationMs, resultText, errorText, now}`                           | `{ok: boolean}`               |
+| `edit`     | `core.schedule.edit`     | `{schedule: {scheduleId, <column>}}`, the column being `scheduleRunningUntil` or `scheduleNextRunAt` | `{schedule: IScheduleRecord}` |
+
+**The one rule that matters:** a port that names no store keeps its state in memory. With no `state`
+block the jobs come from the `job` block and their outcomes are recorded in a local map — what a
+test or a single-process tool uses. A missing member is a documented mode, not a misconfiguration.
+
+A realm's handlers drive the port through `this as unknown as ISchedulePort`: `tick()` one pass,
+`refresh()` re-read the list, and `run(name)` dispatch one job now and answer its outcome. A test
+sets `start: false` on the `integration` intent and calls those verbs so no assertion waits on a
+real timer.
+
+See the [schedule pattern](../../../docs/blong/docs/patterns/schedule.md) for the pass, the claim SQL,
+and how a realm seeds a job.
 
 ## Handler Implementation in Orchestrator
 
@@ -176,7 +207,7 @@ export default library(
         function validateEmail(email: string): boolean {
             const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             return emailRegex.test(email);
-        },
+        }
 );
 ```
 
@@ -185,7 +216,7 @@ export default library(
 `namespace`, `imports`, `destination`, `logLevel` — see the Dispatch `activation` above. Extras:
 
 - `imports` / `validations` accept **regex** to match many groups: `imports: [/^realmname\./]`,
-  `validations: [/^realmname\.\w+\.validation$/]`.
+    `validations: [/^realmname\.\w+\.validation$/]`.
 
 **A pattern is the form for a port that gathers groups from several realms** — `srv` subject, the
 test dispatch ports, blong-browser's orchestrator — because it has to pick up whatever any realm
@@ -203,25 +234,19 @@ activation: {
 ```
 
 A tail pattern in that position reads as the intended form — it happens to match the realm's own
-folders, so it works — and it quietly sweeps in any other folder that ends the same way, including one
-nobody wrote for this port: the group is attached, the port answers methods it does not own, and
+folders, so it works — and it quietly sweeps in any other folder that ends the same way, including
+one nobody wrote for this port: the group is attached, the port answers methods it does not own, and
 nothing warns (`@@F-796`). Naming the groups costs one line per group and buys two things: adding a
 group becomes a visible edit rather than a silent match, and the list says which groups this port is
-for. When you copy an example that legitimately uses a pattern, check which of the two shapes you are
-copying.
+for. When you copy an example that legitimately uses a pattern, check which of the two shapes you
+are copying.
 
 ### Schedule-Specific Properties
 
-```typescript
-schedule: {
-    namespace: ['batch'],
-    imports: ['realmname.batch'],
-    schedule: {
-        handlerName1: '0 0 * * *',    // Cron pattern
-        handlerName2: '*/15 * * * *'   // Every 15 minutes
-    }
-}
-```
+`state`, `job`, `refreshMs`, `leaseMs`, `heartbeatMs`, `retryMs`, `timeZone`, `resultMaxBytes` and
+`start` configure the schedule base. The base's defaults are `refreshMs: 30000`, `leaseMs: 60000`,
+`heartbeatMs: 20000`, `retryMs: 5000`, `timeZone: UTC`, `resultMaxBytes: 8192`, `start: true`,
+`state: {}`, `job: {}`; a port without a `state` block runs its `job` block from memory.
 
 ## Orchestration Patterns
 
@@ -238,7 +263,7 @@ export default handler(
                 id: user.userId,
                 name: user.username,
             }));
-        },
+        }
 );
 ```
 
@@ -259,7 +284,7 @@ export default handler(
                     userId: params.userId,
                     permission: params.permission,
                 },
-                $meta,
+                $meta
             );
 
             // Send notification
@@ -269,11 +294,11 @@ export default handler(
                     subject: 'Permission Granted',
                     body: `You have been granted ${params.permission}`,
                 },
-                $meta,
+                $meta
             );
 
             return {success: true};
-        },
+        }
 );
 ```
 
@@ -300,7 +325,7 @@ export default handler(
                     transactionId: tx.id,
                     amount: params.amount,
                 },
-                $meta,
+                $meta
             );
 
             // Update ledger
@@ -310,14 +335,14 @@ export default handler(
                     amount: params.amount,
                     reference: payment.id,
                 },
-                $meta,
+                $meta
             );
 
             return {
                 transactionId: tx.id,
                 paymentId: payment.id,
             };
-        },
+        }
 );
 ```
 
@@ -350,7 +375,7 @@ export default handler(
                         accountId: params.fromAccount,
                         amount: params.amount,
                     },
-                    $meta,
+                    $meta
                 );
 
                 // Step 3: Commit payment
@@ -365,7 +390,7 @@ export default handler(
                             accountId: params.fromAccount,
                             amount: params.amount,
                         },
-                        $meta,
+                        $meta
                     );
                 }
                 if (payment) {
@@ -373,7 +398,7 @@ export default handler(
                 }
                 throw errors.transferFailed({cause: error});
             }
-        },
+        }
 );
 ```
 
@@ -401,7 +426,7 @@ export default orchestrator(blong => ({
 }));
 ```
 
-```
+```text
 orchestrator/
 ├── userDispatch.ts
 ├── roleDispatch.ts
@@ -423,7 +448,8 @@ orchestrator/
 ## Deployment Considerations
 
 - Each orchestrator namespace becomes a Kubernetes service (microservice) or runs in-process
-  (monolith) — same code. The framework ensures k8s handles the load balancing between the services.
+    (monolith) — same code. The framework ensures k8s handles the load balancing between the
+    services.
 
 ## Examples from Codebase
 

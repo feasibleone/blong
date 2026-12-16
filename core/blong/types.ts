@@ -53,6 +53,7 @@ export type * from './chat.ts';
 export type * from './feedback.ts';
 export type {Knex} from './knex.js';
 export type * from './model.ts';
+export type * from './schedule.ts';
 export type * from './widget.ts';
 export type {CaptureSurface};
 /**

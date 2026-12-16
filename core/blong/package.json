@@ -32,6 +32,11 @@
             "blong-dev": "./stream.ts",
             "types": "./stream.ts",
             "default": "./dist/stream.js"
+        },
+        "./schedule": {
+            "blong-dev": "./schedule.ts",
+            "types": "./schedule.ts",
+            "default": "./dist/schedule.js"
         }
     },
     "scripts": {

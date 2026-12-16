@@ -142,6 +142,41 @@ const vocabulary = declare({
             level: 'error',
             message: '{type} failed in {method}',
         },
+        /** A scheduled job started (the clock port claimed its occurrence). */
+        frameworkScheduleJobStarted: {
+            level: 'info',
+            message: 'schedule job {scheduleName} started at {occurrence}',
+            mtid: 'event',
+            method: 'schedule.tick',
+        },
+        /** A scheduled job finished, with how long the dispatch took. */
+        frameworkScheduleJobFinished: {
+            level: 'info',
+            message: 'schedule job {scheduleName} finished in {durationMs}ms',
+            mtid: 'event',
+            method: 'schedule.tick',
+        },
+        /** A scheduled job failed; the error is recorded on the row and the next occurrence is the retry. */
+        frameworkScheduleJobFailed: {
+            level: 'error',
+            message: 'schedule job {scheduleName} failed: {error}',
+            mtid: 'event',
+            method: 'schedule.tick',
+        },
+        /** Another instance won the occurrence, or the job's slot is full. */
+        frameworkScheduleClaimRefused: {
+            level: 'debug',
+            message: 'schedule claim refused for {scheduleName} at {occurrence}',
+            mtid: 'event',
+            method: 'schedule.tick',
+        },
+        /** The schedule list could not be read; the last list stays in place. */
+        frameworkScheduleRefreshFailed: {
+            level: 'warn',
+            message: 'schedule refresh failed: {error}',
+            mtid: 'event',
+            method: 'schedule.refresh',
+        },
         /** A connection's database did not exist and was created. */
         frameworkDbDatabaseCreated: {
             level: 'info',

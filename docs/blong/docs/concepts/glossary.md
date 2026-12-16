@@ -29,6 +29,10 @@ see the [blob pattern](../patterns/blob.md).
 an arrow, and stored as a fraction of the picture rather than in pixels. See the
 [feedback pattern](../patterns/feedback.md).
 
+**catch-up** — Whether a schedule job runs once for missed occurrences when it was due several cron
+steps ago, instead of skipping straight to the next future occurrence; see the
+[schedule pattern](../patterns/schedule.md).
+
 **chain** — The ordered list of steps a test handler returns, executed in whatever order their data
 allows. See [chain](./chain.md).
 
@@ -70,6 +74,10 @@ a name that is not a triple. See the [handler pattern](../patterns/handler.md).
 
 **intent** — A positional CLI word that selects the configuration blocks, layers and lifetime of a
 run. See [intents](./intents.md) and the [rationale](../rationale/intents.md).
+
+**job lease** — The `scheduleRunningUntil` window a claim holds a schedule occurrence for, renewed
+while the run is alive so a crashed run frees the slot after one lease; see the
+[schedule pattern](../patterns/schedule.md).
 
 **kukum** — The API that scaffolds and introspects realms, suites, layers, handlers and models. See
 [kukum](./kukum.md) and the [kukum pattern](../patterns/kukum.md).
@@ -119,6 +127,9 @@ relate and query entities. See [the resource graph](./resource-graph.md).
 **retired id** — An entry id whose entry was closed, pruned or renumbered; it keeps its number in
 the Retired ledger, so a stale reference warns with its successor. See
 [retired id](../patterns/memory.md#retiring-an-id).
+
+**schedule job** — A record the schedule port reads — its cron expression, method, params,
+parallelism, catch-up flag and last outcome; see the [schedule pattern](../patterns/schedule.md).
 
 **schema sync** — The declarative database management that reconciles tables, constraints and
 procedures from TypeScript and YAML. See [schema sync](./schema-sync.md).

@@ -27,13 +27,24 @@ export default orchestrator(() => ({
 
 ## Schedule
 
-The `schedule` orchestrator is used to invoke functionality based on predefined schedule.
-
-Configuration properties:
+The `schedule` orchestrator is a clock port: cron jobs whose state lives in a configured store, or
+in memory when no store is named. It owns no namespace and no jobs of its own. See the
+[schedule pattern](./schedule.md) for the pass, the store contract, the claim SQL, memory-only mode
+and how a realm seeds a job.
 
 ```yaml
-schedule:
-    handlerName: 0 0 * * * # call the handler, using the specified cron pattern
+core:
+    schedule:
+        refreshMs: 30000
+        leaseMs: 60000
+        heartbeatMs: 20000
+        retryMs: 5000
+        timeZone: UTC
+        state:
+            find: core.schedule.find
+            claim: core.schedule.claim
+            complete: core.schedule.complete
+            edit: core.schedule.edit
 ```
 
 ```ts
@@ -41,6 +52,19 @@ import {orchestrator} from '@feasibleone/blong';
 
 export default orchestrator(() => ({
     extends: 'orchestrator.schedule',
+    activation: {
+        default: {
+            namespace: 'schedule',
+            imports: [/\.schedule$/],
+            state: {
+                find: 'core.schedule.find',
+                claim: 'core.schedule.claim',
+                complete: 'core.schedule.complete',
+                edit: 'core.schedule.edit',
+            },
+            job: {},
+        },
+    },
 }));
 ```
 

@@ -44,9 +44,15 @@ export default orchestrator(() => ({
     extends: 'orchestrator.schedule',
     activation: {
         default: {
-            namespace: '${ctx.subject}',
+            namespace: '${name}',
             imports: [/\\.${name}$/],
-            schedule: {${name}Run: '0 2 * * *'},
+            state: {
+                find: '${ctx.subject}.${name}.find',
+                claim: '${ctx.subject}.${name}.claim',
+                complete: '${ctx.subject}.${name}.complete',
+                edit: '${ctx.subject}.${name}.edit',
+            },
+            job: {},
         },
     },
 }));

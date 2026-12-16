@@ -1,4 +1,4 @@
-import {handler} from '@feasibleone/blong';
+import { handler } from '@feasibleone/blong';
 
 /**
  * `meta/db/db.ts` — the `core` schema configuration.
@@ -15,6 +15,7 @@ export default handler(() => ({
                 // No foreign key.
                 'core.type': 350,
                 'core.counter': 350,
+                'core.schedule': 350,
                 // One, to `core.type`.
                 'core.resource': 360,
                 // One each, above `core.resource` which they point at.

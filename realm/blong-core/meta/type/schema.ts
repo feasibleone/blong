@@ -1,4 +1,4 @@
-import {schema} from '@feasibleone/blong';
+import { schema } from '@feasibleone/blong';
 
 export default schema(async ({lib: {type}}) => ({
     resource: type.Object(
@@ -145,6 +145,42 @@ export default schema(async ({lib: {type}}) => ({
         {
             constraints: {
                 primaryKey: {columns: ['counterName']},
+            },
+        },
+    ),
+    /**
+     * The schedule base's records (@@D-1123).
+     *
+     * The row is the `schedule` object, so `find`, `add`, `edit` and `remove` are the knex
+     * adapter's own predicates and only `claim` and `complete` need handlers.
+     */
+    schedule: type.Object(
+        {
+            scheduleId: type.increment(),
+            scheduleName: type.stringNotNull({maxLength: 255}),
+            scheduleMethod: type.stringNotNull({maxLength: 255}),
+            scheduleParamsJSON: type.stringNotNull({maxLength: 65535, default: '{}'}),
+            scheduleCron: type.stringNotNull({maxLength: 128}),
+            scheduleTimeZone: type.stringNotNull({maxLength: 64, default: 'UTC'}),
+            scheduleParallelism: type.integerNotNull({default: 1}),
+            scheduleCatchUp: type.booleanNotNull({default: false}),
+            scheduleEnabled: type.booleanNotNull({default: true}),
+            scheduleNextRunAt: type.dateTimeNull(),
+            scheduleLastStartedAt: type.dateTimeNull(),
+            scheduleLastFinishedAt: type.dateTimeNull(),
+            scheduleLastStatus: type.stringNull({maxLength: 16}),
+            scheduleLastDurationMs: type.integerNull(),
+            scheduleLastResult: type.stringNull({maxLength: 65535}),
+            scheduleLastError: type.stringNull({maxLength: 65535}),
+            scheduleRunningCount: type.integerNotNull({default: 0}),
+            scheduleRunningUntil: type.dateTimeNull(),
+        },
+        {
+            constraints: {
+                unique: {scheduleName: {columns: ['scheduleName']}},
+                index: {
+                    enabledNextRunAt: {columns: ['scheduleEnabled', 'scheduleNextRunAt']},
+                },
             },
         },
     ),

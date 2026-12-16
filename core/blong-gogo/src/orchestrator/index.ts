@@ -5,6 +5,7 @@ export default realm(blong => ({
     validation: blong.type.Object({
         openapi: blong.type.Boolean(),
         dispatch: blong.type.Boolean(),
+        schedule: blong.type.Boolean(),
         common: blong.type.Boolean(),
     }),
     children: globalThis.window
@@ -14,6 +15,7 @@ export default realm(blong => ({
         default: {
             openapi: false,
             dispatch: false,
+            schedule: false,
             common: true,
         },
     },

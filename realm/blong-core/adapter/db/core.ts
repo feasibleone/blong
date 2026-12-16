@@ -1,7 +1,7 @@
 // cspell:ignore ABCDEFGHJKMNPQRSTVWXYZ
 import crypto from 'node:crypto';
 
-import {type IMeta, library} from '@feasibleone/blong';
+import { type IMeta, library } from '@feasibleone/blong';
 
 type KnexQb = any;
 
@@ -275,6 +275,14 @@ function editorStamp($meta: IMeta | undefined): {editorId?: string; editedAt: Da
     };
 }
 
+/** A datetime value as the `YYYY-MM-DD HH:mm:ss` literal MySQL compares and stores. */
+function sqlDateTime(value: unknown): string | null {
+    if (value === null || value === undefined || value === '') return null;
+    const date = value instanceof Date ? value : new Date(String(value));
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toISOString().slice(0, 19).replace('T', ' ');
+}
+
 /** Flatten a configuration object into dotted leaf paths with JSON-encoded values. */
 function flattenConfig(
     value: Record<string, unknown>,
@@ -373,6 +381,7 @@ export type CoreLib = {
     seedActor: typeof seedActor;
     parseSeedLines: typeof parseSeedLines;
     editorStamp: typeof editorStamp;
+    sqlDateTime: typeof sqlDateTime;
     flattenConfig: typeof flattenConfig;
     assembleConfig: typeof assembleConfig;
     readConfigDocument: typeof readConfigDocument;
@@ -390,6 +399,7 @@ export default library(
         seedActor,
         parseSeedLines,
         editorStamp,
+        sqlDateTime,
         flattenConfig,
         assembleConfig,
         readConfigDocument,

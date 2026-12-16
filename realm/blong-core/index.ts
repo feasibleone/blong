@@ -1,5 +1,5 @@
-import {server} from '@feasibleone/blong';
-import pkg from './package.json' with {type: 'json'};
+import { server } from '@feasibleone/blong';
+import pkg from './package.json' with { type: 'json' };
 
 export default server(() => ({
     url: import.meta.url,
@@ -31,7 +31,7 @@ export default server(() => ({
         },
         integration: {
             watch: {
-                test: ['test.translation.flow', 'test.counter.allocation', 'test.config.flow'],
+                test: ['test.translation.flow', 'test.counter.allocation', 'test.config.flow', 'test.schedule.flow'],
             },
             core: {},
             login: {},
