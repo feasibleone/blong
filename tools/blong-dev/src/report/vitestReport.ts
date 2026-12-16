@@ -12,7 +12,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-import {repoRoot} from './reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {
     countTests,
     statusOf,
@@ -20,7 +20,7 @@ import {
     type ISuiteEntry,
     type ITestEntry,
     type TestStatus,
-} from './reportTypes.ts';
+} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 interface IVitestAssertion {
     status?: string;

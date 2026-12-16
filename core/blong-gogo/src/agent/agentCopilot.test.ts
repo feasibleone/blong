@@ -18,6 +18,7 @@ import {
     copilotReset,
     copilotSession,
     copilotSessionConfig,
+    copilotSessionEvents,
     copilotToolOf,
     type CopilotSdk,
 } from './agentCopilot.ts';
@@ -1042,5 +1043,110 @@ test('copilot.close without an id falls back to the folder, once', async t => {
         copilotReset();
         delete process.env.COPILOT_CONNECTION_TOKEN;
     }
+    t.end();
+});
+
+const eventsSession = (
+    sessionId: string,
+    events: unknown[] = [{type: 'assistant.message', data: {content: 'ready'}}],
+) => {
+    let disconnected = 0;
+    let prompts = 0;
+    return {
+        session: {
+            sessionId,
+            on: () => () => undefined,
+            abort: async () => undefined,
+            getEvents: async () => events,
+            disconnect: async () => {
+                disconnected += 1;
+            },
+            sendAndWait: async () => {
+                prompts += 1;
+                return {data: {content: ''}};
+            },
+        } as unknown as CopilotSession,
+        counters: () => ({disconnected, prompts}),
+    };
+};
+
+test('copilot.session.events reads an open session without resuming or prompting', async t => {
+    copilotReset();
+    const {session, counters} = eventsSession('s-open');
+    let resumed = 0;
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => {
+            resumed += 1;
+            return session;
+        },
+    } as unknown as CopilotClient;
+    process.env.COPILOT_CONNECTION_TOKEN = 'test-token';
+    try {
+        await copilotSession(account, request(), async () => ({result: {}}), {
+            sdk: stubSdk(),
+            client,
+        });
+        const events = await copilotSessionEvents(account, 's-open', {client});
+        t.equal(events.length, 1, 'the open session answers its events');
+        t.equal(resumed, 0, 'an open session is not resumed again');
+        t.equal(counters().prompts, 1, 'only the original run sent a prompt');
+    } finally {
+        copilotReset();
+        delete process.env.COPILOT_CONNECTION_TOKEN;
+    }
+    t.end();
+});
+
+test('copilot.session.events resumes, reads and disconnects only what it opened', async t => {
+    copilotReset();
+    const {session, counters} = eventsSession('s-history', [
+        {type: 'user.message', data: {content: 'old'}},
+        {type: 'assistant.message', data: {content: 'older answer'}},
+    ]);
+    let resumed: {id?: string; config?: Record<string, unknown>} = {};
+    const client = {
+        createSession: async () => {
+            throw new Error('createSession must not be called');
+        },
+        resumeSession: async (id: string, config: Record<string, unknown>) => {
+            resumed = {id, config};
+            return session;
+        },
+    } as unknown as CopilotClient;
+    const events = await copilotSessionEvents(account, 's-history', {client});
+    t.equal(resumed.id, 's-history', 'the session id is what the runtime is asked for');
+    t.equal(resumed.config?.model, 'deepseek-flash', 'the account config travels with the resume');
+    t.same(events, [
+        {type: 'user.message', data: {content: 'old'}},
+        {type: 'assistant.message', data: {content: 'older answer'}},
+    ]);
+    t.equal(counters().prompts, 0, 'no prompt is sent to observe a session');
+    t.equal(counters().disconnected, 1, 'the connection the read opened is disconnected again');
+    t.end();
+});
+
+test('copilot.session.events reports an unknown session or unreachable runtime clearly', async t => {
+    copilotReset();
+    const client = {
+        resumeSession: async () => {
+            throw new Error('Session s-missing not found');
+        },
+    } as unknown as CopilotClient;
+    await t.rejects(
+        copilotSessionEvents(account, 's-missing', {client}),
+        /could not read events of copilot session s-missing: Session s-missing not found/,
+        'the id and the runtime reason are both named',
+    );
+    await t.rejects(
+        copilotSessionEvents(account, ''),
+        /session id is required/,
+        'an empty id is refused before a runtime is touched',
+    );
+    await t.rejects(
+        copilotSessionEvents({kind: 'copilot'}, 's-1'),
+        /could not read events of copilot session s-1:.*runtimeUrl/,
+        'an account with no reachable runtime says so',
+    );
     t.end();
 });

@@ -24,7 +24,7 @@
  * from being installed.
  */
 
-import {runTool} from './runTool.ts';
+import {runTool} from '@feasibleone/blong-lib/ci/utils/runTool';
 import {toolEnv} from './toolPath.ts';
 
 /**

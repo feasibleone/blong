@@ -16,7 +16,7 @@ import {
     formatDurationMs,
     statusIcon,
     type TestStatus,
-} from '../report/reportTypes.ts';
+} from '@feasibleone/blong-lib/ci/report/reportTypes';
 import type {ICiFailure, ICiPackage, IDiagnosis} from './types.ts';
 
 /** How many failing tests of one package the console view lists in full. */

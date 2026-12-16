@@ -39,7 +39,7 @@ import {
     type IReport,
     type ITestEntry,
     type TestStatus,
-} from './reportTypes.ts';
+} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 /** Maximum number of failing tests listed individually before truncating. */
 const MAX_FAILURE_ROWS = 50;

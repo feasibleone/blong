@@ -226,6 +226,8 @@ export interface IPublishAllureOptions {
     base?: string;
     /** Runs a tool, resolving its exit code. Defaults to the shared `runTool`. */
     run?: (command: string, args: string[], cwd: string) => Promise<number>;
+    /** Extra `node_modules/.bin` directories for the default `run` environment. */
+    binPaths?: string[];
 }
 
 /**
@@ -260,7 +262,8 @@ export async function publishAllureReport(
 
     const run =
         options.run ??
-        ((command, args, dir) => runTool(command, args, {cwd: dir, env: toolEnv(dir)}));
+        ((command, args, dir) =>
+            runTool(command, args, {cwd: dir, env: toolEnv(dir, {}, options.binPaths)}));
     const publishDir = join(reportDir(cwd, true), PUBLISH_DIR);
     const publishedAt = publishedMtime(publishDir);
     if (!dirs.some(dir => newestMtime(dir) > publishedAt)) {

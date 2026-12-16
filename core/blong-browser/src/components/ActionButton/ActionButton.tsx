@@ -53,6 +53,7 @@ export function ActionButton({
     successHint,
     refresh,
     deletion,
+    download = false,
     formId,
     className = '',
     onBusyChange,
@@ -109,6 +110,43 @@ export function ActionButton({
     };
 
     /**
+     * Save the string a download handler returned as a file.
+     *
+     * The response contract is `{filename, content, contentType}`; the filename is generated when
+     * the handler omits it, and a response with no content returns false so the button can fail
+     * visibly rather than trigger an empty download (`@@D-1267`).
+     */
+    const downloadDocument = (result: unknown): boolean => {
+        const payload =
+            result !== null && typeof result === 'object'
+                ? (result as Record<string, unknown>)
+                : undefined;
+        const content = payload?.content;
+        if (typeof content !== 'string') return false;
+        const contentType =
+            typeof payload?.contentType === 'string' && payload.contentType !== ''
+                ? payload.contentType
+                : 'text/markdown; charset=utf-8';
+        const filename =
+            typeof payload?.filename === 'string' && payload.filename !== ''
+                ? payload.filename
+                : `export-${Date.now()}.md`;
+        const url = URL.createObjectURL(new Blob([content], {type: contentType}));
+        try {
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = filename;
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+        return true;
+    };
+
+    /**
      * Run one method, then refresh what the page shows. `method` is usually this
      * button's own action; a deletion mode may call the edit instead (deactivate).
      */
@@ -116,8 +154,14 @@ export function ActionButton({
         setLoading(true);
         onBusyChange?.(true);
         try {
-            if (target === directMethod) await call(params);
-            else await handler[target](params, {});
+            const result =
+                target === directMethod
+                    ? await call(params)
+                    : await handler[target](params, {});
+            if (download && !downloadDocument(result)) {
+                fail('The download response carried no content.');
+                return false;
+            }
             if (refresh && target) {
                 const ns = target.split('.').slice(0, -1).join('.');
                 if (ns) {

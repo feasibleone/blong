@@ -13,7 +13,7 @@ import {existsSync, readdirSync} from 'node:fs';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 
 import {readRushProjects} from '../report/aggregate.ts';
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {KIND_FILE, MEMORY_KINDS, RESERVED_AREAS, type MemoryKind} from './memoryTypes.ts';
 
 /** Directory holding a scope's memory files, relative to the scope root. */

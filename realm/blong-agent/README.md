@@ -529,6 +529,35 @@ gone, so it starts the node and re-runs the Jobs.
 Driving a host over ssh needs `bash -lc`, because a non-login shell reads neither `.bashrc` nor
 `.profile` and so sees neither `~/.local/bin` nor `DOCKER_HOST`.
 
+## Session export
+
+A **native Copilot** session is recorded by the runtime as JSONL under
+`COPILOT_HOME/session-state/<engineSessionId>/events.jsonl` beside `workspace.yaml`. That log holds
+reasoning, tool payloads, permissions, hooks and usage telemetry as well as the conversation; the
+export renders only the conversation — user and assistant text plus `askHuman` questions and answers
+— with a statistics summary, and excludes reasoning and tool traffic (`@@D-1263` `@@D-1264`
+`@@D-1265`).
+
+- **Portal** — the Agent sessions browse table selects a row (`selectionMode: 'single'`) and enables
+  the `Download markdown` toolbar button (`@@D-1268`). It calls `agent.session.export` with
+  `{sessionId}`, which reads the row with `agent.session.get`, requires `engineMode === 'native'`,
+  an `engineSessionId` and a `copilot` engine account via `engine.account.check`, reads the events
+  through `engine.session.events`, and returns `{filename, content, contentType, sessionId}`. The
+  toolbar's generic `download` flag turns that result into a file download (`@@D-1267`). Step-engine
+  sessions and non-copilot accounts are refused with `agentSessionExportUnsupported` (400); a
+  missing row is `agentSessionNotFound` (404). The capability is granted as `agentSessionExport` in
+  `agentManage`, `agentMaintain` and `agentView`.
+- **CLI** — `blong-dev session list` and `blong-dev session export <id|prefix|dir|path>` read the
+  state directory directly on the host that holds it (`--home`, else `COPILOT_HOME`, else
+  `~/.copilot`). The CLI uses the same renderer from `@feasibleone/blong-lib/copilotSession`;
+  `export --latest` and `--out <file>` support scripts, while a bare `export` on a terminal offers a
+  numbered selection.
+- **Runtime read** — `engine.session.events` (`engineSessionEvents` in
+  `core/blong-gogo/src/adapter/server/engine/engineSessionEvents.ts`) calls `copilotSessionEvents`
+  in `core/blong-gogo/src/agent/agentCopilot.ts`: it reuses an open session or resumes one to
+  observe it, reads `getEvents()`, and disconnects only what it opened — never sending a prompt or
+  deleting the session.
+
 ## Running it
 
 ```bash

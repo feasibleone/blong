@@ -5,8 +5,8 @@ import {dirname, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import stripJsonComments from 'strip-json-comments';
 import {GLOSSARY_FILE} from '../glossary/glossaryDoc.ts';
-import {findUp} from '../utils/findConfig.ts';
-import {runTool} from '../utils/runTool.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
+import {runTool} from '@feasibleone/blong-lib/ci/utils/runTool';
 
 interface RushProject {
     packageName?: string;

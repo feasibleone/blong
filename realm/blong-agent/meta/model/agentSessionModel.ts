@@ -63,6 +63,16 @@ export default model(
                             action: 'component/agent.session.new',
                             permission: 'agent.session.start',
                         },
+                        {
+                            label: 'Download markdown',
+                            icon: 'pi pi-download',
+                            title: 'Download transcript as Markdown',
+                            enabled: 'current',
+                            method: 'agent.session.export',
+                            permission: 'agent.session.export',
+                            params: {sessionId: '${sessionId}'},
+                            download: true,
+                        },
                     ],
                 },
                 schema: {
@@ -130,6 +140,9 @@ export default model(
                             },
                             widget: {
                                 type: 'table',
+                                // A row click becomes `current`, which is what enables the
+                                // Download markdown toolbar button (`@@D-1268`).
+                                selectionMode: 'single',
                                 // The route answers `{sessions, pagination}`, and the widget reads
                                 // its rows from this key: `browser.resultSet` names the same thing
                                 // for a page that reads the route itself, but a table widget

@@ -9,7 +9,7 @@
 import type {ICoverage} from './coverage.ts';
 import {lineCoveragePct} from './coverage.ts';
 import {readJson} from './jsonFile.ts';
-import {reportDurationMs, reportTestDurationMs, type IReport} from './reportTypes.ts';
+import {reportDurationMs, reportTestDurationMs, type IReport} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 export interface ITestTotals {
     total: number;

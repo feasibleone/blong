@@ -17,7 +17,7 @@ import {
     parsePackageSummary,
     PACKAGE_SUMMARY_FILE,
     type IPackageSummary,
-} from '../report/packagePage.ts';
+} from '@feasibleone/blong-lib/ci/report/packagePage';
 
 /** The site this repository's runs are published to. */
 export const DEFAULT_SITE = 'https://blong-ci.feasible.one';

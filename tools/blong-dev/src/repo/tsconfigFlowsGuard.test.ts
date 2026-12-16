@@ -10,7 +10,7 @@ import {dirname, join} from 'node:path';
 
 import {test} from 'tap';
 
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 import {compiledSources, sourcesOf, uncompiledFlows} from './tsconfigFlows.ts';
 
 /** The repository root, from the working directory, or `undefined` outside a checkout. */

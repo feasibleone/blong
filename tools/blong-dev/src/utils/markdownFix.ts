@@ -19,7 +19,7 @@
 
 import {lintFix, type LintFixResult} from '@feasibleone/blong-lint';
 
-import {pinnedPrettier} from './prettierBin.ts';
+import {pinnedPrettier} from '@feasibleone/blong-lib/ci/utils/prettierBin';
 
 /**
  * Repair the named files, in the order that leaves them lint-clean.

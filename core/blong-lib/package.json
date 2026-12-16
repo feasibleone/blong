@@ -5,6 +5,11 @@
     "type": "module",
     "exports": {
         ".": "./index.ts",
+        "./ci/lint": "./ci/lint.ts",
+        "./ci/report/*": "./ci/report/*.ts",
+        "./ci/test": "./ci/test.ts",
+        "./ci/utils/*": "./ci/utils/*.ts",
+        "./copilotSession": "./copilotSession.ts",
         "./layers": "./layers.ts",
         "./perf": "./perf.ts",
         "./secret": "./secret.ts",
@@ -12,9 +17,9 @@
     },
     "scripts": {
         "build": "true",
-        "ci-lint": "blong-dev lint",
-        "ci-test": "blong-dev test",
-        "test": "blong-dev test"
+        "ci-lint": "node ./bin/lint.ts",
+        "ci-test": "node ./bin/test.ts",
+        "test": "node ./bin/test.ts"
     },
     "dependencies": {
         "tinyglobby": "^0.2.17",
@@ -25,8 +30,10 @@
         "yaml": "^2.8.3"
     },
     "devDependencies": {
-        "@feasibleone/blong-dev": "workspace:*",
+        "@feasibleone/blong-lint": "workspace:*",
         "@types/node": "^24",
+        "allure": "^3.17.0",
+        "strip-json-comments": "^5.0.3",
         "tap": "^21.6.3",
         "typescript": "^6.0.3"
     }

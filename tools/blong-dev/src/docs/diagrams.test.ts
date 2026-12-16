@@ -15,7 +15,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import t from 'tap';
 
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {
     DIAGRAM_MANIFEST,
     archifyCandidates,

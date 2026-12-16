@@ -25,7 +25,7 @@ import {dirname, join} from 'node:path';
 import stripJsonComments from 'strip-json-comments';
 import {test} from 'tap';
 
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 /** The extensions that are source rather than build output. */
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|md|ya?ml|jsonc?)$/i;

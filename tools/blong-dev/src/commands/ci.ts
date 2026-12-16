@@ -41,7 +41,7 @@ import {
 } from '../ci/target.ts';
 import type {IDiagnosis, IRunComparison} from '../ci/types.ts';
 import type {IFailuresJson} from '../report/failuresBundle.ts';
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {usageHint} from '../usage.ts';
 
 /** Where a written diagnosis goes, relative to the repository root. */

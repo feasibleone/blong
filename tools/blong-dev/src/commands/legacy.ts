@@ -30,7 +30,7 @@
 import {readdir, readFile} from 'node:fs/promises';
 import {join, relative} from 'node:path';
 
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {helpText, usageHint} from '../usage.ts';
 import {UsageError} from '../utils/usageError.ts';
 import {parseArgs} from './log.ts';

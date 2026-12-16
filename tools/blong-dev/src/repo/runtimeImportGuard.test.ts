@@ -23,7 +23,7 @@ import {dirname, join, relative} from 'node:path';
 
 import {test} from 'tap';
 
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 /** The folders whose code a deployment runs. */
 const DEPLOYED = ['realm', 'suite', 'demo'];

@@ -35,11 +35,16 @@ test('every error the realm declares keeps its status code', async t => {
     t.equal(codes.agentSessionRunning, 409, 'a second prompt waits rather than racing the first');
     t.equal(codes.agentSessionNotFailed, 409, 'only a failed session has a turn to retry');
     t.equal(
+        codes.agentSessionExportUnsupported,
+        400,
+        'only a native copilot session can be exported',
+    );
+    t.equal(
         codes.agentWorkerUnnamed,
         400,
         'a worker with no account is the deployment’s gap, not the server’s fault',
     );
-    t.equal(Object.keys(declared).length, 18, 'every declared error survived the move');
+    t.equal(Object.keys(declared).length, 19, 'every declared error survived the move');
     t.end();
 });
 

@@ -10,7 +10,7 @@
 import {test} from 'tap';
 
 import type {IFailuresJson} from '../report/failuresBundle.ts';
-import type {IReport} from '../report/reportTypes.ts';
+import type {IReport} from '@feasibleone/blong-lib/ci/report/reportTypes';
 import {diagnose} from './diagnose.ts';
 import type {IArtifactEvidence} from './evidence.ts';
 import type {IOperationResult} from './operations.ts';

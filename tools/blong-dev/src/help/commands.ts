@@ -1051,6 +1051,63 @@ export const COMMANDS: readonly IHelpCommand[] = [
         ],
     },
     {
+        name: 'session',
+        summary: 'List Copilot sessions and export one as Markdown',
+        description:
+            'Reads the Copilot runtime\u2019s state directory directly — `session-state/<id>/` with ' +
+            '`events.jsonl` beside a `workspace.yaml` — and renders one session with the same ' +
+            'conversation-only Markdown the portal downloads: user and assistant text plus ' +
+            '`askHuman` questions and answers, with statistics, excluding reasoning and tool ' +
+            'traffic. The state directory is `--home`, else `COPILOT_HOME`, else `~/.copilot`. ' +
+            'Errors exit non-zero and name the missing or ambiguous session.',
+        helpOnBare: true,
+        verbs: [
+            {
+                name: 'list',
+                summary: 'List sessions newest first, with id prefix, time, model, repo and title',
+                usage: 'blong-dev session list [--home <dir>] [--json]',
+                description:
+                    'Each row prints the short id, updated time, model, repository/branch and ' +
+                    'title. `--json` prints one object per session for scripting.',
+                options: [
+                    {
+                        flag: '--home <dir>',
+                        description: 'Copilot state dir (default: COPILOT_HOME, else ~/.copilot)',
+                    },
+                    {flag: '--json', description: 'print the list as JSON'},
+                ],
+                examples: ['blong-dev session list --home /var/lib/blong/copilot-state'],
+            },
+            {
+                name: 'export',
+                summary: 'Render one session as Markdown to stdout or --out',
+                usage:
+                    'blong-dev session export [<id|prefix|dir|events.jsonl>] [--home <dir>]\n' +
+                    '                          [--out <file>] [--latest]',
+                description:
+                    'Accepts a full session id, a unique id prefix, a session directory or an ' +
+                    '`events.jsonl` path. With no id on a terminal it prints a numbered selection ' +
+                    'and reads the choice from stdin; `--latest` exports the newest session for ' +
+                    'scripts. Without `--out` the Markdown goes to stdout; with `--out` it is ' +
+                    'written to the file. An ambiguous prefix, missing session or no-id call on a ' +
+                    'non-terminal exits non-zero with a message.',
+                options: [
+                    {
+                        flag: '--home <dir>',
+                        description: 'Copilot state dir (default: COPILOT_HOME, else ~/.copilot)',
+                    },
+                    {flag: '--out <file>', description: 'write the Markdown to this file'},
+                    {flag: '--latest', description: 'export the newest session without a prompt'},
+                ],
+                examples: [
+                    'blong-dev session export 0339fd3b',
+                    'blong-dev session export --latest --out transcript.md',
+                ],
+            },
+        ],
+        note: 'The CLI reads `COPILOT_HOME/session-state` on this host; a remote session is exported through `blong-dev call agent.session.export` instead.',
+    },
+    {
         name: 'mcp',
         summary: 'Serve an agent run context as an MCP server',
         description:

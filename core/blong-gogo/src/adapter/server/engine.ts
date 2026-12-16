@@ -356,6 +356,30 @@ export default adapter<IConfig>(api => {
             }
             return {closed: true};
         },
+        /**
+         * Read a native session's event log through its runtime, without running a turn
+         * (`@@D-1264`).
+         */
+        async engineEvents(
+            this: Adapter<IConfig>,
+            params: {account: string; engineSessionId: string},
+        ) {
+            const account = accountOf(this, params.account);
+            if (!account) throw new Error(`engine account ${params.account} is not configured`);
+            if (account.kind !== 'copilot')
+                throw new Error(
+                    `engine kind ${account.kind} does not expose session events; only native copilot sessions have a JSONL log`,
+                );
+            const {copilotSessionEvents} = (await loadKind('Copilot').catch(() =>
+                unavailable(account),
+            )) as {
+                copilotSessionEvents: (
+                    a: IAgentEngineAccount,
+                    engineSessionId: string,
+                ) => Promise<unknown[]>;
+            };
+            return {events: await copilotSessionEvents(account, params.engineSessionId)};
+        },
         /** The configured accounts and their kinds, so a worker can find the runtimes it owns (`@@D-1270`). */
         async engineAccounts(this: Adapter<IConfig>) {
             const accounts = (this.config as IConfig | undefined)?.accounts ?? {};

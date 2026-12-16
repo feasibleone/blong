@@ -23,7 +23,7 @@
  * Allure — is unknown too.
  */
 
-import type {HistoryRecord} from './history.ts';
+import type {HistoryRecord} from '@feasibleone/blong-lib/ci/report/history';
 
 /** Field used to attribute a record to a package. */
 const HISTORY_TAG = 'package';

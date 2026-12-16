@@ -25,12 +25,12 @@ import {
 import {basename, dirname, join} from 'node:path';
 
 import type {IFailure} from './aggregate.ts';
-import {configuredAnalytics, rewriteAllureAnalytics} from './allureAnalytics.ts';
-import {configuredBundle, externalizeAllureMain} from './allureMain.ts';
+import {configuredAnalytics, rewriteAllureAnalytics} from '@feasibleone/blong-lib/ci/report/allureAnalytics';
+import {configuredBundle, externalizeAllureMain} from '@feasibleone/blong-lib/ci/report/allureMain';
 import type {IFailureHistory} from './provenance.ts';
-import {PUBLISH_DIR, REPORT_DIR} from './reportPaths.ts';
-import {hasRun, type IReport, type TestStatus} from './reportTypes.ts';
-import {RAW_TAP_FILE, tapExcerpt} from './tapExcerpt.ts';
+import {PUBLISH_DIR, REPORT_DIR} from '@feasibleone/blong-lib/ci/report/reportPaths';
+import {hasRun, type IReport, type TestStatus} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {RAW_TAP_FILE, tapExcerpt} from '@feasibleone/blong-lib/ci/report/tapExcerpt';
 
 /** Maximum characters of a failure message inlined into `summary.md`. */
 const MAX_SUMMARY_MESSAGE = 1200;

@@ -13,7 +13,7 @@
  * returned rather than a guess when nothing supports a cause (@@D-561).
  */
 
-import {formatDurationMs} from '../report/reportTypes.ts';
+import {formatDurationMs} from '@feasibleone/blong-lib/ci/report/reportTypes';
 import type {ICiFailure, IRunComparison, IVerdict} from './types.ts';
 
 /** Words that mean a budget ran out, in tap's own vocabulary and in the report's. */

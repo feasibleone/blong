@@ -2,18 +2,18 @@ import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync} 
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {describeAllurePublish, publishAllureReport} from '../report/allurePublish.ts';
+import {describeAllurePublish, publishAllureReport} from '@feasibleone/blong-lib/ci/report/allurePublish';
 import {
     countTests,
     statusOf,
     type IRunReport,
     type ISuiteEntry,
     type TestStatus,
-} from '../report/reportTypes.ts';
-import {clearRun, writeRun} from '../report/reportWrite.ts';
+} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {clearRun, writeRun} from '@feasibleone/blong-lib/ci/report/reportWrite';
 import {ensureBrowsers} from '../utils/browsers.ts';
-import {mockPortEnv} from '../utils/mockPort.ts';
-import {runTool, type RunOptions} from '../utils/runTool.ts';
+import {mockPortEnv} from '@feasibleone/blong-lib/ci/utils/mockPort';
+import {runTool, type RunOptions} from '@feasibleone/blong-lib/ci/utils/runTool';
 import {toolEnv} from '../utils/toolPath.ts';
 
 const blongDevBin = fileURLToPath(new URL('../../node_modules/.bin', import.meta.url));

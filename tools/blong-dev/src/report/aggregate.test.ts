@@ -16,8 +16,8 @@ import {join} from 'node:path';
 import {test} from 'tap';
 
 import {collectReports} from './aggregate.ts';
-import {REPORT_DIR} from './reportPaths.ts';
-import type {IReport} from './reportTypes.ts';
+import {REPORT_DIR} from '@feasibleone/blong-lib/ci/report/reportPaths';
+import type {IReport} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 /** A report in the current, multi-runner shape. */
 function currentReport(packageName: string, path: string): IReport {

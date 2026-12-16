@@ -17,7 +17,7 @@ import {dirname} from 'node:path';
 import {test} from 'tap';
 
 import {auditRepository} from '../commands/publish.ts';
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 test('no publishing package hides a declared entry point from its tarball', t => {
     const rush = findUp(process.cwd(), 'rush.json');

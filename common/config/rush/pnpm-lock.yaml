@@ -808,12 +808,18 @@ importers:
         specifier: ^2.8.3
         version: 2.8.3
     devDependencies:
-      '@feasibleone/blong-dev':
+      '@feasibleone/blong-lint':
         specifier: workspace:*
-        version: link:../../tools/blong-dev
+        version: link:../blong-lint
       '@types/node':
         specifier: ^24
         version: 24.12.0
+      allure:
+        specifier: ^3.17.0
+        version: 3.17.0(supports-color@10.2.2)
+      strip-json-comments:
+        specifier: ^5.0.3
+        version: 5.0.3
       tap:
         specifier: 21.8.0
         version: 21.8.0(@swc/core@1.15.21)(@types/node@24.12.0)(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(supports-color@10.2.2)(typescript@6.0.3)
@@ -1544,6 +1550,9 @@ importers:
       '@feasibleone/blong-kustomize':
         specifier: workspace:^0.1.0
         version: link:../blong-kustomize
+      '@feasibleone/blong-lib':
+        specifier: workspace:^1.0.0
+        version: link:../../core/blong-lib
       '@feasibleone/blong-login':
         specifier: workspace:^1.0.0
         version: link:../blong-login
@@ -2939,6 +2948,9 @@ importers:
 
   ../../tools/blong-dev:
     dependencies:
+      '@feasibleone/blong-lib':
+        specifier: workspace:^1.0.0
+        version: link:../../core/blong-lib
       '@feasibleone/blong-lint':
         specifier: workspace:*
         version: link:../../core/blong-lint

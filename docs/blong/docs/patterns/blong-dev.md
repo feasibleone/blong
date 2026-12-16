@@ -82,7 +82,10 @@ for a decision. A path prettier ignores (`dev/`, `plans/`) is skipped silently, 
 line proves the tool ran, not that the file changed.
 
 `test` runs tap in the current package, keeps the TAP in `.ci-report/` and prints a compact failure
-view — enough that a failing suite is readable without reaching for `--reporter`. `playwright` wraps
+view — enough that a failing suite is readable without reaching for `--reporter`. Both `lint` and
+`test` delegate to runners in `@feasibleone/blong-lib` (`core/blong-lib/ci/`), the same entry points
+`core/blong-lib` uses in its own scripts, so `blong-dev` and `blong-lib` share one implementation
+without depending on each other in a cycle. `playwright` wraps
 the browser runner and builds the Allure report; `report vitest` exists so a package that runs
 vitest (such as `blong-browser`) feeds the _same_ `.ci-report/` contract, which is what lets
 `ci-report` aggregate a monorepo whose packages do not share a runner. `report jest` does the same

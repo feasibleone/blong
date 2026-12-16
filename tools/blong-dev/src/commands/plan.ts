@@ -120,7 +120,7 @@ import {
     provenanceLine,
 } from '../plan/planTasks.ts';
 import {planTicket, ticketFailure} from '../plan/planTicket.ts';
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {usageHint} from '../usage.ts';
 import {UsageError} from '../utils/usageError.ts';
 import {executeCall} from './call.ts';

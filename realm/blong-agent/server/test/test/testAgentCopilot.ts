@@ -34,6 +34,8 @@ export default handler(context => {
         agentSessionRun,
         agentSessionGet,
         agentEventFind,
+        engineSessionEvents,
+        agentSessionExport,
     } = context.handler;
     const $meta = {} as IMeta;
 
@@ -93,6 +95,76 @@ export default handler(context => {
                     assert.ok(
                         events.events.some(event => String(event.kind) === 'step'),
                         'and the run reported what it did',
+                    );
+                    const engineSessionId = String(found.session?.engineSessionId ?? '');
+                    const exported = (await engineSessionEvents(
+                        {account, engineSessionId},
+                        $meta,
+                    )) as {events?: Array<Record<string, unknown>>};
+                    const transcript = exported.events ?? [];
+                    assert.ok(
+                        transcript.length > 0,
+                        'the runtime answers the session events for export',
+                    );
+                    assert.ok(
+                        transcript.some(event => event.type === 'assistant.message'),
+                        'the transcript carries the assistant message',
+                    );
+                    const again = (await engineSessionEvents(
+                        {account, engineSessionId},
+                        $meta,
+                    )) as {events?: Array<Record<string, unknown>>};
+                    assert.equal(
+                        again.events?.length,
+                        transcript.length,
+                        'reading the events does not append a new event to the session',
+                    );
+                    const exportedMarkdown = (await agentSessionExport(
+                        {sessionId},
+                        $meta,
+                    )) as {
+                        filename?: string;
+                        content?: string;
+                        contentType?: string;
+                        sessionId?: string;
+                    };
+                    assert.match(
+                        String(exportedMarkdown.filename ?? ''),
+                        /^copilot-session-[a-z0-9-]+\.md$/,
+                        'the export has a Markdown filename',
+                    );
+                    assert.equal(
+                        exportedMarkdown.contentType,
+                        'text/markdown; charset=utf-8',
+                        'and says what it is',
+                    );
+                    assert.equal(
+                        exportedMarkdown.sessionId,
+                        sessionId,
+                        'and names the session it exported',
+                    );
+                    assert.match(
+                        String(exportedMarkdown.content ?? ''),
+                        /## Conversation/,
+                        'the document carries the conversation section',
+                    );
+                    assert.match(
+                        String(exportedMarkdown.content ?? ''),
+                        /Reply with the single word: ready/,
+                        'and the prompt the session was given',
+                    );
+                    const after = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(after.session?.status ?? ''),
+                        String(found.session?.status ?? ''),
+                        'exporting does not mutate the session row',
+                    );
+                    assert.equal(
+                        String(after.session?.engineSessionId ?? ''),
+                        engineSessionId,
+                        'nor its runtime session id',
                     );
                 },
             ]),

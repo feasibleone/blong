@@ -57,12 +57,12 @@ packages, Playwright with Allure for the browser suites, vitest for `blong-brows
 Storybook leg beside tap in `tools/blong-log`. What they agree on is the **contract** — a
 per-package slice in `.ci-report/` — which each adapter writes:
 
-| Runner              | Adapter                                    | Who writes it          |
-| ------------------- | ------------------------------------------ | ---------------------- |
-| tap                 | `report/tapReport.ts`                      | `blong-dev test`       |
-| Playwright + Allure | `report/allurePublish.ts`                  | `blong-dev playwright` |
-| vitest              | `report/vitestReport.ts` (`report vitest`) | the package itself     |
-| jest + Storybook    | `report/vitestReport.ts` (`report jest`)   | `tools/blong-log`      |
+| Runner              | Adapter                                                          | Who writes it          |
+| ------------------- | ---------------------------------------------------------------- | ---------------------- |
+| tap                 | `core/blong-lib/ci/report/tapReport.ts`                          | `blong-dev test`       |
+| Playwright + Allure | `core/blong-lib/ci/report/allurePublish.ts`                      | `blong-dev playwright` |
+| vitest              | `tools/blong-dev/src/report/vitestReport.ts` (`report vitest`)   | the package itself     |
+| jest + Storybook    | `tools/blong-dev/src/report/vitestReport.ts` (`report jest`)     | `tools/blong-log`      |
 
 Aggregation is then a sum over slices, not a runner-specific reader, which is the property that
 keeps a new package cheap: choose a runner, wire its adapter, and the report learns nothing new. The

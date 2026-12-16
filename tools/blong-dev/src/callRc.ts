@@ -32,17 +32,17 @@
  * is only there when `BLONG_MASTER_KEY` is set, exactly as the loader renders an rc file for a
  * deployment (`@@doc:patterns/configuration#the-master-key`). The file is read with `yaml` rather
  * than through `@feasibleone/blong-config` because that package depends on this one — importing it
- * would close a build cycle (`@@D-1077`) — and `@feasibleone/blong-lib`, which owns both forms,
- * depends on this one too. So the readers live here, reproducing the library's layout (`@@D-1092`);
- * the envelope is authenticated, so a copy that drifted would throw on the fingerprint or the tag
- * rather than hand a credential over.
+ * would close a build cycle (`@@D-1077`). `@feasibleone/blong-lib` owns both forms, and the readers
+ * still live here as a local copy reproducing its layout (`@@D-1092`); the envelope is
+ * authenticated, so a copy that drifted would throw on the fingerprint or the tag rather than hand a
+ * credential over.
  */
 import {createDecipheriv, createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 import {parse as parseYaml} from 'yaml';
 
-import {findUp} from './utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 /** The file name, found upward from the working directory. */
 export const CALL_RC = '.blong_callrc';

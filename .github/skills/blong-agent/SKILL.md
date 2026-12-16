@@ -17,23 +17,28 @@ skill is the map of where each idea lives and what to check before changing it.
 
 ## Where things are
 
-| Concern                               | File                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------ |
-| The one namespace and its settings    | `orchestrator/agentDispatch.ts` (plus the port's `start()`/`stop()` and the tick interval) |
-| Claim, release                        | `orchestrator/ticket/agentTicketClaim.ts`, `agentTicketRelease.ts`                         |
-| The loop, both modes                  | `orchestrator/session/agentSessionRun.ts`                                                  |
-| Tool definitions, the tool boundary   | `orchestrator/tools.ts`, `orchestrator/session/agentToolRun.ts`                            |
-| The question and the wait             | `orchestrator/session/agentQuestionAsk.ts`                                                 |
-| Suspend, resume                       | `orchestrator/session/agentSessionSuspend.ts`, `agentSessionResume.ts`                     |
-| Answers, wake                         | `orchestrator/answer/agentAnswerReceive.ts`, `agentAnswerWake.ts`                          |
-| The wake subscription                 | `orchestrator/agentDispatch.ts` `ready()` + `adapter/notify.ts` (`notify.sub.watch`)       |
-| Recovery                              | `orchestrator/recovery/agentRecoveryScan.ts`                                               |
-| One pass                              | `orchestrator/worker/agentWorkerTick.ts`                                                   |
-| The engine instance and its accounts  | `adapter/engine.ts` (implementation in `core/blong-gogo/src/adapter/server/agent.ts`)      |
-| The ticket pool                       | `adapter/task.ts` + `adapter/task/` (`task.pool.reset` is the fixture's own verb)          |
-| The workspace root and command switch | `adapter/workspace.ts` + `core/blong-gogo/src/adapter/server/workspace*.ts`                |
-| Persistence                           | `adapter/db/` — sessions, checkpoints, answers, events                                     |
-| The gateway surface                   | `gateway/agent/*.ts` (authenticated by default; `auth: false` opts out)                    |
+| Concern                               | File                                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The one namespace and its settings    | `orchestrator/agentDispatch.ts` (plus the port's `start()`/`stop()` and the tick interval)    |
+| Claim, release                        | `orchestrator/ticket/agentTicketClaim.ts`, `agentTicketRelease.ts`                            |
+| The loop, both modes                  | `orchestrator/session/agentSessionRun.ts`                                                     |
+| Tool definitions, the tool boundary   | `orchestrator/tools.ts`, `orchestrator/session/agentToolRun.ts`                               |
+| The question and the wait             | `orchestrator/session/agentQuestionAsk.ts`                                                    |
+| Suspend, resume                       | `orchestrator/session/agentSessionSuspend.ts`, `agentSessionResume.ts`                        |
+| Answers, wake                         | `orchestrator/answer/agentAnswerReceive.ts`, `agentAnswerWake.ts`                             |
+| The wake subscription                 | `orchestrator/agentDispatch.ts` `ready()` + `adapter/notify.ts` (`notify.sub.watch`)          |
+| Recovery                              | `orchestrator/recovery/agentRecoveryScan.ts`                                                  |
+| One pass                              | `orchestrator/worker/agentWorkerTick.ts`                                                      |
+| The engine instance and its accounts  | `adapter/engine.ts` (implementation in `core/blong-gogo/src/adapter/server/agent.ts`)         |
+| The ticket pool                       | `adapter/task.ts` + `adapter/task/` (`task.pool.reset` is the fixture's own verb)             |
+| The workspace root and command switch | `adapter/workspace.ts` + `core/blong-gogo/src/adapter/server/workspace*.ts`                   |
+| Persistence                           | `adapter/db/` — sessions, checkpoints, answers, events                                        |
+| The gateway surface                   | `gateway/agent/*.ts` (authenticated by default; `auth: false` opts out)                       |
+| Session export                        | `orchestrator/session/agentSessionExport.ts`, `gateway/agent/agent.session.export.ts`         |
+| Engine event read (SDK)               | `core/blong-gogo/src/agent/agentCopilot.ts` (`copilotSessionEvents`), `engine.session.events` |
+| Renderer (shared server + CLI)        | `core/blong-lib/copilotSession.ts` (`@@D-1263`)                                               |
+| Export CLI and state directory        | `tools/blong-dev/src/commands/session.ts`, `tools/blong-dev/src/session/stateDir.ts`          |
+| Portal download button                | `meta/model/agentSessionModel.ts` (`selectionMode: 'single'`, `download: true`)               |
 
 ## Assigning a ticket to a host
 
@@ -141,3 +146,14 @@ The groups are `test.agent.ticket`, `test.agent.session`, `test.agent.workspace`
 window, which is how the refusal is tested against the real calendar arithmetic. `questionMethod`
 points at `test.agent.question.echo` there, because a question with nowhere to go parks for the
 whole timeout.
+
+Session export has two read paths (`@@D-1264`): the portal calls `agent.session.export`, which reads
+the runtime's event log through the Copilot SDK (`engine.session.events` → `copilotSessionEvents`,
+reusing an open session or resuming only to observe), while `blong-dev session list|export` runs on
+the host that holds `COPILOT_HOME/session-state/<engineSessionId>/` and reads `events.jsonl` and
+`workspace.yaml` directly. Both call `copilotSessionMarkdown` from
+`@feasibleone/blong-lib/copilotSession`. Only native `copilot` sessions have that JSONL log;
+step-engine sessions are refused with `agentSessionExportUnsupported` (400) and a missing row is
+`agentSessionNotFound` (404). The Agent sessions browse table selects a row and enables the
+`Download markdown` toolbar button (granted as `agentSessionExport` in `agentManage`,
+`agentMaintain` and `agentView`).

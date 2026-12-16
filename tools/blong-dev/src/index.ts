@@ -12,6 +12,7 @@ export {memory} from './commands/memory.ts';
 export {plan} from './commands/plan.ts';
 export {proxy} from './commands/proxy.ts';
 export {report} from './commands/report.ts';
+export {session} from './commands/session.ts';
 export {sql} from './commands/sql.ts';
 export {trace} from './commands/trace.ts';
 export * from './cspell/cspellConfig.ts';
@@ -27,12 +28,12 @@ export * from './memory/memoryTypes.ts';
 export * from './report/aggregate.ts';
 export * from './report/coverage.ts';
 export * from './report/failuresBundle.ts';
-export * from './report/history.ts';
+export * from '@feasibleone/blong-lib/ci/report/history';
 export * from './report/metrics.ts';
 export * from './report/provenance.ts';
 export {renderCiReport} from './report/renderReport.ts';
-export * from './report/reportPaths.ts';
-export * from './report/reportTypes.ts';
+export * from '@feasibleone/blong-lib/ci/report/reportPaths';
+export * from '@feasibleone/blong-lib/ci/report/reportTypes';
 export {
     clearRun,
     readReport,
@@ -41,8 +42,8 @@ export {
     writeCiReport,
     writeReport,
     writeRun,
-} from './report/reportWrite.ts';
-export {buildTapRun, parseTapJson, renderTapConsole} from './report/tapReport.ts';
+} from '@feasibleone/blong-lib/ci/report/reportWrite';
+export {buildTapRun, parseTapJson, renderTapConsole} from '@feasibleone/blong-lib/ci/report/tapReport';
 export {
     buildJestShapedRun,
     buildVitestRun,

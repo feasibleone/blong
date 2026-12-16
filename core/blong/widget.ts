@@ -620,6 +620,12 @@ export interface IToolbarButton {
      * configured once on the model. `@@D-784`
      */
     deletion?: IDeletionSpec;
+    /**
+     * Download the handler result as a file instead of only calling it. The result carries
+     * `{filename, content, contentType}`; a missing content fails visibly beside the button.
+     * `@@D-1267`
+     */
+    download?: boolean;
 }
 
 export type LayoutRow = string | (string | string[])[];

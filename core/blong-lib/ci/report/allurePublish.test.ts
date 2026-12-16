@@ -76,7 +76,7 @@ function stubAllure(): {
     return {
         calls,
         staged,
-        run: async (_command, args, cwd) => {
+        run: async (_command, args, _cwd) => {
             calls.push(args);
             const out = args[args.indexOf('-o') + 1];
             staged.push(readdirSync(args[args.length - 1]));

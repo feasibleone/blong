@@ -62,7 +62,7 @@ import {
     stagedStoryIds,
 } from '../docs/storybookSites.ts';
 import {findBlogPages, findVisualPages} from '../docs/visualPages.ts';
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {helpText, usageHint} from '../usage.ts';
 
 /** Repository-relative path of the register. */

@@ -33,7 +33,7 @@ import {
     unpublishedTargets,
     whitelistPatterns,
 } from '../publish/packedTarball.ts';
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 import {usageHint} from '../usage.ts';
 
 /** One publishing package's answer. */

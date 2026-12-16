@@ -1,12 +1,14 @@
 import {existsSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 
-import {describeAllurePublish, publishAllureReport} from '../report/allurePublish.ts';
-import {packageName} from '../report/reportPaths.ts';
-import {countTests, statusOf, type ITestEntry} from '../report/reportTypes.ts';
-import {clearRun, writeRun} from '../report/reportWrite.ts';
+import {describeAllurePublish, publishAllureReport} from '@feasibleone/blong-lib/ci/report/allurePublish';
+import {packageName} from '@feasibleone/blong-lib/ci/report/reportPaths';
+import {countTests, statusOf, type ITestEntry} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {clearRun, writeRun} from '@feasibleone/blong-lib/ci/report/reportWrite';
+import {runTool} from '@feasibleone/blong-lib/ci/utils/runTool';
 import {VITEST_JSON, buildJestShapedRun, readVitestJson} from '../report/vitestReport.ts';
 import {usageHint} from '../usage.ts';
+import {toolEnv} from '../utils/toolPath.ts';
 
 /** Default input of `report jest`: what a leg writes with `jest --json --outputFile`. */
 const JEST_JSON = join('.ci-report', 'jest.json');
@@ -110,6 +112,7 @@ export async function report(args: string[]): Promise<void> {
     // slice the report holds.
     const published = await publishAllureReport(cwd, {
         baseHistory: process.env['CI_BASE_HISTORY'],
+        run: (command, args, dir) => runTool(command, args, {cwd: dir, env: toolEnv(dir)}),
     });
     if (published.published) {
         process.stdout.write(`# allure report: ${describeAllurePublish(published)}\n`);

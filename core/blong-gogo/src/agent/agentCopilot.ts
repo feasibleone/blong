@@ -783,6 +783,45 @@ export const copilotSession = async (
     };
 };
 
+/**
+ * Read a native session's event log through the runtime, without running a turn (`@@D-1264`).
+ *
+ * A session this process already holds is asked directly; one it does not hold is resumed only to
+ * observe, its events read, and the resumed connection disconnected again — never a prompt, never a
+ * deletion. A live session is therefore a snapshot of what the runtime has written so far.
+ */
+export const copilotSessionEvents = async (
+    account: IAgentEngineAccount,
+    engineSessionId: string,
+    deps: Pick<CopilotDeps, 'sdk' | 'client'> = {},
+): Promise<unknown[]> => {
+    if (!engineSessionId)
+        throw new Error('a copilot session id is required to read its events');
+    const open = sessions.get(sessionKeyOf(account, engineSessionId));
+    if (open) {
+        try {
+            return (await open.getEvents()) as unknown[];
+        } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            throw new Error(
+                `could not read events of copilot session ${engineSessionId}: ${reason}`,
+            );
+        }
+    }
+    let session: CopilotSession | undefined;
+    try {
+        const client = deps.client ?? (await clientOf(account));
+        const config = copilotSessionConfig(account, {});
+        session = await client.resumeSession(engineSessionId, config as ResumeSessionOptions);
+        return (await session.getEvents()) as unknown[];
+    } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`could not read events of copilot session ${engineSessionId}: ${reason}`);
+    } finally {
+        if (session) await session.disconnect().catch(() => undefined);
+    }
+};
+
 /** A host this process can reach without the runtime's non-loopback rule. */
 const LOOPBACK = /^(127\.0\.0\.1|localhost|::1|\[::1\])$/;
 

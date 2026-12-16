@@ -40,15 +40,15 @@ import {
     readHistory,
     rebuildHistory,
     type HistoryRecord,
-} from '../report/history.ts';
+} from '@feasibleone/blong-lib/ci/report/history';
 import {buildMetricsSnapshot, readMetrics, rebuildMetrics} from '../report/metrics.ts';
 import {indexProvenance} from '../report/provenance.ts';
 import {renderCiReport, type IReportLinks} from '../report/renderReport.ts';
-import {REPORT_DIR, repoRoot} from '../report/reportPaths.ts';
-import {formatDurationMs} from '../report/reportTypes.ts';
-import {writeCiReport} from '../report/reportWrite.ts';
+import {REPORT_DIR, repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
+import {formatDurationMs} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {writeCiReport} from '@feasibleone/blong-lib/ci/report/reportWrite';
 import {collectSilentProjects} from '../report/silentProjects.ts';
-import {runTool, type RunOptions} from '../utils/runTool.ts';
+import {runTool, type RunOptions} from '@feasibleone/blong-lib/ci/utils/runTool';
 import {toolEnv} from '../utils/toolPath.ts';
 
 /** How many history entries the committed metrics baseline keeps. */

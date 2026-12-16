@@ -9,7 +9,7 @@ import {test} from 'tap';
 
 import type {ICoverage} from './coverage.ts';
 import {buildMetricsSnapshot, coverageMovers, type IMetrics} from './metrics.ts';
-import {reportOf} from './reportTypes.ts';
+import {reportOf} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 function coverageOf(packages: Record<string, [number, number]>): ICoverage {
     const map = new Map<string, {hit: number; found: number}>();

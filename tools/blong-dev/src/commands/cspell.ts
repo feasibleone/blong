@@ -46,7 +46,7 @@ import {
     type ISectionState,
 } from '../cspell/cspellConfig.ts';
 import {helpText, usageHint} from '../usage.ts';
-import {findUp} from '../utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 import {UsageError} from '../utils/usageError.ts';
 import {parseArgs} from './log.ts';
 

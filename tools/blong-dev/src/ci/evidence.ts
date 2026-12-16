@@ -17,10 +17,10 @@
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-import {REPORT_DIR} from '../report/reportPaths.ts';
-import type {IReport} from '../report/reportTypes.ts';
-import {readReport} from '../report/reportWrite.ts';
-import {failureMessageAbove, RAW_TAP_FILE, tapExcerpt} from '../report/tapExcerpt.ts';
+import {REPORT_DIR} from '@feasibleone/blong-lib/ci/report/reportPaths';
+import type {IReport} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {readReport} from '@feasibleone/blong-lib/ci/report/reportWrite';
+import {failureMessageAbove, RAW_TAP_FILE, tapExcerpt} from '@feasibleone/blong-lib/ci/report/tapExcerpt';
 
 /** File the Storybook leg writes its jest log to, when the package runs one. */
 export const STORYBOOK_LOG = 'storybook.log';

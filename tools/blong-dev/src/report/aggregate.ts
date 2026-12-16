@@ -14,14 +14,14 @@ import type {ICoverage} from './coverage.ts';
 import {readJson} from './jsonFile.ts';
 import {coverageMovers, type ICoverageMover, type IMetrics} from './metrics.ts';
 import type {IFailureHistory, IProvenanceIndex} from './provenance.ts';
-import {PUBLISH_DIR, REPORT_DIR} from './reportPaths.ts';
+import {PUBLISH_DIR, REPORT_DIR} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {
     isProblem,
     reportDurationMs,
     type IReport,
     type ITestEntry,
     type TestStatus,
-} from './reportTypes.ts';
+} from '@feasibleone/blong-lib/ci/report/reportTypes';
 
 export interface IRushProject {
     packageName: string;

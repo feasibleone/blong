@@ -14,8 +14,8 @@ import {dirname, join} from 'node:path';
 import {findUp} from './findConfig.ts';
 
 /** The pinned prettier's path, or `undefined` when the autoinstaller is not installed. */
-export function pinnedPrettier(): string | undefined {
-    const rush = findUp(process.cwd(), 'rush.json');
+export function pinnedPrettier(startDir: string = process.cwd()): string | undefined {
+    const rush = findUp(startDir, 'rush.json');
     if (!rush) return undefined;
     const exe = process.platform === 'win32' ? 'prettier.cmd' : 'prettier';
     const bin = join(

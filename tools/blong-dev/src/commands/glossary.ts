@@ -38,7 +38,7 @@ import {
     writeGlossary,
     type IGlossaryDoc,
 } from '../glossary/glossaryDoc.ts';
-import {repoRoot} from '../report/reportPaths.ts';
+import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {helpText, usageHint} from '../usage.ts';
 import {fixMarkdown} from '../utils/markdownFix.ts';
 import {UsageError} from '../utils/usageError.ts';

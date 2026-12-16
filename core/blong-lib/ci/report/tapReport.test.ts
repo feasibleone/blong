@@ -9,7 +9,7 @@
 
 import {test} from 'tap';
 
-import {buildTapRun, isWatchedRun, REPORT_FLAG, tapInvocation} from './tapReport.ts';
+import {buildTapRun, isWatchedRun, tapInvocation} from './tapReport.ts';
 
 test('tapInvocation asks a captured run for its report and keeps a watched one live', t => {
     const args = ['*.test.ts', '--timeout=180'];

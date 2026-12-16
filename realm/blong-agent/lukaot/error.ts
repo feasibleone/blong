@@ -48,6 +48,10 @@ export default declare({
             message: 'Session {sessionId} has not failed, so there is no turn to retry',
             statusCode: 409,
         },
+        agentSessionExportUnsupported: {
+            message: 'Session {sessionId} cannot be exported: {reason}',
+            statusCode: 400,
+        },
         agentCheckpointMissing: {
             message: 'Session {sessionId} has no checkpoint to resume from',
             statusCode: 409,

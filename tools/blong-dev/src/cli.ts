@@ -85,6 +85,9 @@ switch (command) {
     case 'docs':
         await (await import('./commands/docs.ts')).docs(args);
         break;
+    case 'session':
+        await (await import('./commands/session.ts')).session(args);
+        break;
     case 'mcp':
         await (await import('./commands/mcp.ts')).mcp(args);
         break;

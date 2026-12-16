@@ -14,7 +14,7 @@
 import {readFileSync} from 'node:fs';
 import stripJsonComments from 'strip-json-comments';
 import yaml from 'yaml';
-import {findUp} from './utils/findConfig.ts';
+import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 export {findUp};
 

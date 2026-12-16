@@ -12,7 +12,7 @@
  * nothing in the evidence supports a cause.
  */
 
-import type {ITestCounts, TestStatus} from '../report/reportTypes.ts';
+import type {ITestCounts, TestStatus} from '@feasibleone/blong-lib/ci/report/reportTypes';
 import type {IOperationResult} from './operations.ts';
 
 /** The run a diagnosis is about, and how it was chosen. */

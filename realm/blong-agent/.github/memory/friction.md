@@ -48,7 +48,7 @@ open (26)
 - `F-962` · realm/blong-agent — A stuck ask_user and two overlapping runs made every prompt abort
 - `F-963` · realm/blong-agent — A run that waits for its own row left the host busy for a minute
 
-resolved (18)
+resolved (20)
 
 - `F-651` · realm/blong-agent — A base adapter that skips super.connect leaves start pending
 - `F-653` · realm/blong-agent — An upgrade built a gateway, and the gateway dialled every model
@@ -78,6 +78,9 @@ resolved (18)
   lookup
 - `F-937` · realm/blong-agent — a test that needs a session must claim the ticket it seeded
 - `F-938` · realm/blong-agent — the SDK's sixty-second wait default killed healthy plan runs
+- `F-976` · realm/blong-agent — Playwright export spec had to seal its own MLE response
+- `F-977` · realm/blong-agent — Agent realm integration verify needs the dev intent to reach its
+  database
 
 <!-- /memory:index -->
 
@@ -830,3 +833,25 @@ Fixed in core/blong-gogo/src/agent/agentCopilot.ts: sendAndWait is given SESSION
 day) so the SDK's default cannot end a working run, and the account timeoutMs stays the idle window
 the watchdog enforces. Pinned by a test that asserts the argument, and the realm's release on
 failure now hands the ticket to review with an error tag instead of closing it (D-1144).
+
+### F-976 — Playwright export spec had to seal its own MLE response
+
+> _2026-12-16 · realm/blong-agent · resolved_
+
+The browser transport runs codec.mle in the playwright intent, so a page.route plain JSON result
+fails decryption. The spec reads the client key from localStorage mle-jose, signs the fixture with
+devSignKey/devEncryptKey through createMleCrypto and returns the encrypted result; the click,
+download and filename path are still the real ones.
+
+Sealed fixture response written with createMleCrypto in the Playwright spec; spec passes
+
+### F-977 — Agent realm integration verify needs the dev intent to reach its database
+
+> _2026-12-16 · realm/blong-agent · resolved_
+
+Running blong ./index.ts integration alone selects the blong-server default database
+blong-agent-default and gateway defaults that do not exist on the dev host. The groups run under
+blong ./index.ts microservice integration dev, matching index.test.ts, and land in the
+blong-agent-copilot database.
+
+Recorded in plan decisions/frictions; integration run uses microservice integration dev

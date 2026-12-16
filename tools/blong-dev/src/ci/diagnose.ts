@@ -13,8 +13,8 @@
  */
 
 import type {IFailuresJson, IFailuresJsonFailure} from '../report/failuresBundle.ts';
-import {isProblem, type ITestCounts} from '../report/reportTypes.ts';
-import {hasFailureMessage} from '../report/tapExcerpt.ts';
+import {isProblem, type ITestCounts} from '@feasibleone/blong-lib/ci/report/reportTypes';
+import {hasFailureMessage} from '@feasibleone/blong-lib/ci/report/tapExcerpt';
 import {legGapVerdict, verdictFor} from './classify.ts';
 import type {IArtifactEvidence} from './evidence.ts';
 import {RUNNER_STDERR_FILE} from './evidence.ts';

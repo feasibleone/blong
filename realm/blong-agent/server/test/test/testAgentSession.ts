@@ -42,6 +42,9 @@ export default handler(context => {
         agentSessionLink,
         agentSessionPrompt,
         agentSessionRun,
+        agentSessionAdd,
+        agentSessionEdit,
+        agentSessionExport,
         agentSessionSuspend,
         agentAnswerReceive,
         agentAnswerAdd,
@@ -62,6 +65,16 @@ export default handler(context => {
             const first = Array.isArray(error) ? error[0] : error;
             const failure = first as {code?: string; message?: string; type?: string};
             return String(failure?.type ?? failure?.code ?? failure?.message ?? error);
+        }
+    };
+    const refusedMessage = async (run: unknown): Promise<string> => {
+        try {
+            await run;
+            return '';
+        } catch (error) {
+            const first = Array.isArray(error) ? error[0] : error;
+            const failure = first as {message?: string; print?: string};
+            return String(failure?.message ?? failure?.print ?? error);
         }
     };
     const kinds = async (sessionId: string): Promise<string[]> => {
@@ -628,6 +641,86 @@ export default handler(context => {
                             'A follow-up turn',
                         ),
                         'the follow-up is part of the transcript',
+                    );
+                },
+
+                async function anExportRefusesMissingAndUnsupportedSessions(assert: IAssert) {
+                    const missing = await refusedMessage(
+                        agentSessionExport({sessionId: randomUUID()}, $meta),
+                    );
+                    assert.match(missing, /does not exist/, 'a missing session is a 404');
+
+                    const stepId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: stepId,
+                            ticketTitle: 'Step session',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'local',
+                            engineMode: 'step',
+                            modelName: 'sim',
+                            workerId: thisHost(),
+                        },
+                        $meta,
+                    );
+                    const stepFailure = await refusedMessage(
+                        agentSessionExport({sessionId: stepId}, $meta),
+                    );
+                    assert.match(
+                        stepFailure,
+                        /cannot be exported.*step/i,
+                        'a step session has no Copilot JSONL log',
+                    );
+
+                    const noId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: noId,
+                            ticketTitle: 'Native without an engine id',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'laptop',
+                            engineMode: 'native',
+                            modelName: 'deepseek-flash',
+                            workerId: thisHost(),
+                        },
+                        $meta,
+                    );
+                    const noIdFailure = await refusedMessage(
+                        agentSessionExport({sessionId: noId}, $meta),
+                    );
+                    assert.match(
+                        noIdFailure,
+                        /no engine session id/,
+                        'a native session that never ran has no engine session id',
+                    );
+
+                    const simNative = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: simNative,
+                            ticketTitle: 'Simulated native',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'parking',
+                            engineMode: 'native',
+                            modelName: 'sim',
+                            workerId: thisHost(),
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {sessionId: simNative, patch: {engineSessionId: 'sim-parking|remote'}},
+                        $meta,
+                    );
+                    const simFailure = await refusedMessage(
+                        agentSessionExport({sessionId: simNative}, $meta),
+                    );
+                    assert.match(
+                        simFailure,
+                        /not a copilot runtime/,
+                        'only a copilot account has a runtime session log to read',
                     );
                 },
 
