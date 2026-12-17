@@ -61,6 +61,23 @@ Narrowing it further is a separate decision rather than a bug fix. The deploy tr
 and more precise — at the price of an image that no longer matches the repository it was built from,
 which is a trade the next person to debug a container deserves to know about before making.
 
+## The release promotes a scanned digest
+
+The framework image is built on the release-please pull request from the bumped tree, so its
+`package.json` files already carry the release versions. The build pushes a staging tag keyed by
+the checkout tree (`:tree-<tree>`), scans that exact digest, and records the tree, digest, version
+and scan verdict in an `image-release` metadata artifact. The run summary always names the critical
+vulnerabilities, or says explicitly that the scan found none.
+
+On merge, Release compares the released tag commit's tree, the metadata version and the passing scan
+verdict; when they agree it retags the same digest to `v<version>` with
+`docker buildx imagetools create` and adds version, revision and created annotations. The config
+labels on the staging build already name the release version, so the promoted image is traceable to
+the manifest it was built from. If the artifact, image or verdict is missing, stale or mismatched,
+Release rebuilds, scans and pushes through the original path, and only a passing scan reaches the
+release tag. A push that merges a release-please PR whose scan failed is stopped before tags and
+releases are created.
+
 ## What this means in practice
 
 The two halves have different lifetimes, and that is the whole consequence. A handler change travels

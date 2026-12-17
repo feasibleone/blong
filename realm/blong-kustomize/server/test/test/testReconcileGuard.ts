@@ -4,10 +4,11 @@ import {join} from 'node:path';
 
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
 
-import {collectManifests, sweptResourceTypes} from '../../../apply.ts';
+import {collectManifests, diffResources, sweptResourceTypes} from '../../../apply.ts';
 import {resolveHelp} from '../../../bin/help.ts';
 import {detectSuite, init} from '../../../bin/provision.ts';
-import type {KustomizeTree} from '../../../generator.ts';
+import type {IDeploymentPlan} from '../../../plan.ts';
+import {type KustomizeTree, buildKustomizeTree} from '../../../generator.ts';
 import {OPERATOR_GRANT_PROBES, OPERATOR_NAMESPACED_RULES} from '../../../operator.ts';
 import {crListingScope, draftHold} from '../../../orchestrator/controller/kustomizeReconcileRun.ts';
 
@@ -22,7 +23,11 @@ const object = (kind: string, name: string, namespace?: string): Record<string, 
  * server/test/test/testReconcileGuard.ts — what a reconcile pass refuses; a registry pass with no
  * suite entry would deploy the realm's own bare ports (@@F-406).
  */
-export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
+export default handler(
+    ({
+        lib: {group, suitePlan, pinnedSuite, artifactVolume},
+        handler: {kustomizeReconcileRun},
+    }) => ({
     testReconcileGuard: ({name = 'reconcile guard'}: {name?: string} = {}) =>
         group(name)([
             async function theCheckAsksAboutEveryVerbTheGrantCarries(assert: IAssert) {
@@ -498,6 +503,111 @@ export default handler(({lib: {group}, handler: {kustomizeReconcileRun}}) => ({
                     rmSync(dir, {recursive: true, force: true});
                 }
             },
+            async function aFrameworkOnlyReleaseUpdatesTheDeploymentAndFillJob(assert: IAssert) {
+                // A framework-only batch keeps the operator's artifact version unchanged while the
+                // digest and framework image move. The registry pass must see those as an update:
+                // comparing versions alone would leave the operator on the old framework (@@D-1287).
+                const plan = (digest: string, framework: string) =>
+                    suitePlan({
+                        suite: {
+                            ...pinnedSuite,
+                            version: '0.14.7',
+                            frameworkImage: 'ghcr.io/feasibleone/blong-gogo',
+                            minFrameworkVersion: framework,
+                        },
+                        deployments: [
+                            {
+                                name: 'shop',
+                                realms: ['core'],
+                                layers: ['core.orchestrator'],
+                                namespaces: ['core'],
+                                replicas: 1,
+                            },
+                        ],
+                        suiteVolume: {
+                            ...artifactVolume,
+                            artifact: {
+                                source: 'url',
+                                url: 'https://example.test/blong-kustomize.zip',
+                                digest,
+                            },
+                        },
+                    }) as IDeploymentPlan;
+                const before = buildKustomizeTree(plan('a'.repeat(64), 'v1.67.0'));
+                const after = buildKustomizeTree(plan('b'.repeat(64), 'v1.68.0'));
+                const beforeManaged = collectManifests(before).managed;
+                const afterManaged = collectManifests(after).managed;
+                const liveOf = (kind: string) =>
+                    beforeManaged.filter(entry => entry.kind === kind).map(entry => entry.object);
+                const desiredOf = (kind: string) =>
+                    afterManaged.filter(entry => entry.kind === kind);
+
+                const deployments = diffResources(desiredOf('Deployment'), liveOf('Deployment'));
+                assert.equal(
+                    deployments.create.length + deployments.obsolete.length,
+                    0,
+                    'the Deployment keeps its name under one version',
+                );
+                assert.ok(
+                    deployments.update.length > 0,
+                    'the changed framework image updates the Deployment',
+                );
+                const shop = deployments.update.find(
+                    entry => entry.object.metadata?.name === 'shop',
+                );
+                const image = (
+                    shop?.object.spec as
+                        | {template?: {spec?: {containers?: Array<{image?: string}>}}}
+                        | undefined
+                )?.template?.spec?.containers?.[0]?.image;
+                assert.equal(
+                    image,
+                    'ghcr.io/feasibleone/blong-gogo:v1.68.0',
+                    'and the new framework image is what it runs',
+                );
+
+                const jobs = diffResources(desiredOf('Job'), liveOf('Job'));
+                assert.ok(
+                    jobs.create.some(entry =>
+                        String(entry.object.metadata?.name).includes('bbbbbbbb'),
+                    ),
+                    'a changed digest fills a new volume identity',
+                );
+                assert.ok(
+                    jobs.obsolete.some(object =>
+                        String(object.metadata?.name).includes('aaaaaaaa'),
+                    ),
+                    'and the old fill Job is retired',
+                );
+
+                const identical = diffResources(
+                    collectManifests(before).managed.filter(entry => entry.kind === 'Deployment'),
+                    liveOf('Deployment'),
+                );
+                assert.deepEqual(
+                    {
+                        create: identical.create.length,
+                        update: identical.update.length,
+                        obsolete: identical.obsolete.length,
+                    },
+                    {create: 0, update: 0, obsolete: 0},
+                    'nothing differing produces no update',
+                );
+                const identicalJobs = diffResources(
+                    collectManifests(before).managed.filter(entry => entry.kind === 'Job'),
+                    liveOf('Job'),
+                );
+                assert.deepEqual(
+                    {
+                        create: identicalJobs.create.length,
+                        update: identicalJobs.update.length,
+                        obsolete: identicalJobs.obsolete.length,
+                    },
+                    {create: 0, update: 0, obsolete: 0},
+                    'and the fill Job is left alone when nothing moved',
+                );
+            },
+
             async function theSweepLeavesEveryIdentityObjectToTheDraft(assert: IAssert) {
                 // A kind a tree stops naming has to be looked for, or the object it left behind is
                 // orphaned by the pass that was supposed to remove it @@T-282. The three identity

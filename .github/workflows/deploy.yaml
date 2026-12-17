@@ -124,7 +124,11 @@ jobs:
                             | {alias: .key, packagePath: .value.packagePath,
                                scenario: .value.scenario, artifact: .value.artifact,
                                namespace: .value.namespace, suite: .value.suite} ]' "$map")
-                      if printf '%s' "$components" | jq -e 'index("blong-kustomize") != null' > /dev/null; then
+                      if jq -e --argjson components "$components" '
+                          .operator as $operator
+                          | ([$operator.release] + ($operator.follows // [])) as $mine
+                          | any($mine[]; . as $name | $components | index($name) != null)' \
+                          "$map" > /dev/null; then
                           echo "operator=$tag" >> "$GITHUB_OUTPUT"
                       else
                           echo "operator=" >> "$GITHUB_OUTPUT"
@@ -211,12 +215,15 @@ jobs:
 
     artifact:
         name: Deploy ${{ matrix.alias }}
-        needs: resolve
+        needs: [resolve, operator-artifact]
         # A run whose batch names no deployment carries the placeholder entry, and `count` skips the
-        # legs — the green-on-every-push behaviour of a release nobody deploys (@@D-832).
-        if: needs.resolve.outputs.count != '0'
+        # legs — the green-on-every-push behaviour of a release nobody deploys (@@D-832). A planned
+        # operator upgrade must finish first; a skipped operator job is a batch that did not move
+        # the framework or the operator, so tenants proceed.
+        if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.count != '0' && (needs.operator-artifact.result == 'success' || needs.operator-artifact.result == 'skipped') }}
         runs-on: ubuntu-latest
         permissions:
+            actions: read
             contents: write
         strategy:
             fail-fast: false
@@ -287,10 +294,52 @@ jobs:
                       --target-folder "$RUNNER_TEMP/deploy" \
                       --overwrite
 
+            # The Release run built the tag tree's dist trees and uploaded them as `build`; when its
+            # metadata names this checkout's tree, unpack them and skip the scenario build. Any gap
+            # in the evidence falls back to the filtered build below (@@D-1285).
+            - name: Restore the release build artifact
+              id: release-build
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_RUN_ID: ${{ github.event.workflow_run.id }}
+              run: |
+                  set -euo pipefail
+                  echo "reuse=false" >> "$GITHUB_OUTPUT"
+                  if [ -z "$RELEASE_RUN_ID" ]; then
+                      echo "::notice::manual deploy: no Release run artifact to reuse, building the scenario"
+                      exit 0
+                  fi
+                  tree=$(git rev-parse HEAD^{tree})
+                  rm -rf "$RUNNER_TEMP/release-meta" "$RUNNER_TEMP/release-build"
+                  if ! gh run download "$RELEASE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n ci-meta -D "$RUNNER_TEMP/release-meta" >/dev/null 2>&1; then
+                      echo "::notice::the Release run has no ci-meta artifact; building the scenario"
+                      exit 0
+                  fi
+                  meta_tree=$(sed -n 's/^tree=//p' "$RUNNER_TEMP/release-meta/ci-meta" | head -1)
+                  if [ "$meta_tree" != "$tree" ]; then
+                      echo "::notice::the Release build tree $meta_tree does not match $tree; building the scenario"
+                      exit 0
+                  fi
+                  if ! gh run download "$RELEASE_RUN_ID" --repo "$GITHUB_REPOSITORY" -n build -D "$RUNNER_TEMP/release-build" >/dev/null 2>&1; then
+                      echo "::notice::the Release run has no build artifact; building the scenario"
+                      exit 0
+                  fi
+                  archive="$RUNNER_TEMP/release-build/build.tar.zst"
+                  if [ ! -s "$archive" ] || \
+                     ! zstd -dc "$archive" | tar -tf - > "$RUNNER_TEMP/release-files.txt" || \
+                     [ ! -s "$RUNNER_TEMP/release-files.txt" ]; then
+                      echo "::notice::the Release build artifact carries no files; building the scenario"
+                      exit 0
+                  fi
+                  zstd -dc "$archive" | tar -xf - -C .
+                  echo "reuse=true" >> "$GITHUB_OUTPUT"
+                  echo "::notice::unpacked the Release build artifact for $tree; skipped the scenario build"
+
             # `--to <package>` follows the realm's devDependencies, so it built 27 projects for an
             # artifact of 12 — the tap, storybook and browser tooling among them (@@D-830). The
             # scenario's list is the set whose output the artifact can use: build that.
             - name: Build what the artifact carries
+              if: steps.release-build.outputs.reuse != 'true'
               env:
                   # No deployed process reads the framework's declaration bundle (@@D-831).
                   BLONG_SKIP_DTS: 1
@@ -771,3 +820,57 @@ jobs:
                       exit 1
                   fi
                   echo "::notice::the operator runs $VERSION"
+
+            # The operator runs its own pass in the request, but the pods carrying the new framework
+            # are replaced asynchronously. Tenants wait for the process to answer with the release's
+            # framework and artifact versions so their convergence pass meets an upgraded operator
+            # (@@D-1287). An older operator answers Missing/404 while it is replaced, so the poll
+            # tolerates that until the deadline.
+            - name: Wait for the operator to report the release
+              env:
+                  DEPLOY_ENDPOINT: ${{ secrets.DEPLOY_ENDPOINT }}
+                  DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+                  VERSION: ${{ steps.record.outputs.version }}
+                  FRAMEWORK_VERSION: ${{ needs.resolve.outputs.framework_version }}
+                  DEPLOY_TIMEOUT: ${{ vars.DEPLOY_TIMEOUT || '900' }}
+              run: |
+                  set -uo pipefail
+                  if [ -z "$DEPLOY_ENDPOINT" ] || [ -z "$DEPLOY_TOKEN" ]; then
+                      echo "::error::DEPLOY_ENDPOINT and DEPLOY_TOKEN are required repository secrets"
+                      exit 1
+                  fi
+                  status_endpoint="${DEPLOY_ENDPOINT%/approve}/status"
+                  expected_framework="${FRAMEWORK_VERSION#v}"
+                  deadline=$((SECONDS + DEPLOY_TIMEOUT))
+                  last="no answer"
+                  while :; do
+                      body=$(jq -n \
+                          --arg id "operator-status-${GITHUB_RUN_ID}" \
+                          --arg token "$DEPLOY_TOKEN" \
+                          '{jsonrpc: "2.0",
+                            id: $id,
+                            method: "kustomize.release.status",
+                            params: {token: $token, suite: "blong-operator"}}')
+                      http=$(curl -sS -o "$RUNNER_TEMP/operator-status.json" -w '%{http_code}' \
+                          -X POST "$status_endpoint" \
+                          -H 'content-type: application/json' \
+                          -d "$body") || http=000
+                      if [ "$http" = "200" ] && jq -e '.result' "$RUNNER_TEMP/operator-status.json" >/dev/null 2>&1; then
+                          artifact=$(jq -r '.result.artifactVersion // .result.observedVersion // .result.version // ""' "$RUNNER_TEMP/operator-status.json")
+                          framework=$(jq -r '.result.frameworkVersion // ""' "$RUNNER_TEMP/operator-status.json")
+                          phase=$(jq -r '.result.phase // ""' "$RUNNER_TEMP/operator-status.json")
+                          last="phase=$phase artifact=${artifact:-none} framework=${framework:-none} (HTTP $http)"
+                          if [ "$phase" = "Ready" ] && [ "$artifact" = "$VERSION" ] && [ "${framework#v}" = "$expected_framework" ]; then
+                              echo "::notice::the operator reports artifact $artifact and framework $framework"
+                              exit 0
+                          fi
+                      else
+                          last="HTTP $http $(jq -r '.error.message // .result.message // .result.phase // ""' "$RUNNER_TEMP/operator-status.json" 2>/dev/null || true)"
+                      fi
+                      echo "waiting for the operator: $last"
+                      if [ "$SECONDS" -ge "$deadline" ]; then
+                          echo "::error::the operator did not report artifact $VERSION and framework $FRAMEWORK_VERSION within ${DEPLOY_TIMEOUT}s (last: $last)"
+                          exit 1
+                      fi
+                      sleep 10
+                  done

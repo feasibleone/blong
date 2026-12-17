@@ -81,6 +81,9 @@
         "package": "@feasibleone/blong-kustomize",
         "packagePath": "realm/blong-kustomize",
         "scenario": "operator",
-        "artifact": "blong-kustomize.zip"
+        "artifact": "blong-kustomize.zip",
+        "follows": [
+            "blong-gogo"
+        ]
     }
 }

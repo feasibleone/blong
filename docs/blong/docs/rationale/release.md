@@ -48,6 +48,54 @@ attestation and public access, which is why the release job asks for an OIDC tok
 scanned and fails the build on a critical vulnerability before it is pushed; and only then does the
 pipeline dispatch to the repository that deploys it.
 
+**The pull request produces the evidence; the release consumes it.** Every release-please pull
+request runs a metadata-only diff guard before anything else. When its changes are only package
+versions, changelogs, the manifest and merged metrics bookkeeping, the full test, lint, audit,
+deprecation and Chromatic suite is skipped, and a release gate builds only the packages declaring
+`ci-publish` or `ci-chromatic` plus the framework image from the bumped tree. Any other change on a
+release-please branch classifies as source and runs the full Build.
+
+The framework image is built and scanned on pull requests — always on release-please PRs and on
+source PRs that touch the Dockerfile, Rush configuration, `blong-gogo` or a package in its deploy
+closure. The scan uses structured JSON output and always appends its result to the run summary: the
+critical rows when a critical vulnerability is found, or an explicit clean line when none is. A
+critical finding fails the Build before any release tag exists.
+
+The Release workflow anchors its work to the released tag commit, not to `main` HEAD, and looks up
+the merged release-please PR's Build run for that tree. When the tree, version and `scan=pass`
+verdict agree, it downloads the Build `build` artifact instead of running `rush rebuild` and
+promotes the scanned image digest to `ghcr.io/feasibleone/blong-gogo:v<version>` with
+`docker buildx imagetools create`, adding version, revision and created annotations. A push that
+merges a release-please PR whose image scan failed stops before release-please creates tags or
+releases. When the evidence is missing, mismatched, expired or failed, Release falls back to the
+previous build-and-scan path and pushes only a passing image; the repair path remains the last
+resort.
+
+**The operator follows the framework.** A batch that changes `blong-gogo` upgrades the operator as
+well as the tenants: the operator entry in `.github/deployments.json` follows `blong-gogo`, the
+operator artifact is rebuilt from the batch tag, and the self-update carries the new framework image
+and version even when the operator's own package version did not move. The operator reports its
+own artifact and framework versions on the token-gated release status route; tenant deployments wait
+for that answer before they converge, so a tenant is never reconciled by an operator running an
+older framework.
+
+## Version-bearing outputs
+
+Every output that carries package versions is checked against the same released tag manifest:
+
+- **`package.json` inside the framework image:** the image is built from the release-please PR tree,
+  so every version matches `.release-please-manifest.json` at the released tag.
+- **npm tarballs:** `publish-package` publishes from the release Build's `build` artifact unpacked
+  at the tag commit, so each tarball's version equals the manifest entry for its package.
+- **The `build` artifact's dist trees:** uploaded once by the Build run and reused by Release and
+  Deploy only after its recorded tree equals the tag commit tree.
+- **Deploy scenario zips:** built from the tag checkout plus the reused dist trees, so the artifact
+  carries the released versions.
+- **OCI labels and annotations:** the staging build carries the release version label from the
+  release PR manifest; promotion adds version, revision and created annotations to the manifest.
+- **The post-release metrics commit:** bookkeeping on top of the released tree; it never changes a
+  version and reuse compares against the tag commit, not HEAD.
+
 ## Trade-offs
 
 - **No prerelease channel.** Every published version is a stable one; there is no `-next` or `-rc`

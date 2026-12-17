@@ -1,7 +1,13 @@
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import {
     OPERATOR_GROUP,
+    OPERATOR_NAME,
     OPERATOR_NAMESPACE,
     OPERATOR_PLURAL,
     OPERATOR_VERSION,
@@ -46,6 +52,10 @@ export interface IReleaseStatusReport {
     message?: string;
     lastResult?: Record<string, unknown>;
     deployments?: unknown[];
+    /** The running operator's own artifact version, when the operator answered itself. */
+    artifactVersion?: string;
+    /** The framework version the running operator was loaded from. */
+    frameworkVersion?: string;
 }
 
 type ClusterFind = (
@@ -60,6 +70,66 @@ export interface IReleaseStatusErrors {
     malformed: (reason: string) => Error;
 }
 
+interface IPackageManifest {
+    name?: string;
+    version?: string;
+}
+
+const readManifest = (path: string): IPackageManifest | undefined => {
+    try {
+        return JSON.parse(readFileSync(path, 'utf8')) as IPackageManifest;
+    } catch {
+        return undefined;
+    }
+};
+
+const manifestNamed = (start: string, name: string): IPackageManifest | undefined => {
+    let directory = start;
+    for (let depth = 0; depth < 6; depth++) {
+        const manifest = readManifest(join(directory, 'package.json'));
+        if (manifest?.name === name) return manifest;
+        const parent = dirname(directory);
+        if (parent === directory) break;
+        directory = parent;
+    }
+    return undefined;
+};
+
+/**
+ * The versions the running operator can report about itself.
+ *
+ * It has no `BlongDeployment`, so the release route's tenant answer is `Missing` for
+ * `blong-operator`; the process's own manifests are what a framework batch polls until the new
+ * operator answers (@@D-1287).
+ */
+export const runningOperatorVersions = (): {
+    artifactVersion?: string;
+    frameworkVersion?: string;
+} => {
+    const own = readManifest(fileURLToPath(new URL('../../package.json', import.meta.url)));
+    let framework: IPackageManifest | undefined;
+    try {
+        const require = createRequire(import.meta.url);
+        const entry = require.resolve('@feasibleone/blong-gogo/cli.ts');
+        framework = manifestNamed(dirname(entry), '@feasibleone/blong-gogo');
+    } catch {
+        framework = undefined;
+    }
+    if (!framework) {
+        const starts = [process.argv[1], process.cwd()].filter(
+            (value): value is string => typeof value === 'string' && value !== '',
+        );
+        for (const start of starts) {
+            framework = manifestNamed(dirname(start), '@feasibleone/blong-gogo');
+            if (framework) break;
+        }
+    }
+    return {
+        ...(own?.version ? {artifactVersion: own.version} : {}),
+        ...(framework?.version ? {frameworkVersion: framework.version} : {}),
+    };
+};
+
 /**
  * The status read, as a decision: token, then shape, then the cluster.
  *
@@ -73,6 +143,7 @@ export const readReleaseStatus = async (
     defaultNamespace: string | undefined,
     $meta: IMeta,
     errors: IReleaseStatusErrors,
+    self?: {artifactVersion?: string; frameworkVersion?: string},
 ): Promise<IReleaseStatusReport> => {
     if (!expectedToken) throw errors.tokenMissing();
     if (!params?.token || !tokensMatch(params.token, expectedToken)) {
@@ -80,6 +151,24 @@ export const readReleaseStatus = async (
     }
     if (!params.suite) throw errors.malformed('suite is required');
     const namespace = params.namespace ?? defaultNamespace ?? OPERATOR_NAMESPACE;
+    if (params.suite === OPERATOR_NAME) {
+        const versions = self ?? runningOperatorVersions();
+        return {
+            found: true,
+            suite: params.suite,
+            namespace,
+            phase: 'Ready',
+            ...(versions.artifactVersion
+                ? {
+                      version: versions.artifactVersion,
+                      observedVersion: versions.artifactVersion,
+                      artifactVersion: versions.artifactVersion,
+                  }
+                : {}),
+            ...(versions.frameworkVersion ? {frameworkVersion: versions.frameworkVersion} : {}),
+            message: 'the running operator answered',
+        };
+    }
     const missing: IReleaseStatusReport = {
         found: false,
         suite: params.suite,

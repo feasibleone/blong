@@ -12,8 +12,107 @@ on:
       - .github/metrics.json
       - .github/history.jsonl
 
+# The same list as `rush.yaml`, because a cache is identified by its key *and* its
+# version, and the version is a hash of this list.  The release gate restores it
+# without writing, so a miss cannot replace the archive a later job expects.
+env:
+  CACHE_PATHS: |
+    common/temp/deps.tar.zst
+    app/*/.rush
+    core/*/.rush
+    realm/*/.rush
+    suite/*/.rush
+    demo/*/.rush
+    test/*/.rush
+    tools/*/.rush
+    ext/*/.rush
+    library/*/.rush
+    docs/*/.rush
+
 jobs:
+  classify:
+    name: Classify pull request
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      kind: ${{ steps.classify.outputs.kind }}
+      reasons: ${{ steps.classify.outputs.reasons }}
+      tree: ${{ steps.classify.outputs.tree }}
+      version: ${{ steps.classify.outputs.version }}
+      image: ${{ steps.image-needed.outputs.image }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Run the release-please diff guard
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          result=$(node tools/blong-dev/src/ci/releasePr.ts \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --json)
+          kind=$(jq -r '.kind' <<<"$result")
+          reasons=$(jq -r '.reasons[]' <<<"$result")
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          {
+            echo 'reasons<<EOF'
+            printf '%s\n' "$reasons"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+          echo "version=v$(jq -r '.version' core/blong-gogo/package.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Release-please diff guard'
+            echo
+            echo "- **Kind:** \`$kind\`"
+            while IFS= read -r reason; do
+              [ -n "$reason" ] || continue
+              echo "- $reason"
+            done <<<"$reasons"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the image paths filter
+        id: image-filter
+        run: |
+          set -euo pipefail
+          {
+            echo 'filters<<EOF'
+            node tools/blong-dev/src/ci/releaseTargets.ts image-filter
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Filter framework image paths
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: ${{ steps.image-filter.outputs.filters }}
+      - name: Decide whether the framework image is affected
+        id: image-needed
+        env:
+          KIND: ${{ steps.classify.outputs.kind }}
+          FILTER: ${{ steps.filter.outputs.image }}
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = "release" ] || [ "$FILTER" = "true" ]; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=false" >> "$GITHUB_OUTPUT"
+            {
+              echo '## Framework image'
+              echo
+              echo 'Skipped: no framework image-affecting files changed (source PR, image paths filter false).'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
+    needs: classify
+    if: needs.classify.outputs.kind == 'source'
     permissions:
       # contents:write pushes the stacked metrics branch; pull-requests:write opens
       # the pull request that carries it onto the branch under test.
@@ -27,3 +126,110 @@ jobs:
     secrets:
       REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
       CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+
+  release-gate:
+    name: Release-please gate
+    needs: classify
+    if: needs.classify.outputs.kind == 'release'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Record why this pull request is metadata-only
+        env:
+          REASONS: ${{ needs.classify.outputs.reasons }}
+        run: |
+          {
+            echo '## Release-please fast path'
+            echo
+            printf '%s\n' "$REASONS"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore the pnpm store
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('common/config/rush/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-
+      - name: Unpack the pnpm store
+        run: |
+          if [ -f common/temp/deps.tar.zst ]; then
+            zstd -dc common/temp/deps.tar.zst | tar -xf - -C .
+          else
+            echo 'No deps.tar.zst in the restored archive; the install builds the store.'
+          fi
+      - name: Rush Install
+        run: node common/scripts/install-run-rush.js install
+      - name: Build the publish and Chromatic targets
+        run: |
+          set -euo pipefail
+          mapfile -t targets < <(node tools/blong-dev/src/ci/releaseTargets.ts targets)
+          args=()
+          for target in "${targets[@]}"; do
+            args+=("--to" "$target")
+          done
+          echo "building ${#targets[@]} target(s): ${targets[*]}"
+          node common/scripts/install-run-rush.js rebuild --verbose "${args[@]}"
+      - name: Pack the build output
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          TREES=()
+          for CATEGORY in app core realm suite demo test tools ext library; do
+            [ -d "$CATEGORY" ] || continue
+            for TREE in "$CATEGORY"/*/dist; do
+              [ -d "$TREE" ] && TREES+=("$TREE")
+            done
+          done
+          if [ "${#TREES[@]}" -eq 0 ]; then
+            echo 'No project dist in this repository; packing an empty archive.'
+            tar -cf - --files-from /dev/null | zstd -3 -T0 -q -f -o common/temp/build.tar.zst
+          else
+            printf '%s\n' "${TREES[@]}"
+            tar -cf - "${TREES[@]}" | zstd -3 -T0 -q -f -o common/temp/build.tar.zst
+          fi
+          ls -l common/temp/build.tar.zst
+      - name: Write CI metadata
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse HEAD^{tree})
+          targets=$(node tools/blong-dev/src/ci/releaseTargets.ts targets | paste -sd, -)
+          printf 'tree=%s\ntargets=%s\n' "$tree" "$targets" > common/temp/ci-meta
+          cat common/temp/ci-meta
+      - name: Upload the build output
+        uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: common/temp/build.tar.zst
+      - name: Upload CI metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-meta
+          path: common/temp/ci-meta
+
+  image:
+    name: Build and scan the framework image
+    needs: classify
+    if: needs.classify.outputs.image == 'true'
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      pull-requests: write
+    uses: feasibleone/actions/.github/workflows/docker.yaml@main
+    with:
+      dockerfile: core/blong-gogo/docker/blong-gogo.Dockerfile
+      image: blong-gogo
+      ref: ${{ github.event.pull_request.head.sha }}
+      staging-tag: ghcr.io/feasibleone/blong-gogo:tree-${{ needs.classify.outputs.tree }}
+      version: ${{ needs.classify.outputs.version }}
+      metadata-artifact: image-release
+      license-scan: false
+    secrets:
+      REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}

@@ -169,6 +169,48 @@ export default handler(({lib: {group}}) => ({
                 assert.equal(report.phase, 'Missing', 'and nothing to read is Missing');
             },
 
+            async function theOperatorAnswersWithItsOwnVersions(assert: IAssert) {
+                // The operator has no `BlongDeployment`: its own release is its install tree, and a
+                // framework batch waits until the replaced process reports the versions it runs.
+                const report = await readReleaseStatus(
+                    {token: 'right', suite: 'blong-operator'},
+                    'right',
+                    undefined,
+                    undefined,
+                    {} as IMeta,
+                    errors,
+                    {artifactVersion: '0.14.7', frameworkVersion: '1.67.0'},
+                );
+                assert.equal(report.found, true, 'the operator answers about itself');
+                assert.equal(report.phase, 'Ready', 'and a listening server is Ready');
+                assert.equal(report.artifactVersion, '0.14.7', 'with its artifact version');
+                assert.equal(report.frameworkVersion, '1.67.0', 'and the framework it runs');
+                assert.equal(report.version, '0.14.7', 'the version fields carry the same answer');
+                assert.equal(
+                    report.observedVersion,
+                    '0.14.7',
+                    'so a poll compares one shape for operator and tenant',
+                );
+            },
+
+            async function theOperatorsOwnTokenIsStillRequired(assert: IAssert) {
+                assert.equal(
+                    await refusalOf(
+                        readReleaseStatus(
+                            {token: 'wrong', suite: 'blong-operator'},
+                            'right',
+                            undefined,
+                            undefined,
+                            {} as IMeta,
+                            errors,
+                            {artifactVersion: '0.14.7', frameworkVersion: '1.67.0'},
+                        ),
+                    ),
+                    'kustomize.release.tokenMismatch',
+                    'the operator-self answer is token-gated like the tenant one',
+                );
+            },
+
             async function aClusterFailureIsReportedAsMissing(assert: IAssert) {
                 const report = await readReleaseStatus(
                     {token: 'right', suite: 'blong-suite'},

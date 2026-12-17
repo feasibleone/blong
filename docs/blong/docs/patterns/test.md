@@ -356,3 +356,19 @@ async function accountProvisionAndTransfer({balance}, $meta) {
 
 See the [unified handler-test rationale](../rationale/unified-handler-test) for the full design and
 additional ideas like invariant guards, canary assertions, and progressive verification levels.
+
+## CI gate
+
+The Build workflow classifies every pull request before running the suite. A source pull request
+runs the full `rush.yaml` gate: setup build, tests, reports, lint, Chromatic, audit and deprecation.
+A release-please pull request whose diff is metadata-only (manifest, package `version` bumps,
+changelogs and metrics bookkeeping) takes the fast path: the full suite is skipped and a release
+gate builds only the packages declaring `ci-publish` or `ci-chromatic`, uploading the same `build`
+and `ci-meta` artifacts. Any other change on a release-please branch is classified as source and
+runs the full Build, so the fast path cannot bypass tests.
+
+The framework image is built and scanned on release-please PRs and on source PRs that touch the
+Dockerfile, `rush.json`, Rush configuration, `blong-gogo` or a package in its deploy closure. The
+scan fails the Build on critical vulnerabilities and always writes the result into the run summary.
+Release reuses the matching Build artifacts only when the tree, version and scan verdict agree, and
+falls back to rebuilding and scanning otherwise.
