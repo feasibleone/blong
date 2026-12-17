@@ -18,6 +18,7 @@ words:
   - Amphiprion
   - analyzed
   - Analyzes
+  - anchore
   - Anders
   - Anthoathecata
   - Anthozoa
@@ -62,6 +63,7 @@ words:
   - blongdeployments
   - blongrc
   - buildah
+  - buildx
   - bullnose
   - BYOK
   - Béziers
@@ -106,6 +108,7 @@ words:
   - cpuprofile
   - cpuset
   - CRGC
+  - criticals
   - crockford
   - CSKA
   - cutoff
@@ -147,6 +150,7 @@ words:
   - docstrings
   - domcontentloaded
   - dont
+  - dorny
   - drpp
   - dukpt
   - EACCES
@@ -222,6 +226,7 @@ words:
   - Hydrozoa
   - idempotently
   - ILIKE
+  - imagetools
   - Indo
   - infitx
   - ingressclass
@@ -354,6 +359,7 @@ words:
   - OpenAPIV2
   - OpenAPIV3_1
   - openAPIV3Schema
+  - opencontainers
   - openebs
   - OpenRouter
   - openxmlformats
@@ -435,6 +441,8 @@ words:
   - resequencer
   - restfs
   - resumable
+  - retagging
+  - retags
   - rgba
   - RMSE
   - Rndi
@@ -445,6 +453,7 @@ words:
   - rushstack
   - Ryzen
   - SAMEORIGIN
+  - sarif
   - sasl
   - savepoint
   - scandir
@@ -557,6 +566,7 @@ words:
   - unrefreshable
   - unrole
   - unserved
+  - unstarted
   - unstate
   - unsuffixed
   - unswept
