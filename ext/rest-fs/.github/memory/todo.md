@@ -33,6 +33,67 @@ formatting, and decide whether the shell route is removed or gated behind an opt
 variable with an inline `codeql[js/command-line-injection]` suppression. Document any shell-route
 decision in `ext/rest-fs/example-server/README.md` and `QUICKSTART.md`.
 
+### T-1260 — Configure rest-fs workspaces with a gateway base URL, token and pod directories
+
+> _2026-12-17 · ext/rest-fs · open · sha256:e08150fc8458_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Point the default/documentation URL at `<suite>/rpc/fs`. The provider lists `/rpc/fs/targets` for
+`restfs://<workspace>/` so pods appear as directories, lists the target's roots for
+`restfs://<workspace>/<pod>/`, and maps `restfs://<workspace>/<pod>/<root>/<path>` to
+`/rpc/fs/<pod>/<operation>/<root>/<path>` (with `root` in the JSON body for rename/copy); remove the
+target setting and the target header. Send `Authorization` on every request. Parse JSON errors from
+the realm into the matching `vscode.FileSystemError` (401/403 auth, 404 missing pod/file/root, 409
+conflict, 422 path, 413 size) instead of mapping every failure to `Unavailable`/`FileNotFound`. Fix
+the URI handler to preserve the workspace authority while touching this flow (the gap noted in
+`@@T-161`). Add unit tests for URL construction, pod/root-directory listing and status mapping.
+
+- verify: `cd ext/rest-fs && npm run compile`
+
+### T-1261 — Stream shell task output and exit status through the target path
+
+> _2026-12-17 · ext/rest-fs · open · sha256:bfc9827c433a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Update `RestShellTaskProvider` to send the workspace token and resolve the selected pod and root
+from the task's workspace/target path, posting `{root, command, cwd}` to `/rpc/fs/<pod>/shell`.
+Decode the realm's chunked text protocol (including the exit-status frame) rather than assuming HTTP
+200 means success, report stderr/output as received and close with the real exit code. Keep LF to
+CRLF normalisation. Wire pseudoterminal `close` to an `AbortController` so closing the task kills
+the remote command (server-side abort handling covers this in Group 2). Test chunk splitting across
+multi-byte characters, non-zero exits, connection errors and abort.
+
+- verify: `cd ext/rest-fs && npm run compile`
+
+### T-1262 — Align rename, copy and delete semantics with the realm
+
+> _2026-12-17 · ext/rest-fs · open · sha256:a9f66596ba42_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Make the provider pass and honour `overwrite` for rename/copy, surface conflicts as `FileExists`
+rather than overwriting silently, and keep recursive delete semantics explicit. Add extension tests
+for both overwrite values and for directory copy/delete; this closes the mismatched overwrite gap in
+`@@T-161`.
+
+- verify: `cd ext/rest-fs && npm run compile`
+
+### T-1267 — Update the rest-fs extension instructions for gateway workspaces
+
+> _2026-12-17 · ext/rest-fs · open · sha256:81ca9a3e52ed_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Update `ext/rest-fs/README.md` and `QUICKSTART.md`: workspace example with
+`baseUrl: https://<suite-host>/rpc/fs`, `Authorization: Bearer <token>`, how to get a token from the
+login realm/`blong-dev user`, the pod/root directory tree and targets route, shell prerequisites and
+security limits. Remove the obsolete local-only example as the primary path while keeping the
+example server instructions for offline use.
+
+- verify: `blong-dev lint --files ext/rest-fs/README.md ext/rest-fs/QUICKSTART.md`
+
 ## Retired
 
 - T-339 — done 2026-10-13

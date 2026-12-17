@@ -29,4 +29,20 @@ The owner asked for `ext/rest-fs` to be handled separately. Its 12 alerts (9
 and tracked as a memory todo. The rest of the batch is unaffected because no other package writes to
 that example server.
 
+### D-1305 — The target pod is the first path segment and the filesystem lists pods as directories
+
+> _2026-12-17 · ext/rest-fs · active · sha256:df9942b4a6de_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+A path is `/rpc/fs/<pod>/<operation>/<root>/...`; there is no target header. `GET /rpc/fs/targets`
+lists the eligible pods (name, node, labels), and `restfs://<workspace>/` returns those pods as
+directories from the provider's `readDirectory`; `restfs://<workspace>/<pod>/` returns that pod's
+`fs.roots` aliases (`suite`, `gogo`) as directories. Opening `restfs://<workspace>/<pod>/<root>`
+mounts that root, with the remaining path relative to the root directory; shell tasks resolve in the
+selected pod and root. A deployment pod restart changes its name, so a stale path gets an explicit
+not-found and the root listing offers the new pod. This makes the target and source root explicit in
+the URL, editor, logs and ingress rules, and lets a later transport route each pod path to its own
+backend without changing the API.
+
 ## Superseded

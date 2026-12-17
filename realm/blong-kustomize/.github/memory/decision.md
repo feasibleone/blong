@@ -2711,6 +2711,34 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
 generated from `operator-entry.ts`, whose config block is what `k8s` reads. `index.ts` and
 `server.ts` configure the realm's own run and would not reach that tree.
 
+### D-1310 — Watch-mode editing reuses `node.watch` and exposes both suite and blong-gogo roots
+
+> _2026-12-17 · realm/blong-kustomize · active · sha256:aa2b17ff4956_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+No new watch mechanism is introduced: a dev deployment sets `node.watch: true` and enables the fs
+realm. Editing under `suite` (`/opt/deploy/suite`) through a pod on a node changes that node's
+volume, and editing under `gogo` (`/opt/blong/common/deploy/core/blong-gogo`) changes the framework
+package in that pod's writable image layer; `node --watch` restarts the processes that import either
+file. A `nodeLocal` volume is per node, so the target list's node label matters; a `shared` volume
+is the same on every node. The `gogo` edit is pod-lifetime: a replacement pod reverts to the image
+copy until the framework is mounted from a writable volume or rebuilt into an image.
+
+### D-1311 — Ingress-side per-pod routing waits for a pod controller; blong-asset is not a proxy
+
+> _2026-12-17 · realm/blong-kustomize · active · sha256:95c028c2afa9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+An Ingress maps path to Service, never path to pod, and a Service load-balances its selected pods.
+Routing a pod path straight from ingress would need a controller reconciling a selectorless Service,
+EndpointSlice and ingress route per fs pod as Deployment pod names and IPs change (or moving fs
+processes to StatefulSets for stable ordinals); that is deferred as a transport swap behind the same
+`/rpc/fs/<pod>` path. `core/blong-asset` is a static, read-only bundle server with no realm, no API
+token and no write path, so proxying through it would reverse its security model and is rejected;
+the Kubernetes API server pod proxy already provides deterministic name resolution.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

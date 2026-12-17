@@ -51,3 +51,23 @@ Certainty: 0.60 — Drafted in plans/core-config/plan.md; the seam is explicitly
 nothing has run yet.
 
 Confirmed: no — not checked yet by analysis or a run
+
+### Q-014 — Rest-fs filesystem realm shell pod watch k8s?
+
+> _2026-12-17 · cross-cutting · answered · sha256:948dfc0e973d_
+
+Asked: 2026-12-17 — "rest-fs filesystem realm shell pod watch k8s"
+
+Answer: The server half is the `RestFs` gateway plugin (`core/blong-gogo/src/RestFs.ts`), off by
+default at `/api/fs`, and `ext/rest-fs` speaks it; see @@doc:patterns/rest-fs for the contract. For
+watch-mode k8s the draft plan puts a `blong-fs` realm at `/rpc/fs/<pod>/<operation>/<root>/...`,
+exposes named roots `suite` and `gogo` (the image's `blong-gogo`, whose edits are pod-lifetime),
+lists pods and roots as directories, uses the suite JWT and RBAC, and reaches the named pod through
+the Kubernetes API server pod proxy. The extension's watch and overwrite gaps are @@T-161.
+
+Evidence: @@D-845 (0.725) @@T-161 (0.718) @@T-265 (0.697) @@T-1224 (0.659) @@D-429 (0.655)
+
+Certainty: 0.85 — Confirmed by reading the code paths named in the answer
+
+Confirmed: yes — Read RestFs.ts, ext/rest-fs provider/shell code, kustomize generator ingress,
+Dockerfile framework path and node.watch wiring, and wrote plans/blong-restfs/plan.md

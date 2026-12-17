@@ -389,6 +389,25 @@ config carrying `__proto__` does not pollute `Object.prototype` and ordinary sec
 
 - verify: `cd realm/blong-kustomize && blong-dev test`
 
+### T-1259 — Prove kustomize exposes the fs namespace and grants the pod proxy
+
+> _2026-12-17 · realm/blong-kustomize · open · sha256:b3742683dd5e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Add a generator test that loads a suite carrying the fs realm and asserts: namespace `fs` is
+included in every process that carries the companion, a Service named `fs` selects those pods, the
+public `/rpc/fs` ingress prefix points at `fs:8080`, and no route is emitted when the realm is
+absent. Confirm the suite pod keeps a writable image layer (`readOnlyRootFilesystem` absent) so
+editing `/opt/blong/common/deploy/core/blong-gogo` reaches `node --watch`, and add that path to the
+documented defaults shared with `fs.roots.gogo`. Add the `pods/proxy` rule (appropriate verbs for
+GET/POST operations) to the suite grants in `generator.ts` (`SUITE_JOBS_ROLE_RULES`) and confirm
+`bin/provision.ts` writes it into the provisioned role, with a test asserting the rule is present
+and that the suite needs no new ingress declaration. Fix the generator only if the test finds
+another gap. Verify with the realm's existing kustomize test suite.
+
+- verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
+
 ## Done
 
 ### T-277 — The plan resolves no databases, so the init script creates none
@@ -906,44 +925,6 @@ Implemented: `${open('v1.<key>.<iv>.<tag>.<ct>')}` with AES-256-GCM and the seal
 in the clear, read by blong-config and loadServer; `${decrypt(...)}` still opens. `secret seal`
 leaves anything already sealed or already a template alone. See @@D-1091.
 
-### T-1183 — Make the operator's self-update accept a same-version artifact with a new digest
-
-> _2026-12-17 · realm/blong-kustomize · done · sha256:73107e9c7c65_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
-
-When only the framework changed, the operator's artifact version is unchanged while its URL and
-digest and the framework image tag differ. Check `kustomizeReconcileRun`/`kustomizeReleaseNotify` so
-the registry pass treats a changed artifact URL/digest or `frameworkImage`/`minFrameworkVersion` as
-an update rather than comparing only the version, and the fill Job/volume identity follows the new
-digest. Add a test in `server/test/test/` covering same version + new digest + new framework version
-producing an updated Deployment and fill Job, and one where nothing differs producing no update.
-
-- verify: from `realm/blong-kustomize`, `blong-dev test` is green and the new same-version case
-  asserts the Deployment's framework image changed and the fill Job targets the new digest.
-
-Added same-version/new-digest/new-framework update test and identical-plan no-update test; kustomize
-release pass already compares generated trees.
-
-### T-1184 — Report the running operator's versions on the release status route
-
-> _2026-12-17 · realm/blong-kustomize · done · sha256:ecb82240527e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
-
-`kustomize.release.status` reads a `BlongDeployment` and answers `Missing` for
-`suite: blong-operator`, because the operator has no CR. Add an operator-self answer to the
-token-gated route: when the suite is `blong-operator`, report the running process's artifact version
-(its own package manifest) and framework version (the loaded framework package manifest), plus a
-`Ready` phase once the server is answering. Keep the tenant path unchanged. Test it in
-`testReleaseStatus.ts`.
-
-- verify: from `realm/blong-kustomize`, `blong-dev test` passes the new operator-self case and the
-  existing tenant cases.
-
-kustomize.release.status now answers operator-self with artifactVersion, frameworkVersion and Ready
-while keeping the tenant path unchanged; tests added.
-
 ### T-1131 — Carry watch from config and CR into the plan
 
 > _2026-12-13 · realm/blong-kustomize · done · sha256:408352ef4662_
@@ -1041,6 +1022,44 @@ repository root) and checks `FRAMEWORK_BIN` is the ENTRYPOINT's script.
 
 Added nodeWatchStartsTheProcessUnderTheSupervisor covering command, no-command, CR, example and
 install plan; CRD walk includes node and Dockerfile ENTRYPOINT check pins FRAMEWORK_BIN.
+
+### T-1183 — Make the operator's self-update accept a same-version artifact with a new digest
+
+> _2026-12-17 · realm/blong-kustomize · done · sha256:73107e9c7c65_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+When only the framework changed, the operator's artifact version is unchanged while its URL and
+digest and the framework image tag differ. Check `kustomizeReconcileRun`/`kustomizeReleaseNotify` so
+the registry pass treats a changed artifact URL/digest or `frameworkImage`/`minFrameworkVersion` as
+an update rather than comparing only the version, and the fill Job/volume identity follows the new
+digest. Add a test in `server/test/test/` covering same version + new digest + new framework version
+producing an updated Deployment and fill Job, and one where nothing differs producing no update.
+
+- verify: from `realm/blong-kustomize`, `blong-dev test` is green and the new same-version case
+  asserts the Deployment's framework image changed and the fill Job targets the new digest.
+
+Added same-version/new-digest/new-framework update test and identical-plan no-update test; kustomize
+release pass already compares generated trees.
+
+### T-1184 — Report the running operator's versions on the release status route
+
+> _2026-12-17 · realm/blong-kustomize · done · sha256:ecb82240527e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+`kustomize.release.status` reads a `BlongDeployment` and answers `Missing` for
+`suite: blong-operator`, because the operator has no CR. Add an operator-self answer to the
+token-gated route: when the suite is `blong-operator`, report the running process's artifact version
+(its own package manifest) and framework version (the loaded framework package manifest), plus a
+`Ready` phase once the server is answering. Keep the tenant path unchanged. Test it in
+`testReleaseStatus.ts`.
+
+- verify: from `realm/blong-kustomize`, `blong-dev test` passes the new operator-self case and the
+  existing tenant cases.
+
+kustomize.release.status now answers operator-self with artifactVersion, frameworkVersion and Ready
+while keeping the tenant path unchanged; tests added.
 
 ## Retired
 

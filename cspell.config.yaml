@@ -158,12 +158,14 @@ words:
   - ECDH
   - ECONNREFUSED
   - EEST
+  - EEXIST
   - efate
   - elkhorn
   - emptymessage
   - emscripten
   - endregion
   - ENOENT
+  - ENOTEMPTY
   - ENOTFOUND
   - errno
   - ERRORRELEASEJOBTRIGGER
@@ -468,6 +470,7 @@ words:
   - Segoe
   - Sela
   - selectbutton
+  - selectorless
   - semlog
   - Semlog
   - SEPA

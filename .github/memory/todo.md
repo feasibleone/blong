@@ -1368,6 +1368,51 @@ Record any friction or decision discovered during execution with
   `cd realm/blong-kustomize && blong-dev test`,
   `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
 
+### T-1265 — Run the touched packages' lint, type-check and test gates
+
+> _2026-12-17 · cross-cutting · open · sha256:66e66019fc99_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Run `blong-dev lint --files` on every changed source and doc file, `npm run typecheck` in
+`realm/blong-fs` and `ext/rest-fs`, `blong-dev test` for `realm/blong-fs` and
+`realm/blong-kustomize` if changed, and `blong-dev memory check --refs`. Fix failures rather than
+suppressing them; any deferred item gets a memory todo before closing the group.
+
+- verify: all gates exit 0
+
+### T-1266 — Rewrite the REST filesystem pattern for the blong-fs realm
+
+> _2026-12-17 · docs · open · sha256:371b9c0e94bf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Update `docs/blong/docs/patterns/rest-fs.md` to document `/rpc/fs/<pod>/<operation>/<root>/...`, the
+bearer JWT plus RBAC capabilities, pod/root directories, targets and per-pod info, the Kubernetes
+API server pod proxy (and its `pods/proxy` grant), the named-root confinement (`suite` and `gogo`)
+and shell opt-in, and the watch-mode workflow (`node.watch`, node-local vs shared volumes, and that
+`gogo` edits are pod-lifetime). Note that per-pod ingress routing is a deferred transport swap and
+that `core/blong-asset` is not a proxy. Keep a short note that `core/blong-gogo/src/RestFs.ts`
+remains the local `/api/fs` plugin for non-deployment use. Add `realm/blong-fs/README.md` with the
+same contract and the deferred host volume/git source path.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/rest-fs.md realm/blong-fs/README.md`
+
+### T-1268 — Document watch-mode deployment with the fs realm
+
+> _2026-12-17 · docs · open · sha256:febc2eddd17a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Add a short section to `docs/blong/docs/patterns/deployment.md` and the `node.watch` row of
+`docs/blong/docs/patterns/kustomize.md` explaining how to enable the fs realm on a dev cluster,
+expose `suite` and `gogo` roots, target the pod on the node whose volume is edited, the pod-lifetime
+limit of image-layer `blong-gogo` edits, and why production leaves it disabled. Link the deferred
+host-volume and git-source work so the future path is discoverable.
+
+- verify:
+  `blong-dev lint --files ...`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -3008,6 +3053,25 @@ this plan creates are untouched by the checks, but the pages that explain them a
 
 docs check, memory check and markdown lint gates verified.
 
+### T-1139 — Document node.watch beside the deploy settings
+
+> _2026-12-13 · docs · done · sha256:655c0adcbc98_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add a row to the "Configure the suite" table in `docs/blong/docs/patterns/kustomize.md`:
+`node.watch` — every suite process runs under node `--watch` (default false); the CR carries it as
+`spec.node.watch`, and the example beside the base carries `node` only when the config names it. Add
+one sentence to the CR paragraph in `docs/blong/docs/patterns/deployment.md` pointing out that
+`spec.node.watch` is the process flag and not `controller.watch`, and that a dev cluster uses it to
+test a fix applied straight into the node's suite directory.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/deployment.md`
+
+Documented node.watch row in kustomize pattern table and spec.node.watch vs controller.watch
+sentence in deployment pattern; docs lint passes.
+
 ### T-1165 — Document session export in the agent realm and blong-dev help
 
 > _2026-12-14 · docs · done · sha256:a05ce649d356_
@@ -3385,25 +3449,6 @@ derived and that a memory file is edited only through the CLI.
   `blong-dev lint --files docs/blong/docs/patterns/memory.md .github/copilot-instructions.md`
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
-
-### T-1139 — Document node.watch beside the deploy settings
-
-> _2026-12-13 · docs · done · sha256:655c0adcbc98_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add a row to the "Configure the suite" table in `docs/blong/docs/patterns/kustomize.md`:
-`node.watch` — every suite process runs under node `--watch` (default false); the CR carries it as
-`spec.node.watch`, and the example beside the base carries `node` only when the config names it. Add
-one sentence to the CR paragraph in `docs/blong/docs/patterns/deployment.md` pointing out that
-`spec.node.watch` is the process flag and not `controller.watch`, and that a dev cluster uses it to
-test a fix applied straight into the node's suite directory.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
-- verify: `blong-dev lint --files docs/blong/docs/patterns/deployment.md`
-
-Documented node.watch row in kustomize pattern table and spec.node.watch vs controller.watch
-sentence in deployment pattern; docs lint passes.
 
 ## Retired
 

@@ -2136,6 +2136,20 @@ adapter's decision.
 tap test added in realm/blong-agent/index.test.ts: Agent CLI and Admin allocate through the gateway,
 Customer gets 403; testAgentCli user seeded.
 
+### T-1135 — Set node watch in the agent deployment and regenerate its tree
+
+> _2026-12-13 · realm/blong-agent · done · sha256:d2ee6503f6d1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Same edit in `realm/blong-agent/index.ts`, and the same regeneration command from that package
+against `system/kustomize`. The expected change is the same pair of files.
+
+- verify: `grep -n -- '--watch' realm/blong-agent/system/kustomize/base/deployments/*.yaml`
+- verify: `grep -n 'watch: true' realm/blong-agent/system/kustomize/example/*.yaml`
+
+agent config sets node watch and base/example trees regenerated with --watch command and spec.node.
+
 ### T-1159 — Serve agent.session.export from the agent realm
 
 > _2026-12-14 · realm/blong-agent · done · sha256:9f6e7a9c641d_
@@ -2207,17 +2221,3 @@ and ensure the `playwright` intent's `test.agent.ui`/watch wiring still runs it.
 
 Integration group covers errors, guarded copilot export success/no mutation; Playwright download and
 full suite green
-
-### T-1135 — Set node watch in the agent deployment and regenerate its tree
-
-> _2026-12-13 · realm/blong-agent · done · sha256:d2ee6503f6d1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Same edit in `realm/blong-agent/index.ts`, and the same regeneration command from that package
-against `system/kustomize`. The expected change is the same pair of files.
-
-- verify: `grep -n -- '--watch' realm/blong-agent/system/kustomize/base/deployments/*.yaml`
-- verify: `grep -n 'watch: true' realm/blong-agent/system/kustomize/example/*.yaml`
-
-agent config sets node watch and base/example trees regenerated with --watch command and spec.node.
