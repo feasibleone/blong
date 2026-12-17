@@ -8,7 +8,8 @@
  */
 
 import {DUPLICATE_SIMILARITY, citationsIn, parseFaqBody, questionSimilarity} from './memoryFaq.ts';
-import {indexIsCurrent} from './memoryIndex.ts';
+import {entryDigestMatches, hasDigest} from './memoryDigest.ts';
+import {indexRangeOf} from './memoryIndex.ts';
 import {checkMarkdown} from './memoryMarkdown.ts';
 import {parseDoc} from './memoryParse.ts';
 import {isReservedArea} from './memoryPaths.ts';
@@ -71,15 +72,18 @@ export function checkDoc(doc: IMemoryDoc, context: ICheckContext): IProblem[] {
         report(1, `title should be "# ${expectedTitle}" (found "${structure.title ?? '(none)'}")`);
     }
 
-    const starts = doc.lines.filter(line => line.trim() === INDEX_START).length;
-    const ends = doc.lines.filter(line => line.trim() === INDEX_END).length;
-    if (starts !== 1 || ends !== 1) {
+    const legacyIndex = indexRangeOf(doc.lines);
+    if (legacyIndex) {
         report(
-            0,
-            `expected exactly one index block, found ${starts} start and ${ends} end marker(s)`,
+            legacyIndex[0] + 1,
+            'legacy generated index block — memory files no longer carry an index; run ' +
+                '`blong-dev memory migrate --apply`',
         );
-    } else if (!indexIsCurrent(doc.lines, structure, doc.kind)) {
-        report(0, 'the generated index is out of date — run `blong-dev memory index`');
+    } else if (
+        doc.lines.some(line => line.trim() === INDEX_START) ||
+        doc.lines.some(line => line.trim() === INDEX_END)
+    ) {
+        report(0, 'unpaired legacy index marker — run `blong-dev memory migrate --apply`');
     }
 
     for (const entry of structure.entries) {
@@ -99,6 +103,18 @@ export function checkDoc(doc: IMemoryDoc, context: ICheckContext): IProblem[] {
         if (!meta) {
             report(line, 'missing or malformed meta line `> _<date> · <area> · <status>_`');
             continue;
+        }
+        if (!hasDigest(entry)) {
+            report(
+                line,
+                `entry ${entry.id} has no digest — re-sign it with \`blong-dev memory sign ${entry.id}\``,
+            );
+        } else if (!entryDigestMatches(entry)) {
+            report(
+                line,
+                `entry ${entry.id} digest does not match its content — if the edit was intended, ` +
+                    `re-sign it with \`blong-dev memory sign ${entry.id}\``,
+            );
         }
         if (!ISO_DATE.test(meta.date)) report(line, `meta date "${meta.date}" is not YYYY-MM-DD`);
         if (!KIND_STATUSES[doc.kind].includes(meta.status)) {

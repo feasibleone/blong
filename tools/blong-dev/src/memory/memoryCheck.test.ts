@@ -9,11 +9,34 @@
 import {test} from 'tap';
 
 import {checkDoc, type ICheckContext} from './memoryCheck.ts';
-import {withRefreshedIndex} from './memoryIndex.ts';
-import {parseDoc, splitLines} from './memoryParse.ts';
+import {computeEntryDigest} from './memoryDigest.ts';
+import {parseDoc, parseMeta, renderMeta, splitLines} from './memoryParse.ts';
 import type {IMemoryDoc, MemoryKind} from './memoryTypes.ts';
 
 const CONTEXT: ICheckContext = {ids: new Map(), packages: new Set(['core/x'])};
+
+/** Sign every parsable entry in place without reformatting its body. */
+function signInPlace(doc: IMemoryDoc): void {
+    const structure = parseDoc(doc.lines);
+    for (const entry of [...structure.entries].reverse()) {
+        if (!entry.meta) continue;
+        const meta = {
+            ...entry.meta,
+            digest: computeEntryDigest({
+                id: entry.id,
+                title: entry.title,
+                meta: entry.meta,
+                body: entry.body,
+            }),
+        };
+        for (let line = entry.start + 1; line <= entry.end; line += 1) {
+            if (parseMeta(doc.lines[line] ?? '') !== null) {
+                doc.lines[line] = renderMeta(meta);
+                break;
+            }
+        }
+    }
+}
 
 function docFrom(text: string, kind: MemoryKind = 'friction', scope = 'root'): IMemoryDoc {
     const doc: IMemoryDoc = {
@@ -22,7 +45,7 @@ function docFrom(text: string, kind: MemoryKind = 'friction', scope = 'root'): I
         scope,
         lines: splitLines(text),
     };
-    doc.lines = withRefreshedIndex(doc.lines, parseDoc(doc.lines), kind);
+    signInPlace(doc);
     return doc;
 }
 
@@ -46,7 +69,7 @@ A body.
     t.end();
 });
 
-test('checkDoc names a wrong title and a missing index', async t => {
+test('checkDoc names a wrong title and a legacy index block', async t => {
     const doc: IMemoryDoc = {
         path: 'x.md',
         kind: 'friction',
@@ -58,9 +81,27 @@ test('checkDoc names a wrong title and a missing index', async t => {
         found.some(message => message.includes('title should be "# Frictions"')),
         'title reported',
     );
+
+    const legacy: IMemoryDoc = {
+        path: 'x.md',
+        kind: 'friction',
+        scope: 'root',
+        lines: splitLines(
+            [
+                '# Frictions',
+                '',
+                '<!-- memory:index -->',
+                'open (1)',
+                '<!-- /memory:index -->',
+                '',
+                '## Open',
+                '',
+            ].join('\n'),
+        ),
+    };
     t.ok(
-        found.some(message => message.includes('expected exactly one index block')),
-        'missing index reported',
+        messages(legacy).some(message => message.includes('legacy generated index block')),
+        'legacy index reported',
     );
     t.end();
 });
@@ -259,7 +300,7 @@ Body.
     t.end();
 });
 
-test('checkDoc flags a stale index', async t => {
+test('checkDoc reports a legacy index block as an error', async t => {
     const lines = splitLines(
         [
             '# Frictions',
@@ -274,9 +315,53 @@ test('checkDoc flags a stale index', async t => {
         ].join('\n'),
     );
     const doc: IMemoryDoc = {path: 'x.md', kind: 'friction', scope: 'root', lines};
+    const found = checkDoc(doc, CONTEXT).find(problem =>
+        problem.message.includes('legacy generated index block'),
+    );
+    t.equal(found?.severity, 'error', 'reported as an error');
+    t.end();
+});
+
+test('checkDoc reports a missing or mismatched digest naming the entry and the sign command', async t => {
+    const missing = docFrom(`# Frictions
+
+## Open
+
+### F-001 — missing digest
+
+> _2026-01-01 · cross-cutting · open_
+
+Body.
+`);
+    // docFrom signs, so strip the digest to make a missing one.
+    missing.lines = missing.lines.map(line => line.replace(/ · sha256:[0-9a-f]+_$/, '_'));
     t.ok(
-        messages(doc).some(message => message.includes('index is out of date')),
-        'stale index reported',
+        messages(missing).some(
+            message =>
+                message.includes('entry F-001 has no digest') &&
+                message.includes('memory sign F-001'),
+        ),
+        'missing digest reported with its id and command',
+    );
+
+    const changed = docFrom(`# Frictions
+
+## Open
+
+### F-001 — a title
+
+> _2026-01-01 · cross-cutting · open_
+
+Body.
+`);
+    changed.lines = changed.lines.map(line => (line === 'Body.' ? 'Body edited by hand.' : line));
+    t.ok(
+        messages(changed).some(
+            message =>
+                message.includes('entry F-001 digest does not match') &&
+                message.includes('memory sign F-001'),
+        ),
+        'mismatched digest reported with its id and command',
     );
     t.end();
 });

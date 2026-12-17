@@ -53,7 +53,7 @@ import {addMemoryEntry, migrationProblem} from './memoryAdd.ts';
 import {
     entryLines,
     insertEntry,
-    refreshIndex,
+    stripLegacyIndex,
     removeEntry,
     retireEntry,
     sectionForStatus,
@@ -643,7 +643,7 @@ function rewrite(
         sectionForStatus(status),
         entryLines(entry.id, entry.title, {...entry.meta!, status}, renderFaqBody(parts)),
     );
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
 }
 
@@ -1024,7 +1024,7 @@ export async function mergeFaqEntries(
             duplicate.id,
             `merged into ${keep.id} (${options.date})${options.reason ? ` — ${options.reason}` : ''}`,
         );
-        refreshIndex(gone.doc);
+        stripLegacyIndex(gone.doc);
         writeDoc(gone.doc);
     }
     await forgetEntries(merged);

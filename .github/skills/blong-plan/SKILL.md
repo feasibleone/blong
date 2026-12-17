@@ -610,6 +610,15 @@ id.
 
 ### What executing a plan has taught
 
+- **A memory file is written only through the CLI, and merged only by the driver.** Run
+  `blong-dev git merge-driver install` once in the checkout so `git merge`/`rebase` combines entries
+  by id; GitHub does not run custom drivers, so resolve a reported memory conflict locally with the
+  installed driver or `blong-dev memory merge <base> <ours> <theirs> --output <path>`, never by
+  hand-editing a conflict marker. Each entry carries a `sha256:…` digest: an intentional edit made
+  through `memory edit` is signed, and a reviewed manual edit is re-signed with
+  `blong-dev memory sign <id>` before `memory check --refs` passes. Totals and the index are derived
+  (`memory summary`, `memory list`) and are never stored in a memory file.
+
 - **A `verify:` command runs from the package that owns the tool, and names the gate that can
   fail.** `npx tap` from the repository root tries to install tap and blocks on a prompt; the same
   command from the package that declares it runs. A task that adds a file to a publishing package

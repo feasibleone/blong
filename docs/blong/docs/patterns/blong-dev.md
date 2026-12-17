@@ -85,12 +85,12 @@ line proves the tool ran, not that the file changed.
 view — enough that a failing suite is readable without reaching for `--reporter`. Both `lint` and
 `test` delegate to runners in `@feasibleone/blong-lib` (`core/blong-lib/ci/`), the same entry points
 `core/blong-lib` uses in its own scripts, so `blong-dev` and `blong-lib` share one implementation
-without depending on each other in a cycle. `playwright` wraps
-the browser runner and builds the Allure report; `report vitest` exists so a package that runs
-vitest (such as `blong-browser`) feeds the _same_ `.ci-report/` contract, which is what lets
-`ci-report` aggregate a monorepo whose packages do not share a runner. `report jest` does the same
-for a leg that is jest underneath — the Storybook test runner beside tap in `tools/blong-log`, whose
-`--json` output is the document vitest already writes.
+without depending on each other in a cycle. `playwright` wraps the browser runner and builds the
+Allure report; `report vitest` exists so a package that runs vitest (such as `blong-browser`) feeds
+the _same_ `.ci-report/` contract, which is what lets `ci-report` aggregate a monorepo whose
+packages do not share a runner. `report jest` does the same for a leg that is jest underneath — the
+Storybook test runner beside tap in `tools/blong-log`, whose `--json` output is the document vitest
+already writes.
 
 ## Diagnosing a CI run
 
@@ -351,7 +351,7 @@ restores them, so a stale diagram is a non-zero exit rather than a silent differ
 expected against those that rendered.
 
 `memory` is the writer and validator of the agent memory files: it owns the identifiers, the section
-an entry belongs to, the wrapping and the generated index, and `check` is the gate — it is wired
+an entry belongs to, the wrapping and the per-entry digest, and `check` is the gate — it is wired
 into the staged-file lint, so a malformed memory file fails a commit rather than a review comment.
 Every write also pushes the entry it touched into a local Hindsight index, which is what
 `memory search` reads; the markdown stays the source of truth, so an unreachable server costs a

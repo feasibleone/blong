@@ -175,7 +175,7 @@ export const MAX_LINE_LENGTH = 100;
  */
 export const MAX_TITLE_LENGTH = 100;
 
-/** The generated index sits between these two lines, verbatim. */
+/** Legacy generated-index markers, kept so old files parse and can be stripped. */
 export const INDEX_START = '<!-- memory:index -->';
 export const INDEX_END = '<!-- /memory:index -->';
 
@@ -234,11 +234,13 @@ export interface IMemoryEntry {
     section: string;
 }
 
-/** The `date · area · status` line. */
+/** The `date · area · status` line, optionally carrying the entry digest. */
 export interface IMemoryMeta {
     date: string;
     area: string;
     status: string;
+    /** `sha256:<hex>` over the entry's canonical fields; absent on legacy entries. */
+    digest?: string;
 }
 
 /** A `## Heading` and its content. */

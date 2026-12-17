@@ -79,6 +79,9 @@ switch (command) {
     case 'memory':
         await (await import('./commands/memory.ts')).memory(args);
         break;
+    case 'git':
+        await (await import('./commands/git.ts')).gitCommand(args);
+        break;
     case 'plan':
         await (await import('./commands/plan.ts')).plan(args);
         break;

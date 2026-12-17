@@ -105,7 +105,11 @@ export function entryDocument(
 
     const document: IHindsightDocument = {
         documentId: entry.id,
-        content: doc.lines.slice(entry.start, entry.end + 1).join('\n'),
+        // The digest is metadata, not body text the embedding should carry.
+        content: doc.lines
+            .slice(entry.start, entry.end + 1)
+            .map(line => line.replace(/ · sha256:[0-9a-f]+(_?)$/, '$1'))
+            .join('\n'),
         context: `${doc.kind} entry ${entry.id} in ${path}`,
         tags,
         metadata,

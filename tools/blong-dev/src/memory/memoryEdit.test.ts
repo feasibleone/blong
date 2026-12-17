@@ -30,7 +30,6 @@ import {setMemoryCounter} from './memoryCounter.ts';
 import {parseDoc, splitLines} from './memoryParse.ts';
 import type {IMemoryDoc} from './memoryTypes.ts';
 
-
 /** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
 function installFakeCounter(): void {
     const marks = new Map<string, number>();
@@ -121,10 +120,7 @@ test('insertEntry appends to the named section and creates a missing one', async
 test('insertEntry creates a missing section where the kind puts it', async t => {
     // `Done` belongs above `Retired` in a todo file, so creating it is not an append.
     // The first restored entry wrote it below the ledger, which is the defect.
-    const doc = docFrom(
-        '# Todo\n\n## Open\n\n## Retired\n\n- T-001 — done 2026-01-01\n',
-        'todo',
-    );
+    const doc = docFrom('# Todo\n\n## Open\n\n## Retired\n\n- T-001 — done 2026-01-01\n', 'todo');
     insertEntry(
         doc,
         'Done',
@@ -197,7 +193,7 @@ test('ensureDoc writes the skeleton with a current index, and nextId scans the w
     const text = readFileSync(doc.path, 'utf8');
     t.ok(existsSync(doc.path), 'file created');
     t.match(text, /^# Frictions — core\/x/, 'package title');
-    t.match(text, /<!-- memory:index -->/, 'index block present');
+    t.notMatch(text, /<!-- memory:index -->/, 'no generated index block');
     t.equal(nextId(dir, 'friction'), 'F-001', 'first id');
 
     insertEntry(
@@ -270,11 +266,9 @@ test('addManualItems puts the items in `## Manual`, above the entries', async t 
     const first = text.indexOf('- [ ] first item');
     const second = text.indexOf('- [ ] second item');
     const open = text.indexOf('## Open');
-    const index = text.indexOf('<!-- /memory:index -->');
-    t.ok(index > 0 && manual > index, 'the manual section sits below the index');
-    t.ok(first > manual && second > first, 'items follow their heading, in order');
+    t.ok(manual > 0 && first > manual && second > first, 'items follow their heading, in order');
     t.ok(open > second, 'and before the entries');
-    t.match(text, /<!\-\- memory:index \-\->/, 'the index block is still intact');
+    t.notMatch(text, /<!-- memory:index -->/, 'no generated index block');
     t.end();
 });
 

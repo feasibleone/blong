@@ -19,7 +19,7 @@ when a root file holds a package entry.
 ```markdown
 ### F-014 — A nested `tap` run ignores `--reporter=json`
 
-> _2026-09-15 · ci · resolved_
+> _2026-09-15 · ci · resolved · sha256:1a2b3c4d5e6f_
 
 The nested tap inherited `TAP_CHILD_ID`, concluded it was a child job and reported zero tests. Unset
 the `TAP_*` variables before spawning the inner run.
@@ -29,12 +29,21 @@ the `TAP_*` variables before spawning the inner run.
   reused.
 - The title is one line, at most 100 characters, and reads on its own.
 - The line under it — a blockquote, so markdownlint does not read it as a heading — carries the
-  date, the area and the status, and is what `list --area` and `list --status` filter on.
+  date, the area, the status and the entry's short SHA-256 digest. The date, area and status are
+  what `list --area` and `list --status` filter on; the digest is recomputed by the CLI on every
+  write (`add`, `edit`, `format`, `import`, `migrate`, `close`, `move`).
 - The body is wrapped at 100 columns by the CLI; paragraphs are separated by a blank line. A fenced
   code block is passed through untouched and needs a language (` ```bash `).
 
-The generated index sits between `<!-- memory:index -->` and `<!-- /memory:index -->`. It is
-derived: the CLI writes it, and `check` fails when it drifts from the entries.
+Entries are ordered canonically by numeric id inside each status section. Memory files carry no
+generated index and no stored status totals: `blong-dev memory summary` and `blong-dev memory list`
+derive them from the entries on demand, so two branches touching unrelated entries cannot conflict
+in a shared counter row. `check` fails on a legacy `<!-- memory:index -->` block, and
+`blong-dev memory migrate --apply` strips one and re-signs the file.
+
+The digest guards against a hand edit: changing an entry's title, meta or body without the CLI makes
+`memory check` fail with the entry id and the `blong-dev memory sign <id>` command that re-signs a
+reviewed edit. The digest is metadata, not part of the body, so search and display ignore it.
 
 ## Shared ids
 
@@ -80,7 +89,7 @@ folder nor a reserved label. For a long body use `--body-file`; `--date` and `--
 defaults (today, and the first status of the kind).
 
 `move` is how an entry reaches the package that owns it: `--area realm/blong-agent` writes it into
-that package's file, removes it from the one that held it, refreshes both indexes and pushes it back
+that package's file, removes it from the one that held it, re-signs both files and pushes it back
 into the Hindsight index — and the id travels with the entry, so a reference in the source keeps
 resolving. The ids are a comma list, because misfiled entries arrive in batches: a plan imported
 into the root scope leaves thirty there at once, and a package that grew out of the root is named by
@@ -117,8 +126,10 @@ blong-dev memory show F-014 --json
 blong-dev memory audit                                      # dangling references, duplicate titles, stale entries
 ```
 
-Start with the index block at the top of a file: it lists every entry once, grouped by status. Only
-read further when an entry looks relevant — that is the whole point of the index.
+Start with the derived views: `blong-dev memory summary` prints `open (N)` / `done (N)` style totals
+per file and overall, and `blong-dev memory list` prints the grouped index bullets matching the
+entries (or `--json` for agents). Neither view is written into a memory file — they are computed
+from the entries every time, so they cannot drift. Only read the file when an entry looks relevant.
 
 `list --search` matches the text of an entry. It is always available, it is exact, and it needs
 nothing running — when you know a word the entry uses, it is the shortest path. When you know only
@@ -299,7 +310,7 @@ The answer is prose that **points at** its evidence, plus the certainty it is he
 ```markdown
 ### Q-012 — Why does the index go stale after a move?
 
-> _2026-11-12 · core/blong-browser · answered_
+> _2026-11-12 · core/blong-browser · answered · sha256:1a2b3c4d5e6f_
 
 Asked: 2026-11-13 ×2 — "why does the index go stale after a move"
 
@@ -408,24 +419,49 @@ blong-dev memory manual add "the thing I keep meaning to do"
 blong-dev memory manual done 3
 ```
 
+## Parallel branches and conflicts
+
+Memory files merge by entry identity rather than line position. Install the driver once per
+checkout:
+
+```bash
+blong-dev git merge-driver install       # sets merge.blong-memory.driver and .gitattributes
+git merge <branch>                       # independent adds and closures combine without conflict
+```
+
+The driver runs `blong-dev memory merge %O %A %B %L`, which merges entries by id, the `## Retired`
+ledger by id and the user's `## Manual` items by item, strips any legacy index block, sorts entries
+by numeric id and refuses a mismatched digest. GitHub does not execute custom merge drivers, so when
+a PR reports a memory conflict resolve it locally with the installed driver or
+
+```bash
+blong-dev memory merge <base> <ours> <theirs> --output <path>
+blong-dev memory check --refs
+```
+
+Never hand-edit a memory file or a conflict marker. A driver conflict names the entry id (or manual
+item) the two branches changed differently — take the intended text through `memory edit`, then
+`memory sign <id>`, and commit the resolved file.
+
 ## Before you finish
 
 ```bash
-blong-dev memory check                  # format, ids, areas, index, statuses, markdown rules
+blong-dev memory check                  # format, ids, areas, digests, statuses, markdown rules
 blong-dev memory check --files a.md,b.md
-blong-dev memory format                 # re-wrap and re-render everything the CLI owns
-blong-dev memory index                  # regenerate the index blocks only
+blong-dev memory summary                # derived status totals per file and overall
+blong-dev memory format                 # re-wrap, re-sign and sort everything the CLI owns
+blong-dev memory migrate --apply        # strip legacy index blocks and re-sign every entry
 blong-dev lint --fix --files <a.md>     # the repair for markdown outside the memory tree
 ```
 
 `check` is the gate: `common/git-hooks/pre-commit` runs `blong-dev lint-staged`, which detects the
-staged files under `.github/memory/` and checks them, so a malformed entry fails your commit rather
-than a review comment. (The CI workflow delegates to a reusable Rush workflow and does not run this
-itself, so the hook is the gate a contributor actually meets.) It also reports the markdown a
+staged files under `.github/memory/` and checks them, and the CI memory job runs
+`blong-dev memory check --refs` and publishes `memory summary` in the run summary, so a malformed
+entry fails a commit and a review rather than reaching main. It also reports the markdown a
 hand-written body would break — a section heading in the middle of a body, a line over 100 columns,
 `<placeholder>` HTML, emphasis on a line of its own, a list or fence without a blank line around it.
 `memory format` is what repairs it, and it is the only fixer in the memory tree: a memory file is a
-format — a generated index, ids allocated across files, a `## Manual` section that is the user's own
+format — per-entry digests, ids allocated across files, a `## Manual` section that is the user's own
 — so a general formatter must not touch it. Every other markdown file is repaired by
 `blong-dev lint --fix --files <paths>`, which is what the editor does on save and what cspell and
 markdownlint then check (@@D-862).

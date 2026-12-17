@@ -139,7 +139,11 @@ test('plan tasks creates one entry per task and trims the plan to titles', async
     t.match(agentTodo, /### T-001 — Scaffold the realm/);
     t.match(agentTodo, /Planned in `plans\/demo\/plan\.md`\./, 'the entry traces its plan');
     t.match(agentTodo, /- verify: `blong \.\/index\.ts` starts/, 'the detail moved into memory');
-    t.match(agentTodo, /_2026|_\d{4}-\d{2}-\d{2} · realm\/blong-agent · open_/, 'with its area');
+    t.match(
+        agentTodo,
+        /_2026|_\d{4}-\d{2}-\d{2} · realm\/blong-agent · open(?: · sha256:[0-9a-f]+)?_/,
+        'with its area',
+    );
 
     const rootTodo = read(join(repo.dir, '.github/memory/todo.md'));
     t.match(rootTodo, /### T-002 — Write the page/);
@@ -499,8 +503,7 @@ test('plan init claims the ticket it publishes, and names the host and the login
     );
     t.equal(result.code, undefined, `init succeeded: ${result.err}`);
     const created = calls.find(call => call.method === 'ticket.ticket.add')?.payload.ticket as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
     // The ticket is created out of the pool and the claim moves it in, so a claim that fails leaves
     // it waiting in the backlog rather than in a pool no host may take it from (`@@D-1162`).
     t.equal(created?.stateId, 'backlog', 'the ticket is created out of the pool');

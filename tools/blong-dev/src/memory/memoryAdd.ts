@@ -21,7 +21,7 @@ import {
     highestId,
     idInUse,
     insertEntry,
-    refreshIndex,
+    stripLegacyIndex,
     removeEntry,
     writeDoc,
 } from './memoryEdit.ts';
@@ -31,6 +31,7 @@ import {parseDoc, readDoc} from './memoryParse.ts';
 import {isKnownArea, listMemoryFiles, memoryFile} from './memoryPaths.ts';
 import {
     DEFAULT_STATUS,
+    KIND_SECTIONS,
     KIND_STATUSES,
     MAX_TITLE_LENGTH,
     SECTION_FOR_STATUS,
@@ -74,10 +75,22 @@ export interface IAddMemoryResult {
  * guarded.
  */
 export function migrationProblem(doc: IMemoryDoc): string | null {
-    if (parseDoc(doc.lines).indexRange) return null;
+    const structure = parseDoc(doc.lines);
+    // An old file carries the legacy index block, or has none of this kind's sections.
+    if (structure.indexRange) return null;
+    if (
+        KIND_SECTIONS[doc.kind].some(heading =>
+            structure.sections.some(section => section.heading === heading),
+        )
+    ) {
+        return null;
+    }
+    // A header-only empty file has no sections or entries yet, but it is already in
+    // the format; a legacy file carries bullets, headings or entry prose.
+    const legacyShape = doc.lines.some(line => /^-\s/.test(line) || /^#{2,3}\s/.test(line));
+    if (!legacyShape) return null;
     return (
-        `${doc.path} is not in the memory format yet (no generated index block) — ` +
-        'migrate it before a write can touch it'
+        `${doc.path} is not in the memory format yet — ` + 'migrate it before a write can touch it'
     );
 }
 
@@ -170,7 +183,7 @@ export async function addMemoryEntry(
         SECTION_FOR_STATUS[status] ?? 'Open',
         entryLines(id, title, {date, area, status}, body),
     );
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
 
     await ingestEntries(root, [{doc, id}]);
@@ -242,7 +255,7 @@ export async function replaceMemoryEntry(
         entry.section,
         entryLines(entry.id, title, {...entry.meta!, status: entry.meta?.status ?? 'open'}, body),
     );
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
     await ingestEntries(root, [{doc, id: entry.id}]);
 }

@@ -9,14 +9,7 @@
  * and a two-space continuation indent.
  */
 
-import {
-    INDEX_END,
-    INDEX_START,
-    MAX_LINE_LENGTH,
-    RETIRED_SECTION,
-    ledgerIdOf,
-    mergeRenumberFate,
-} from './memoryTypes.ts';
+import {MAX_LINE_LENGTH, RETIRED_SECTION, ledgerIdOf, mergeRenumberFate} from './memoryTypes.ts';
 
 /** Placeholder that keeps the spaces inside an inline span out of the wrapper. */
 const NO_SPACE = '\u0000';
@@ -343,9 +336,4 @@ export function renderLines(lines: readonly string[]): string {
 
 function asArray(lines: readonly string[]): string[] {
     return Array.isArray(lines) ? [...lines] : Array.from(lines);
-}
-
-/** True when the line is a generated-index marker. */
-export function isIndexMarker(line: string): boolean {
-    return line.trim() === INDEX_START || line.trim() === INDEX_END;
 }

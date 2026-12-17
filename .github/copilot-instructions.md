@@ -8,8 +8,8 @@ IF THE TOOL FAILS TO LOAD IT, READ THE SKILL DIRECTLY from `.github/skills/<name
 ## [CRITICAL_OBSERVABILITY]
 
 Memory is kept in markdown files that agents write **through `blong-dev memory`**, never by hand —
-the command owns the ids, the section an entry belongs in, the 100-column wrapping and the generated
-index, and `check` (pre-commit hook and CI) fails on anything it would have to fix.
+the command owns the ids, the section an entry belongs in, the 100-column wrapping and the per-entry
+digest, and `check` (pre-commit hook and CI) fails on anything it would have to fix.
 
 - **Cross-cutting entries** → `.github/memory/{friction,todo,decision,faq}.md`.
 - **Anything specific to one package** → `<package>/.github/memory/`, with
@@ -43,9 +43,10 @@ index, and `check` (pre-commit hook and CI) fails on anything it would have to f
   tooling parses, and every command that maintains the board while the work executes. The
   `blong-planner` agent carries the planning craft on top of it.
 
-Read them the cheap way: every file opens with a generated index (one line per entry), so its first
-~40 lines, or `blong-dev memory list --kind friction --area core/blong-browser --json`, show
-everything already recorded. Never read a whole file to find one entry —
+Read them the cheap way: `blong-dev memory summary` prints the derived status totals and
+`blong-dev memory list --kind friction --area core/blong-browser --json` (or without `--json` for
+the grouped bullets) shows everything already recorded. The files carry no generated index or stored
+totals — those are computed views. Never read a whole file to find one entry —
 `blong-dev memory show <id>` prints exactly one, and `blong-dev memory audit` finds dangling
 references and ids that more than one file holds. An id is scoped per file, so when two files hold
 the same one a bare `memory show <id>` resolves to the package you run it from and is refused
@@ -120,8 +121,8 @@ memory todo to address it permanently either by better instructions or improved 
   run prints which findings `--fix` would repair; a path prettier ignores (`dev/`, `plans/`) is
   repaired _silently not at all_, so confirm with `git diff` that the fix landed. `memory check`
   additionally enforces the memory format's own rules, and memory files are the one kind
-  `lint --fix` must not touch — a generated index and the user's `## Manual` section stay
-  byte-for-byte, so `blong-dev memory format` is their fixer (@@D-862).
+  `lint --fix` must not touch — a digest and the user's `## Manual` section stay byte-for-byte, so
+  `blong-dev memory format` is their fixer (@@D-862).
 
 - **Add a dictionary word with the tool, never by hand.** `blong-dev cspell add <word>` writes the
   word into `cspell.config.yaml` in its sorted position (`--section ignorePaths` for a path), and
@@ -166,7 +167,16 @@ memory todo to address it permanently either by better instructions or improved 
 
 - **Correct an entry through the CLI.**
   `blong-dev memory edit <id> [--title] [--body|--body-file] [--status]` — never hand-edit a memory
-  file, and never re-import a batch that is already written (it duplicates).
+  file, and never re-import a batch that is already written (it duplicates). Each entry's meta line
+  carries a `sha256:…` digest; a hand edit makes `memory check` fail naming the entry and
+  `blong-dev memory sign <id>` re-signs a reviewed manual edit.
+
+- **Merge memory files with the semantic driver.** In a checkout, run
+  `blong-dev git merge-driver install` once so `git merge`/`rebase` combines entries by id instead
+  of conflicting on line positions. GitHub does not run custom drivers: when a PR reports a memory
+  conflict, resolve it locally with the installed driver or
+  `blong-dev memory merge <base> <ours> <theirs> --output <path>`, never by hand-editing conflict
+  markers, then push. A conflict the driver reports genuinely means the same entry changed two ways.
 
 - **Point at a note with a reference, not a line number.** `@@F-014` (an entry),
   `@@doc:tier/page#anchor` (a page and section), `@@skill:name#section` (a skill).
@@ -327,9 +337,10 @@ answered or output that was thrown away, and the two are indistinguishable from 
 - **Never pipe or redirect a command you intend to wait on** unless the output stays visible:
   `cmd 2>&1 | tee /tmp/<name>.log`, then narrow it with `tail`/`grep` — the pipe keeps a prompt on
   screen and the log keeps what scrolled past.
-- **Print the exit code in the same invocation** — `cmd > /tmp/<name>.log 2>&1; echo "EXIT=$?";
-  tail -20 /tmp/<name>.log` — because the code is what says whether the tail mattered, and a bare
-  `| tail -3` reports the tail's status rather than the command's.
+- **Print the exit code in the same invocation** —
+  `cmd > /tmp/<name>.log 2>&1; echo "EXIT=$?"; tail -20 /tmp/<name>.log` — because the code is what
+  says whether the tail mattered, and a bare `| tail -3` reports the tail's status rather than the
+  command's.
 - **Do not wrap a long command in `timeout`.** The runner moves a command that goes quiet to the
   background and returns nothing with it; let it run and let the runner's own idle detection bound
   it.
@@ -438,10 +449,10 @@ Suite             — top-level entry point, glues realms, defines deployment co
                     └── Handler  — single function in a single file
 ```
 
-**A handler group is two folders deep** — `<layer>/<group>/<handler>.ts` relative to the realm folder
-(`adapter/db/`, `orchestrator/ticket/`, `gateway/order/`). Its component is `<realm><Group>`, where
-the realm name is **the name of the function in the suite's `children` array**, and the handler's
-wire name is the semantic triple in the file name:
+**A handler group is two folders deep** — `<layer>/<group>/<handler>.ts` relative to the realm
+folder (`adapter/db/`, `orchestrator/ticket/`, `gateway/order/`). Its component is `<realm><Group>`,
+where the realm name is **the name of the function in the suite's `children` array**, and the
+handler's wire name is the semantic triple in the file name:
 
 ```text
 realm/blong-ticket/orchestrator/ticket/ticketTicketAdd.ts  → ticket.ticket.add
@@ -452,18 +463,18 @@ realm/blong-ticket/adapter/db/ticketTicketFind.ts          → ticket.ticket.fin
 **A realm has one dispatcher for its namespace.** The default is blong-server's shared subject
 orchestrator: the realm contributes `orchestrator/subject/init.ts` naming its namespace, and every
 `<realm>.*` call is forwarded to the `db` adapter. A realm declares its own
-`orchestrator/<realm>Dispatch.ts` (`extends: 'orchestrator.dispatch'`, `destination: 'db'`) only where
-the shared one cannot express what it needs — a port with a lifecycle of its own (blong-agent's
-`agentDispatch` starts and stops the worker clock and opens a wake subscription), a namespace whose
-methods must be answered by the orchestrator layer instead of forwarded to `db` (blong-ticket's mirror
-push reads through `db/` and posts through the github adapter), or a genuinely different routing.
-Otherwise the shared orchestrator is smaller and is what a new realm starts with — it is the choice
-for a realm that only persists. Whichever a realm picks, its own dispatcher names the groups it serves
-(`imports: ['ticket.ticket', 'ticket.sync']`); a wildcard belongs to a shared orchestrator, which has
-to pick up whatever any realm contributes — on a port that serves one realm a pattern instead quiet
-sweeps in any folder that ends the same way, so the port answers methods nobody wrote for it
-(`@@F-796`). See **blong-orchestrator** → _Configuration Properties_ and **blong-layer** → _Handler
-Groups Are Two Folders Deep_.
+`orchestrator/<realm>Dispatch.ts` (`extends: 'orchestrator.dispatch'`, `destination: 'db'`) only
+where the shared one cannot express what it needs — a port with a lifecycle of its own
+(blong-agent's `agentDispatch` starts and stops the worker clock and opens a wake subscription), a
+namespace whose methods must be answered by the orchestrator layer instead of forwarded to `db`
+(blong-ticket's mirror push reads through `db/` and posts through the github adapter), or a
+genuinely different routing. Otherwise the shared orchestrator is smaller and is what a new realm
+starts with — it is the choice for a realm that only persists. Whichever a realm picks, its own
+dispatcher names the groups it serves (`imports: ['ticket.ticket', 'ticket.sync']`); a wildcard
+belongs to a shared orchestrator, which has to pick up whatever any realm contributes — on a port
+that serves one realm a pattern instead quiet sweeps in any folder that ends the same way, so the
+port answers methods nobody wrote for it (`@@F-796`). See **blong-orchestrator** → _Configuration
+Properties_ and **blong-layer** → _Handler Groups Are Two Folders Deep_.
 
 ## [SKILLS_DELEGATOR]
 

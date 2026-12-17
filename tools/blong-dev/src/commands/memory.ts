@@ -101,7 +101,7 @@ import {
     idInUse,
     insertEntry,
     manualItem,
-    refreshIndex,
+    stripLegacyIndex,
     removeEntry,
     replaceMeta,
     retireEntry,
@@ -123,6 +123,7 @@ import {
     type IEntryLocation,
     type IRecordedQuestion,
 } from '../memory/memoryFaq.ts';
+import {computeEntryDigest, signMeta} from '../memory/memoryDigest.ts';
 import {formatLines, renderLines, wrapText} from '../memory/memoryFormat.ts';
 import {duplicateEntries, mergePlans, parseImport} from '../memory/memoryImport.ts';
 import {
@@ -131,7 +132,15 @@ import {
     warnIndex,
 } from '../memory/memoryIngest.ts';
 import {migrateLegacy, parseBlameDates, parseDropList} from '../memory/memoryMigrate.ts';
-import {parseDoc, readDoc, splitLines} from '../memory/memoryParse.ts';
+import {mergeMemoryFile} from '../memory/memoryMerge.ts';
+import {parseDoc, readDoc, renderMeta, splitLines} from '../memory/memoryParse.ts';
+import {
+    aggregateSummaryLines,
+    buildIndexLines,
+    manualCountOf,
+    summaryLines,
+    summaryOfStructure,
+} from '../memory/memorySummary.ts';
 import {
     describeFile,
     isKnownArea,
@@ -193,6 +202,8 @@ const MEMORY_VERBS = new Set([
     'answer',
     'confirm',
     'merge',
+    'sign',
+    'summary',
     'format',
     'check',
     'manual',
@@ -228,6 +239,9 @@ const USAGE = [
     'blong-dev memory answer <id|id@scope> --answer <text> [--answer-file <file>] [--certainty <n|low|medium|high>] [--note <text>] [--confirmed [<what checked it>]]',
     'blong-dev memory confirm <id|id@scope> [--note <what confirmed it>]',
     'blong-dev memory merge <keep> <id|id@scope>[,<id>…] [--reason <text>]',
+    'blong-dev memory merge <base> <ours> <theirs> [--output <path>]',
+    'blong-dev memory sign <id|id@scope>',
+    'blong-dev memory summary [--files a.md,b.md] [--kind <kind>] [--area <area>] [--json]',
     'blong-dev memory manual <list|add <text>|done <n|text>>',
     'blong-dev memory audit [--json]',
     'blong-dev memory refs [<id|doc:page|skill:name>…] [--dangling] [--sites] [--changed] [--fix-anchors] [--fix-superseded] [--summary] [--json]',
@@ -402,7 +416,7 @@ function setStatus(
         SECTION_FOR_STATUS[status] ?? 'Open',
         entryLines(entry.id, entry.title, {...entry.meta!, status}, body),
     );
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
 }
 
@@ -625,7 +639,7 @@ async function edit(root: string, id: string | undefined, options: Options): Pro
         SECTION_FOR_STATUS[status] ?? 'Open',
         entryLines(entry.id, title, {...meta, status}, body),
     );
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
     process.stdout.write(`# ${entry.id} edited · ${title}\n# ${relative(root, doc.path)}\n`);
     await ingest(root, [{doc, id: entry.id}]);
@@ -667,14 +681,103 @@ function list(root: string, options: Options, flags: Set<string>): void {
         return;
     }
 
+    // The grouped index bullets, derived on demand from the entries themselves.
+    const byDoc = new Map<IMemoryDoc, IMemoryEntry[]>();
     for (const {doc, entry} of selected) {
-        const meta = entry.meta;
-        process.stdout.write(
-            `# ${entry.id} ${meta?.status ?? '?'} · ${meta?.area ?? '?'} — ${entry.title}` +
-                ` (${relative(root, doc.path)})\n`,
-        );
+        const list = byDoc.get(doc) ?? [];
+        list.push(entry);
+        byDoc.set(doc, list);
+    }
+    if (byDoc.size === 0) {
+        process.stdout.write('# no entries match\n');
+    }
+    for (const [doc, entries] of byDoc) {
+        const structure = parseDoc(doc.lines);
+        const manual = structure.sections.find(section => section.heading === 'Manual');
+        process.stdout.write(`# ${relative(root, doc.path)}\n`);
+        for (const line of buildIndexLines(doc.kind, entries, manualCountOf(manual))) {
+            process.stdout.write(`${line}\n`);
+        }
     }
     process.stdout.write(`# ${selected.length} entry(ies) of ${found.length} in scope\n`);
+}
+
+/** Re-sign one or more entries after a reviewed manual edit. */
+function sign(root: string, id: string | undefined): void {
+    const ids = (id ?? '')
+        .split(',')
+        .map(value => value.trim())
+        .filter(Boolean);
+    if (ids.length === 0) fail('memory sign <id|id@scope>');
+    for (const wanted of ids) {
+        const found = findEntry(root, wanted);
+        if (!found) fail(`no entry with id ${wanted}`);
+        const {doc, entry} = found;
+        assertMigrated(doc);
+        const meta = entry.meta;
+        if (!meta) fail(`${entry.id} has no meta line to sign`);
+        const signed = signMeta(entry.id, entry.title, meta, entry.body);
+        replaceMeta(doc, entry, signed);
+        writeDoc(doc);
+        process.stdout.write(`# ${entry.id} signed · ${signed.digest}\n`);
+    }
+}
+
+/** Print the derived status totals, per file and overall. */
+function summary(root: string, options: Options, flags: Set<string>): void {
+    const docs = docsOf(root, options);
+    const inputs: Array<{kind: IMemoryDoc['kind']; entries: IMemoryEntry[]}> = [];
+    const perFile: Array<{
+        path: string;
+        kind: IMemoryDoc['kind'];
+        entries: IMemoryEntry[];
+        manualCount: number;
+    }> = [];
+    for (const doc of docs) {
+        const structure = parseDoc(doc.lines);
+        const manual = structure.sections.find(section => section.heading === 'Manual');
+        perFile.push({
+            path: relative(root, doc.path),
+            kind: doc.kind,
+            entries: structure.entries,
+            manualCount: manualCountOf(manual),
+        });
+        inputs.push({kind: doc.kind, entries: structure.entries});
+    }
+    if (flags.has('json')) {
+        process.stdout.write(
+            `${JSON.stringify(
+                perFile.map(file => ({
+                    path: file.path,
+                    kind: file.kind,
+                    rows: summaryOfStructure(
+                        {
+                            title: null,
+                            indexRange: null,
+                            sections: [],
+                            entries: file.entries,
+                        },
+                        file.kind,
+                    ).rows,
+                    entries: file.entries.length,
+                })),
+                null,
+                2,
+            )}\n`,
+        );
+        return;
+    }
+    for (const file of perFile) {
+        process.stdout.write(`# ${file.path}\n`);
+        for (const line of summaryLines(file.kind, file.entries, file.manualCount)) {
+            process.stdout.write(`  ${line}\n`);
+        }
+    }
+    const total = aggregateSummaryLines(inputs);
+    if (total.length > 0) {
+        process.stdout.write('# total\n');
+        for (const line of total) process.stdout.write(`  ${line}\n`);
+    }
 }
 
 function show(root: string, id: string | undefined, flags: Set<string>): void {
@@ -689,12 +792,20 @@ function show(root: string, id: string | undefined, flags: Set<string>): void {
         return;
     }
     process.stdout.write(`${relative(root, doc.path)}\n`);
-    const block = entryLines(
-        entry.id,
-        entry.title,
-        entry.meta ?? {date: '?', area: '?', status: '?'},
-        entry.body,
-    );
+    const meta = entry.meta ?? {date: '?', area: '?', status: '?'};
+    // The digest is metadata: display omits it so readers see the authored entry.
+    const displayMeta = {
+        date: meta.date,
+        area: meta.area,
+        status: meta.status,
+    };
+    const block = [
+        `### ${entry.id} — ${entry.title}`,
+        '',
+        renderMeta(displayMeta),
+        '',
+        ...entry.body,
+    ];
     process.stdout.write(`${block.join('\n')}\n`);
 }
 
@@ -791,7 +902,7 @@ async function retire(
         retireEntry(doc, entry.id, fate);
         process.stdout.write(`# ${entry.id} retired — ${fate}\n`);
     }
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
     process.stdout.write(`# ${entry.title}\n`);
     await forget([entry.id]);
@@ -891,7 +1002,7 @@ async function moveOne(root: string, id: string, area: string): Promise<string |
     if (target.path === doc.path) {
         // Both areas live in the root scope, so the entry only changes address.
         replaceMeta(doc, entry, {...entry.meta!, area});
-        refreshIndex(doc);
+        stripLegacyIndex(doc);
         writeDoc(doc);
         process.stdout.write(`# ${entry.id} area ${area}\n`);
         await ingest(root, [{doc, id: entry.id}]);
@@ -903,11 +1014,11 @@ async function moveOne(root: string, id: string, area: string): Promise<string |
         SECTION_FOR_STATUS[entry.meta!.status] ?? 'Open',
         entryLines(entry.id, entry.title, {...entry.meta!, area}, entry.body),
     );
-    refreshIndex(target);
+    stripLegacyIndex(target);
     writeDoc(target);
 
     removeEntry(doc, entry);
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
 
     process.stdout.write(`# ${entry.id} moved to ${relative(root, target.path)}\n`);
@@ -1063,21 +1174,27 @@ async function index(root: string, options: Options, flags: Set<string>): Promis
         if (!run.semantic) fail('--ids and --plan narrow a --semantic run');
     }
     const docs = run.ids.length > 0 ? docsHolding(root, run.ids) : docsOf(root, options);
-    let stale = 0;
+    // Memory files no longer carry a tracked index block; the only index left is the
+    // semantic one. A legacy block is stripped on the way through, and `--check`
+    // reports how many files still carried one.
+    let legacy = 0;
     for (const doc of docs) {
         assertMigrated(doc);
         const before = renderLines(doc.lines);
-        refreshIndex(doc);
+        stripLegacyIndex(doc);
         const after = renderLines(doc.lines);
-        if (before !== after) stale += 1;
-        if (!run.check) writeDoc(doc);
+        if (before !== after) legacy += 1;
+        if (!run.check && before !== after) writeDoc(doc);
     }
-    process.stdout.write(
-        run.check
-            ? `# memory index: ${stale} of ${docs.length} file(s) out of date\n`
-            : `# memory index: ${docs.length} file(s), ${stale} updated\n`,
-    );
-    if (run.check && stale > 0) process.exitCode = 1;
+    if (!run.semantic) {
+        process.stdout.write(
+            run.check
+                ? `# memory index: ${legacy} of ${docs.length} file(s) still carry a legacy index block\n`
+                : `# memory index: ${docs.length} file(s), ${legacy} legacy block(s) stripped\n`,
+        );
+        if (run.check && legacy > 0) process.exitCode = 1;
+        return;
+    }
     if (run.semantic) await backfill(root, docs, run);
 }
 
@@ -1644,7 +1761,63 @@ async function confirm(root: string, id: string | undefined, options: Options): 
  * suspects; this is what acts on them, keeping one entry and leaving the others' ids in
  * the ledger pointing at it.
  */
-async function merge(root: string, args: string[], options: Options): Promise<void> {
+async function merge(
+    root: string,
+    args: string[],
+    options: Options,
+    flags: Set<string>,
+): Promise<void> {
+    // Git merge-driver mode: three existing files plus an optional marker size, or
+    // `--output`. FAQ duplicate folding uses ids, which are never existing paths.
+    const fileArgs = args.filter(arg => !/^\d+$/.test(arg));
+    const mergeFiles =
+        Boolean(options.get('output')) ||
+        (fileArgs.length >= 3 && fileArgs.slice(0, 3).every(arg => existsSync(resolve(arg))));
+    if (mergeFiles) {
+        if (fileArgs.length < 3) {
+            fail('memory merge <base> <ours> <theirs> [--output <path>]');
+        }
+        const [baseArg, oursArg, theirsArg] = fileArgs;
+        const basePath = resolve(baseArg!);
+        const oursPath = resolve(oursArg!);
+        const theirsPath = resolve(theirsArg!);
+        for (const [label, path] of [
+            ['base', basePath],
+            ['ours', oursPath],
+            ['theirs', theirsPath],
+        ] as const) {
+            if (!existsSync(path)) fail(`no ${label} file: ${path}`);
+        }
+        const described = describeFile(root, oursPath);
+        const markerSize = args.find(arg => /^\d+$/.test(arg));
+        const result = mergeMemoryFile(
+            splitLines(readFileSync(basePath, 'utf8')),
+            splitLines(readFileSync(oursPath, 'utf8')),
+            splitLines(readFileSync(theirsPath, 'utf8')),
+            {
+                ...(described ? {kind: described.kind} : {}),
+                ...(markerSize ? {markerSize: Number(markerSize)} : {}),
+            },
+        );
+        const output = options.get('output') ? resolve(options.get('output')!) : oursPath;
+        writeFileSync(
+            output,
+            `${result.lines.join('\n')}${result.lines.length ? '\n' : ''}`,
+            'utf8',
+        );
+        for (const conflict of result.conflicts) {
+            process.stderr.write(`blong-dev: memory merge conflict: ${conflict}\n`);
+        }
+        if (result.conflicts.length > 0) {
+            process.exitCode = 1;
+            return;
+        }
+        if (!flags.has('quiet')) {
+            process.stdout.write(`# memory merge: ${output}\n`);
+        }
+        return;
+    }
+
     const keepId = args[0];
     const others = args
         .slice(1)
@@ -1808,7 +1981,7 @@ function manual(root: string, args: string[], flags: Set<string>): void {
         const structure = parseDoc(doc.lines);
         const section = structure.sections.find(candidate => candidate.heading === 'Manual')!;
         doc.lines.splice(section.end + 1, 0, ...wrapText(manualItem(text), '', '  '));
-        refreshIndex(doc);
+        stripLegacyIndex(doc);
         writeDoc(doc);
         process.stdout.write(`# manual: ${text}\n`);
         return;
@@ -1825,7 +1998,7 @@ function manual(root: string, args: string[], flags: Set<string>): void {
         if (index < 0 || index >= lines.length) fail(`no manual item matches "${wanted}"`);
         const target = lines[index]!;
         doc.lines.splice(doc.lines.indexOf(target), 1);
-        refreshIndex(doc);
+        stripLegacyIndex(doc);
         writeDoc(doc);
         process.stdout.write(`# manual: done — ${target}\n`);
         return;
@@ -1982,10 +2155,27 @@ async function migrate(
     flags: Set<string>,
 ): Promise<void> {
     const source = args[0];
-    if (!source)
-        fail(
-            'memory migrate <file> --kind <kind> [--default-area <area>] [--drop <file>] [--apply]',
+    if (!source) {
+        // Repository migration: strip legacy index blocks, canonicalise order and
+        // sign every entry. A dry run reports how many files would change.
+        const docs = docsOf(root, options);
+        let changed = 0;
+        for (const doc of docs) {
+            const before = renderLines(doc.lines);
+            doc.lines = formatLines(doc.lines);
+            canonicalise(doc);
+            const after = renderLines(doc.lines);
+            if (before === after) continue;
+            changed += 1;
+            if (flags.has('apply')) writeDoc(doc);
+        }
+        process.stdout.write(
+            flags.has('apply')
+                ? `# memory migrate: ${changed} of ${docs.length} file(s) migrated\n`
+                : `# memory migrate: ${changed} of ${docs.length} file(s) would change — pass --apply to write\n`,
         );
+        return;
+    }
     const path = resolve(source);
     if (!existsSync(path)) fail(`no such file: ${path}`);
     const kind = options.get('kind') ? kindOf(options.get('kind')) : null;
@@ -2099,7 +2289,7 @@ async function migrate(
             next += 1;
         }
         if (bucket.rewritesSource) addManualItems(doc, result.manual);
-        refreshIndex(doc);
+        canonicalise(doc);
         writeDoc(doc);
         written.push(`${relative(root, doc.path)} (${bucket.entries.length})`);
     }
@@ -2193,7 +2383,7 @@ async function renumber(
         entryLines(to, entry.title, entry.meta!, entry.body),
     );
     retireEntry(doc, entry.id, `renumbered to ${to} (${today()})`);
-    refreshIndex(doc);
+    stripLegacyIndex(doc);
     writeDoc(doc);
     process.stdout.write(`# ${entry.id} renumbered to ${to}\n# ${relative(root, doc.path)}\n`);
     await forget([entry.id]);
@@ -2238,7 +2428,7 @@ async function prune(
         if (!flags.has('purge')) {
             retireEntry(found.doc, id, `pruned ${today()} — ${reason}`);
         }
-        refreshIndex(found.doc);
+        stripLegacyIndex(found.doc);
         writeDoc(found.doc);
         removed.push(`${id} ${found.entry.title}`);
     }
@@ -3121,7 +3311,11 @@ export async function memory(args: string[]): Promise<void> {
             case 'confirm':
                 return await confirm(root, positionals[1], options);
             case 'merge':
-                return await merge(root, positionals.slice(1), options);
+                return await merge(root, positionals.slice(1), options, flags);
+            case 'sign':
+                return sign(root, positionals[1]);
+            case 'summary':
+                return summary(root, options, flags);
             case 'format':
                 return format(root, options, flags);
             case 'check':

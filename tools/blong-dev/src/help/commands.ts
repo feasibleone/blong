@@ -621,6 +621,16 @@ export const COMMANDS: readonly IHelpCommand[] = [
         examples: ['blong-dev legacy', 'blong-dev legacy sites', 'blong-dev legacy check'],
     },
     {
+        name: 'git',
+        summary: 'Install repository git wiring such as the memory merge driver',
+        description:
+            '`merge-driver install` sets the local `merge.blong-memory.driver` config and writes ' +
+            'the `.gitattributes` entries for memory files. GitHub does not execute custom merge ' +
+            'drivers, so resolve a reported conflict locally with the installed driver or ' +
+            '`blong-dev memory merge <base> <ours> <theirs>`.',
+        usage: 'blong-dev git merge-driver install',
+    },
+    {
         name: 'memory',
         summary: 'Write and validate the agent memory files',
         description:
@@ -760,8 +770,7 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     },
                     {
                         flag: '--force',
-                        description:
-                            'write a `--to` target the shared mark has already reached',
+                        description: 'write a `--to` target the shared mark has already reached',
                     },
                 ],
                 examples: [
@@ -781,8 +790,18 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
             {
                 name: 'index',
-                summary: 'Rebuild the generated index and the semantic index',
+                summary: 'Maintain the semantic index and strip legacy index blocks',
                 usage: 'blong-dev memory index [--check] [--files <a,b>] [--semantic] [--dry-run] [--sources <entry,docs,skill>]',
+            },
+            {
+                name: 'summary',
+                summary: 'Print derived status totals per file and overall',
+                usage: 'blong-dev memory summary [--files <a,b>] [--kind <kind>] [--area <area>] [--json]',
+            },
+            {
+                name: 'sign',
+                summary: 'Re-sign an entry after a reviewed manual edit',
+                usage: 'blong-dev memory sign <id|id@scope>[,<id>...]',
             },
             {
                 name: 'search',
@@ -807,8 +826,12 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
             {
                 name: 'merge',
-                summary: 'Fold a duplicate question into its keeper',
+                summary: 'Fold duplicate questions, or semantically merge one memory file',
                 usage: 'blong-dev memory merge <keep> <id|id@scope>[,<id>...] [--reason <text>]',
+                description:
+                    'With two ids, folds a duplicate question into its keeper. With three file ' +
+                    'paths (`<base> <ours> <theirs>`), performs the entry-id three-way merge the ' +
+                    'git merge driver uses.',
             },
             {
                 name: 'format',
@@ -845,8 +868,12 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
             {
                 name: 'migrate',
-                summary: 'Bring a legacy file into the memory format',
-                usage: 'blong-dev memory migrate <file> --kind <kind> [--drop <file>] [--apply]',
+                summary: 'Bring a legacy file into the memory format, or migrate the repository',
+                usage: 'blong-dev memory migrate [<file> --kind <kind> [--drop <file>]] [--apply]',
+                description:
+                    'Without a file, strips legacy index blocks, sorts entries by numeric id and ' +
+                    'signs every entry in the repository memory files. With a legacy file and ' +
+                    '`--kind`, converts that file.',
             },
             {
                 name: 'import',

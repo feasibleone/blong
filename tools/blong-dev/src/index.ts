@@ -4,6 +4,7 @@ export {call, executeCall} from './commands/call.ts';
 export {ciReport} from './commands/ciReport.ts';
 export {cspell} from './commands/cspell.ts';
 export {glossary} from './commands/glossary.ts';
+export {gitCommand} from './commands/git.ts';
 export {legacy} from './commands/legacy.ts';
 export {lint} from './commands/lint.ts';
 export {lintStaged} from './commands/lintStaged.ts';
@@ -21,7 +22,10 @@ export * from './memory/memoryCheck.ts';
 export * from './memory/memoryEdit.ts';
 export * from './memory/memoryFormat.ts';
 export * from './memory/memoryImport.ts';
+export * from './memory/memoryDigest.ts';
 export * from './memory/memoryIndex.ts';
+export * from './memory/memoryMerge.ts';
+export * from './memory/memorySummary.ts';
 export * from './memory/memoryParse.ts';
 export * from './memory/memoryPaths.ts';
 export * from './memory/memoryTypes.ts';
@@ -43,7 +47,11 @@ export {
     writeReport,
     writeRun,
 } from '@feasibleone/blong-lib/ci/report/reportWrite';
-export {buildTapRun, parseTapJson, renderTapConsole} from '@feasibleone/blong-lib/ci/report/tapReport';
+export {
+    buildTapRun,
+    parseTapJson,
+    renderTapConsole,
+} from '@feasibleone/blong-lib/ci/report/tapReport';
 export {
     buildJestShapedRun,
     buildVitestRun,

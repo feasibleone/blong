@@ -35,7 +35,7 @@ import {
     ensureDoc,
     entryLines,
     insertEntry,
-    refreshIndex,
+    stripLegacyIndex,
     writeDoc,
 } from '../memory/memoryEdit.ts';
 import {memory} from './memory.ts';
@@ -135,7 +135,6 @@ function tempRepo(projects: string[] = []): {dir: string; restore: () => void} {
     };
 }
 
-
 /** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
 function installFakeCounter(): void {
     const marks = new Map<string, number>();
@@ -159,12 +158,8 @@ function installFakeCounter(): void {
 /** Write one todo entry directly, for a fixture that a pinned id can no longer create. */
 function seedRawTodo(root: string, area: string, id: string, title: string): void {
     const doc = ensureDoc(root, area, 'todo');
-    insertEntry(
-        doc,
-        'Open',
-        entryLines(id, title, {date: '2026-01-01', area, status: 'open'}, []),
-    );
-    refreshIndex(doc);
+    insertEntry(doc, 'Open', entryLines(id, title, {date: '2026-01-01', area, status: 'open'}, []));
+    stripLegacyIndex(doc);
     writeDoc(doc);
 }
 
@@ -486,7 +481,7 @@ t.test('the memory command layer', async t => {
         t.match(packageFile, /### T-001 — A misfiled task/, 'and arrive in the one that owns them');
         t.match(
             packageFile,
-            /· realm\/blong-agent · open_/,
+            /· realm\/blong-agent · open(?: · sha256:[0-9a-f]+)?_/,
             'with the area rewritten to the one it was moved to',
         );
         t.equal(
@@ -1322,7 +1317,11 @@ t.test('the memory command layer', async t => {
             /### Q-001 — Why does the index go stale after a move\?/,
             'the question is the title',
         );
-        t.match(recorded, /· core\/x · open_/, 'and the question is open until answered');
+        t.match(
+            recorded,
+            /· core\/x · open(?: · sha256:[0-9a-f]+)?_/,
+            'and the question is open until answered',
+        );
         t.match(recorded, /Evidence: @@F-316 \(0\.700\)/, 'with the hit as its evidence');
 
         const refused = await capture(() =>
@@ -1364,7 +1363,11 @@ t.test('the memory command layer', async t => {
         t.match(answered.out, /memory confirm Q-001/, 'with the command that confirms it');
         const written = readFileSync(faqPath, 'utf8');
         t.match(written, /## Answered/, 'the entry moves to the section its status declares');
-        t.match(written, /· core\/x · answered_/, 'and says it is answered');
+        t.match(
+            written,
+            /· core\/x · answered(?: · sha256:[0-9a-f]+)?_/,
+            'and says it is answered',
+        );
         t.match(
             written,
             /Answer: The index is derived from the parsed lines; see @@doc:patterns\/memory\./,
@@ -1774,9 +1777,7 @@ t.test('renumber without --to takes the next shared id', async t => {
     t.teardown(repo.restore);
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
-    await capture(() =>
-        memory(['add', 'todo', '--title', 'A task', '--area', 'cross-cutting']),
-    );
+    await capture(() => memory(['add', 'todo', '--title', 'A task', '--area', 'cross-cutting']));
 
     const result = await capture(() => memory(['renumber', 'T-001']));
 
@@ -1795,16 +1796,7 @@ t.test('renumber --to below the mark is refused unless --force', async t => {
     t.teardown(() => setHindsightStoreFactory(null));
     // Pin T-001 locally, then make the shared mark sit above the target we will ask for.
     await capture(() =>
-        memory([
-            'add',
-            'todo',
-            '--id',
-            'T-001',
-            '--title',
-            'A task',
-            '--area',
-            'cross-cutting',
-        ]),
+        memory(['add', 'todo', '--id', 'T-001', '--title', 'A task', '--area', 'cross-cutting']),
     );
     let mark = 5;
     setMemoryCounter(async args => {
@@ -1825,9 +1817,7 @@ t.test('renumber --to below the mark is refused unless --force', async t => {
     );
 
     mark = 5;
-    const forced = await capture(() =>
-        memory(['renumber', 'T-001', '--to', 'T-003', '--force']),
-    );
+    const forced = await capture(() => memory(['renumber', 'T-001', '--to', 'T-003', '--force']));
     t.equal(forced.code, undefined, `--force accepts it: ${forced.err}`);
     t.match(forced.out, /accepted with --force/, 'and prints what it accepted');
     const written = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
@@ -1839,7 +1829,11 @@ t.test('renumber --to below the mark is refused unless --force', async t => {
         memory(['add', 'todo', '--title', 'The next task', '--area', 'cross-cutting']),
     );
     const after = readFileSync(join(repo.dir, '.github/memory/todo.md'), 'utf8');
-    t.match(after, /### T-007 — The next task/, 'a later allocation skips the value force consumed');
+    t.match(
+        after,
+        /### T-007 — The next task/,
+        'a later allocation skips the value force consumed',
+    );
     t.end();
 });
 
@@ -1848,12 +1842,8 @@ t.test('renumber --to refuses a number retired in another file', async t => {
     t.teardown(repo.restore);
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
-    await capture(() =>
-        memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
-    );
-    await capture(() =>
-        memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']),
-    );
+    await capture(() => memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']));
+    await capture(() => memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']));
     await capture(() => memory(['retire', 'T-002@app/two']));
 
     const refused = await capture(() => memory(['renumber', 'T-001@app/one', '--to', 'T-002']));
@@ -1869,12 +1859,8 @@ t.test('add --id refuses a holder other than the target file ledger line', async
     t.teardown(repo.restore);
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
-    await capture(() =>
-        memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']),
-    );
-    await capture(() =>
-        memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']),
-    );
+    await capture(() => memory(['add', 'todo', '--title', 'The one task', '--area', 'app/one']));
+    await capture(() => memory(['add', 'todo', '--title', 'The other task', '--area', 'app/two']));
     await capture(() => memory(['retire', 'T-002@app/two']));
 
     const refused = await capture(() =>

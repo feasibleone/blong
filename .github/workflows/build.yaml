@@ -338,3 +338,29 @@ jobs:
       license-scan: false
     secrets:
       REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+
+  memory:
+    name: Memory files
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Rush Install
+        run: node common/scripts/install-run-rush.js install
+      - name: Check memory files and references
+        run: node tools/blong-dev/bin/blong-dev.ts memory check --refs
+      - name: Publish memory summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo '## Memory summary'
+            echo
+            echo '```text'
+            node tools/blong-dev/bin/blong-dev.ts memory summary
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

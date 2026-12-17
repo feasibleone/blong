@@ -37,7 +37,6 @@ function hit(tags: string[], similarity: number | null = null): IHindsightHit {
     return {text: '…', score: null, similarity, documentId: null, tags, context: null, type: null};
 }
 
-
 /** Install an in-memory counter so writes mint ids without a gateway or a .blong_callrc. */
 function installFakeCounter(): void {
     const marks = new Map<string, number>();
@@ -193,9 +192,7 @@ test('a paraphrase the bank ranks high enough is the same question, and a weaker
     // reader can fold it by hand.
     const weak = await recordQuestion(repo.dir, {
         query: 'how long does the semantic index keep a document',
-        hits: [
-            hit(['memory', 'kind:faq', `id:${first.id}`, 'area:core/x'], FOLD_SIMILARITY - 0.1),
-        ],
+        hits: [hit(['memory', 'kind:faq', `id:${first.id}`, 'area:core/x'], FOLD_SIMILARITY - 0.1)],
         date: '2026-11-14',
     });
     t.equal(weak.created, true, 'below the floor it is a new question');
@@ -316,7 +313,11 @@ test('recording a search writes the question, and a repeat reuses the entry', as
         /### Q-001 — Why does the index go stale after a move\?/,
         'the title is the question',
     );
-    t.match(written, /· core\/x · open_/, 'a recorded question is open until answered');
+    t.match(
+        written,
+        /· core\/x · open(?: · sha256:[0-9a-f]+)?_/,
+        'a recorded question is open until answered',
+    );
     t.match(
         written,
         /Asked: 2026-11-12 — "why does the index go stale after a move"/,

@@ -12,7 +12,8 @@ import {dirname} from 'node:path';
 
 import {formatLines, renderLines, trimBlankRuns, wrapText} from './memoryFormat.ts';
 import {allocateMemoryIds} from './memoryCounter.ts';
-import {withRefreshedIndex} from './memoryIndex.ts';
+import {signMeta} from './memoryDigest.ts';
+import {stripIndexBlock} from './memoryIndex.ts';
 import {parseDoc, parseMeta, readDoc, renderMeta} from './memoryParse.ts';
 import {
     listMemoryFiles,
@@ -61,8 +62,10 @@ export function entryLines(
     meta: IMemoryMeta,
     body: readonly string[],
 ): string[] {
+    // The digest belongs to this entry, so every writer that renders an entry signs it.
+    const signed = signMeta(id, title, meta, body);
     // A blank line under the heading is what markdownlint's MD022 asks for.
-    return [`### ${id} — ${title}`, '', renderMeta(meta), '', ...body];
+    return [`### ${id} — ${title}`, '', renderMeta(signed), '', ...body];
 }
 
 /**
@@ -74,11 +77,15 @@ export function entryLines(
 export function replaceMeta(doc: IMemoryDoc, entry: IMemoryEntry, meta: IMemoryMeta): void {
     for (let line = entry.start + 1; line <= entry.end; line += 1) {
         if (parseMeta(doc.lines[line] ?? '') !== null) {
-            doc.lines[line] = renderMeta(meta);
+            doc.lines[line] = renderMeta(signMeta(entry.id, entry.title, meta, entry.body));
             return;
         }
     }
-    doc.lines.splice(entry.start + 1, 0, renderMeta(meta));
+    doc.lines.splice(
+        entry.start + 1,
+        0,
+        renderMeta(signMeta(entry.id, entry.title, meta, entry.body)),
+    );
 }
 
 /** Append an empty section at the end of the file. */
@@ -218,14 +225,18 @@ export function ensureDoc(root: string, area: string, kind: MemoryKind): IMemory
 
     mkdirSync(scopeDir(root, scope), {recursive: true});
     const doc: IMemoryDoc = {path, kind, scope, lines: skeleton(kind, scope)};
-    refreshIndex(doc);
     writeDoc(doc);
     return doc;
 }
 
-/** Rebuild the index block of a document in place. */
+/** Strip any legacy generated index block from a document. */
+export function stripLegacyIndex(doc: IMemoryDoc): void {
+    doc.lines = stripIndexBlock(doc.lines);
+}
+
+/** @deprecated index blocks are no longer written; this only strips a legacy block. */
 export function refreshIndex(doc: IMemoryDoc): void {
-    doc.lines = withRefreshedIndex(doc.lines, parseDoc(doc.lines), doc.kind);
+    stripLegacyIndex(doc);
 }
 
 /**
@@ -253,24 +264,53 @@ function spaceSectionHeadings(lines: string[]): void {
  * same format and markdownlint keeps complaining about the old one.
  */
 export function canonicalise(doc: IMemoryDoc): void {
+    stripLegacyIndex(doc);
     const structure = parseDoc(doc.lines);
     // Backwards: re-rendering an entry moves the lines of the ones after it.
     for (const entry of [...structure.entries].reverse()) {
         if (entry.id === undefined || entry.meta === null) continue;
+        const body = formatLines(entry.body, MAX_LINE_LENGTH);
         doc.lines.splice(
             entry.start,
             entry.end - entry.start + 1,
-            ...entryLines(
-                entry.id,
-                entry.title,
-                entry.meta,
-                formatLines(entry.body, MAX_LINE_LENGTH),
-            ),
+            ...entryLines(entry.id, entry.title, entry.meta, body),
         );
     }
     spaceSectionHeadings(doc.lines);
+    sortEntries(doc);
     orderSections(doc);
-    refreshIndex(doc);
+}
+
+/** Numeric order of an entry id: `F-999` before `F-1000`. */
+function idSortKey(id: string): [string, number, string] {
+    const match = /^([A-Z])-(\d+)$/.exec(id);
+    return match ? [match[1] ?? '', Number(match[2] ?? 0), id] : [id, 0, id];
+}
+
+function compareIds(left: string, right: string): number {
+    const a = idSortKey(left);
+    const b = idSortKey(right);
+    if (a[0] !== b[0]) return a[0].localeCompare(b[0]);
+    if (a[1] !== b[1]) return a[1] - b[1];
+    return a[2].localeCompare(b[2]);
+}
+
+/** Sort entries by numeric id inside each section, keeping `other` lines in place. */
+export function sortEntries(doc: IMemoryDoc): void {
+    const structure = parseDoc(doc.lines);
+    for (const section of structure.sections) {
+        if (section.entries.length < 2) continue;
+        const sorted = [...section.entries].sort((a, b) => compareIds(a.id, b.id));
+        if (sorted.every((entry, position) => entry === section.entries[position])) continue;
+        const first = Math.min(...section.entries.map(entry => entry.start));
+        const last = Math.max(...section.entries.map(entry => entry.end));
+        const blocks = sorted.map(entry => doc.lines.slice(entry.start, entry.end + 1));
+        doc.lines.splice(
+            first,
+            last - first + 1,
+            ...blocks.flatMap((block, position) => (position === 0 ? block : ['', ...block])),
+        );
+    }
 }
 
 /**
@@ -318,11 +358,8 @@ export function ensureManualSection(doc: IMemoryDoc): IMemorySection {
     let structure = parseDoc(doc.lines);
     const existing = structure.sections.find(candidate => candidate.heading === 'Manual');
     if (existing) return existing;
-    const at = structure.indexRange
-        ? structure.indexRange[1] + 1
-        : (structure.sections[0]?.start ?? doc.lines.length);
-    doc.lines.splice(at, 0, '', '## Manual', '');
-    refreshIndex(doc);
+    const at = structure.sections[0]?.start ?? doc.lines.length;
+    doc.lines.splice(at, 0, '## Manual', '', '');
     structure = parseDoc(doc.lines);
     return structure.sections.find(candidate => candidate.heading === 'Manual')!;
 }
@@ -357,7 +394,6 @@ export function addManualItems(doc: IMemoryDoc, items: readonly string[]): void 
     const at = section.end + 1;
     if ((doc.lines[at] ?? '').trim() !== '') block.unshift('');
     doc.lines.splice(at, 0, ...block, '');
-    refreshIndex(doc);
 }
 
 /** One entry of an authored batch. */
@@ -403,7 +439,6 @@ export async function applyEntries(
         if (kind !== 'todo' || manual.length === 0) return [];
         const doc = ensureDoc(root, 'cross-cutting', kind);
         addManualItems(doc, manual);
-        refreshIndex(doc);
         writeDoc(doc);
         return [];
     }
@@ -431,7 +466,6 @@ export async function applyEntries(
             );
             applied.push({id, path: doc.path, area: entry.area, title: entry.title});
         }
-        refreshIndex(doc);
         writeDoc(doc);
     }
 
@@ -440,7 +474,6 @@ export async function applyEntries(
     if (kind === 'todo' && manual.length > 0) {
         const doc = ensureDoc(root, 'cross-cutting', kind);
         addManualItems(doc, manual);
-        refreshIndex(doc);
         writeDoc(doc);
     }
     return applied;

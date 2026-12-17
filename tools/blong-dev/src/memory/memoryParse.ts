@@ -22,14 +22,20 @@ import {
     type MemoryKind,
 } from './memoryTypes.ts';
 
-const META = /^>?\s*_(?<date>\d{4}-\d{2}-\d{2})\s*·\s*(?<area>[^·]+?)\s*·\s*(?<status>[a-z]+)_$/;
+const META =
+    /^>?\s*_(?<date>\d{4}-\d{2}-\d{2})\s*·\s*(?<area>[^·]+?)\s*·\s*(?<status>[a-z]+)(?:\s*·\s*(?<digest>sha256:[0-9a-f]+))?_$/;
 
 /** Parse a `date · area · status` line, or `null` when it is not one. */
 export function parseMeta(line: string): IMemoryMeta | null {
     const match = META.exec(line.trim());
     if (!match?.groups) return null;
-    const {date, area, status} = match.groups as Record<string, string>;
-    return {date: date ?? '', area: area ?? '', status: status ?? ''};
+    const {date, area, status, digest} = match.groups as Record<string, string | undefined>;
+    return {
+        date: date ?? '',
+        area: area ?? '',
+        status: status ?? '',
+        ...(digest ? {digest} : {}),
+    };
 }
 
 /**
@@ -40,7 +46,8 @@ export function parseMeta(line: string): IMemoryMeta | null {
  * emphasis instead of with hashes.
  */
 export function renderMeta(meta: IMemoryMeta): string {
-    return `> _${meta.date} · ${meta.area} · ${meta.status}_`;
+    const digest = meta.digest ? ` · ${meta.digest}` : '';
+    return `> _${meta.date} · ${meta.area} · ${meta.status}${digest}_`;
 }
 
 /** Read a file into a document of raw lines (no trailing empty element). */
