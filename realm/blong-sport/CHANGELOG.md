@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.18.0...blong-sport-v0.19.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+* **kustomize:** add node watch to BlongDeployment ([#511](https://github.com/feasibleone/blong/issues/511)) ([384259b](https://github.com/feasibleone/blong/commit/384259b20f9c046fd49a5cf06db63cb444c76c0e))
+
 ## [0.18.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.17.0...blong-sport-v0.18.0) (2026-12-16)
 
 

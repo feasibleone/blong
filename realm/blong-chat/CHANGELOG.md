@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.3...blong-chat-v0.12.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [0.11.3](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.2...blong-chat-v0.11.3) (2026-12-13)
 
 

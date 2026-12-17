@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.46.0...blong-browser-v1.47.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.46.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.45.1...blong-browser-v1.46.0) (2026-12-16)
 
 

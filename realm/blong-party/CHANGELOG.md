@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0](https://github.com/feasibleone/blong/compare/blong-party-v1.22.0...blong-party-v1.23.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.22.0](https://github.com/feasibleone/blong/compare/blong-party-v1.21.1...blong-party-v1.22.0) (2026-12-12)
 
 

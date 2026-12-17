@@ -4,6 +4,13 @@ All notable changes to the "rest-filesystem" extension will be documented in thi
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.10.0](https://github.com/feasibleone/blong/compare/rest-fs-v1.9.1...rest-fs-v1.10.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.9.1](https://github.com/feasibleone/blong/compare/rest-fs-v1.9.0...rest-fs-v1.9.1) (2026-11-28)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/feasibleone/blong/compare/blong-marine-v1.15.0...blong-marine-v1.16.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.15.0](https://github.com/feasibleone/blong/compare/blong-marine-v1.14.0...blong-marine-v1.15.0) (2026-12-12)
 
 
