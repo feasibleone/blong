@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.13.0...blong-lib-v1.14.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.13.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.12.3...blong-lib-v1.13.0) (2026-12-16)
 
 

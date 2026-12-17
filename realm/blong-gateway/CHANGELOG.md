@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/feasibleone/blong/compare/blong-gateway-v1.11.1...blong-gateway-v1.12.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.11.1](https://github.com/feasibleone/blong/compare/blong-gateway-v1.11.0...blong-gateway-v1.11.1) (2026-12-16)
 
 

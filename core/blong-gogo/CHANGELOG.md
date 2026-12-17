@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.68.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.67.1...blong-gogo-v1.68.0) (2026-12-17)
+
+
+### Features
+
+* **blong-dev:** conflict-free memory files ([47d53bd](https://github.com/feasibleone/blong/commit/47d53bd0f136cdd19bd5cb9958ad939ff020fdbb))
+
 ## [1.67.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.67.0...blong-gogo-v1.67.1) (2026-12-17)
 
 
