@@ -103,8 +103,9 @@ export default handler(
                 $meta,
             );
             // The wait is over, so the mark that said the ticket was waiting comes off (`@@D-1133`).
+            // A chat session's `ticketId` is its channel key, not a ticket in the pool.
             const ticketId = session.ticketId ? String(session.ticketId) : undefined;
-            if (ticketId) {
+            if (ticketId && String(session.source ?? 'ticket') === 'ticket') {
                 const read = (await ticketTicketGet({ticketId}, $meta)) as {
                     tag?: Array<Record<string, unknown>>;
                 };

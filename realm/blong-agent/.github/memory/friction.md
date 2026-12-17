@@ -418,6 +418,10 @@ and the fix was a claim flag on `agentSessionStart` and `agentSessionRetry` besi
 that already carried it. The suite went from 2 failing tests in CI to 329 of 329 passing, with no
 test changed.
 
+### F-983 — Chat sessions store a channel key in ticketId
+
+> _2026-12-17 · realm/blong-agent · open · sha256:275778565cb3_
+
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending

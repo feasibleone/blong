@@ -61,7 +61,9 @@ export default handler(
                 session?: Record<string, unknown>;
             };
             const ticketId = found.session?.ticketId ? String(found.session.ticketId) : '';
-            if (ticketId) {
+            // A chat session carries its channel key in `ticketId`; only a ticket session's value is
+            // a pool id, and only that one may be read or tagged here.
+            if (ticketId && String(found.session?.source ?? 'ticket') === 'ticket') {
                 // The wait is over, so the mark that said so comes off (`@@D-1133`).
                 const read = (await ticketTicketGet({ticketId}, $meta)) as {
                     tag?: Array<Record<string, unknown>>;

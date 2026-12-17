@@ -6,22 +6,11 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 ## Manual
 
 - guard live databases against test intents
-- address the code scanning alerts in github, for example list them by
-
-    ```gh api "repos/feasibleone/blong/code-scanning/alerts?state=open&per_page=100" \
-        --jq '.[] | {
-          number: .number,
-          rule: .rule.id,
-          severity: .rule.security_severity_level // .rule.severity,
-          file: .most_recent_instance.location.path,
-          start_line: .most_recent_instance.location.start_line,
-          end_line: .most_recent_instance.location.end_line,
-          message: .most_recent_instance.message.text
-        }'
-    ```
-
-    group them by rule and directory and work in batches to address the similar issues easier
-
+- ensure prometheus collects metrics
+- D-1058 preserve the scroll
+- the plan execution created a separate session, but the channel still talks to the planning one
+- fix plan init to set the digest
+- stop, steer a session from Slack or portal
 - F-306
 - F-308
 - F-303

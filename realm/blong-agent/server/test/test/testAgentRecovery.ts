@@ -31,8 +31,11 @@ export default handler(context => {
         agentSessionEdit,
         agentSessionGet,
         agentSessionPrompt,
+        agentSessionResume,
         agentSessionRevive,
         agentSessionSuspend,
+        agentCheckpointAdd,
+        agentQuestionSupersede,
         agentEventAdd,
         agentEventFind,
         agentRecoveryScan,
@@ -277,6 +280,57 @@ export default handler(context => {
                         await statusOf(sessionId),
                         'failed',
                         'and the row says so for a person to retry',
+                    );
+                },
+
+                async function aChatSessionQuestionNeverTouchesTheTicketPool(assert: IAssert) {
+                    const sessionId = randomUUID();
+                    const channelKey = `slack:blong-bot:C${randomUUID().slice(0, 10)}`;
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            // A chat session's ticketId is its channel key, which is not a 16-byte
+                            // ticket id and must never reach the ticket pool.
+                            ticketId: channelKey,
+                            ticketTitle: 'A chat session with a pending question',
+                            source: 'chat',
+                            status: 'suspended',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId,
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentCheckpointAdd(
+                        {
+                            checkpointId: randomUUID(),
+                            sessionId,
+                            sequence: 1,
+                            historyJSON: JSON.stringify([{role: 'system', text: 'chat'}]),
+                            pendingPromptId: 'chat-question-1',
+                            stepCount: 0,
+                        },
+                        $meta,
+                    );
+                    const superseded = (await agentQuestionSupersede(
+                        {sessionId, notice: '_closed_'},
+                        $meta,
+                    )) as {promptId?: string};
+                    assert.equal(
+                        superseded.promptId,
+                        'chat-question-1',
+                        'the question is closed without reading a ticket for the channel key',
+                    );
+                    await agentSessionSuspend({sessionId, promptId: 'chat-question-1'}, $meta);
+                    const resumed = (await agentSessionResume({sessionId, workerId}, $meta)) as {
+                        status?: string;
+                    };
+                    assert.equal(
+                        resumed.status,
+                        'done',
+                        'and suspending and resuming it never treats the channel key as a ticket',
                     );
                 },
 

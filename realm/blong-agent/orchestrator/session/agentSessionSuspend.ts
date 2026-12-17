@@ -68,9 +68,10 @@ export default handler(
                 $meta,
             );
             // A ticket whose session is waiting for a person is tagged, so the pool shows why it sits
-            // still instead of looking like work nobody has picked up (`@@D-1133`).
+            // still instead of looking like work nobody has picked up (`@@D-1133`). A chat session's
+            // `ticketId` is its channel key and is not a ticket at all.
             const ticketId = found.session.ticketId ? String(found.session.ticketId) : undefined;
-            if (ticketId) {
+            if (ticketId && String(found.session.source ?? 'ticket') === 'ticket') {
                 const read = (await ticketTicketGet({ticketId}, $meta)) as {
                     tag?: Array<Record<string, unknown>>;
                 };

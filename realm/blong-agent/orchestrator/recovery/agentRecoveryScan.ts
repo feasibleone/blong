@@ -26,6 +26,7 @@ export default handler(
     ({
         handler: {
             'db/agentSessionFind': agentSessionFind,
+            'db/agentSessionEdit': agentSessionEdit,
             agentQuestionAsk,
             agentSessionResume,
             agentTicketRelease,
@@ -89,10 +90,24 @@ export default handler(
                     // (`@@D-978`).
                     if (String(session.workspaceKind ?? 'local') !== 'remote')
                         await workspaceRepoRemove({ticketId}, $meta);
-                    await agentTicketRelease(
-                        {ticketId, sessionId, workerId, ticketStatus: 'failed'},
-                        $meta,
-                    );
+                    // A chat session's `ticketId` is its channel key, not a pool ticket to release.
+                    if (ticketId && String(session.source ?? 'ticket') === 'ticket') {
+                        await agentTicketRelease(
+                            {ticketId, sessionId, workerId, ticketStatus: 'failed'},
+                            $meta,
+                        );
+                    } else {
+                        await agentSessionEdit(
+                            {
+                                sessionId,
+                                patch: {
+                                    status: 'failed',
+                                    lastEventAt: new Date().toISOString(),
+                                },
+                            },
+                            $meta,
+                        );
+                    }
                     result.purged += 1;
                     continue;
                 }
