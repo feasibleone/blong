@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 44312feaebc76282
+    blong.feasible.one/spec-hash: 098fc07aaecd996a
   name: blongdeployments.blong.feasible.one
 spec:
   group: blong.feasible.one
@@ -180,6 +180,12 @@ spec:
                   type: array
                 minFrameworkVersion:
                   type: string
+                node:
+                  properties:
+                    watch:
+                      description: Start every suite process under node --watch (default false); this is not the operator's controller.watch loop
+                      type: boolean
+                  type: object
                 portal:
                   additionalProperties:
                     properties:

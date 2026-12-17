@@ -622,6 +622,13 @@ export const ASSET_CONFIG_DIR = '/etc/blong-asset';
 export const ASSET_BIN = '/opt/blong/common/deploy/core/blong-asset/bin/blongAsset.ts';
 
 /**
+ * The framework entry point inside the image — the script its `ENTRYPOINT` runs
+ * (`core/blong-gogo/docker/blong-gogo.Dockerfile`), which a watched Deployment names after
+ * `--watch`.
+ */
+export const FRAMEWORK_BIN = '/opt/blong/common/deploy/core/blong-gogo/bin/blong.ts';
+
+/**
  * The Content-Security-Policy a suite may shape.
  *
  * The defaults live in the package that writes the header (`core/blong-asset`), and this is the
@@ -809,6 +816,17 @@ export interface IControllerConfig {
     watch?: boolean;
 }
 
+/**
+ * Node's own settings for the processes a deployment starts.
+ *
+ * An object rather than a bare boolean so later flags — `--watch-path`, a memory ceiling — sit
+ * beside `watch` instead of becoming another top-level field (`@@D-1246`).
+ */
+export interface INodeOptions {
+    /** Start each process under node's `--watch` supervisor (default false). */
+    watch?: boolean;
+}
+
 export interface IDeploymentPlan {
     suite: {
         name: string;
@@ -873,6 +891,8 @@ export interface IDeploymentPlan {
     assetServer?: IAssetServerPlan;
     /** What the suite declared about it, as it declared it — the form a CR carries. */
     assetServerRequest?: IAssetServerRequest;
+    /** What the deployment asked of node itself, as it asked (`@@D-1246`). */
+    nodeRequest?: INodeOptions;
     /**
      * The realms this deployment switched on or off, as it asked.
      *
@@ -952,6 +972,8 @@ export interface IPlanOptions {
      * trailing name picks the rc file the tree mounts (@@D-428).
      */
     intents?: string[];
+    /** Node options for every deployed process (`@@D-1246`). */
+    node?: INodeOptions;
     profile?: DeploymentProfile;
     /** `group` profile: deployment name → `<realm>.<layer>` selectors. */
     groups?: Record<string, string[]>;
@@ -1940,6 +1962,9 @@ export const planFromRegistry = (view: IRegistryView, options: IPlanOptions): ID
         // The same rule for the realm switches: a realm a tenant left out comes back on the
         // operator's next pass unless the CR carries the switch (`@@D-951`).
         ...(switches ? {realmsRequest: switches} : {}),
+        // Omitted when nothing was declared, so a plan that never mentioned node stays byte-identical
+        // to one written before the field existed (`@@D-1248`).
+        ...(options.node !== undefined ? {nodeRequest: options.node} : {}),
         operator: resolveSuiteOperator(options.operator),
         crd: options.crd,
         install: options.install ?? false,
@@ -1989,6 +2014,8 @@ export interface IPlanConfig {
         /** The intents each deployed process runs with. */
         intents?: string[];
     };
+    /** Node options for every deployed process (`@@D-1246`). */
+    node?: INodeOptions;
     profile?: DeploymentProfile;
     /** `group` profile: deployment name → `<realm>.<layer>` selectors. */
     groups?: Record<string, string[]>;
@@ -2089,6 +2116,8 @@ export interface IBlongDeploymentSpec {
     entry?: string;
     /** The intents a deployed process runs with. */
     intents?: string[];
+    /** Node options for every deployed process (`@@D-1246`). */
+    node?: INodeOptions;
     suiteVolume?: ISuiteVolumeRequest;
     externalServices?: IExternalServiceMap;
     /** Which third-party services the tenant wants generated, and which it runs itself. */
@@ -2156,6 +2185,7 @@ export const planOptionsFromSpec = (spec: IBlongDeploymentSpec = {}): Partial<IP
     if (spec.profile !== undefined) options.profile = spec.profile;
     if (spec.entry !== undefined) options.entry = spec.entry;
     if (spec.intents !== undefined) options.intents = spec.intents;
+    if (spec.node !== undefined) options.node = spec.node;
     if (spec.externalServices !== undefined) options.externalServices = spec.externalServices;
     if (spec.services !== undefined) options.services = spec.services;
     if (spec.servicesNamespace !== undefined) options.servicesNamespace = spec.servicesNamespace;
@@ -2179,6 +2209,7 @@ export const planOptionsOf = (config: IPlanConfig | undefined): IPlanOptions => 
     install: config?.install,
     entry: config?.suite?.entry,
     intents: config?.suite?.intents,
+    node: config?.node,
     profile: config?.profile,
     groups: config?.groups,
     externalServices: config?.externalServices,

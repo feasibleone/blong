@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 3263e22f7363ff68
+    blong.feasible.one/spec-hash: 3362017deb479812
   name: viewer
 spec:
   replicas: 1
@@ -34,6 +34,10 @@ spec:
             - --viewer.adapter
             - --viewer.gateway
             - --srv.orchestrator
+          command:
+            - node
+            - --watch
+            - /opt/blong/common/deploy/core/blong-gogo/bin/blong.ts
           env:
             - name: BLONG_ENV
               value: release

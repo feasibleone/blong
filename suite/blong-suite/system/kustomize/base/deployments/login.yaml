@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 9aad6191254c013e
+    blong.feasible.one/spec-hash: 7a713ca1e2302f6d
   name: login
 spec:
   replicas: 1
@@ -38,6 +38,10 @@ spec:
             - --access.adapter
             - --access.orchestrator
             - --access.gateway
+          command:
+            - node
+            - --watch
+            - /opt/blong/common/deploy/core/blong-gogo/bin/blong.ts
           env:
             - name: BLONG_ENV
               value: release

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 0c5f54f957d5749d
+    blong.feasible.one/spec-hash: cbc12b1c4b7f14f7
   name: blong-agent
 spec:
   replicas: 1
@@ -59,6 +59,10 @@ spec:
             - --srv.orchestrator
             - --blong.adapter
             - --blong.gateway
+          command:
+            - node
+            - --watch
+            - /opt/blong/common/deploy/core/blong-gogo/bin/blong.ts
           env:
             - name: BLONG_ENV
               value: release

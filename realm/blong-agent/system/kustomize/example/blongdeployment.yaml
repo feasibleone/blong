@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 8bf4bad990657080
+    blong.feasible.one/spec-hash: f9df7c27baed76d8
   name: blong-agent
   namespace: blong-agent
 spec:
@@ -50,6 +50,8 @@ spec:
       tls:
         secretName: ticket-hook-tls
   minFrameworkVersion: "1"
+  node:
+    watch: true
   portal:
     web:
       annotations:

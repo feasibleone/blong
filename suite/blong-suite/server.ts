@@ -87,6 +87,7 @@ export default server(() => ({
                         entry: '/opt/deploy/suite/suite/blong-suite/index.ts',
                     },
                     // profile: 'monolith',
+                    node: {watch: true},
                     // The cluster's own MySQL, reached through an ExternalName Service: the suite
                     // keeps naming `db` and the cluster decides what `db` is (Phase 5).
                     externalServices: {

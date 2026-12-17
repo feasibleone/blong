@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: a52b3b982ec604b6
+    blong.feasible.one/spec-hash: a6249b4cf007c83e
   name: blong-operator
 spec:
   replicas: 1
@@ -28,6 +28,10 @@ spec:
         - args:
             - /opt/deploy/suite/realm/blong-kustomize/operator-entry.ts
             - release
+          command:
+            - node
+            - --watch
+            - /opt/blong/common/deploy/core/blong-gogo/bin/blong.ts
           env:
             - name: BLONG_ENV
               value: release

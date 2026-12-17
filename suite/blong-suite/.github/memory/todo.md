@@ -15,19 +15,6 @@ nothing has created. A proper redeploy should let the migrate and fill jobs crea
 the release intent, after which the operator's own account (admin) has to be created there too,
 because the release seeds declare roles and capabilities but no users.
 
-### T-1136 — Set node watch in the suite deployment and regenerate its tree
-
-> _2026-12-13 · suite/blong-suite · open · sha256:3312efa3e0b4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-The suite's config lives in `server.ts` (its `index.ts` re-exports it), so the edit is there.
-Regenerate from `suite/blong-suite` with the same command; the tree gains the flag on every process
-Deployment it writes, because the setting is plan-wide.
-
-- verify: `grep -rn -- '--watch' suite/blong-suite/system/kustomize/base/deployments/` and
-  `grep -n 'watch: true' suite/blong-suite/system/kustomize/example/blongdeployment.yaml`
-
 ## Done
 
 ### T-600 — The blong namespace has no process or path in the suite
@@ -48,3 +35,19 @@ Implemented as D-833: the realm declares itself attached to core, so the plan wr
 that deployment, labels the pod for the blong namespace, publishes services/blong.yaml and routes
 /rpc/blong there; the monolith needs no case of its own. A deployment still has no semantic-log
 service to point the adapter at (T-645).
+
+### T-1136 — Set node watch in the suite deployment and regenerate its tree
+
+> _2026-12-13 · suite/blong-suite · done · sha256:ea4df475005b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+The suite's config lives in `server.ts` (its `index.ts` re-exports it), so the edit is there.
+Regenerate from `suite/blong-suite` with the same command; the tree gains the flag on every process
+Deployment it writes, because the setting is plan-wide.
+
+- verify: `grep -rn -- '--watch' suite/blong-suite/system/kustomize/base/deployments/` and
+  `grep -n 'watch: true' suite/blong-suite/system/kustomize/example/blongdeployment.yaml`
+
+suite server config sets node watch; all five process Deployments and example regenerated
+with --watch and spec.node.

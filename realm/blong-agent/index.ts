@@ -106,6 +106,7 @@ export default server(() => ({
                         minFrameworkVersion: '1',
                     },
                     profile: 'monolith',
+                    node: {watch: true},
                     // The database is the chat deployment's, restored under this deployment's name
                     // before the first converge: its rows are the Slack accounts nobody wants to set
                     // up again, and the migration Job adds the `agent` schema beside them rather than

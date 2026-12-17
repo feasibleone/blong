@@ -53,6 +53,7 @@ import {
     ASSET_SERVICE,
     DEFAULT_PROFILE,
     DEFAULT_RETENTION,
+    FRAMEWORK_BIN,
     resolveAssetServer,
     resolveSuiteOperator,
 } from '../../../plan.ts';
@@ -3694,6 +3695,167 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     relative(repoRoot, entryFile).split(sep).join('/'),
                     'and it is the path of that file in the repository, which is where the artifact holds it',
                 );
+                const dockerfile = readFileSync(
+                    join(repoRoot, 'core/blong-gogo/docker/blong-gogo.Dockerfile'),
+                    'utf8',
+                );
+                const entrypoint = /ENTRYPOINT\s*\[\s*"node"\s*,\s*"([^"]+)"\s*\]/.exec(dockerfile);
+                assert.ok(entrypoint, 'the image names the script its entrypoint runs');
+                assert.equal(
+                    FRAMEWORK_BIN,
+                    entrypoint![1],
+                    'the watch command starts the same script the image entrypoint runs',
+                );
+            },
+
+            async function nodeWatchStartsTheProcessUnderTheSupervisor(assert: IAssert) {
+                const deployment = {
+                    name: 'shop',
+                    realms: ['shop'],
+                    layers: [],
+                    namespaces: ['shop'],
+                    replicas: 1,
+                };
+                const watched = lib.suitePlan({
+                    deployments: [deployment],
+                    nodeRequest: {watch: true},
+                    crd: true,
+                }) as IDeploymentPlan;
+                const unwatched = lib.suitePlan({
+                    deployments: [deployment],
+                    nodeRequest: {watch: false},
+                    crd: true,
+                }) as IDeploymentPlan;
+                const plain = lib.suitePlan({
+                    deployments: [deployment],
+                    crd: true,
+                }) as IDeploymentPlan;
+                const watchedTree = buildKustomizeTree(watched);
+                const unwatchedTree = buildKustomizeTree(unwatched);
+                const plainTree = buildKustomizeTree(plain);
+                const suiteContainer = (tree: ReturnType<typeof buildKustomizeTree>) => {
+                    const deployment = tree.get('deployments/shop.yaml') as {
+                        spec?: {
+                            template?: {
+                                spec?: {
+                                    containers?: Array<{
+                                        name?: string;
+                                        command?: string[];
+                                        args?: string[];
+                                    }>;
+                                };
+                            };
+                        };
+                    };
+                    return deployment.spec?.template?.spec?.containers?.find(
+                        container => container.name === 'blong',
+                    );
+                };
+                const plainContainer = suiteContainer(plainTree);
+                const watchedContainer = suiteContainer(watchedTree);
+                assert.deepEqual(
+                    watchedContainer?.command,
+                    ['node', '--watch', FRAMEWORK_BIN],
+                    'a watched Deployment runs the framework entry under node --watch',
+                );
+                assert.deepEqual(
+                    watchedContainer?.args,
+                    plainContainer?.args,
+                    'and keeps the args it would have run without watch',
+                );
+                assert.equal(
+                    'command' in (suiteContainer(unwatchedTree) ?? {}),
+                    false,
+                    'node.watch false writes no command',
+                );
+                assert.equal(
+                    'command' in (plainContainer ?? {}),
+                    false,
+                    'and a plan without node writes no command either',
+                );
+
+                const plainInstall = buildKustomizeTree(
+                    lib.installPlan() as IDeploymentPlan,
+                );
+                const watchedInstall = buildKustomizeTree(
+                    lib.installPlan({nodeRequest: {watch: true}}) as IDeploymentPlan,
+                );
+                const operatorContainer = (tree: ReturnType<typeof buildKustomizeTree>) => {
+                    const deployment = tree.get('deployments/blong-operator.yaml') as {
+                        spec?: {
+                            template?: {
+                                spec?: {
+                                    containers?: Array<{
+                                        name?: string;
+                                        command?: string[];
+                                        args?: string[];
+                                    }>;
+                                };
+                            };
+                        };
+                    };
+                    return deployment.spec?.template?.spec?.containers?.find(
+                        container => container.name === 'operator',
+                    );
+                };
+                const plainOperator = operatorContainer(plainInstall);
+                const watchedOperator = operatorContainer(watchedInstall);
+                assert.deepEqual(
+                    watchedOperator?.command,
+                    ['node', '--watch', FRAMEWORK_BIN],
+                    'an operator install with node watch runs its container watched too',
+                );
+                assert.deepEqual(
+                    watchedOperator?.args,
+                    plainOperator?.args,
+                    'with the same args as before',
+                );
+                assert.equal(
+                    'command' in (plainOperator ?? {}),
+                    false,
+                    'while an install plan without node carries no command',
+                );
+
+                const specOf = (tree: ReturnType<typeof buildKustomizeTree>) =>
+                    (tree.get('blongdeployment.yaml') as {spec?: Record<string, unknown>})?.spec;
+                assert.deepEqual(
+                    specOf(watchedTree)?.node,
+                    {watch: true},
+                    'the CR carries spec.node.watch true',
+                );
+                assert.deepEqual(
+                    specOf(unwatchedTree)?.node,
+                    {watch: false},
+                    'an explicit false is written rather than dropped',
+                );
+                assert.equal(
+                    'node' in (specOf(plainTree) ?? {}),
+                    false,
+                    'and an undefined node leaves no spec.node key at all',
+                );
+
+                const exampleOf = (plan: IDeploymentPlan) => {
+                    const dir = mkdtempSync(join(tmpdir(), 'kustomize-node-watch-'));
+                    try {
+                        writeKustomizeTree(buildKustomizeTree(plan), dir, {layout: 'split', plan});
+                        const example = parse(
+                            readFileSync(join(dir, 'example/blongdeployment.yaml'), 'utf8'),
+                        ) as {spec?: Record<string, unknown>};
+                        return example.spec;
+                    } finally {
+                        rmSync(dir, {recursive: true, force: true});
+                    }
+                };
+                assert.deepEqual(
+                    exampleOf(watched)?.node,
+                    {watch: true},
+                    'the example beside the base carries node.watch for a watched suite',
+                );
+                assert.equal(
+                    'node' in (exampleOf(plain) ?? {}),
+                    false,
+                    'and a suite that never named node has no node key in its example',
+                );
             },
 
             async function theCrOnlySaysWhatItsCrdDeclares(assert: IAssert) {
@@ -3770,6 +3932,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     // A realm the suite leaves out, which only the CR can keep out on the
                     // operator's pass (@@D-951).
                     realmsRequest: {recorder: {enabled: false}},
+                    nodeRequest: {watch: true},
                     crd: true,
                 }) as IDeploymentPlan;
 

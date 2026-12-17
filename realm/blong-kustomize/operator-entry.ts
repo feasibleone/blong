@@ -96,6 +96,7 @@ export default server(() => ({
             kustomize: {
                 deploy: {
                     install: true,
+                    node: {watch: true},
                     // The nodes a `nodeLocal` deployment runs on, for the passes this process plans
                     // itself. It cannot ask its own registry the way a `k8s` run does — it does not
                     // carry the suite it reconciles — so the answer is configuration, and a selector

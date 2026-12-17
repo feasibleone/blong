@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 8b367b6d7b1851a8
+    blong.feasible.one/spec-hash: 9b4e42fa2284dfd6
   name: blong-suite
   namespace: blong-suite
 spec:
@@ -19,6 +19,8 @@ spec:
           port: 3306
   frameworkImage: docker.io/library/blong-gogo
   minFrameworkVersion: "1"
+  node:
+    watch: true
   portal:
     web:
       annotations:

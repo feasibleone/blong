@@ -29,6 +29,9 @@ suite for the first time is in: the release patches a `BlongDeployment` that is 
 the CR comes first. `spec.draft: true` tells the operator that — it reports `phase: Draft` and
 converges nothing until the release that names the artifact clears the flag in the same patch. A CR
 applied without it fetches an artifact nobody has published and answers `404` on every pass.
+`spec.node.watch` is the process flag that starts every suite process under node `--watch`, not the
+operator's `controller.watch` CR-follow loop, and a dev cluster uses it to test a fix applied
+straight into the node's suite directory without a release or an image build.
 
 ## `.github/deployments.json`
 

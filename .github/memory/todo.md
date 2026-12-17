@@ -1177,22 +1177,6 @@ describing both (`@@D-1225`).
 - verify: `blong-dev lint --files docs/blong/docs/patterns/configuration.md` and
   `blong-dev memory refs --dangling`
 
-### T-1139 — Document node.watch beside the deploy settings
-
-> _2026-12-13 · docs · open · sha256:217d9b8bd820_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add a row to the "Configure the suite" table in `docs/blong/docs/patterns/kustomize.md`:
-`node.watch` — every suite process runs under node `--watch` (default false); the CR carries it as
-`spec.node.watch`, and the example beside the base carries `node` only when the config names it. Add
-one sentence to the CR paragraph in `docs/blong/docs/patterns/deployment.md` pointing out that
-`spec.node.watch` is the process flag and not `controller.watch`, and that a dev cluster uses it to
-test a fix applied straight into the node's suite directory.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
-- verify: `blong-dev lint --files docs/blong/docs/patterns/deployment.md`
-
 ### T-1155 — Document the coverage rule, exemptions and check command
 
 > _2026-12-14 · docs · open · sha256:cc40eea6820a_
@@ -3401,6 +3385,25 @@ derived and that a memory file is edited only through the CLI.
   `blong-dev lint --files docs/blong/docs/patterns/memory.md .github/copilot-instructions.md`
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
+
+### T-1139 — Document node.watch beside the deploy settings
+
+> _2026-12-13 · docs · done · sha256:655c0adcbc98_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add a row to the "Configure the suite" table in `docs/blong/docs/patterns/kustomize.md`:
+`node.watch` — every suite process runs under node `--watch` (default false); the CR carries it as
+`spec.node.watch`, and the example beside the base carries `node` only when the config names it. Add
+one sentence to the CR paragraph in `docs/blong/docs/patterns/deployment.md` pointing out that
+`spec.node.watch` is the process flag and not `controller.watch`, and that a dev cluster uses it to
+test a fix applied straight into the node's suite directory.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/deployment.md`
+
+Documented node.watch row in kustomize pattern table and spec.node.watch vs controller.watch
+sentence in deployment pattern; docs lint passes.
 
 ## Retired
 

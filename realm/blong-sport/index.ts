@@ -94,6 +94,7 @@ export default server(() => ({
                         minFrameworkVersion: '1',
                     },
                     profile: 'monolith',
+                    node: {watch: true},
                     externalServices: {
                         db: {
                             externalName: 'mysql.blong-integration.svc.cluster.local',

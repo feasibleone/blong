@@ -312,18 +312,6 @@ the database's clock and the legacy columns keep being filled while they exist.
 
 - verify: `cd realm/blong-agent && node --run ci-test`
 
-### T-1135 — Set node watch in the agent deployment and regenerate its tree
-
-> _2026-12-13 · realm/blong-agent · open · sha256:78ab80d09519_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Same edit in `realm/blong-agent/index.ts`, and the same regeneration command from that package
-against `system/kustomize`. The expected change is the same pair of files.
-
-- verify: `grep -n -- '--watch' realm/blong-agent/system/kustomize/base/deployments/*.yaml`
-- verify: `grep -n 'watch: true' realm/blong-agent/system/kustomize/example/*.yaml`
-
 ### T-1145 — Grant the four unseeded agent gateway methods
 
 > _2026-12-14 · realm/blong-agent · open · sha256:d925edf91806_
@@ -2219,3 +2207,17 @@ and ensure the `playwright` intent's `test.agent.ui`/watch wiring still runs it.
 
 Integration group covers errors, guarded copilot export success/no mutation; Playwright download and
 full suite green
+
+### T-1135 — Set node watch in the agent deployment and regenerate its tree
+
+> _2026-12-13 · realm/blong-agent · done · sha256:d2ee6503f6d1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Same edit in `realm/blong-agent/index.ts`, and the same regeneration command from that package
+against `system/kustomize`. The expected change is the same pair of files.
+
+- verify: `grep -n -- '--watch' realm/blong-agent/system/kustomize/base/deployments/*.yaml`
+- verify: `grep -n 'watch: true' realm/blong-agent/system/kustomize/example/*.yaml`
+
+agent config sets node watch and base/example trees regenerated with --watch command and spec.node.

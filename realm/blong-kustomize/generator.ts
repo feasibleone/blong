@@ -68,6 +68,7 @@ import {
     DEFAULT_RESOURCES,
     DEFAULT_RETENTION,
     DEFAULT_SUITE_ENTRY,
+    FRAMEWORK_BIN,
     MASTER_KEY_ENV,
     MASTER_KEY_SECRET,
     SUITE_MOUNT,
@@ -253,6 +254,16 @@ const suiteArgs = (plan: IDeploymentPlan): string[] => [
     ...deploymentIntents(plan.suite.intents),
     ...profileArgs(plan),
 ];
+
+/**
+ * The container command that starts the same entry under node's watch supervisor, or nothing when
+ * watch is off or was never declared (`@@D-1247` `@@D-1250`).
+ *
+ * Absent rather than an empty array: an empty `command` overrides the image's `ENTRYPOINT` with
+ * nothing, while an omitted one leaves it in place.
+ */
+const suiteCommand = (plan: IDeploymentPlan): string[] | undefined =>
+    plan.nodeRequest?.watch ? ['node', '--watch', FRAMEWORK_BIN] : undefined;
 
 /**
  * The one command-line setting a *monolith* deployment has to be given, and why it is the tree's
@@ -447,6 +458,7 @@ const deploymentResource = (
     deployment: IDeployment,
 ): Record<string, unknown> => {
     const {volume, mount} = suiteVolume(plan);
+    const command = suiteCommand(plan);
     // The volumes this process owns beyond the suite artifact: a realm that declared one gets it
     // mounted where it asked, and the tree builder emits a claim per volume .
     const extraVolumes = (deployment.volumes ?? []).map(owned => ({
@@ -493,6 +505,7 @@ const deploymentResource = (
                         {
                             name: 'blong',
                             image: image(plan),
+                            ...(command ? {command} : {}),
                             // The layers this process was planned for, as configuration rather than as
                             // a list in the environment: `--<realm>.<layer>` is the vocabulary layer
                             // activation already speaks, one flag per selector the plan produced.
@@ -1215,6 +1228,7 @@ const operatorClusterRoleBindingResource = (plan: IDeploymentPlan): Record<strin
 const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unknown> => {
     const name = OPERATOR_NAME;
     const {volume, mount} = suiteVolume(plan);
+    const command = suiteCommand(plan);
     const selector = {
         'app.kubernetes.io/instance': name,
         'app.kubernetes.io/part-of': name,
@@ -1243,6 +1257,7 @@ const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unkno
                         {
                             name: 'operator',
                             image: plan.operator.image ?? image(plan),
+                            ...(command ? {command} : {}),
                             // The operator's own entry, not a suite's: this process reconciles
                             // suites it does not hold (@@D-395), so what it runs is the deployment
                             // realm and nothing else.
@@ -1969,6 +1984,18 @@ const crdResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
                                         items: {type: 'string'},
                                         default: [...DEFAULT_SUITE_INTENTS],
                                     },
+                                    node: {
+                                        type: 'object',
+                                        properties: {
+                                            watch: {
+                                                type: 'boolean',
+                                                description:
+                                                    'Start every suite process under node ' +
+                                                    '--watch (default false); this is not the ' +
+                                                    "operator's controller.watch loop",
+                                            },
+                                        },
+                                    },
                                     groups: {
                                         type: 'object',
                                         additionalProperties: {
@@ -2327,6 +2354,7 @@ const blongDeploymentResource = (plan: IDeploymentPlan): Record<string, unknown>
         // default would rewrite a working Deployment to an entry point that does not exist.
         ...(plan.suite.entry ? {entry: plan.suite.entry} : {}),
         ...(plan.suite.intents ? {intents: plan.suite.intents} : {}),
+        ...(plan.nodeRequest ? {node: plan.nodeRequest} : {}),
         suiteVolume: plan.suiteVolume,
         externalServices: externalServiceRequests(plan),
         // The request rather than the resolved form: which process serves a portal follows from the

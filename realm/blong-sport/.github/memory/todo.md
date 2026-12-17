@@ -236,26 +236,6 @@ git --no-pager diff --stat -- system
 grep -r "G-" system
 ```
 
-### T-1134 — Set node watch in the sport deployment and regenerate its tree
-
-> _2026-12-13 · realm/blong-sport · open · sha256:7cd685df8f70_
-
-Add `node: {watch: true}` to the `kustomize.deploy` block in `index.ts` (beside `profile`).
-Regenerate the repository half with the command CI runs, from the package folder:
-
-```text
-node --conditions=development ../../core/blong-gogo/bin/blong.ts \
-    index.ts k8s --kustomize.deploy.layout=base \
-    --kustomize.deploy.outputDir=system/kustomize
-```
-
-Expect `command` under the `blong` container in `base/deployments/blong-sport.yaml`,
-`node: {watch: true}` in `example/blongdeployment.yaml`, and a new `spec-hash` on the Deployment
-only.
-
-- verify: `grep -n -- '--watch' realm/blong-sport/system/kustomize/base/deployments/*.yaml`
-- verify: `git status --short realm/blong-sport/system`
-
 ### T-1148 — Add report actions to the sport capability seed
 
 > _2026-12-14 · realm/blong-sport · open · sha256:798b65074626_
@@ -867,3 +847,25 @@ value, then restore the original and save again. The cleanup leaves the seeded s
 
 config.play.ts proves Core/Sport tabs, edit save, reload persistence and restore; cd
 realm/blong-sport && blong-dev playwright test/config.play.ts passes (1 test).
+
+### T-1134 — Set node watch in the sport deployment and regenerate its tree
+
+> _2026-12-13 · realm/blong-sport · done · sha256:73b046cdae5d_
+
+Add `node: {watch: true}` to the `kustomize.deploy` block in `index.ts` (beside `profile`).
+Regenerate the repository half with the command CI runs, from the package folder:
+
+```text
+node --conditions=development ../../core/blong-gogo/bin/blong.ts \
+    index.ts k8s --kustomize.deploy.layout=base \
+    --kustomize.deploy.outputDir=system/kustomize
+```
+
+Expect `command` under the `blong` container in `base/deployments/blong-sport.yaml`,
+`node: {watch: true}` in `example/blongdeployment.yaml`, and a new `spec-hash` on the Deployment
+only.
+
+- verify: `grep -n -- '--watch' realm/blong-sport/system/kustomize/base/deployments/*.yaml`
+- verify: `git status --short realm/blong-sport/system`
+
+sport config sets node watch and base/example trees regenerated with --watch command and spec.node.

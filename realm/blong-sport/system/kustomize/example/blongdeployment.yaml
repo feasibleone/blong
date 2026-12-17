@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: ea6be4f151783a10
+    blong.feasible.one/spec-hash: 9fb9a23b37a3ec5d
   name: blong-sport
   namespace: blong-sport
 spec:
@@ -19,6 +19,8 @@ spec:
           port: 3306
   frameworkImage: docker.io/library/blong-gogo
   minFrameworkVersion: "1"
+  node:
+    watch: true
   portal:
     web:
       annotations:

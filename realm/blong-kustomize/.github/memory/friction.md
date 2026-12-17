@@ -1990,6 +1990,19 @@ carrying the key, and the rc resealed to ${open(…)} (7 values, same fingerprin
 file). provision rc published it and the restarted pod started every adapter — db, ticket github and
 webhook, engine accounts — with no render error.
 
+### F-982 — Operator install tree sync needs a live cluster and base-only layout wipes the tree
+
+> _2026-12-17 · realm/blong-kustomize · resolved · sha256:6530906cd276_
+
+npm run sync-install-tree failed with ECONNREFUSED to 0.0.0.0:6443 until the dev k3d cluster was
+started, because operator-entry.ts resolves nodes through a selector. Trying layout=base against
+outputDir=system/operator first also removed the whole output directory and wrote only base
+kustomization/templates, deleting the committed deployment, CRD, RBAC and service from the working
+tree; restored with git checkout and reran the real split script once the cluster was up.
+
+Started the dev k3d cluster and reran npm run sync-install-tree; operator tree regenerated with
+watch command.
+
 ## Retired
 
 - F-405 — pruned 2026-10-13 — duplicate of F-404, same title and body

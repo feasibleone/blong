@@ -374,89 +374,6 @@ the operator's role in one pass — and then confirm with `provision verify`, wh
 `serviceaccount blong` in every namespace it grants. The local folders under `system/provision/`
 were already regenerated with the narrowed rules but nothing was applied.
 
-### T-1131 — Carry watch from config and CR into the plan
-
-> _2026-12-13 · realm/blong-kustomize · open · sha256:9886fa39a4a5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add `INodeOptions {watch?: boolean}` and `node?: INodeOptions` to `IPlanOptions` (near `intents`),
-`IPlanConfig`, `IBlongDeploymentSpec` and `IDeploymentPlan` — on the plan as `nodeRequest`, the
-request rather than a resolution, the way `assetServerRequest` and `realmsRequest` already travel.
-Map it in `planOptionsOf` (`node: config?.node`), in `planOptionsFromSpec`
-(`if (spec.node !== undefined) options.node = spec.node`), and in the object `planFromRegistry`
-returns, spreading it only when defined so a plan without it is byte-identical to today. Add
-`FRAMEWORK_BIN = '/opt/blong/common/deploy/core/blong-gogo/bin/blong.ts'` beside `ASSET_BIN`, with a
-comment that names the Dockerfile ENTRYPOINT as its source.
-
-- verify: `cd realm/blong-kustomize && npm run typecheck`
-
-### T-1132 — Start a watched Deployment under node --watch
-
-> _2026-12-13 · realm/blong-kustomize · open · sha256:ef66dc2eab18_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add `suiteCommand(plan)` to `generator.ts` as above. Spread `command` into the `blong` container of
-`deploymentResource` and the `operator` container of the install tree's Deployment; leave
-`migrationContainer`, `seedContainer` and the fill Job untouched. Keep `args` and every env entry as
-they are.
-
-- verify: the step added below pins both containers and the no-command default
-
-### T-1133 — Declare node.watch in the CRD and the CR
-
-> _2026-12-13 · realm/blong-kustomize · open · sha256:69627157cb10_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add `node: {type: 'object', properties: {watch: {type: 'boolean', description}}}`, with the
-description saying it starts each process under node `--watch` (not the operator's
-`controller.watch`) and defaults to false. Write no `default` at either level, so the API server
-does not materialise `node` on a CR that never named it. Add to `blongDeploymentResource`'s spec
-`...(plan.nodeRequest ? {node: plan.nodeRequest} : {})`, beside the `entry`/`intents` conditionals —
-which also carries an explicit `node: {watch: false}`. The example needs nothing:
-`exampleDeclaration` already copies the CR, and its early return for a tree with no portal or
-ingress keeps the rest of the spec, `node` included.
-
-- verify: the CRD walk below passes with a CR that carries `node: {watch: true}`
-
-### T-1137 — Set node watch in the operator install tree too
-
-> _2026-12-13 · realm/blong-kustomize · open · sha256:dd830c7693b7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-Add `node: {watch: true}` to the `kustomize.deploy` block of `operator-entry.ts` (beside `install`
-and `nodes`) — the owner confirmed the operator watches too — then regenerate with the package
-script:
-
-`cd realm/blong-kustomize && npm run sync-install-tree`
-
-Expect `command` on the `operator` container of
-`system/operator/base/deployments/blong-operator.yaml`; no CR example exists for this tree.
-
-- verify: `grep -c -- '--watch' realm/blong-kustomize/system/operator/base/deployments/*.yaml`
-
-### T-1138 — Pin the command, the CR field, the example and the CRD
-
-> _2026-12-13 · realm/blong-kustomize · open · sha256:30f22e81981b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
-
-In `server/test/test/testTreeGenerate.ts`, using `lib.suitePlan`, add one step that builds four
-plans: `node: {watch: true}`, `node: {watch: false}`, no `node`, and `install: true` with
-`node: {watch: true}`. Assert: (1) true and install-true Deployments carry
-`command: ['node', '--watch', FRAMEWORK_BIN]` and the `args` they had; (2) false and undefined carry
-no `command`; (3) the CR for true/false carries `spec.node.watch` with that value and the undefined
-CR has no `node` key; (4) the example for true carries `node: {watch: true}`; (5) the no-watch
-example has no `node` key. Extend `theCrOnlySaysWhatItsCrdDeclares` to put `node: {watch: true}` on
-its plan so the walk covers the new spec object, and add an assertion that reads
-`core/blong-gogo/docker/blong-gogo.Dockerfile` (the existing entry test already walks up to the
-repository root) and checks `FRAMEWORK_BIN` is the ENTRYPOINT's script.
-
-- verify: `cd realm/blong-kustomize && blong-dev test`
-
 ### T-1218 — Guard kustomize secrets merge against prototype pollution
 
 > _2026-12-17 · realm/blong-kustomize · open · sha256:a7cadcd66b41_
@@ -1026,6 +943,104 @@ token-gated route: when the suite is `blong-operator`, report the running proces
 
 kustomize.release.status now answers operator-self with artifactVersion, frameworkVersion and Ready
 while keeping the tenant path unchanged; tests added.
+
+### T-1131 — Carry watch from config and CR into the plan
+
+> _2026-12-13 · realm/blong-kustomize · done · sha256:408352ef4662_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add `INodeOptions {watch?: boolean}` and `node?: INodeOptions` to `IPlanOptions` (near `intents`),
+`IPlanConfig`, `IBlongDeploymentSpec` and `IDeploymentPlan` — on the plan as `nodeRequest`, the
+request rather than a resolution, the way `assetServerRequest` and `realmsRequest` already travel.
+Map it in `planOptionsOf` (`node: config?.node`), in `planOptionsFromSpec`
+(`if (spec.node !== undefined) options.node = spec.node`), and in the object `planFromRegistry`
+returns, spreading it only when defined so a plan without it is byte-identical to today. Add
+`FRAMEWORK_BIN = '/opt/blong/common/deploy/core/blong-gogo/bin/blong.ts'` beside `ASSET_BIN`, with a
+comment that names the Dockerfile ENTRYPOINT as its source.
+
+- verify: `cd realm/blong-kustomize && npm run typecheck`
+
+INodeOptions/node added to plan options, config, spec and plan as nodeRequest; FRAMEWORK_BIN added;
+typecheck passes.
+
+### T-1132 — Start a watched Deployment under node --watch
+
+> _2026-12-13 · realm/blong-kustomize · done · sha256:b8eff474992f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add `suiteCommand(plan)` to `generator.ts` as above. Spread `command` into the `blong` container of
+`deploymentResource` and the `operator` container of the install tree's Deployment; leave
+`migrationContainer`, `seedContainer` and the fill Job untouched. Keep `args` and every env entry as
+they are.
+
+- verify: the step added below pins both containers and the no-command default
+
+suiteCommand writes node --watch command on suite blong and operator containers only; absent leaves
+command omitted.
+
+### T-1133 — Declare node.watch in the CRD and the CR
+
+> _2026-12-13 · realm/blong-kustomize · done · sha256:b72a698f3005_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add `node: {type: 'object', properties: {watch: {type: 'boolean', description}}}`, with the
+description saying it starts each process under node `--watch` (not the operator's
+`controller.watch`) and defaults to false. Write no `default` at either level, so the API server
+does not materialise `node` on a CR that never named it. Add to `blongDeploymentResource`'s spec
+`...(plan.nodeRequest ? {node: plan.nodeRequest} : {})`, beside the `entry`/`intents` conditionals —
+which also carries an explicit `node: {watch: false}`. The example needs nothing:
+`exampleDeclaration` already copies the CR, and its early return for a tree with no portal or
+ingress keeps the rest of the spec, `node` included.
+
+- verify: the CRD walk below passes with a CR that carries `node: {watch: true}`
+
+spec.node.watch declared in CRD with no default; CR carries node when nodeRequest is defined,
+including explicit false.
+
+### T-1137 — Set node watch in the operator install tree too
+
+> _2026-12-13 · realm/blong-kustomize · done · sha256:12ef662a4fbc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+Add `node: {watch: true}` to the `kustomize.deploy` block of `operator-entry.ts` (beside `install`
+and `nodes`) — the owner confirmed the operator watches too — then regenerate with the package
+script:
+
+`cd realm/blong-kustomize && npm run sync-install-tree`
+
+Expect `command` on the `operator` container of
+`system/operator/base/deployments/blong-operator.yaml`; no CR example exists for this tree.
+
+- verify: `grep -c -- '--watch' realm/blong-kustomize/system/operator/base/deployments/*.yaml`
+
+operator-entry sets node watch; sync-install-tree regenerated operator base with command on operator
+container.
+
+### T-1138 — Pin the command, the CR field, the example and the CRD
+
+> _2026-12-13 · realm/blong-kustomize · done · sha256:dae77b067803_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/511).
+
+In `server/test/test/testTreeGenerate.ts`, using `lib.suitePlan`, add one step that builds four
+plans: `node: {watch: true}`, `node: {watch: false}`, no `node`, and `install: true` with
+`node: {watch: true}`. Assert: (1) true and install-true Deployments carry
+`command: ['node', '--watch', FRAMEWORK_BIN]` and the `args` they had; (2) false and undefined carry
+no `command`; (3) the CR for true/false carries `spec.node.watch` with that value and the undefined
+CR has no `node` key; (4) the example for true carries `node: {watch: true}`; (5) the no-watch
+example has no `node` key. Extend `theCrOnlySaysWhatItsCrdDeclares` to put `node: {watch: true}` on
+its plan so the walk covers the new spec object, and add an assertion that reads
+`core/blong-gogo/docker/blong-gogo.Dockerfile` (the existing entry test already walks up to the
+repository root) and checks `FRAMEWORK_BIN` is the ENTRYPOINT's script.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+Added nodeWatchStartsTheProcessUnderTheSupervisor covering command, no-command, CR, example and
+install plan; CRD walk includes node and Dockerfile ENTRYPOINT check pins FRAMEWORK_BIN.
 
 ## Retired
 
