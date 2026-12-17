@@ -19,6 +19,7 @@ import {
     copilotSession,
     copilotSessionConfig,
     copilotSessionEvents,
+    copilotSessionFind,
     copilotToolOf,
     type CopilotSdk,
 } from './agentCopilot.ts';
@@ -1123,6 +1124,88 @@ test('copilot.session.events resumes, reads and disconnects only what it opened'
     ]);
     t.equal(counters().prompts, 0, 'no prompt is sent to observe a session');
     t.equal(counters().disconnected, 1, 'the connection the read opened is disconnected again');
+    t.end();
+});
+
+test('copilot.session hands over its session id before the first turn', async t => {
+    const calls: Array<{params: Record<string, unknown>; meta: Record<string, unknown>}> = [];
+    let dispatchedBeforeSend = false;
+    const session = stubSession('ready', async () => {
+        dispatchedBeforeSend = calls.length === 1;
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(
+        account,
+        request({
+            sessionKeyDispatch: {method: 'agent.session.key', sessionId: 'realm-1'},
+        }),
+        async (params, meta) => {
+            calls.push({params: params as Record<string, unknown>, meta});
+            return {result: {}};
+        },
+        {sdk: stubSdk(), client},
+    );
+    t.equal(result.sessionKey, 's-1', 'the run still reports its session id');
+    t.equal(dispatchedBeforeSend, true, 'the id reaches the realm before the prompt is sent');
+    t.same(
+        calls[0]?.params,
+        {sessionId: 'realm-1', engineSessionId: 's-1'},
+        'with the realm session and the runtime session it names',
+    );
+    t.equal(calls[0]?.meta.method, 'agent.session.key', 'through the named method');
+    t.end();
+});
+
+test('copilot.session.find recovers a session by the prompt it was opened with', async t => {
+    copilotReset();
+    const stored: Record<string, unknown[]> = {
+        's-other': [{type: 'user.message', data: {content: 'a different task entirely'}}],
+        's-right': [
+            {
+                type: 'user.message',
+                data: {content: 'Use the blong-planner skill to plan the work'},
+            },
+        ],
+    };
+    const client = {
+        listSessions: async () => [
+            {
+                sessionId: 's-other',
+                startTime: new Date('2026-12-17T10:32:10Z'),
+                modifiedTime: new Date('2026-12-17T10:34:30Z'),
+            },
+            {
+                sessionId: 's-right',
+                startTime: new Date('2026-12-17T10:32:20Z'),
+                modifiedTime: new Date('2026-12-17T10:34:00Z'),
+            },
+        ],
+        resumeSession: async (id: string) => ({
+            sessionId: id,
+            on: () => () => undefined,
+            abort: async () => undefined,
+            getEvents: async () => stored[id] ?? [],
+            disconnect: async () => undefined,
+        }),
+    } as unknown as CopilotClient;
+    const found = await copilotSessionFind(
+        account,
+        {
+            prompt: 'Use the blong-planner skill\nto plan the work',
+            createdAt: '2026-12-17T10:32:00Z',
+            lastActivityAt: '2026-12-17T10:34:00Z',
+        },
+        {client},
+    );
+    t.equal(
+        found.engineSessionId,
+        's-right',
+        'the persisted prompt names the runtime session, not the newest one',
+    );
+    t.equal(found.scanned, 2, 'the newer non-matching candidate was inspected first');
     t.end();
 });
 

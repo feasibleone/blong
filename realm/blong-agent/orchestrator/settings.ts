@@ -283,6 +283,37 @@ export const AGENT_PROMPT_TAG = 'prompt';
 /** The two marks a wait leaves on its ticket, whichever of them the suspension chose. */
 export const AGENT_WAIT_TAGS = [AGENT_ASK_TAG, AGENT_PROMPT_TAG];
 
+/**
+ * The states a session has while a run owns it.
+ *
+ * A row in one of these is work in flight, and one that has not moved for `busyTtlMs` is work whose
+ * process is gone: the heartbeat touches the row while the run lives, so a stale active row is a
+ * crash, not a slow step.
+ */
+export const AGENT_ACTIVE_STATUSES = ['claimed', 'running', 'awaiting'] as const;
+
+/** Whether a session's status says a run owns it. */
+export const sessionIsActive = (status: unknown): boolean =>
+    AGENT_ACTIVE_STATUSES.includes(String(status ?? '') as (typeof AGENT_ACTIVE_STATUSES)[number]);
+
+/**
+ * Whether an active session is stale: its process stopped touching it longer than the busy window.
+ *
+ * The arithmetic is the one the worker's busy check and `sessionSettle` use, kept in one place so the
+ * prompt path, the recovery pass and the tick cannot disagree about when a row stopped being live.
+ */
+export const sessionIsStale = (
+    session: Record<string, unknown>,
+    freshMs: number,
+    now: number = Date.now(),
+): boolean => {
+    if (!sessionIsActive(session.status)) return false;
+    const raw = session.lastActivityAt ?? session.updatedAt;
+    if (raw === undefined || raw === null) return false;
+    const at = new Date(String(raw)).getTime();
+    return Number.isFinite(at) && now - at >= freshMs;
+};
+
 /** The mark a failed run leaves on the ticket it hands to review (`@@D-1144`). */
 export const AGENT_ERROR_TAG = 'error';
 

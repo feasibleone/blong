@@ -5,7 +5,13 @@ import {decide} from '@feasibleone/lukaot';
 import vocabulary from '../../lukaot/signal.ts';
 import {inPeakWindow} from '../peakWindow.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
-import {agentSettings, ticketFilterOf, type IAgentDispatchPort} from '../settings.ts';
+import {
+    AGENT_ACTIVE_STATUSES,
+    agentSettings,
+    sessionIsStale,
+    ticketFilterOf,
+    type IAgentDispatchPort,
+} from '../settings.ts';
 
 /**
  * `agent.worker.tick` — one pass per worker: the inbox, then a claim.
@@ -43,6 +49,14 @@ export interface IAgentWorkerTickParams {
  * unanswered question idle a host for ever (`@@D-1111`).
  */
 const BUSY_STATUSES = new Set(['running', 'awaiting']);
+
+/**
+ * How many stale sessions one pass may revive.
+ *
+ * A recovery is a full run, and a database that accumulated stale rows must not make one pass pretend
+ * to be a week of work: the rest wait for the next tick, newest first.
+ */
+const MAX_REVIVES_PER_PASS = 5;
 
 /**
  * The prompt a session starts with, written per kind of ticket.
@@ -92,6 +106,8 @@ export interface IWorkerTickResult {
     engineAccount: string;
     claimed: boolean;
     resumed: number;
+    /** Stale sessions of this host that the pass revived before it looked for work. */
+    revived?: number;
     reason?: string;
     sessionId?: string;
     status?: string;
@@ -140,6 +156,7 @@ export default handler(
             'db/agentSessionFind': agentSessionFind,
             'db/agentAnswerConsume': agentAnswerConsume,
             agentSessionResume,
+            agentSessionRevive,
             agentTicketClaim,
             agentSessionRun,
             engineAccountCheck,
@@ -295,8 +312,47 @@ export default handler(
                 }
                 return resumed;
             };
+            /**
+             * The stale half of this worker's pass: sessions a dead process left in an active state.
+             *
+             * A crashed run never writes its end, so the row stays `running` and the page says it is
+             * still working for ever. The heartbeat is what keeps a live run fresh, so a row past the
+             * busy window is a process that is gone and its session is this host's to revive — before
+             * the claim pass, so the worker does not take new work while its own session is stuck.
+             */
+            const revivePass = async (worker: IWorkerIdentity): Promise<number> => {
+                let revived = 0;
+                for (const status of AGENT_ACTIVE_STATUSES) {
+                    if (revived >= MAX_REVIVES_PER_PASS) break;
+                    const found = (await agentSessionFind(
+                        {workerId: worker.workerId, status, limit: 50},
+                        $meta,
+                    )) as {sessions?: Array<Record<string, unknown>>};
+                    for (const session of found.sessions ?? []) {
+                        if (revived >= MAX_REVIVES_PER_PASS) break;
+                        const sessionId = String(session.sessionId ?? '');
+                        if (!sessionId || !sessionIsStale(session, settings.busyTtlMs)) continue;
+                        try {
+                            const result = (await agentSessionRevive(
+                                {sessionId, workerId: worker.workerId, reason: 'crash'},
+                                $meta,
+                            )) as {revived?: boolean};
+                            if (result?.revived) revived += 1;
+                        } catch (error) {
+                            port.log?.warn?.({
+                                agentWorkerTick: 'a stale session could not be revived',
+                                sessionId,
+                                error: error instanceof Error ? error.message : String(error),
+                            });
+                        }
+                    }
+                }
+                return revived;
+            };
             const resumedByWorker: number[] = [];
             for (const worker of workers) resumedByWorker.push(await inboxPass(worker));
+            const revivedByWorker: number[] = [];
+            for (const worker of workers) revivedByWorker.push(await revivePass(worker));
             // A lease that has run out is not offered to any host: the ticket goes to review with
             // an `expired` tag so a person can see what stopped, and the pool can start something
             // else (`@@D-1269`). The renewals above keep parked work alive first.
@@ -304,6 +360,7 @@ export default handler(
             const claimPass = async (
                 worker: IWorkerIdentity,
                 resumed: number,
+                revived: number,
             ): Promise<IWorkerTickResult> => {
                 const {workerId, engineAccount: account} = worker;
                 /** What this worker asks the pool for: unassigned tickets or its own host's (`@@D-1236`). */
@@ -331,6 +388,7 @@ export default handler(
                     workerId,
                     engineAccount: account,
                     resumed,
+                    ...(revived > 0 && {revived}),
                     ...result,
                 });
                 if (!account) {
@@ -469,12 +527,19 @@ export default handler(
             };
             const results: IWorkerTickResult[] = [];
             for (let index = 0; index < workers.length; index += 1)
-                results.push(await claimPass(workers[index]!, resumedByWorker[index] ?? 0));
+                results.push(
+                    await claimPass(
+                        workers[index]!,
+                        resumedByWorker[index] ?? 0,
+                        revivedByWorker[index] ?? 0,
+                    ),
+                );
             if (explicit || results.length === 1) return {...results[0], workers: results};
             return {
                 workers: results,
                 claimed: results.some(result => result.claimed),
                 resumed: results.reduce((sum, result) => sum + result.resumed, 0),
+                revived: results.reduce((sum, result) => sum + (result.revived ?? 0), 0),
             };
         },
     }),

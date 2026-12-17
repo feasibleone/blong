@@ -27,8 +27,14 @@ export default handler(context => {
     const {
         agentTicketClaim,
         agentWorkerTick,
+        agentSessionAdd,
+        agentSessionEdit,
         agentSessionGet,
+        agentSessionPrompt,
+        agentSessionRevive,
         agentSessionSuspend,
+        agentEventAdd,
+        agentEventFind,
         agentRecoveryScan,
         ticketTicketAdd,
     } = context.handler;
@@ -41,6 +47,45 @@ export default handler(context => {
             session?: Record<string, unknown>;
         };
         return String(found.session?.status ?? '');
+    };
+    /** A session a crash left active, with its activity time backdated past the busy window. */
+    const staleSession = async (engineAccount: string, engineMode: string): Promise<string> => {
+        const sessionId = randomUUID();
+        await agentSessionAdd(
+            {
+                sessionId,
+                ticketId: sessionId,
+                ticketTitle: 'A session a crash left behind',
+                source: 'prompt',
+                status: 'running',
+                engineAdapter: 'engine',
+                engineAccount,
+                engineMode,
+                workerId,
+                workspacePath: '',
+            },
+            $meta,
+        );
+        await agentSessionEdit(
+            {
+                sessionId,
+                patch: {
+                    lastActivityAt: new Date(Date.now() - 1_000_000).toISOString(),
+                },
+            },
+            $meta,
+        );
+        return sessionId;
+    };
+    const refused = async (run: unknown): Promise<string> => {
+        try {
+            await run;
+            return '';
+        } catch (error) {
+            const first = Array.isArray(error) ? error[0] : error;
+            const failure = first as {code?: string; message?: string; type?: string};
+            return String(failure?.type ?? failure?.code ?? failure?.message ?? error);
+        }
     };
     /**
      * One session of this host, parked on a question the scan can find.
@@ -116,6 +161,122 @@ export default handler(context => {
                         await statusOf(sessionId),
                         'failed',
                         'and the session records the attempt as failed',
+                    );
+                },
+
+                async function aStaleRunningSessionIsRevivedByTheTick(assert: IAssert) {
+                    const sessionId = await staleSession('native', 'native');
+                    const tick = (await agentWorkerTick(
+                        {workerId, engineAccount: 'native'},
+                        $meta,
+                    )) as {revived?: number};
+                    assert.ok(
+                        (tick.revived ?? 0) >= 1,
+                        'the tick revived the stale session before claiming anything',
+                    );
+                    assert.equal(
+                        await statusOf(sessionId),
+                        'done',
+                        'and the run carried it to its end',
+                    );
+                    const found = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.match(
+                        String(found.session?.engineSessionId ?? ''),
+                        /^sim-/,
+                        'the revived run kept the engine session it used',
+                    );
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        trace.events.some(event => String(event.kind) === 'revive'),
+                        'the revival is recorded in the trace',
+                    );
+                },
+
+                async function aPromptRevivesAStaleRunningSession(assert: IAssert) {
+                    const sessionId = await staleSession('chat', 'step');
+                    const accepted = (await agentSessionPrompt(
+                        {sessionId, prompt: 'continue'},
+                        $meta,
+                    )) as {accepted?: boolean};
+                    assert.equal(
+                        accepted.accepted,
+                        true,
+                        'a prompt takes over a session that stopped reporting',
+                    );
+                    let status = '';
+                    for (let attempt = 0; attempt < 200; attempt += 1) {
+                        status = await statusOf(sessionId);
+                        if (status === 'done' || status === 'failed') break;
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    }
+                    assert.equal(status, 'done', 'and the detached run carries it on');
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        trace.events.some(event => JSON.stringify(event).includes('continue')),
+                        'the prompt the person sent is in the transcript',
+                    );
+                },
+
+                async function aFreshRunningSessionStillRefusesAPrompt(assert: IAssert) {
+                    const sessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId: sessionId,
+                            ticketTitle: 'A session that is still running',
+                            source: 'prompt',
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId,
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    try {
+                        const failure = await refused(
+                            agentSessionPrompt({sessionId, prompt: 'hello'}, $meta),
+                        );
+                        assert.match(
+                            failure,
+                            /agentSessionRunning/,
+                            'a fresh running session is not taken over by a prompt',
+                        );
+                    } finally {
+                        await agentSessionEdit({sessionId, patch: {status: 'done'}}, $meta);
+                    }
+                },
+
+                async function aSessionThatKeepsDyingStopsBeingRevived(assert: IAssert) {
+                    const sessionId = await staleSession('native', 'native');
+                    await agentEventAdd(
+                        {
+                            eventId: randomUUID(),
+                            sessionId,
+                            sequence: 1,
+                            kind: 'revive',
+                            payloadJSON: JSON.stringify({reason: 'crash'}),
+                        },
+                        $meta,
+                    );
+                    const result = (await agentSessionRevive(
+                        {sessionId, workerId, maxAttempts: 1},
+                        $meta,
+                    )) as {revived?: boolean; status?: string; reason?: string};
+                    assert.equal(result.revived, false, 'the session is not revived again');
+                    assert.equal(result.status, 'failed', 'it is left failed');
+                    assert.equal(result.reason, 'revive-limit', 'for the reason the limit names');
+                    assert.equal(
+                        await statusOf(sessionId),
+                        'failed',
+                        'and the row says so for a person to retry',
                     );
                 },
 

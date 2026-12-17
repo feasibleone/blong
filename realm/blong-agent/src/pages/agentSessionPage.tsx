@@ -115,6 +115,26 @@ interface ISessionRow {
     };
 }
 
+/**
+ * How long a running session may go without moving before the page calls it stalled.
+ *
+ * The worker's busy window defaults to five minutes and a live run touches the row every heartbeat, so
+ * a row untouched for this long belongs to a process that is gone. The prompt route uses the same
+ * window to take a stale run over, which is what makes sending a prompt here work.
+ */
+const STALE_RUN_MS = 5 * 60_000;
+
+const isActiveStatus = (status: string | undefined): boolean =>
+    status === 'running' || status === 'claimed' || status === 'awaiting';
+
+const staleRunOf = (
+    row: {status?: string; updatedAt?: string; lastActivityAt?: string} | undefined,
+): boolean => {
+    if (!row || !isActiveStatus(row.status)) return false;
+    const at = Date.parse(String(row.lastActivityAt ?? row.updatedAt ?? ''));
+    return Number.isFinite(at) && Date.now() - at >= STALE_RUN_MS;
+};
+
 /** One frame of `agent.session.watch`. */
 interface IFeedFrame {
     partition?: number;
@@ -1004,6 +1024,10 @@ export function AgentTranscript({
      * that trusted the feed alone showed a dead run as a running one forever (`@@D-1056`).
      */
     const [settled, setSettled] = useState<string | undefined>(undefined);
+    /** The poll's answer about staleness; undefined falls back to the row the page opened with. */
+    const [polledStalled, setPolledStalled] = useState<boolean | undefined>(undefined);
+    /** Whether an active row stopped moving long enough to be a run that died with its process. */
+    const stalled = polledStalled ?? staleRunOf(row);
     /** The clock a running call is measured against, so its elapsed time moves while it runs. */
     const [now, setNow] = useState(() => Date.now());
     // The latest count, read by the fallback timer without making the effect depend on it.
@@ -1040,24 +1064,30 @@ export function AgentTranscript({
     const liveStatus = useMemo(() => {
         // The record outranks the feed: a run that died before reporting anything is a failure the
         // row knows about and the events do not (`@@D-1057`).
-        if (settled !== undefined) return settled;
-        let fromEvents: string | undefined;
-        for (let index = events.length - 1; index >= 0; index -= 1) {
-            const event = events[index]!;
-            if (event.kind !== 'status') continue;
-            const state = (event.payload as {state?: string} | undefined)?.state;
-            if (state === 'running') fromEvents = 'running';
-            else if (state === 'finished') fromEvents = 'done';
-            else if (state === 'failed') fromEvents = 'failed';
-            else if (state === 'awaiting') fromEvents = 'awaiting';
-            if (fromEvents !== undefined) break;
+        let base: string | undefined;
+        if (settled !== undefined) base = settled;
+        else {
+            let fromEvents: string | undefined;
+            for (let index = events.length - 1; index >= 0; index -= 1) {
+                const event = events[index]!;
+                if (event.kind !== 'status') continue;
+                const state = (event.payload as {state?: string} | undefined)?.state;
+                if (state === 'running') fromEvents = 'running';
+                else if (state === 'finished') fromEvents = 'done';
+                else if (state === 'failed') fromEvents = 'failed';
+                else if (state === 'awaiting') fromEvents = 'awaiting';
+                if (fromEvents !== undefined) break;
+            }
+            // A feed whose last word is `running` describes a run that may have died before it could
+            // say otherwise, and only the row knows that; so the row wins over that one word.
+            if (fromEvents === 'running' && (row?.status === 'done' || row?.status === 'failed'))
+                base = row.status;
+            else base = fromEvents ?? row?.status;
         }
-        // A feed whose last word is `running` describes a run that may have died before it could say
-        // otherwise, and only the row knows that; so the row wins over that one word.
-        if (fromEvents === 'running' && (row?.status === 'done' || row?.status === 'failed'))
-            return row.status;
-        return fromEvents ?? row?.status;
-    }, [events, row?.status, settled]);
+        // A row that stopped moving is not work happening now: the page says so, and the composer
+        // lets a person send a prompt to resume it.
+        return isActiveStatus(base) && stalled ? 'stalled' : base;
+    }, [events, row?.status, settled, stalled]);
 
     /**
      * The reason a run failed, read from its trace.
@@ -1106,27 +1136,48 @@ export function AgentTranscript({
             liveStatus !== undefined &&
             liveStatus !== 'running' &&
             liveStatus !== 'claimed' &&
-            liveStatus !== 'awaiting'
+            liveStatus !== 'awaiting' &&
+            liveStatus !== 'stalled'
         )
             return undefined;
         const timer = setInterval(() => {
             void (async () => {
                 try {
                     const found = (await call['agent.session.get']?.({sessionId}, {})) as
-                        | {session?: {status?: string}}
+                        | {
+                              session?: {
+                                  status?: string;
+                                  updatedAt?: string;
+                                  lastActivityAt?: string;
+                              };
+                          }
                         | undefined;
-                    const status = found?.session?.status;
-                    if (status === undefined || status === liveStatus) return;
-                    // A retry moves the row back to `running`, and the page has to follow it out of
-                    // the failure it was showing (`@@D-1057`).
-                    setSettled(status === 'running' ? undefined : status);
+                    const session = found?.session;
+                    const status = session?.status;
+                    if (status === undefined) return;
+                    setPolledStalled(
+                        staleRunOf({
+                            status,
+                            ...(session?.updatedAt && {updatedAt: session.updatedAt}),
+                            ...(session?.lastActivityAt && {
+                                lastActivityAt: session.lastActivityAt,
+                            }),
+                        }),
+                    );
+                    if (status === 'running') {
+                        // A revived run is fresh again, and a retry moves the row back to `running`,
+                        // so the page follows it out of the failure it was showing (`@@D-1057`).
+                        setSettled(undefined);
+                    } else if (status !== liveStatus) {
+                        setSettled(status);
+                    }
                 } catch {
                     // A read that failed says nothing about the run; the next tick asks again.
                 }
             })();
         }, 10_000);
         return () => clearInterval(timer);
-    }, [call, sessionId, liveStatus]);
+    }, [call, sessionId, liveStatus, row]);
 
     // The clock behind a running call's elapsed time: five seconds is fine for a number a reader
     // watches while it works, and a settled session does not tick at all.
@@ -1534,6 +1585,7 @@ export function AgentSessionChat({
     }, [activeId, call]);
 
     const running = status === 'running';
+    const stalled = status === 'stalled';
     const failed = status === 'failed';
     /**
      * Try the failed session's last turn again (`@@T-854`).
@@ -1617,6 +1669,14 @@ export function AgentSessionChat({
                         Give the agent a task. It starts a session in a workspace of its own.
                     </p>
                 </div>
+            )}
+            {stalled && (
+                <p
+                    className="agent-session-footnote agent-composer-stalled"
+                    data-stalled="yes"
+                >
+                    This run stopped reporting. Send a prompt (for example “continue”) to resume it.
+                </p>
             )}
             <div
                 className="agent-composer"

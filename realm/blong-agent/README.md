@@ -31,6 +31,11 @@ todo ──claim──► claimed ──run──► running ──┬──► 
   folding the answer in as the result of the call that was parked.
 - **Recover** asks a person, per suspended session this host left behind, whether to resume it,
   purge its workspace, or leave it.
+- **Revive** happens to a session whose row still says it is running while nothing has touched it
+  past the busy window — a process that died mid-run. The next tick continues it with a recovery
+  prompt, naming the engine session the row kept or finding it on the runtime from its stored
+  events, and leaves it failed after a few attempts so a crash loop reaches a person. A follow-up
+  prompt takes such a row over the same way.
 
 **A worker is the engine account it runs.** The account alias (`nuc`, `minisforum`) is the identity
 a session's `workerId` carries, the value a pool claim filters on and the host a plan names as

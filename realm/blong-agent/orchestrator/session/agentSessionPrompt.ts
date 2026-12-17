@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, sessionIsStale, type IAgentDispatchPort} from '../settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**
@@ -44,13 +44,18 @@ export default handler(
             $meta: IMeta,
         ): Promise<{accepted: boolean; sessionId: string}> {
             const port = this as unknown as IAgentDispatchPort;
+            const settings = agentSettings(port.config);
             const found = (await agentSessionGet({sessionId: params.sessionId}, $meta)) as {
                 session?: Record<string, unknown>;
             };
             const session = found.session;
             if (!session) throw errorAgentSessionNotFound({sessionId: params.sessionId});
             const status = String(session.status ?? '');
-            if (BUSY.has(status)) throw errorAgentSessionRunning({sessionId: params.sessionId});
+            // A row in flight is only a refusal while it is fresh: a process that died leaves
+            // `running` behind, and a prompt is exactly how a person revives it. The heartbeat keeps
+            // a live run's row fresh, so a stale one is not work happening now.
+            if (BUSY.has(status) && !sessionIsStale(session, settings.busyTtlMs))
+                throw errorAgentSessionRunning({sessionId: params.sessionId});
             /**
              * A parked session is continued by the next prompt (`@@T-956`).
              *
@@ -60,7 +65,7 @@ export default handler(
              * without a pending question there is nothing to continue and the refusal stands.
              */
             let answer: {promptId: string; answerText: string; senderName?: string} | undefined;
-            if (status === 'suspended') {
+            if (status === 'suspended' || BUSY.has(status)) {
                 // The question is stale now: the prompt is what the session is answering, and the
                 // card it left in the channel would still take an answer nobody would read
                 // (`@@D-1142`). The verb is the same one a channel message uses (`@@T-1095`), so a
@@ -72,18 +77,18 @@ export default handler(
                     },
                     $meta,
                 )) as {promptId?: string};
-                if (!superseded?.promptId)
+                if (status === 'suspended' && !superseded?.promptId)
                     throw errorAgentSessionSuspended({sessionId: params.sessionId});
-                answer = {
-                    promptId: superseded.promptId,
-                    answerText: params.prompt,
-                    senderName: 'prompt',
-                };
+                if (superseded?.promptId)
+                    answer = {
+                        promptId: superseded.promptId,
+                        answerText: params.prompt,
+                        senderName: 'prompt',
+                    };
             }
             const workerId = session.workerId
                 ? String(session.workerId)
                 : String(session.engineAccount ?? '') || thisHost();
-            const settings = agentSettings(port.config);
             /**
              * The ticket this prompt works says so before the run starts (`@@D-1236`).
              *

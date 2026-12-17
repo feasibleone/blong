@@ -7,7 +7,7 @@ import type {
 } from '@feasibleone/blong/types';
 import {adapter, type Adapter} from '@feasibleone/blong/types';
 
-import type {CopilotDispatch} from '../../agent/agentCopilot.ts';
+import type {CopilotDispatch, CopilotSessionFindRequest} from '../../agent/agentCopilot.ts';
 import {simReset, simSession, simStep} from '../../agent/agentSim.ts';
 import {agentTelemetry} from '../../agent/agentTelemetry.ts';
 
@@ -96,6 +96,8 @@ export const nativeStepRequest = (request: IAgentStepRequest): IAgentSessionRequ
         ...(request.channel && {channel: request.channel}),
         // The turn's feed is the session's, so the one dispatch the realm named serves both.
         ...(request.eventDispatch && {eventDispatch: request.eventDispatch}),
+        // And the session id the harness creates is reported while the turn is still running.
+        ...(request.sessionKeyDispatch && {sessionKeyDispatch: request.sessionKeyDispatch}),
     };
 };
 
@@ -379,6 +381,29 @@ export default adapter<IConfig>(api => {
                 ) => Promise<unknown[]>;
             };
             return {events: await copilotSessionEvents(account, params.engineSessionId)};
+        },
+        /**
+         * Find the runtime session a crashed realm session was talking to, when its id was lost.
+         *
+         * Only a copilot runtime keeps sessions that can be enumerated this way; every other kind
+         * answers that it scanned nothing.
+         */
+        async engineSessionFind(
+            this: Adapter<IConfig>,
+            params: {account: string} & CopilotSessionFindRequest,
+        ) {
+            const account = accountOf(this, params.account);
+            if (!account) throw new Error(`engine account ${params.account} is not configured`);
+            if (account.kind !== 'copilot') return {scanned: 0};
+            const {copilotSessionFind} = (await loadKind('Copilot').catch(() =>
+                unavailable(account),
+            )) as {
+                copilotSessionFind: (
+                    a: IAgentEngineAccount,
+                    r: CopilotSessionFindRequest,
+                ) => Promise<{engineSessionId?: string; scanned: number}>;
+            };
+            return copilotSessionFind(account, params);
         },
         /** The configured accounts and their kinds, so a worker can find the runtimes it owns (`@@D-1270`). */
         async engineAccounts(this: Adapter<IConfig>) {

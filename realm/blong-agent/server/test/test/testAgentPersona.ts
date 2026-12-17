@@ -26,6 +26,8 @@ export default handler(context => {
     const {group} = context.lib;
     const {
         agentChatReceive,
+        agentPersonaAdd,
+        agentSessionGet,
         chatChannelAdd,
         chatChannelFind,
         chatInAnswerReceive,
@@ -119,6 +121,49 @@ export default handler(context => {
                     const bound = await watched;
                     assert.equal(bound.status, 'bound', 'the join bound the channel');
                     assert.equal(bound.sessionId, undefined, 'and nobody was answered');
+                },
+
+                async function aChatSessionTakesTheAccountsMode(assert: IAssert) {
+                    const personaKey = `nativePersona${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Native account persona',
+                            enabled: true,
+                            // No engineMode: the account's own mode is native, and the row must say so.
+                            engineAccount: 'native',
+                            workspaceMode: 'none',
+                        },
+                        $meta,
+                    );
+                    const whereNative = {
+                        platform: 'slack' as const,
+                        account: 'demo',
+                        conversationId: `N${Date.now()}`,
+                    };
+                    await chatChannelAdd(
+                        {
+                            ...whereNative,
+                            conversationTitle: 'native-mode',
+                            bindingKind: 'persona',
+                            bindingKey: personaKey,
+                        },
+                        $meta,
+                    );
+                    const answered = (await agentChatReceive(
+                        {kind: 'message', ...whereNative, text: 'say something'},
+                        $meta,
+                    )) as IReceiveResult;
+                    assert.equal(answered.status, 'answered', 'the channel answered');
+                    const found = (await agentSessionGet(
+                        {sessionId: String(answered.sessionId)},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    assert.equal(
+                        found.session?.engineMode,
+                        'native',
+                        'the session row takes the account mode rather than defaulting to step',
+                    );
                 },
 
                 async function aWorkflowChannelBindsWithoutAsking(assert: IAssert) {

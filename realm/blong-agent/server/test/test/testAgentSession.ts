@@ -353,10 +353,12 @@ export default handler(context => {
                 },
 
                 async function aQuestionThatIsNeverAnsweredSuspendsTheSession(assert: IAssert) {
-                    await seedTickets(ticketTicketAdd, $meta, 1);
-                    await idle();
+                    // A worker of its own: the echo stub answers six seconds later, after the five
+                    // second timeout, and a resume under this host would land in the next step.
+                    const slowWorker = `${thisHost()}-slow-${randomUUID().slice(0, 8)}`;
+                    await seedTickets(ticketTicketAdd, $meta, 1, 'Agent ticket', slowWorker);
                     const tick = (await agentWorkerTick(
-                        {workerId: thisHost(), engineAccount: 'slow'},
+                        {workerId: slowWorker, engineAccount: 'slow'},
                         $meta,
                     )) as ITickResult;
                     assert.equal(
@@ -654,6 +656,9 @@ export default handler(context => {
                     await agentSessionAdd(
                         {
                             sessionId: stepId,
+                            // The column predates prompt sessions and is NOT NULL in a database
+                            // the schema sync only ever widens.
+                            ticketId: stepId,
                             ticketTitle: 'Step session',
                             status: 'done',
                             engineAdapter: 'engine',
@@ -661,6 +666,7 @@ export default handler(context => {
                             engineMode: 'step',
                             modelName: 'sim',
                             workerId: thisHost(),
+                            workspacePath: '',
                         },
                         $meta,
                     );
@@ -677,6 +683,7 @@ export default handler(context => {
                     await agentSessionAdd(
                         {
                             sessionId: noId,
+                            ticketId: noId,
                             ticketTitle: 'Native without an engine id',
                             status: 'done',
                             engineAdapter: 'engine',
@@ -684,6 +691,7 @@ export default handler(context => {
                             engineMode: 'native',
                             modelName: 'deepseek-flash',
                             workerId: thisHost(),
+                            workspacePath: '',
                         },
                         $meta,
                     );
@@ -700,6 +708,7 @@ export default handler(context => {
                     await agentSessionAdd(
                         {
                             sessionId: simNative,
+                            ticketId: simNative,
                             ticketTitle: 'Simulated native',
                             status: 'done',
                             engineAdapter: 'engine',
@@ -707,6 +716,7 @@ export default handler(context => {
                             engineMode: 'native',
                             modelName: 'sim',
                             workerId: thisHost(),
+                            workspacePath: '',
                         },
                         $meta,
                     );

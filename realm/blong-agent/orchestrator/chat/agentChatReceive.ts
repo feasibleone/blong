@@ -138,6 +138,7 @@ export default handler(
             agentSessionRun,
             agentQuestionSupersede,
             workspaceRepoPrepare,
+            engineAccountCheck,
         },
     }) => ({
         async agentChatReceive(
@@ -234,6 +235,7 @@ export default handler(
                     agentCheckpointAdd,
                     agentCheckpointLastGet,
                     workspaceRepoPrepare,
+                    engineAccountCheck,
                 },
                 inbound,
                 persona,
@@ -594,6 +596,7 @@ const openOrCreateSession = async (
         agentCheckpointAdd: Port['addCheckpoint'];
         agentCheckpointLastGet: Port['lastCheckpoint'];
         workspaceRepoPrepare: Port['prepare'];
+        engineAccountCheck: (params: {account: string}, $meta: IMeta) => Promise<unknown> | unknown;
     },
     inbound: IChatInbound,
     persona: IPersona,
@@ -638,6 +641,25 @@ const openOrCreateSession = async (
         };
         workspacePath = prepared.workspacePath;
     }
+    const account = persona.engineAccount ?? ports.settings.engineAccount;
+    /**
+     * The account decides who owns the loop, exactly as it does for a claim.
+     *
+     * A persona that names no mode used to leave the row saying `step` even when the account was a
+     * native `copilot` one — the row then disagreed with the loop that actually ran. The account is
+     * asked when the persona is silent, and `step` is only the answer when nobody says otherwise.
+     */
+    let engineMode = String(persona.engineMode ?? '').trim();
+    if (engineMode === '' && account) {
+        try {
+            const checked = (await ports.engineAccountCheck({account}, $meta)) as
+                | {mode?: string}
+                | undefined;
+            if (checked?.mode) engineMode = String(checked.mode);
+        } catch {
+            // An account that cannot answer leaves the realm's default; a chat turn must still open.
+        }
+    }
     await ports.agentSessionAdd(
         {
             sessionId,
@@ -660,13 +682,12 @@ const openOrCreateSession = async (
             channelKey,
             status: 'running',
             engineAdapter: persona.engineAdapter ?? ports.settings.engineAdapter,
-            engineAccount: persona.engineAccount ?? ports.settings.engineAccount,
-            engineMode: persona.engineMode ?? 'step',
+            engineAccount: account,
+            engineMode: engineMode || 'step',
             ...(persona.modelName && {modelName: persona.modelName}),
             // The account is the worker (`@@D-1236`); the host is only what a session with no
             // account can put in a column that is not nullable.
-            workerId:
-                persona.engineAccount || ports.settings.engineAccount || thisHost(),
+            workerId: persona.engineAccount || ports.settings.engineAccount || thisHost(),
             workspacePath: workspacePath ?? '',
         },
         $meta,

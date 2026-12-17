@@ -4,6 +4,7 @@ import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import type {IAgentDispatchPort} from '../settings.ts';
+import {lastPromptOf} from './sessionRecover.ts';
 import {sessionRunDetached} from './sessionRunDetached.ts';
 
 /**
@@ -27,24 +28,6 @@ export interface IAgentSessionRetryParams {
     sessionId: string;
     workerId?: string;
 }
-
-/** The last prompt the trace holds, which is the turn a retry repeats. */
-const lastPromptOf = (events: Array<Record<string, unknown>>): string | undefined => {
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-        const event = events[index]!;
-        if (String(event.kind ?? '') !== 'prompt') continue;
-        const raw = event.payloadJSON;
-        if (typeof raw !== 'string') continue;
-        try {
-            const payload = JSON.parse(raw) as {text?: unknown};
-            if (typeof payload?.text === 'string' && payload.text.trim() !== '')
-                return payload.text;
-        } catch {
-            // A payload this build cannot read is not the prompt; the earlier one is tried.
-        }
-    }
-    return undefined;
-};
 
 export default handler(
     ({

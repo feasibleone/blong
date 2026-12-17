@@ -13,6 +13,7 @@ import {
 } from '../settings.ts';
 import {agentHistory, agentToolDefinitions} from '../tools.ts';
 import {continuedCeiling, turnBudgetOf, turnGateOf} from '../turnBudget.ts';
+import {lastPromptOf, recoverEngineSession} from './sessionRecover.ts';
 import {sessionSettle} from './sessionSettle.ts';
 
 /**
@@ -198,6 +199,7 @@ export default handler(
             agentTicketRelease,
             taskTicketRenew,
             engineAccountCheck,
+            engineSessionFind,
             engineStepRun,
             engineSessionRun,
             engineSessionClose,
@@ -506,11 +508,12 @@ export default handler(
                     : undefined;
             beat?.unref?.();
 
-            let sequence = (
+            const trace = (
                 (await agentEventFind({sessionId: params.sessionId, limit: 500}, $meta)) as {
                     events: Array<Record<string, unknown>>;
                 }
-            ).events.length;
+            ).events;
+            let sequence = trace.length;
             const logEvent = async (kind: string, payload?: unknown) => {
                 sequence += 1;
                 await agentEventAdd(
@@ -527,6 +530,43 @@ export default handler(
                     $meta,
                 );
             };
+            /**
+             * The engine session id the row lost, when a previous run created one and never got its id
+             * back.
+             *
+             * A crash mid-turn left the transcript on the runtime while the row had no `engineSessionId`;
+             * the runtime's own session list and event log are what let the conversation continue
+             * rather than start again. Only a session with a trace has a previous run to recover, so a
+             * fresh session pays no lookup.
+             */
+            if (!engineSessionId && account && trace.length > 0) {
+                const recovered = await recoverEngineSession(
+                    {
+                        check: (request, meta) => engineAccountCheck(request, meta),
+                        find: (request, meta) => engineSessionFind(request, meta),
+                    },
+                    {
+                        account,
+                        lastPrompt: lastPromptOf(trace) ?? params.prompt,
+                        workspacePath,
+                        createdAt: session.createdAt ? String(session.createdAt) : undefined,
+                        lastActivityAt: session.lastActivityAt
+                            ? String(session.lastActivityAt)
+                            : session.updatedAt
+                              ? String(session.updatedAt)
+                              : undefined,
+                    },
+                    $meta,
+                );
+                if (recovered) {
+                    engineSessionId = recovered;
+                    await agentSessionEdit(
+                        {sessionId: params.sessionId, patch: {engineSessionId: recovered}},
+                        $meta,
+                    );
+                    await logEvent('engine', {engineSessionId: recovered, recovered: true});
+                }
+            }
 
             const last = (await agentCheckpointLastGet({sessionId: params.sessionId}, $meta)) as {
                 checkpoint?: Record<string, unknown>;
@@ -646,9 +686,12 @@ export default handler(
                                 sessionId: params.sessionId,
                                 meta: $meta as unknown as Record<string, unknown>,
                             },
-                            sessionKey: session.engineSessionId
-                                ? String(session.engineSessionId)
-                                : undefined,
+                            sessionKeyDispatch: {
+                                method: 'agent.session.key',
+                                sessionId: params.sessionId,
+                                meta: $meta as unknown as Record<string, unknown>,
+                            },
+                            sessionKey: engineSessionId ?? undefined,
                             workspacePath,
                             // The hook files this deployment names, which run where the workspace
                             // is (`@@D-1138`). They survey what this process cannot read; the person
@@ -777,6 +820,12 @@ export default handler(
                             // A turn's telemetry is the session's: the same feed, one batch at a time.
                             eventDispatch: {
                                 method: 'agent.telemetry.insert',
+                                sessionId: params.sessionId,
+                                meta: $meta as unknown as Record<string, unknown>,
+                            },
+                            // The harness's own session id is kept before its turn returns.
+                            sessionKeyDispatch: {
+                                method: 'agent.session.key',
                                 sessionId: params.sessionId,
                                 meta: $meta as unknown as Record<string, unknown>,
                             },

@@ -470,6 +470,17 @@ export const copilotSession = async (
     if (current.sessionId) {
         sessions.set(sessionKeyOf(account, current.sessionId), current);
         workspaceSessions.set(workspaceKeyOf(account, request.workspacePath), current.sessionId);
+        // The realm learns the id now, before the first turn: a process killed during the turn would
+        // otherwise leave the transcript on the runtime with nothing on the session row to name it.
+        if (request.sessionKeyDispatch) {
+            const target = request.sessionKeyDispatch;
+            await Promise.resolve(
+                dispatch(
+                    {sessionId: target.sessionId, engineSessionId: current.sessionId},
+                    {...(target.meta ?? {}), method: target.method, mtid: 'request'},
+                ),
+            ).catch(() => undefined);
+        }
     }
 
     const events: Array<{kind: string; payload?: unknown}> = [];
@@ -795,8 +806,7 @@ export const copilotSessionEvents = async (
     engineSessionId: string,
     deps: Pick<CopilotDeps, 'sdk' | 'client'> = {},
 ): Promise<unknown[]> => {
-    if (!engineSessionId)
-        throw new Error('a copilot session id is required to read its events');
+    if (!engineSessionId) throw new Error('a copilot session id is required to read its events');
     const open = sessions.get(sessionKeyOf(account, engineSessionId));
     if (open) {
         try {
@@ -820,6 +830,83 @@ export const copilotSessionEvents = async (
     } finally {
         if (session) await session.disconnect().catch(() => undefined);
     }
+};
+
+/** What a lookup may narrow by: the prompt the run started with, and when it should have started. */
+export interface CopilotSessionFindRequest {
+    /** The prompt the run was opened with; the runtime's own `user.message` is matched against it. */
+    prompt?: string;
+    /** The workspace the session ran in, when it has one the runtime can filter by. */
+    workspacePath?: string;
+    /** The realm session's creation time, as ISO, to bound which runtime sessions can belong to it. */
+    createdAt?: string;
+    /** The last time the realm saw it move, as ISO, for the upper bound. */
+    lastActivityAt?: string;
+    /** How many candidates to inspect, newest first. */
+    limit?: number;
+}
+
+/** Collapse whitespace so a prompt spanning lines matches the runtime's stored copy. */
+const normalPrompt = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** Whether one stored event is the user turn carrying this prompt. */
+const isPromptEvent = (event: unknown, needle: string): boolean => {
+    if (needle === '') return false;
+    const entry = event as {type?: unknown; data?: {content?: unknown}} | undefined;
+    if (entry?.type !== 'user.message') return false;
+    const content = entry.data?.content;
+    if (typeof content !== 'string') return false;
+    return normalPrompt(content).includes(needle);
+};
+
+/**
+ * Find the runtime session a realm session was talking to when its id was not kept.
+ *
+ * A process killed before the engine returned lost the session id even though the runtime still holds
+ * the transcript; the runtime's own session list and event log are what let the session be recovered
+ * rather than restarted from nothing. Candidates are narrowed by workspace and by the time the realm
+ * session existed, and confirmed by the prompt the session was opened with — never by guessing the
+ * newest session of an account that may serve several.
+ */
+export const copilotSessionFind = async (
+    account: IAgentEngineAccount,
+    request: CopilotSessionFindRequest,
+    deps: Pick<CopilotDeps, 'sdk' | 'client'> = {},
+): Promise<{engineSessionId?: string; scanned: number}> => {
+    const client = deps.client ?? (await clientOf(account));
+    const listed = await client.listSessions(
+        request.workspacePath ? {workingDirectory: request.workspacePath} : undefined,
+    );
+    const created = request.createdAt ? Date.parse(request.createdAt) : Number.NaN;
+    const touched = request.lastActivityAt ? Date.parse(request.lastActivityAt) : Number.NaN;
+    const margin = 15 * 60_000;
+    const candidates = listed
+        .filter(meta => {
+            const started = new Date(meta.startTime).getTime();
+            if (!Number.isFinite(started)) return true;
+            if (Number.isFinite(created) && started < created - margin) return false;
+            if (Number.isFinite(touched) && started > touched + margin) return false;
+            return true;
+        })
+        .sort(
+            (left, right) =>
+                new Date(right.modifiedTime).getTime() - new Date(left.modifiedTime).getTime(),
+        )
+        .slice(0, Math.max(1, request.limit ?? 10));
+    const needle = normalPrompt(request.prompt ?? '').slice(0, 160);
+    let scanned = 0;
+    for (const candidate of candidates) {
+        scanned += 1;
+        if (needle === '') return {engineSessionId: candidate.sessionId, scanned};
+        try {
+            const events = await copilotSessionEvents(account, candidate.sessionId, {client});
+            if (events.some(event => isPromptEvent(event, needle)))
+                return {engineSessionId: candidate.sessionId, scanned};
+        } catch {
+            // A candidate that cannot be read is not the answer; the next one may be.
+        }
+    }
+    return {scanned};
 };
 
 /** A host this process can reach without the runtime's non-loopback rule. */

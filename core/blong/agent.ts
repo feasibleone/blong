@@ -229,6 +229,8 @@ export interface IAgentStepRequest {
     channel?: IAgentChannelContext;
     /** Where what the turn reports goes, when the realm wants to watch it (`@@D-994`). */
     eventDispatch?: IAgentEventDispatch;
+    /** Where the engine's own session id goes as soon as the session exists. */
+    sessionKeyDispatch?: IAgentSessionKeyDispatch;
 }
 
 /** What a `step` engine answers: what it said, and the calls it wants run. Nothing is executed. */
@@ -269,6 +271,15 @@ export interface IAgentSessionRequest {
     toolDispatch?: IAgentToolDispatch;
     /** Where what the run reports goes, when the realm wants to watch it (`@@D-994`). */
     eventDispatch?: IAgentEventDispatch;
+    /**
+     * Where the engine's own session id goes as soon as the session exists.
+     *
+     * A runtime session is created or resumed before the first model turn, and the realm otherwise
+     * learns its id only when the turn returns. A process killed mid-turn then loses the id while the
+     * runtime still holds the transcript, leaving recovery nothing to resume; handing the id over
+     * here keeps the two in step from the moment the session exists.
+     */
+    sessionKeyDispatch?: IAgentSessionKeyDispatch;
     /**
      * The method that answers whether this session may use its tools (`@@D-1138`).
      *
@@ -353,6 +364,21 @@ export interface IAgentEventDispatch {
 export interface IAgentEventBatch {
     sessionId: string;
     events: IAgentTelemetryEvent[];
+}
+
+/**
+ * Where an engine hands over the id of its own session the moment that session exists.
+ *
+ * Structural for the same reason as the other dispatch descriptors: this crosses a port, so a
+ * function cannot travel and the realm names a method and identifiers instead.
+ */
+export interface IAgentSessionKeyDispatch {
+    /** The method the id is written through — `agent.session.key`. */
+    method: string;
+    /** The realm session the id belongs to. */
+    sessionId: string;
+    /** The call's metadata, forwarded so the write is recorded under the same trace. */
+    meta?: Record<string, unknown>;
 }
 
 /** How a kind reports: called as it works, once per event. */
