@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.7...blong-kustomize-v0.15.0) (2026-12-17)
+
+
+### Features
+
+* **ci:** reuse release artifacts and scan images before release ([2ae6ffb](https://github.com/feasibleone/blong/commit/2ae6ffb91d4b7af0959c286f2e7bfc494658608c))
+
 ## [0.14.7](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.14.6...blong-kustomize-v0.14.7) (2026-12-12)
 
 

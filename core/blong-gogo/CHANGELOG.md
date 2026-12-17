@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.67.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.67.0...blong-gogo-v1.67.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* session revive ([5b9e83f](https://github.com/feasibleone/blong/commit/5b9e83fc353b25a6fb166081bbac71dcb49ea154))
+
 ## [1.67.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.66.5...blong-gogo-v1.67.0) (2026-12-16)
 
 

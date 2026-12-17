@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.59.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.58.0...blong-docs-v1.59.0) (2026-12-17)
+
+
+### Features
+
+* **ci:** reuse release artifacts and scan images before release ([2ae6ffb](https://github.com/feasibleone/blong/commit/2ae6ffb91d4b7af0959c286f2e7bfc494658608c))
+
+
+### Bug Fixes
+
+* **ci:** run full Build on release-please PRs unless previous build verified ([5a3d8a6](https://github.com/feasibleone/blong/commit/5a3d8a6b942c59fd085389105e5188584c2177fc))
+
+
+### Performance Improvements
+
+* **ci:** reuse the Build framework image in Kustomize E2E ([f723fa7](https://github.com/feasibleone/blong/commit/f723fa7c426b4d2123cb24e131f9403660db3acf))
+
 ## [1.58.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.57.2...blong-docs-v1.58.0) (2026-12-16)
 
 
