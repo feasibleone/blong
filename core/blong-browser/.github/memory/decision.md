@@ -1817,6 +1817,30 @@ schema. The configuration editor (object 'config' with a page) auto-discovers ev
 tab per realm to its declared tab layout; a part model roots its schema at its realm name. This
 supersedes D-1229, whose compose field was a second shape for describing the editor.
 
+### D-1315 — A `link` widget renders as an anchor in browse table cells
+
+> _2026-12-17 · core/blong-browser · active · sha256:b8bb2b6cf97c_
+
+Swagger UI is a whole page with its own Try-it-out navigation, so the model's row should leave the
+portal in a new tab. The browser's table body currently has no `link` handling; adding it there is a
+small, reusable model-system capability and avoids a bespoke page component. The server returns
+root-relative same-origin paths and the cell accepts both those and the absolute URLs `LinkWidget`
+already accepts. The card grid reuses the same body renderer, so a link behaves the same in a card
+and in a table cell.
+
+### D-1316 — TableWidget renders records as cards when its widget asks for the grid view
+
+> _2026-12-17 · core/blong-browser · active · sha256:22df448d05dc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+The TableWidget gains a `view: 'table' | 'grid'` option in `IWidgetConfig`, matching Explorer's
+vocabulary. A grid table renders its current rows through PrimeReact `DataView` cards built from the
+declared columns and the existing `renderBody`, keeping the toolbar, search, pagination and
+selection; clicking a card selects the row and link cells render as anchors. Editing remains in the
+table view because a card has no row editor. This gives any model's list page a declarative card
+layout without a hand-written component; the API docs page is its first consumer.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection

@@ -761,6 +761,42 @@ rate-limit plugin to the hooks. Record the deferred in-process limiter as a memo
 - verify: `cd core/blong-gogo && blong-dev test`
 - verify: local CodeQL reports no `js/missing-rate-limiting` alerts in `jwt.ts`/`mle.ts`
 
+### T-1269 — Serve Swagger UI under each namespace's `/documentation/<namespace>` path
+
+> _2026-12-17 · core/blong-gogo · open · sha256:3bcff0856176_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+In `Gateway.route`/`Gateway.start`, collect the distinct namespaces from the routed validations (the
+first dotted segment of every non-wildcard method) and pass them to the swagger plugin. In
+`swagger.ts`, keep the default `/documentation` registration and register an encapsulated child
+Fastify plugin for each namespace at `/documentation/<namespace>` using the same `swaggerUi` options
+and generator spec; verify the alias serves the UI HTML, `/json`, and static assets, not a second
+spec. Unknown namespaces must continue to answer 404. Assert that `isPublic` allows the alias
+without a session and that the default `/documentation` response is unchanged. This is the shape the
+kustomize ingress paths rely on and it must not depend on layers or config beyond the validations
+already present at gateway start.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+
+### T-1283 — Record each realm's package version in the registry
+
+> _2026-12-17 · core/blong-gogo · open · sha256:ddb2363771c5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+`Registry.describe()` currently exposes only the suite package (`pkg`), so the kustomize plan cannot
+show the package version of the realm a namespace is served from. Extend the loader and registry
+description to record each loaded realm's `package.json` version by realm name (`realmPkg` or
+`realmVersion`), reading `mod.pkg` where the loader already resolves it. Add it to
+`IRegistryDescription` in `core/blong/types.ts`, `Registry.ts` (`describe()` and a setter fed by
+`load.ts`), and expose `realmPkg` through `IDescribeCapable`/`IRegistryView` in
+`realm/blong-kustomize/plan.ts`. A realm without a readable manifest reports no version rather than
+a suite fallback. Add tests in `core/blong-gogo` asserting the per-realm versions for a loaded suite
+and the suite package staying separate.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

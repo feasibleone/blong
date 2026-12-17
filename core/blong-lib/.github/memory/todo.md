@@ -92,6 +92,21 @@ normal nested merges. Add a test in `core/blong-lib/index.test.ts` merging
 
 - verify: `cd core/blong-lib && npm test`
 
+### T-1270 — Define the API docs inventory contract and reader
+
+> _2026-12-17 · core/blong-lib · open · sha256:c4e52394a550_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add `core/blong-lib/apiDocs.ts` with the constant mount path `/etc/blong/api-docs/api-docs.json`, an
+`IApiDocEntry` shape `{docId, docName, docNamespaces: string[], docUrl}`, and a parser/reader that
+validates the `{docs: [...]}` JSON shape and produces a readable error for malformed input. Export
+it as `./apiDocs` in `core/blong-lib/package.json` and add `@feasibleone/blong-lib` to
+`core/blong-realm`'s dependencies. Test valid, empty, missing and malformed files; the helper is
+shared by the generator (to build the same shape) and the realm (to read it).
+
+- verify: `cd core/blong-lib && blong-dev test`
+
 ## Done
 
 ### T-1157 — Render a Copilot session event stream as conversation markdown

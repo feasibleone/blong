@@ -1413,6 +1413,62 @@ host-volume and git-source work so the future path is discoverable.
 - verify:
   `blong-dev lint --files ...`
 
+### T-1271 — Verify the gateway aliases and inventory contract
+
+> _2026-12-17 · cross-cutting · open · sha256:42d5ba335f76_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the `core/blong-gogo` and `core/blong-lib` test suites and their lint checks after the two
+foundation tasks; confirm `/documentation/<namespace>` works for a process with multiple namespaces
+and that the parser rejects a file missing `docUrl` or `docNamespaces`.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
+
+### T-1280 — Verify the portal page and browser change
+
+> _2026-12-17 · cross-cutting · open · sha256:d51f6234ddde_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the blong-realm Playwright spec, the blong-browser unit tests, and lint the touched packages;
+verify the page works with the kustomize inventory mounted and with no inventory file (local
+fallback), and that no existing Observe page disappears from the merged menu.
+
+- verify: `cd core/blong-realm && blong-dev test && blong-dev lint`
+
+### T-1276 — Verify the deployment inventory and realm read
+
+> _2026-12-17 · cross-cutting · open · sha256:ced72045d656_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the blong-gogo, kustomize, blong-realm and blong-access suites and lint the touched packages;
+confirm a generated split tree mounts the ConfigMap, routes each namespace's docs path to its
+Service, that the inventory has one entry per namespace across all Deployments carrying its serving
+realm and that realm's package version, and that `blong.doc.find` returns the same rows in the
+monolith and split fixtures.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`
+
+### T-1281 — Document the API docs inventory and namespace paths
+
+> _2026-12-17 · docs · open · sha256:7101d6518d5c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Update `core/blong-realm/README.md` with the new `blong.doc.find` read and API docs model card page;
+update `realm/blong-kustomize/README.md` and `docs/blong/docs/patterns/kustomize.md` with the
+`/documentation/<namespace>` ingress paths, the generated `blong-api-docs` ConfigMap (one entry per
+namespace with its serving realm, Deployment and realm package version), and the operator exclusion;
+document the model table widget's `view: 'grid'` card mode beside the existing `link` cell note.
+Keep the docs at the level of user-visible contracts and point to the plan's decisions for rationale
+where needed.
+
+- verify: `cd core/blong-realm && blong-dev lint --files README.md`
+- verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

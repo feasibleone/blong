@@ -25,6 +25,63 @@ where the read is declared.
 
 The spec no longer depends on either: it retries the produce-and-read pair (`expect(...).toPass`).
 
+### T-1274 — Answer `blong.doc.find` from the generated inventory
+
+> _2026-12-17 · core/blong-realm · open · sha256:39a2d18f1233_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add the local `blong.doc` handler group and import it from `orchestrator/blong.ts` so the dispatch
+orchestrator answers this method locally while forwarding the rest of `blong.*` to the observer
+port. `orchestrator/doc/blongDocFind.ts` reads the mounted inventory through
+`core/blong-lib/apiDocs`, returning `{items, total}` with one row per namespace carrying `docId`,
+`docName`, `docDeployment`, `docRealm`, `docVersion` and `docUrl`; a missing or unreadable inventory
+falls back to one `Local` row with `/documentation`, and a malformed inventory is logged as a
+warning while falling back. Declare the method in `gateway/blong/blongDocFind.ts` with the standard
+result shape. Allow the path to be overridden by `blong.doc.inventoryPath` in the realm/orchestrator
+config for tests and non-kustomize deployments. Add a server test covering rows for several
+namespaces of one Deployment, realm package version propagation, local fallback, malformed input and
+the gateway route.
+
+- verify: `cd core/blong-realm && blong-dev test`
+
+### T-1277 — Declare the `blong.doc` model for the API docs browse page
+
+> _2026-12-17 · core/blong-realm · open · sha256:6f97122a2b13_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add `meta/model/blongDocModel.ts` returning a model with `subject: 'blong'`, `object: 'doc'`,
+`objectTitle: 'API docs'`, `subjectTitle`/`menu` placing it in `Observe` with title `API docs` and
+icon `pi pi-book`, `keyField: 'docId'`, `nameField: 'docName'`, `browser.detail: false`,
+`browser.permission.browse: 'blong.doc.find'`, and no CRUD toolbar. The `doc` schema carries
+`docName` (namespace name, filter/sort), `docRealm`, `docDeployment`, `docVersion` (the serving
+realm's package version) and `docUrl` as a `link` widget labelled `Open API docs`; its table widget
+sets `view: 'grid'` with those columns, so each namespace is shown as a card showing its basic info
+— namespace, realm, Deployment, realm version and link. Enable the model layer and glob
+`./meta/model/**/*.ts` in `browser.ts` (both DOM and Node branches). Keep the existing hand-written
+`Observe` pages; `portalConfigMerge` must merge the model's group with the realm's manual group
+rather than replace it.
+
+- verify: `cd core/blong-realm && blong-dev test`
+
+### T-1279 — Cover the API docs page end to end
+
+> _2026-12-17 · core/blong-realm · open · sha256:29a4784bce32_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add the `blong.doc.browse` page to the realm's Playwright coverage and a spec that opens the menu,
+sees the `Observe` group and `API docs` page, and checks that the page renders one card per
+namespace from the inventory with its realm, Deployment, realm package version and `Open API docs`
+link (or the `Local` card in the dev deployment). Assert the link has the expected same-host `href`
+and opens a new tab; verify the model browse permission matches `blong.doc.find`, and assert a role
+without `blongRealmRead` is not offered the page. Update the realm's committed page baselines
+because the new menu entry changes the portal shell; check other suites loading `blong-realm` for
+now-unmatched baselines and update only captures that include the menu.
+
+- verify: `cd core/blong-realm && blong-dev playwright`
+
 ## Done
 
 ### T-709 — Re-point the `blong.realm` reader at lukaot and drop the incident surface

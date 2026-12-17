@@ -2739,6 +2739,20 @@ processes to StatefulSets for stable ordinals); that is deferred as a transport 
 token and no write path, so proxying through it would reverse its security model and is rejected;
 the Kubernetes API server pod proxy already provides deterministic name resolution.
 
+### D-1313 — The deployment inventory is a kustomize-generated ConfigMap
+
+> _2026-12-17 · realm/blong-kustomize · active · sha256:8d406b1b791f_
+
+The plan already knows every Deployment and its namespaces. Writing one ConfigMap from that plan
+gives the portal an exact list in monolith and split profiles, survives reconcile, and needs no
+cluster permissions or query code at runtime. The inventory is flattened to **one row per namespace
+across the whole deployment**: each row names the realm the namespace is served from (`docRealm`),
+the Deployment that serves it (`docDeployment`), **that realm's package version** (`docVersion`,
+read from the registry's per-realm package metadata, not the suite version) and its
+`/documentation/<namespace>` URL. A Deployment that serves several namespaces therefore contributes
+several cards, each showing its own serving realm's version. A missing inventory file means local
+development, not an error, so the realm falls back to `/documentation`.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

@@ -95,6 +95,18 @@ directory. The row's Change and Service cells follow from the same pin. The kind
 not have been made to work by choosing a better kind: no filter can pin 'the newest change of a
 kind', which is what the capture was asking for.
 
+### D-1314 — The browse page is a `blong.doc` model in `core/blong-realm`
+
+> _2026-12-17 · core/blong-realm · active · sha256:915a151b091b_
+
+`blong-realm` is attached to `core` and contributes the framework's portal pages to every suite. A
+model page keeps the list declarative and gets the menu, table, search, permission gate and loading
+states from the model system. A local dispatch handler answers `blong.doc.find` beside the realm's
+existing `blong.*` reads. The model's browse table uses the new card grid view so every namespace
+from the inventory is a card showing its namespace name, serving realm, Deployment, realm package
+version and an API docs link; the link opens the selected process's Swagger UI in a new tab rather
+than embedding it in an iframe.
+
 ## Superseded
 
 ### D-202 — the realm is a port plus a namespace orchestrator

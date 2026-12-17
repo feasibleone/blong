@@ -3171,6 +3171,17 @@ belongs to the API gateway's `gateway.meter.check` and ingress boundary. We supp
 findings and record the deferred in-process limiter as a memory todo. The REST FS example server's
 route handlers are out of this plan and handled separately.
 
+### D-1312 — Documentation is addressed per namespace under `/documentation/<namespace>`
+
+> _2026-12-17 · core/blong-gogo · active · sha256:6b96d8181380_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+A gateway already knows the namespaces of the routes it serves. Registering the same Swagger UI
+under one alias per namespace lets the kustomize ingress route each alias to the namespace's Service
+on port 8080, beside `/rpc/<namespace>`, so no proxy, extra host, or deployment-name plumbing is
+needed. `/documentation` stays as the compatibility path and the local default.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

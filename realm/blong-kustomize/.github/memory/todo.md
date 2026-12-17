@@ -408,6 +408,44 @@ another gap. Verify with the realm's existing kustomize test suite.
 
 - verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
 
+### T-1273 — Route `/documentation/<namespace>` ingress paths to namespace Services
+
+> _2026-12-17 · realm/blong-kustomize · open · sha256:66c82a625e2d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+In the portal ingress loop in `generator.ts`, add a `/documentation/<namespace>` prefix path beside
+each `/rpc/<namespace>` path, pointing at the same namespace Service on port 8080. Keep the existing
+`/documentation` path for the portal's own process. The existing `addPath` collision guard applies;
+a realm-contributed ingress that already claims a docs path must be refused rather than shadowed.
+Cover the monolith, multi-namespace Deployment, attached realm and non-portal Deployment cases in
+`testTreeGenerate.ts`.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+### T-1272 — Record deployment API docs in a generated ConfigMap
+
+> _2026-12-17 · realm/blong-kustomize · open · sha256:4a8b8fba0f8c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Extend `realm/blong-kustomize/generator.ts` to write `configmaps/blong-api-docs.yaml` with one
+inventory entry for **every namespace of every Deployment** in `plan.deployments`. Each entry
+carries `docId` and `docName` equal to the namespace, `docDeployment` equal to the Deployment that
+answers it, `docRealm` equal to the realm the namespace is served from (the namespace owner from the
+same ownership rule that builds its Service, falling back to the realm whose port declares it),
+`docVersion` equal to that realm's package version read from the registry view (`realmPkg`, not the
+suite version), and `docUrl` equal to `/documentation/<namespace>`; sort entries deterministically
+by Deployment then namespace. When no realm owns a namespace, omit `docVersion` rather than stamping
+the suite version. The ConfigMap is generated for suite trees, not operator install trees. Mount it
+read-only at `/etc/blong/api-docs` in every suite Deployment's `blong` container (directory mount so
+ConfigMap updates reach a running pod; do not use a `subPath` file mount). Add assertions in
+`testTreeGenerate.ts` for flattened namespace entries including a multi-namespace Deployment, each
+entry's realm package version distinct from the suite version, the mount, the monolith/split cases,
+and the operator exclusion.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
 ## Done
 
 ### T-277 — The plan resolves no databases, so the init script creates none

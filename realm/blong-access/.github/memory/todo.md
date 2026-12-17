@@ -183,6 +183,20 @@ Keep the capability role maps unchanged.
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-access`
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-core`
 
+### T-1275 — Grant `blong.doc.find` with the realm read capability
+
+> _2026-12-17 · realm/blong-access · open · sha256:842bc3d710d0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add `blong.doc.find` to the `blongRealmRead` capability in
+`realm/blong-access/meta/db/accessAuthorizationMerge.yaml` beside the existing `blong.*` reads, and
+extend the relevant capability assertion if one enumerates that list. The page's model browse
+permission will name the same dotted method, so a role with the Observe reads gets the new page and
+`Admin` keeps its existing access.
+
+- verify: `cd realm/blong-access && blong-dev test`
+
 ## Done
 
 ### T-370 — Make the authorization flow runnable from the Test runs page
