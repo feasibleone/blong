@@ -271,7 +271,7 @@ jobs:
           if [ -n "$PR_HEAD_SHA" ]; then
             run_id=$(gh api \
               "repos/$REPO/actions/workflows/build.yaml/runs?head_sha=$PR_HEAD_SHA&event=pull_request&per_page=20" \
-              --jq '[.workflow_runs[] | sort_by(.created_at)] | last | .id // empty')
+              --jq '[.workflow_runs[]] | sort_by(.created_at) | last | .id // empty')
           fi
           echo "Build run for this PR: ${run_id:-none}"
           if [ -n "$run_id" ]; then
