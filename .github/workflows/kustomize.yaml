@@ -19,7 +19,10 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  # The framework image is reused from the Build run's staged GHCR digest when one exists.
+  packages: read
   # `paths-filter` reads the pull request's changed files, and without this the filter cannot see
   # anything: the job below would then be skipped for the wrong reason.
   pull-requests: read
@@ -83,8 +86,6 @@ jobs:
         # the artifacts are built by `rush deploy`, and the only build this job needs is the suite's
         # own — which the step below does, with its dependency chain.
         run: node common/scripts/install-run-rush.js install
-      - name: Build the framework image
-        run: docker build -f core/blong-gogo/docker/blong-gogo.Dockerfile -t docker.io/library/blong-gogo:1 .
       - uses: AbsaOSS/k3d-action@v2
         with:
           cluster-name: kustomize
@@ -93,11 +94,6 @@ jobs:
             --agents 1
             --no-lb
             --k3s-arg "--disable=traefik,servicelb,metrics-server@server:*"
-      - name: Import the image into the cluster
-        # The suite's Deployment asks for `docker.io/library/blong-gogo:1` (the generator appends
-        # the version to `frameworkImage`), so that is the reference to import. An image tagged
-        # `blong-gogo:1` alone would be pulled from the network by the kubelet and fail here.
-        run: k3d image import docker.io/library/blong-gogo:1 -c kustomize
       - name: Start the integration backends
         # The suite's `db` is an ExternalName to this MySQL, and the manifest creates the
         # `blong-integration` database and the `blong-test` user that the suite's config names.
@@ -247,6 +243,104 @@ jobs:
           fi
           kubectl -n default cp "$RUNNER_TEMP/suite.zip" "$pod:/usr/share/nginx/html/suite.zip"
           kubectl -n default cp "$RUNNER_TEMP/kustomize.zip" "$pod:/usr/share/nginx/html/kustomize.zip"
+      - name: Reuse the Build image or build the framework image
+        id: framework-image
+        # The framework image is built once per tree by the Build workflow's "Build and scan the
+        # framework image" job and published as a staging digest. When this pull request has that
+        # job, wait for it and retag the scanned digest locally instead of running the ten-minute
+        # Dockerfile build a second time. A PR outside the image path filter, a dispatch run, or a
+        # missing/failed staging artifact falls back to the local build so the e2e still runs
+        # (@@D-1290).
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IMAGE_TAG: docker.io/library/blong-gogo:1
+          # The Build image job takes about twelve minutes on a cold cache; after this long fall
+          # back to the local build rather than risking the job's 90-minute ceiling.
+          WAIT_SECONDS: 1800
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse HEAD^{tree})
+          echo "framework image tree: $tree"
+          staging=""
+          digest=""
+          run_id=""
+          reused=false
+          if [ -n "$PR_HEAD_SHA" ]; then
+            run_id=$(gh api \
+              "repos/$REPO/actions/workflows/build.yaml/runs?head_sha=$PR_HEAD_SHA&event=pull_request&per_page=20" \
+              --jq '[.workflow_runs[] | sort_by(.created_at)] | last | .id // empty')
+          fi
+          echo "Build run for this PR: ${run_id:-none}"
+          if [ -n "$run_id" ]; then
+            deadline=$((SECONDS + WAIT_SECONDS))
+            while :; do
+              jobs=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name | startswith("Build and scan the framework image"))]' \
+                2>/dev/null || echo '[]')
+              if [ "$(jq 'length' <<<"$jobs")" -gt 0 ]; then
+                status=$(jq -r '.[0].status' <<<"$jobs")
+                conclusion=$(jq -r '.[0].conclusion // empty' <<<"$jobs")
+                if [ "$status" = "completed" ]; then
+                  echo "Build image job in run $run_id completed: ${conclusion:-unknown}"
+                  break
+                fi
+                echo "waiting for Build image job in run $run_id (status: ${status})"
+              else
+                run_status=$(gh api "repos/$REPO/actions/runs/$run_id" --jq '.status // empty' 2>/dev/null || true)
+                if [ "$run_status" = "completed" ]; then
+                  echo "Build run $run_id completed without a framework image job; building locally"
+                  run_id=""
+                  break
+                fi
+                echo "waiting for Build run $run_id to create the framework image job"
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::warning::timed out waiting for Build run $run_id image job; building locally"
+                run_id=""
+                break
+              fi
+              sleep 15
+            done
+          fi
+          if [ -n "$run_id" ]; then
+            dir="$RUNNER_TEMP/image-release"
+            rm -rf "$dir"
+            if gh run download "$run_id" --repo "$REPO" -n image-release -D "$dir" >/dev/null 2>&1; then
+              meta="$dir/image-release"
+              [ -f "$meta" ] || meta=$(find "$dir" -type f -name image-release | head -1)
+              meta_tree=$(sed -n 's/^tree=//p' "$meta" | head -1)
+              staging=$(sed -n 's/^stagingTag=//p' "$meta" | head -1)
+              digest=$(sed -n 's/^digest=//p' "$meta" | head -1)
+              scan=$(sed -n 's/^scan=//p' "$meta" | head -1)
+              echo "Build $run_id image-release: tree=${meta_tree:-missing} staging=${staging:-missing} digest=${digest:-missing} scan=${scan:-missing}"
+              if [ "$meta_tree" = "$tree" ] && [ -n "$staging" ] && [ -n "$digest" ]; then
+                echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 || true
+                if docker pull "${staging}@${digest}"; then
+                  image_id=$(docker inspect --format '{{.Id}}' "${staging}@${digest}")
+                  docker tag "$image_id" "$IMAGE_TAG"
+                  reused=true
+                  echo "::notice::reused Build run $run_id scanned image ${staging}@${digest} (scan=${scan:-unknown})"
+                else
+                  echo "::warning::could not pull ${staging}@${digest}; building the framework image locally"
+                fi
+              else
+                echo "Build run $run_id has no matching image-release for tree $tree; building locally"
+              fi
+            else
+              echo "Build run $run_id published no image-release artifact; building locally"
+            fi
+          fi
+          if [ "$reused" != "true" ]; then
+            docker build -f core/blong-gogo/docker/blong-gogo.Dockerfile -t "$IMAGE_TAG" .
+          fi
+          # The suite's Deployment asks for `docker.io/library/blong-gogo:1` (the generator appends
+          # the version to `frameworkImage`), so that is the reference to import. An image tagged
+          # `blong-gogo:1` alone would be pulled from the network by the kubelet and fail here.
+          k3d image import "$IMAGE_TAG" -c kustomize
+
       - name: Generate, apply and wait
         # The runbook: generate the tree from the suite, apply it, wait for the workloads, and
         # report where each pod landed and where the volume was unpacked.

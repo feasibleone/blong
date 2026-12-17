@@ -379,3 +379,8 @@ Dockerfile, `rush.json`, Rush configuration, `blong-gogo` or a package in its de
 scan fails the Build on critical vulnerabilities and always writes the result into the run summary.
 Release reuses the matching Build artifacts only when the tree, version and scan verdict agree, and
 falls back to rebuilding and scanning otherwise.
+
+The Kustomize E2E workflow reuses that same staged image digest when the PR's Build is running or
+has completed, retagging it locally for the k3d import instead of running the framework Dockerfile
+build again. A PR outside the image path filter, a dispatch run, or a missing or failed staging
+artifact falls back to the local build, so the E2E still runs.
