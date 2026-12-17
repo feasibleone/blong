@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.58.1](https://github.com/feasibleone/blong/compare/blong-v1.58.0...blong-v1.58.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* session revive ([5b9e83f](https://github.com/feasibleone/blong/commit/5b9e83fc353b25a6fb166081bbac71dcb49ea154))
+
 ## [1.58.0](https://github.com/feasibleone/blong/compare/blong-v1.57.3...blong-v1.58.0) (2026-12-16)
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.32.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.31.0...blong-dev-v1.32.0) (2026-12-17)
+
+
+### Features
+
+* **ci:** reuse release artifacts and scan images before release ([2ae6ffb](https://github.com/feasibleone/blong/commit/2ae6ffb91d4b7af0959c286f2e7bfc494658608c))
+
+
+### Bug Fixes
+
+* **ci:** run full Build on release-please PRs unless previous build verified ([5a3d8a6](https://github.com/feasibleone/blong/commit/5a3d8a6b942c59fd085389105e5188584c2177fc))
+
 ## [1.31.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.30.1...blong-dev-v1.31.0) (2026-12-16)
 
 

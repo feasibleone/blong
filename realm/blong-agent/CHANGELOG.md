@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.14.0...blong-agent-v0.14.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* session revive ([5b9e83f](https://github.com/feasibleone/blong/commit/5b9e83fc353b25a6fb166081bbac71dcb49ea154))
+
 ## [0.14.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.13.2...blong-agent-v0.14.0) (2026-12-16)
 
 
