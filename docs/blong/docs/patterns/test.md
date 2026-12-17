@@ -361,11 +361,18 @@ additional ideas like invariant guards, canary assertions, and progressive verif
 
 The Build workflow classifies every pull request before running the suite. A source pull request
 runs the full `rush.yaml` gate: setup build, tests, reports, lint, Chromatic, audit and deprecation.
-A release-please pull request whose diff is metadata-only (manifest, package `version` bumps,
-changelogs and metrics bookkeeping) takes the fast path: the full suite is skipped and a release
-gate builds only the packages declaring `ci-publish` or `ci-chromatic`, uploading the same `build`
-and `ci-meta` artifacts. Any other change on a release-please branch is classified as source and
-runs the full Build, so the fast path cannot bypass tests.
+A release-please pull request is always bookkeeping where it is authored, but release-please rebases
+it onto `main`, so its tree includes the other changes in the release (and a stale PR can include
+newer commits than the ones it was written against). The full Build therefore runs on release-please
+pull requests by default, against the PR merge ref.
+
+The only fast path is a verified reuse: when the diff is metadata-only (manifest, package `version`
+bumps, changelogs and metrics bookkeeping), the release commit sits directly on its base, and a
+completed full Build is found whose `ci-meta` records the same tree for that base commit. Then the
+run summary points to that previous Build run, and a release gate builds only the packages declaring
+`ci-publish` or `ci-chromatic`, uploading the same `build` and `ci-meta` artifacts with the reuse
+recorded. Any other change — a non-metadata diff, an outdated release PR, a base with no verified
+Build, or a reused run that did not itself run the full suite — runs the full Build.
 
 The framework image is built and scanned on release-please PRs and on source PRs that touch the
 Dockerfile, `rush.json`, Rush configuration, `blong-gogo` or a package in its deploy closure. The

@@ -109,6 +109,7 @@ test('PR #529 file set is metadata-only', t => {
     try {
         const result = classifyReleasePrInGit(repo.root, repo.base, repo.head);
         t.equal(result.kind, 'release', 'the release PR takes the fast path');
+        t.equal(result.basedOnBase, true, 'and is directly on its base');
     } finally {
         repo.cleanup();
     }
@@ -170,6 +171,50 @@ test('a changelog-only change is release', t => {
         t.equal(result.kind, 'release', 'a changelog edit is metadata only');
     } finally {
         repo.cleanup();
+    }
+    t.end();
+});
+
+test('a release diff whose parent is an older base than the PR base is not based on base', t => {
+    const root = mkdtempSync(join(tmpdir(), 'release-pr-stale-'));
+    try {
+        git(root, 'init', '-q');
+        git(root, 'config', 'user.email', 'test@example.test');
+        git(root, 'config', 'user.name', 'Test');
+        writeFiles(root, {
+            '.release-please-manifest.json': manifest({'core/blong': '1.0.0'}),
+            'core/blong/package.json': packageJson('@feasibleone/blong', '1.0.0'),
+        });
+        git(root, 'add', '.');
+        git(root, 'commit', '-qm', 'old base');
+        const oldBase = execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: root,
+            encoding: 'utf8',
+        }).trim();
+        writeFiles(root, {'core/blong/index.ts': 'export const value = 1;\n'});
+        git(root, 'add', '.');
+        git(root, 'commit', '-qm', 'main moved');
+        const base = execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: root,
+            encoding: 'utf8',
+        }).trim();
+        git(root, 'checkout', '-q', '-b', 'release', oldBase);
+        writeFiles(root, {
+            '.release-please-manifest.json': manifest({'core/blong': '1.1.0'}),
+            'core/blong/package.json': packageJson('@feasibleone/blong', '1.1.0'),
+        });
+        git(root, 'add', '.');
+        git(root, 'commit', '-qm', 'release');
+        const head = execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: root,
+            encoding: 'utf8',
+        }).trim();
+        const result = classifyReleasePrInGit(root, base, head);
+        t.equal(result.kind, 'release', 'the diff against the merge base is still metadata-only');
+        t.equal(result.basedOnBase, false, 'but the release commit is based on an older commit');
+        t.match(result.reasons.join(' '), /not directly on base/, 'and says so');
+    } finally {
+        rmSync(root, {recursive: true, force: true});
     }
     t.end();
 });

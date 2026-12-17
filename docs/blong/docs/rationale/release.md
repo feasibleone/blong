@@ -48,12 +48,16 @@ attestation and public access, which is why the release job asks for an OIDC tok
 scanned and fails the build on a critical vulnerability before it is pushed; and only then does the
 pipeline dispatch to the repository that deploys it.
 
-**The pull request produces the evidence; the release consumes it.** Every release-please pull
-request runs a metadata-only diff guard before anything else. When its changes are only package
-versions, changelogs, the manifest and merged metrics bookkeeping, the full test, lint, audit,
-deprecation and Chromatic suite is skipped, and a release gate builds only the packages declaring
-`ci-publish` or `ci-chromatic` plus the framework image from the bumped tree. Any other change on a
-release-please branch classifies as source and runs the full Build.
+**The pull request produces the evidence; the release consumes it.** A release-please pull request
+is bookkeeping where it is authored, but release-please rebases it onto `main`, so its tree includes
+the other changes in the release; a stale PR can even carry changes from a newer `main` than the
+commit it was written against. The full Build therefore runs on release-please PRs by default. The
+only fast path is a verified reuse: when the diff is metadata-only (package versions, changelogs,
+the manifest and merged metrics bookkeeping), the release commit sits directly on its base, and a
+completed full Build is found whose `ci-meta` records the same tree for that base commit, the summary
+points to that previous Build run and a release gate builds only the packages declaring `ci-publish`
+or `ci-chromatic` plus the framework image from the bumped merge tree. Everything else runs the full
+Build.
 
 The framework image is built and scanned on pull requests — always on release-please PRs and on
 source PRs that touch the Dockerfile, Rush configuration, `blong-gogo` or a package in its deploy

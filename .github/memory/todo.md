@@ -108,7 +108,7 @@ open (99)
 - `T-1186` · ci — Verify a framework-only release upgrades the operator before tenants
 - `T-1189` · ci — Verify a feature merge through release uses the reduced pipeline
 
-done (98)
+done (99)
 
 - `T-188` · ci — The Storybook leg produces no .ci-report slice
 - `T-352` · ci — Publish a package's non-tap leg failure in the bundle
@@ -212,6 +212,7 @@ done (98)
 - `T-1188` · ci — Reuse the release dist artifact for deploy scenario builds
 - `T-1190` · docs — Document the release reuse contract and early vulnerability gate
 - `T-1169` · ci — Make the shared Docker workflow summarize every vulnerability scan
+- `T-1191` · ci — Run full Build on release-please PRs unless the previous build is verified
 
 <!-- /memory:index -->
 
@@ -3461,6 +3462,24 @@ keep the sticky PR comment on a failing PR scan. Enable `cache-db: true`.
 Done: the summary is rendered inline in `docker.yaml` (the reusable workflow checks out the caller
 repository, not `feasibleone/actions`, so a script path in the actions repo would not exist there),
 always written to the run summary, with the sticky PR comment on failure and `cache-db: true`.
+
+### T-1191 — Run full Build on release-please PRs unless the previous build is verified
+
+> _2026-12-17 · ci · done_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+Correct the release-please gate: release-please rebases its PR onto main, so the PR tree carries the
+release's other changes and must run the full Build by default. Implement verified previous-build
+reuse (metadata-only diff, release commit directly on base, completed full Build whose ci-meta tree
+matches the base commit with tests=run and targets=all), point the summary at the previous run,
+build from the PR merge ref, record tests=reused/reusedFrom in ci-meta, and verify the reused run in
+the release preflight. Add the outdated-base fixture and update docs/decisions.
+
+Implemented: release-please PRs run the full Build by default; verified reuse requires metadata-only
+diff, release commit directly on base, and a completed full Build whose ci-meta tree matches base
+with tests=run/targets=all. Merge-ref checkouts, summary link to previous run, ci-meta
+tests=reused/reusedFrom, release preflight verification, tests and docs updated.
 
 ## Retired
 

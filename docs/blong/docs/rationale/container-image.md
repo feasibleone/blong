@@ -63,8 +63,9 @@ which is a trade the next person to debug a container deserves to know about bef
 
 ## The release promotes a scanned digest
 
-The framework image is built on the release-please pull request from the bumped tree, so its
-`package.json` files already carry the release versions. The build pushes a staging tag keyed by
+The framework image is built on the release-please pull request from the PR merge tree (the bumped
+tree that includes the release's changes from `main`), so its `package.json` files already carry the
+release versions. The build pushes a staging tag keyed by
 the checkout tree (`:tree-<tree>`), scans that exact digest, and records the tree, digest, version
 and scan verdict in an `image-release` metadata artifact. The run summary always names the critical
 vulnerabilities, or says explicitly that the scan found none.

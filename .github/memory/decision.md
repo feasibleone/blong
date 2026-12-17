@@ -154,17 +154,18 @@ active (141)
 - `D-1182` · cross-cutting — A dependency overrides the band
 - `D-1183` · cross-cutting — A realm a suite ships is a runtime dependency, not a dev one
 - `D-1223` · ci — The realm is a release-please component, so a change to it reaches the deployment
-- `D-1279` · ci — A release-please PR is gated by a metadata-only diff check
 - `D-1280` · ci — The framework image is built and scanned in the pull-request Build
 - `D-1281` · ci — The release promotes the release-please PR's image, never a feature PR's
 - `D-1282` · ci — Release work is anchored to the released tag commit, not to main HEAD
 - `D-1283` · ci — A failing release-PR image scan stops release-please before it creates tags
 - `D-1284` · ci — The vulnerability summary is parsed from structured scan output and always written
-- `D-1285` · ci — The release gate produces the build artifact that release and deploy reuse
 - `D-1286` · ci — Shared workflow changes land in place; other consumers adapt on their own
 - `D-1287` · ci — The operator follows the framework and is upgraded before tenants
+- `D-1289` · ci — Release-please PRs run the full Build unless the previous commit has a verified
+  Build
+- `D-1285` · ci — The release gate produces the build artifact that release and deploy reuse
 
-superseded (10)
+superseded (11)
 
 - `D-171` · ci — The metrics commit carries skip ci
 - `D-323` · cross-cutting — Atomicity stops at the handler boundary, and that boundary is the
@@ -178,6 +179,7 @@ superseded (10)
 - `D-876` · cross-cutting — plans/ is exempt from prettier because a plan's shape is its parser
   contract
 - `D-1063` · docs — The factory map is mermaid; the Archify version is a todo
+- `D-1279` · ci — A release-please PR is gated by a metadata-only diff check
 
 <!-- /memory:index -->
 
@@ -2267,19 +2269,6 @@ release-please does not publish merges with no tag, no batch and no deployment �
 `@@T-644@root` records. This plan registers the realm and adds it to sport's `follows`; the guard
 refuses the name otherwise.
 
-### D-1279 — A release-please PR is gated by a metadata-only diff check
-
-> _2026-12-17 · ci · active_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
-
-The branch name is not trusted: the gate compares the PR against its base and accepts only
-`.release-please-manifest.json`, `package.json` files whose parsed JSON differs solely in `version`,
-`CHANGELOG.md` files, and the committed metrics/history bookkeeping. The manifest version for every
-package must equal its package.json version. Any other change is classified as `source` and runs the
-full `rush.yaml` Build. This is safe because every source commit merged to main was already tested
-by its feature PR; the release PR changes versions and changelogs, not executable code.
-
 ### D-1280 — The framework image is built and scanned in the pull-request Build
 
 > _2026-12-17 · ci · active_
@@ -2344,19 +2333,6 @@ the section to `GITHUB_STEP_SUMMARY` for pull requests and pushes alike (current
 non-PR failures). A failing scan also keeps the sticky PR comment. `cache-db: true` keeps the Grype
 database warm between runs.
 
-### D-1285 — The release gate produces the build artifact that release and deploy reuse
-
-> _2026-12-17 · ci · active_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
-
-Source PRs run the full Build and upload `build`. The release-please gate builds only the packages
-that publish (`ci-publish`) or feed Chromatic (`ci-chromatic`) using repeated `rush rebuild --to`,
-packing the same `common/temp/build.tar.zst` shape. Release downloads that artifact when the tree
-matches the tag commit instead of running `rush rebuild`, and publish and Chromatic consume it
-unchanged. Deploy downloads the Release run's build artifact for its scenario deploy, falling back
-to its filtered build if the artifact is absent or mismatched.
-
 ### D-1286 — Shared workflow changes land in place; other consumers adapt on their own
 
 > _2026-12-17 · ci · active_
@@ -2385,6 +2361,45 @@ Tenant jobs depend on the operator update and wait until the operator reports th
 version, so a tenant never converges against an operator that cannot process the realms it deploys.
 A failed operator update stops the tenant deployments instead of leaving them on the new framework
 with the old operator.
+
+### D-1289 — Release-please PRs run the full Build unless the previous commit has a verified Build
+
+> _2026-12-17 · ci · active_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+The earlier guard treated a metadata-only diff as proof the release PR was already tested, and
+skipped the full suite. That assumption is wrong: release-please rebases its PR onto main, so the PR
+tree includes the other changes in the release, and a release PR that became out of date can even
+merge a newer main than the commit it was written against. The full Build now runs on every
+release-please PR by default, against the PR merge ref (the tree the merge will commit).
+
+The only exception is a verified reuse. The diff guard must classify the PR metadata-only (manifest,
+package version, changelog, metrics bookkeeping), the release commit's parent must equal the PR base
+(the PR is directly on the commit it claims to sit on), and a completed full Build must be found for
+the merged pull request that produced that base commit whose ci-meta artifact records the base
+commit's exact tree with tests=run and targets=all. Only then does a release gate skip the suite,
+build the versioned publish and Chromatic targets, and record tests=reused and reusedFrom in its
+ci-meta; the run summary points at the previous Build run. Any other case — source change, outdated
+PR, direct push base with no Build, missing or non-full previous run — runs the full Build. The
+release preflight re-checks that a reused run was itself a successful full run before letting
+release-please create tags.
+
+### D-1285 — The release gate produces the build artifact that release and deploy reuse
+
+> _2026-12-17 · ci · active_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+Source PRs run the full Build and upload `build` plus `ci-meta` (tree, targets=all, tests=run). A
+release-please PR runs the full Build by default; only a verified reuse of the previous base
+commit's full Build skips the suite, and then the release gate builds only the packages that publish
+(`ci-publish`) or feed Chromatic (`ci-chromatic`) using repeated `rush rebuild --to`, packing the
+same `common/temp/build.tar.zst` shape and recording tests=reused and reusedFrom in `ci-meta`.
+Release downloads that artifact when the tree matches the tag commit instead of running
+`rush rebuild`, and publish and Chromatic consume it unchanged. Deploy downloads the Release run's
+build artifact for its scenario deploy, falling back to its filtered build if the artifact is absent
+or mismatched.
 
 ## Superseded
 
@@ -2577,6 +2592,24 @@ failed draft (`@@T-856`).
 Superseded by `D-1064`.
 
 Superseded: the map is now an Archify architecture candidate, framed by both pages (D-1064).
+
+### D-1279 — A release-please PR is gated by a metadata-only diff check
+
+> _2026-12-17 · ci · superseded_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
+
+The branch name is not trusted: the gate compares the PR against its base and accepts only
+`.release-please-manifest.json`, `package.json` files whose parsed JSON differs solely in `version`,
+`CHANGELOG.md` files, and the committed metrics/history bookkeeping. The manifest version for every
+package must equal its package.json version. Any other change is classified as `source` and runs the
+full `rush.yaml` Build. This is safe because every source commit merged to main was already tested
+by its feature PR; the release PR changes versions and changelogs, not executable code.
+
+Superseded by `D-1289`.
+
+Superseded: a release-please PR is rebased onto main and includes the release's other changes, so
+metadata diff alone cannot skip tests; only a verified previous Build reuse is allowed (D-1289).
 
 ## Retired
 

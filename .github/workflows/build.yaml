@@ -34,18 +34,26 @@ jobs:
     name: Classify pull request
     runs-on: ubuntu-26.04
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       kind: ${{ steps.classify.outputs.kind }}
       reasons: ${{ steps.classify.outputs.reasons }}
+      based_on_base: ${{ steps.classify.outputs.based_on_base }}
       tree: ${{ steps.classify.outputs.tree }}
       version: ${{ steps.classify.outputs.version }}
+      is_release_pr: ${{ steps.classify.outputs.is_release_pr }}
+      reuse: ${{ steps.previous-build.outputs.reuse }}
+      previous_run: ${{ steps.previous-build.outputs.previous_run }}
+      previous_url: ${{ steps.previous-build.outputs.previous_url }}
+      run_build: ${{ steps.decide.outputs.run_build }}
       image: ${{ steps.image-needed.outputs.image }}
     steps:
       - uses: actions/checkout@v6
+        # Default checkout for a pull request is the merge ref (`github.sha`), which is the tree
+        # the PR will merge as; the diff guard reads `base` and `head` SHA explicitly.
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
@@ -55,28 +63,120 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
           result=$(node tools/blong-dev/src/ci/releasePr.ts \
             --base "$BASE_SHA" --head "$HEAD_SHA" --json)
           kind=$(jq -r '.kind' <<<"$result")
+          based_on_base=$(jq -r '.basedOnBase // false' <<<"$result")
           reasons=$(jq -r '.reasons[]' <<<"$result")
+          is_release_pr=false
+          case "$HEAD_REF" in
+            release-please--*) is_release_pr=true ;;
+          esac
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "based_on_base=$based_on_base" >> "$GITHUB_OUTPUT"
+          echo "is_release_pr=$is_release_pr" >> "$GITHUB_OUTPUT"
           {
             echo 'reasons<<EOF'
             printf '%s\n' "$reasons"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
+          # The tree of the merge ref, which is what the release will actually commit.
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "version=v$(jq -r '.version' core/blong-gogo/package.json)" >> "$GITHUB_OUTPUT"
           {
             echo '## Release-please diff guard'
             echo
             echo "- **Kind:** \`$kind\`"
+            echo "- **Directly on base:** \`$based_on_base\`"
             while IFS= read -r reason; do
               [ -n "$reason" ] || continue
               echo "- $reason"
             done <<<"$reasons"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Find a previous Build that tested the base tree
+        id: previous-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          KIND: ${{ steps.classify.outputs.kind }}
+          BASED_ON_BASE: ${{ steps.classify.outputs.based_on_base }}
+        run: |
+          set -euo pipefail
+          echo "reuse=false" >> "$GITHUB_OUTPUT"
+          if [ "$KIND" != "release" ]; then
+            echo "::notice::source pull request: the full Build runs"
+            exit 0
+          fi
+          if [ "$BASED_ON_BASE" != "true" ]; then
+            echo "::notice::release diff is not directly on base $BASE_SHA; the full Build runs"
+            exit 0
+          fi
+          base_tree=$(git rev-parse "$BASE_SHA^{tree}")
+          # The commit before a release-please PR is its base; find the merged pull request that
+          # produced it and the Build run for that pull request's head.
+          previous_pr_head=$(gh api "repos/$REPO/commits/$BASE_SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null)][0].head.sha // empty')
+          if [ -z "$previous_pr_head" ]; then
+            echo "::notice::no merged pull request names base $BASE_SHA; the full Build runs"
+            exit 0
+          fi
+          mapfile -t run_ids < <(gh api \
+            "repos/$REPO/actions/workflows/build.yaml/runs?head_sha=$previous_pr_head&event=pull_request&per_page=30" \
+            --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")]
+                  | sort_by(.created_at) | reverse | .[].id')
+          for run_id in "${run_ids[@]}"; do
+            [ -n "$run_id" ] || continue
+            dir="$RUNNER_TEMP/previous-build/$run_id"
+            rm -rf "$dir"
+            if ! gh run download "$run_id" --repo "$REPO" -n ci-meta -D "$dir" >/dev/null 2>&1; then
+              continue
+            fi
+            meta="$dir/ci-meta/ci-meta"
+            [ -f "$meta" ] || meta=$(find "$dir" -type f -name ci-meta | head -1)
+            [ -n "$meta" ] && [ -f "$meta" ] || continue
+            meta_tree=$(sed -n 's/^tree=//p' "$meta" | head -1)
+            tests=$(sed -n 's/^tests=//p' "$meta" | head -1)
+            targets=$(sed -n 's/^targets=//p' "$meta" | head -1)
+            if [ "$meta_tree" = "$base_tree" ] && [ "$tests" = "run" ] && [ "$targets" = "all" ]; then
+              echo "reuse=true" >> "$GITHUB_OUTPUT"
+              echo "previous_run=$run_id" >> "$GITHUB_OUTPUT"
+              echo "previous_url=https://github.com/$REPO/actions/runs/$run_id" >> "$GITHUB_OUTPUT"
+              echo "::notice::verified previous full Build run $run_id tested base tree $base_tree"
+              exit 0
+            fi
+          done
+          echo "::notice::no completed full Build run verified base tree $base_tree; the full Build runs"
+      - name: Decide whether the full Build runs
+        id: decide
+        env:
+          KIND: ${{ steps.classify.outputs.kind }}
+          REUSE: ${{ steps.previous-build.outputs.reuse }}
+          PREVIOUS_RUN: ${{ steps.previous-build.outputs.previous_run }}
+          PREVIOUS_URL: ${{ steps.previous-build.outputs.previous_url }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          run_build=true
+          if [ "$KIND" = "release" ] && [ "$REUSE" = "true" ]; then
+            run_build=false
+          fi
+          echo "run_build=$run_build" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Build decision'
+            echo
+            if [ "$run_build" = "true" ]; then
+              if [ "$KIND" = "release" ]; then
+                echo "The full Build runs: no verified previous Build tested base commit \`$BASE_SHA\`'s tree."
+              else
+                echo "The full Build runs: source pull request."
+              fi
+            else
+              echo "Tests are reused from the previous [Build run #$PREVIOUS_RUN]($PREVIOUS_URL) that tested base commit \`$BASE_SHA\`; only the versioned release artifacts and the framework image are built here."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build the image paths filter
         id: image-filter
@@ -95,11 +195,11 @@ jobs:
       - name: Decide whether the framework image is affected
         id: image-needed
         env:
-          KIND: ${{ steps.classify.outputs.kind }}
+          IS_RELEASE: ${{ steps.classify.outputs.is_release_pr }}
           FILTER: ${{ steps.filter.outputs.image }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = "release" ] || [ "$FILTER" = "true" ]; then
+          if [ "$IS_RELEASE" = "true" ] || [ "$FILTER" = "true" ]; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           else
             echo "image=false" >> "$GITHUB_OUTPUT"
@@ -112,7 +212,7 @@ jobs:
 
   build:
     needs: classify
-    if: needs.classify.outputs.kind == 'source'
+    if: needs.classify.outputs.run_build == 'true'
     permissions:
       # contents:write pushes the stacked metrics branch; pull-requests:write opens
       # the pull request that carries it onto the branch under test.
@@ -130,26 +230,29 @@ jobs:
   release-gate:
     name: Release-please gate
     needs: classify
-    if: needs.classify.outputs.kind == 'release'
+    if: needs.classify.outputs.reuse == 'true'
     runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Record why this pull request is metadata-only
+      - name: Record the reused previous build
         env:
           REASONS: ${{ needs.classify.outputs.reasons }}
+          PREVIOUS_RUN: ${{ needs.classify.outputs.previous_run }}
+          PREVIOUS_URL: ${{ needs.classify.outputs.previous_url }}
         run: |
           {
-            echo '## Release-please fast path'
+            echo '## Release-please release gate'
             echo
             printf '%s\n' "$REASONS"
+            echo
+            echo "The full test suite is reused from the previous [Build run #$PREVIOUS_RUN]($PREVIOUS_URL), which tested the same source tree on the base commit; this gate builds the versioned publish and Chromatic artifacts and the framework image."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Restore the pnpm store
         uses: actions/cache/restore@v5
@@ -196,11 +299,14 @@ jobs:
           fi
           ls -l common/temp/build.tar.zst
       - name: Write CI metadata
+        env:
+          PREVIOUS_RUN: ${{ needs.classify.outputs.previous_run }}
         run: |
           set -euo pipefail
           tree=$(git rev-parse HEAD^{tree})
           targets=$(node tools/blong-dev/src/ci/releaseTargets.ts targets | paste -sd, -)
-          printf 'tree=%s\ntargets=%s\n' "$tree" "$targets" > common/temp/ci-meta
+          printf 'tree=%s\ntargets=%s\ntests=reused\nreusedFrom=%s\n' \
+            "$tree" "$targets" "$PREVIOUS_RUN" > common/temp/ci-meta
           cat common/temp/ci-meta
       - name: Upload the build output
         uses: actions/upload-artifact@v7
@@ -226,7 +332,6 @@ jobs:
     with:
       dockerfile: core/blong-gogo/docker/blong-gogo.Dockerfile
       image: blong-gogo
-      ref: ${{ github.event.pull_request.head.sha }}
       staging-tag: ghcr.io/feasibleone/blong-gogo:tree-${{ needs.classify.outputs.tree }}
       version: ${{ needs.classify.outputs.version }}
       metadata-artifact: image-release

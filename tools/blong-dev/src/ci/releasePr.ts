@@ -5,7 +5,8 @@
  * A release-please pull request is a version bump and a changelog, not a source change, so it can
  * skip the full test suite provided its diff is provably metadata-only. The branch name is not
  * trusted: every changed file must be on the allow-list, every `package.json` must differ only in
- * its top-level `version`, and the manifest must agree with each changed package (@@D-1279).
+ * its top-level `version`, and the manifest must agree with each changed package. A metadata-only
+ * diff never skips tests by itself; it only enables verified reuse of a previous Build (@@D-1289).
  *
  * Dependency-free on purpose: the workflow runs it before `rush install` on a runner with Node 24
  * type stripping.
@@ -20,6 +21,14 @@ export type ReleasePrKind = 'release' | 'source';
 export interface IReleasePrResult {
     kind: ReleasePrKind;
     reasons: string[];
+    /** The parent of the head commit, when the head is a single release commit. */
+    parent?: string;
+    /**
+     * Whether the head commit sits directly on the base being compared with. Release-please
+     * rebases its PR onto main, but a PR that became out of date after main moved is not directly
+     * on its base and its merged tree includes changes no previous Build tested as one tree.
+     */
+    basedOnBase?: boolean;
 }
 
 export interface IFileChange {
@@ -203,7 +212,29 @@ export const classifyReleasePrInGit = (
             ],
         };
     }
-    return classifyReleasePr(changes, gitRevisionReader(cwd, base, head));
+    let parent: string | undefined;
+    try {
+        parent = git(cwd, ['rev-parse', `${head}^`]).trim();
+    } catch {
+        parent = undefined;
+    }
+    const result = classifyReleasePr(changes, gitRevisionReader(cwd, base, head));
+    // A release-please PR is rebased onto main; a stale PR whose parent is not its base pulls
+    // whatever landed on main into the release tree, so the previous commit is the base itself,
+    // not the parent the release commit was written against.
+    const basedOnBase = parent !== undefined && parent === base;
+    const reasons = [...result.reasons];
+    if (result.kind === 'release' && !basedOnBase) {
+        reasons.push(
+            `release diff is not directly on base ${base} (head parent is ${parent ?? 'unknown'})`,
+        );
+    }
+    return {
+        ...result,
+        reasons,
+        ...(parent ? {parent} : {}),
+        basedOnBase,
+    };
 };
 
 const argument = (argv: readonly string[], name: string): string | undefined => {
