@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.15.0...blong-agent-v0.15.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* ticket ref handling ([2a8e3b3](https://github.com/feasibleone/blong/commit/2a8e3b349dae326caea77e2e853ce8f24a10997b))
+
 ## [0.15.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.14.1...blong-agent-v0.15.0) (2026-12-17)
 
 
