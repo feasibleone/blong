@@ -292,6 +292,7 @@ words:
   - MEDIUMTEXT
   - memoise
   - mesophotic
+  - metacharacters
   - meterprobe
   - microservicerc
   - Milleporidae
@@ -420,6 +421,7 @@ words:
   - realpath
   - redeliveries
   - Redis
+  - redos
   - Redux
   - refetched
   - refetches
