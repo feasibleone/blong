@@ -116,6 +116,8 @@ export default class Registry extends Internal implements IRegistry {
     #realmConfig: Record<string, unknown> = {};
     /** The package the loaded suite is, read from the manifest beside its entry. */
     #pkg: {name?: string; version?: string} | undefined;
+    /** The package each loaded realm is, keyed by realm name (`@@D-1313`). */
+    #realmPkg: Record<string, {name?: string; version?: string}> = {};
     #attachCheckpoint?: (meta: IMeta) => void;
 
     #manifest: IManifest | undefined;
@@ -590,6 +592,9 @@ export default class Registry extends Internal implements IRegistry {
             // The suite's own package, so a planner can take the version from the manifest rather
             // than from a value every entry has to repeat.
             ...(this.#pkg ? {pkg: this.#pkg} : {}),
+            // Each realm's own package, so a deployment inventory names the version of the realm
+            // that serves a namespace rather than the suite's (`@@D-1313`).
+            realmPkg: this.#realmPkg,
         };
     }
 
@@ -606,6 +611,11 @@ export default class Registry extends Internal implements IRegistry {
     /** Publish the package the loaded suite is; the loader reads it from the entry's manifest. */
     public setPackage(pkg: {name?: string; version?: string}): void {
         this.#pkg = pkg;
+    }
+
+    /** Publish each realm's package; the loader records them by reference while realms load. */
+    public setRealmPackages(realmPkg: Record<string, {name?: string; version?: string}>): void {
+        this.#realmPkg = realmPkg;
     }
 
     public async stop(): Promise<IRegistry> {

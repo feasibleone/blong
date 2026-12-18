@@ -30,6 +30,7 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
+        "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-browser": "workspace:^1.0.0",
         "primereact": "^10.9.7",
         "tinyglobby": "^0.2.17",

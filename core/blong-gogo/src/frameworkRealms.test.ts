@@ -36,12 +36,12 @@ import load from './loadServer.ts';
  * because the runner transpiles the suite to CJS, so the loader's `import()` of
  * it is a `require()`, and requiring an ES module from there is a cycle.
  */
-const MARKER_REALM = `const Kind = Symbol.for('blong:kind');
+const markerRealm = (version?: string) => `const Kind = Symbol.for('blong:kind');
 
 module.exports = Object.defineProperty(
     () => ({
         url: require('node:url').pathToFileURL(__filename).href,
-        pkg: {name: 'blong-server', version: '0.0.0'},
+        ${version ? `pkg: {name: 'blong-server', version: '${version}'},` : ''}
         config: {default: {}},
     }),
     Kind,
@@ -58,15 +58,24 @@ module.exports = Object.defineProperty(
  * imported: it only gives `createRequire(suiteUrl)('./package.json')` a directory
  * to resolve the suite's manifest in.
  */
-function fixture(declaresMarker: boolean): {url: string; dispose: () => void} {
+const MARKER_REALM = markerRealm('0.0.0');
+
+function fixture(
+    declaresMarker: boolean,
+    markerVersion: string | null = '0.0.0',
+): {url: string; dispose: () => void} {
     const dir = mkdtempSync(join(tmpdir(), 'blong-framework-realms-'));
     const marker = join(dir, 'node_modules', '@feasibleone', 'blong-server');
     mkdirSync(marker, {recursive: true});
     writeFileSync(
         join(marker, 'package.json'),
-        JSON.stringify({name: 'blong-server', exports: {'./server.ts': './server.cjs'}}),
+        JSON.stringify({
+            name: 'blong-server',
+            ...(markerVersion ? {version: markerVersion} : {}),
+            exports: {'./server.ts': './server.cjs'},
+        }),
     );
-    writeFileSync(join(marker, 'server.cjs'), MARKER_REALM);
+    writeFileSync(join(marker, 'server.cjs'), markerRealm(markerVersion ?? undefined));
     writeFileSync(join(dir, 'suite.ts'), '');
     writeFileSync(
         join(dir, 'package.json'),
@@ -285,5 +294,52 @@ test('a declared realm that does not resolve fails a tree pass instead of vanish
         );
     } finally {
         rmSync(dir, {recursive: true, force: true});
+    }
+});
+
+
+test('each realm keeps its own package version beside the suite package', async t => {
+    const {url, dispose} = fixture(true, '9.9.9');
+    try {
+        await withAmbientResolution(dirname(fileURLToPath(url)), async () => {
+            const registry = await load(
+                suite(url, {name: 'suite-fixture', version: '1.2.3'}) as never,
+                'realm-pkg',
+                {},
+                ['cli'],
+            );
+            const described = registry.describe?.();
+            t.equal(
+                described?.realmPkg?.srv?.version,
+                '9.9.9',
+                'the realm manifest version is recorded by realm name',
+            );
+            t.equal(described?.pkg?.version, '1.2.3', 'and the suite package stays separate');
+        });
+    } finally {
+        dispose();
+    }
+});
+
+test('a realm without a manifest version reports none rather than the suite version', async t => {
+    const {url, dispose} = fixture(true, null);
+    try {
+        await withAmbientResolution(dirname(fileURLToPath(url)), async () => {
+            const registry = await load(
+                suite(url, {name: 'suite-fixture', version: '1.2.3'}) as never,
+                'realm-pkg-missing',
+                {},
+                ['cli'],
+            );
+            const described = registry.describe?.();
+            t.equal(
+                described?.realmPkg?.srv?.version,
+                undefined,
+                'a realm with no readable version does not inherit the suite package',
+            );
+            t.equal(described?.pkg?.version, '1.2.3', 'while the suite package is still there');
+        });
+    } finally {
+        dispose();
     }
 });

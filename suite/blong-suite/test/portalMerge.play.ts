@@ -14,7 +14,7 @@ test.use({blongPermissions: true});
 test('the suite portal carries both realms’ menus', async ({portal}) => {
     await expect(portal.page.locator('.blong-portal-menubar')).toBeVisible();
     await expect(portal.page.getByTestId('portal-menu-marine')).toBeVisible();
-    await expect(portal.page.getByTestId('portal-menu-blong')).toBeVisible();
+    await expect(portal.page.getByTestId('portal-menu-observe')).toBeVisible();
     // The third menu is a realm whose whole page is the deployment's own records: the
     // deployment loads it, so the suite's portal carries the group (@@D-946).
     await expect(portal.page.getByTestId('portal-menu-viewer')).toBeVisible();

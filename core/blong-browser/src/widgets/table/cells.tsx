@@ -29,6 +29,7 @@ import {
 import type {IEnrichedFieldSchema} from '@feasibleone/blong';
 import React, {createContext, use, useEffect, useRef, useState} from 'react';
 import {dateIn, dateOut} from '../DateWidget.js';
+import {linkHref} from '../linkHref.js';
 import {
     type DropdownOption,
     KEY,
@@ -95,6 +96,25 @@ export function renderBody(
                 >
                     {state?.icon ? <i className={state.icon} /> : <span>&nbsp;</span>}
                 </span>
+            );
+        }
+        case 'link': {
+            const text = value == null ? '' : String(value).trim();
+            if (!text) return <span data-testid={cellId} />;
+            const label = fieldSchema.widget?.label ? String(fieldSchema.widget.label) : text;
+            const href = linkHref(text);
+            if (!href) return <span data-testid={cellId}>{label}</span>;
+            return (
+                <a
+                    data-testid={cellId}
+                    className="blong-link"
+                    href={href}
+                    title={text}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {label}
+                </a>
             );
         }
         case 'password':

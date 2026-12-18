@@ -17,7 +17,9 @@ export default realm(() => ({
     url: import.meta.url,
     config: {
         default: {
-            blong: {},
+            // `blong.doc.inventoryPath` overrides the generated inventory path for tests and
+            // deployments that do not use the kustomize mount (`@@D-1313`).
+            blong: {doc: {}},
             // The semantic-log realm is an aid rather than a workload: it is not a process of its
             // own and is not carried by every process (`@@D-437`). `blong` is its name in the
             // registry.

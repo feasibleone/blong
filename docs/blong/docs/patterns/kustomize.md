@@ -251,17 +251,27 @@ asks for the page's origin (`sameOrigin`): the bytes a blob serves are fetched b
 with the cookie that host set, so they have to arrive from it — and the plan resolves the host from
 the portal that fronts the namespace rather than asking a tenant to name it twice (D-870).
 
-Every namespace a process answers reaches the Service that answers it, at `/rpc/<namespace>`. The
-rule is the namespace's Service and not the deployment's name, because a realm need not own a
-process to own a namespace: `core/blong-realm` declares `k8sRealmRole: 'attached'` against `core`,
-so its `blong.*` reads ride a process the suite already runs, that pod labels itself for the
-namespace and the tree writes `services/blong.yaml` beside the path. `identity` is the second name
+Every namespace a process answers reaches the Service that answers it, at `/rpc/<namespace>` and
+at `/documentation/<namespace>` — the latter reaches that namespace's Swagger UI alias on the same
+Service, while the existing `/documentation` path stays on the portal's process. The rule is the
+namespace's Service and not the deployment's name, because a realm need not own a process to own a
+namespace: `core/blong-realm` declares `k8sRealmRole: 'attached'` against `core`, so its `blong.*`
+reads ride a process the suite already runs, that pod labels itself for the namespace and the tree
+writes `services/blong.yaml` beside the path. `identity` is the second name
 of that shape and it appears only where it is called: a suite whose realms ask the framework for the
 session step gets `services/identity.yaml` beside `services/blong.yaml`, while the operator's own
 install tree deliberately carries none — the entry resolves the method in the process that verified
 the token, so the name has nothing to resolve to and a Service there would select a pod for an
 address no caller asks for. The catch-all `/rpc/` stays behind those rules for a namespace no
-Service carries.
+Service carries. A realm-contributed ingress that already claims a `/documentation/<namespace>` path
+is refused rather than shadowed.
+
+The tree also writes a `blong-api-docs` ConfigMap with one inventory row per namespace across the
+whole deployment — its serving realm, Deployment, that realm's package version and its
+`/documentation/<namespace>` URL, sorted by Deployment then namespace. Every suite Deployment
+mounts it read-only at `/etc/blong/api-docs` as a directory, so a ConfigMap update reaches a
+running pod; `core/blong-realm` reads it through `blong.doc.find` for its `API docs` card page. An
+operator install tree carries no suite inventory.
 
 A realm that rides others is carried by every process unless a realm names it, and a store is worth
 naming: `blob` serves a `party` record, so `party` and `sport` declare `k8sNeeds: ['blob']` in their

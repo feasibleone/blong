@@ -69,7 +69,7 @@ import {isExpectedError, methodId, methodParts, snakeToCamel} from './lib.ts';
 import type {IConfig as IConfigMLE} from './mle.ts';
 import isPublic from './public.ts';
 import {registerRawBody} from './rawBody.ts';
-import swagger from './swagger.ts';
+import swagger, {namespacesOf} from './swagger.ts';
 
 const osName: string = [os.type(), os.platform(), os.release()].join(':');
 const hostName: string = os.hostname();
@@ -299,6 +299,7 @@ export default class Gateway extends Internal implements IGateway {
     #errors: Errors<typeof errorMap>;
     #rpcClient: IRpcClient;
     #routes: RouteOptions[] = [];
+    #namespaces: string[] = [];
     #local: ILocal;
     /** This gateway's private encrypt JWK, resolved once for sealing streams. */
     #streamPrivate: Record<string, unknown> | undefined;
@@ -708,6 +709,7 @@ export default class Gateway extends Internal implements IGateway {
         pkg: {name: string; version: string},
     ): void {
         this.#routes = [];
+        this.#namespaces = namespacesOf(validations);
         Object.entries(validations).forEach(([method, value]) => {
             const reqName = `ports.${value.destination ?? method.split('.', 1)[0]}.request`;
             const pubName = `ports.${value.destination ?? method.split('.', 1)[0]}.publish`;
@@ -1235,6 +1237,7 @@ export default class Gateway extends Internal implements IGateway {
             }
             await this.#server.register(swagger, {
                 version: '',
+                namespaces: this.#namespaces,
             });
             for (const {plugin, options} of this.#plugins)
                 await this.#server.register(plugin, options);

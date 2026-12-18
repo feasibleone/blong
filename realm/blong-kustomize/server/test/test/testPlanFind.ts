@@ -1562,5 +1562,78 @@ export default handler(({lib: {group}, handler: {kustomizePlanFind}}) => ({
                 );
                 return {};
             },
+
+            async function theApiDocsInventoryNamesServingRealmVersions(assert: IAssert) {
+                // The inventory flattened to one row per namespace carries the realm the namespace
+                // is served from and that realm's package version — never the suite's, and never
+                // stamped where the realm has no readable manifest (`@@D-1313`).
+                const view = {
+                    realms: ['srv', 'core', 'blong', 'marine'],
+                    groups: [
+                        {name: 'core.orchestrator', handlerCount: 1, layer: 'orchestrator'},
+                        {name: 'marine.orchestrator', handlerCount: 1, layer: 'orchestrator'},
+                        {name: 'blong.orchestrator', handlerCount: 1, layer: 'orchestrator'},
+                    ],
+                    ports: [
+                        {id: 'srv.subject', type: 'dispatch'},
+                        {id: 'core.subject', type: 'dispatch', namespace: 'core'},
+                        {id: 'marine.payment', type: 'dispatch', namespace: 'marine'},
+                        {id: 'blong.blong', type: 'dispatch', namespace: 'blong'},
+                    ],
+                    roles: {srv: 'companion', core: 'both', blong: 'attached', marine: 'service'},
+                    attachedTo: {blong: 'core'},
+                    realmPkg: {
+                        core: {name: '@feasibleone/blong-core', version: '1.1.1'},
+                        blong: {name: '@feasibleone/blong-realm', version: '2.2.2'},
+                        marine: {name: '@feasibleone/blong-marine', version: '3.3.3'},
+                    },
+                } as IRegistryView;
+                const plan = planFromRegistry(view, {
+                    suiteName: 'demo',
+                    suiteVersion: '9.9.9',
+                    frameworkImage: 'image',
+                });
+                assert.deepEqual(plan.apiDocs, [
+                    {
+                        docId: 'blong',
+                        docName: 'blong',
+                        docRealm: 'blong',
+                        docDeployment: 'core',
+                        docVersion: '2.2.2',
+                        docUrl: '/documentation/blong',
+                    },
+                    {
+                        docId: 'core',
+                        docName: 'core',
+                        docRealm: 'core',
+                        docDeployment: 'core',
+                        docVersion: '1.1.1',
+                        docUrl: '/documentation/core',
+                    },
+                    {
+                        docId: 'marine',
+                        docName: 'marine',
+                        docRealm: 'marine',
+                        docDeployment: 'marine',
+                        docVersion: '3.3.3',
+                        docUrl: '/documentation/marine',
+                    },
+                ]);
+
+                const withoutManifest = planFromRegistry(
+                    {...view, realmPkg: {core: view.realmPkg!.core!}},
+                    {suiteName: 'demo', suiteVersion: '9.9.9', frameworkImage: 'image'},
+                );
+                assert.equal(
+                    withoutManifest.apiDocs?.find(entry => entry.docName === 'marine')?.docVersion,
+                    undefined,
+                    'a realm with no readable manifest omits its version instead of using the suite version',
+                );
+                assert.equal(
+                    withoutManifest.apiDocs?.find(entry => entry.docName === 'marine')?.docRealm,
+                    'marine',
+                    'while its serving realm is still named',
+                );
+            },
         ]),
 }));

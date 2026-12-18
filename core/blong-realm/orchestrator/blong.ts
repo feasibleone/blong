@@ -16,12 +16,11 @@ import {orchestrator} from '@feasibleone/blong';
  * belongs to this orchestrator instead, and `destination` is what carries every
  * call under it to the port that does the reading.
  *
- * It deliberately declares **no** `imports`: a handler group attached to two
- * ports is a group whose `this` depends on which attachment the framework
- * reached, and this one must always be the adapter — `this.exec` is how a read
- * leaves, while the orchestrator's own `exec` is the forwarding call. The shared
- * `subject` orchestrator splits the same way: it imports `\.subject$` (its own
- * business logic) and reaches the database through `destination: 'db'`.
+ * Its only local handler group is `blong.doc`, which reads the deployment's API docs inventory
+ * from the mounted filesystem rather than from the observer service; the rest of `blong.*`
+ * continues to forward to the `observer` port through `destination`. A handler group attached to
+ * two ports would have a `this` that depends on which attachment the framework reached, so the
+ * local group answers only `blong.doc.*`.
  */
 export default orchestrator(() => ({
     extends: 'orchestrator.dispatch',
@@ -29,6 +28,7 @@ export default orchestrator(() => ({
         default: {
             namespace: 'blong',
             destination: 'observer',
+            imports: ['blong.doc'],
         },
     },
 }));

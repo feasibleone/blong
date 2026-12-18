@@ -7,6 +7,48 @@
 'use strict'
 exports[`index.test.ts > TAP > kustomize flow (server) > plan find > planIsDeterministic > plan 1`] = `
 Object {
+  "apiDocs": Array [
+    Object {
+      "docDeployment": "kustomize",
+      "docId": "blong",
+      "docName": "blong",
+      "docRealm": "blong",
+      "docUrl": "/documentation/blong",
+      "docVersion": "1.0.0",
+    },
+    Object {
+      "docDeployment": "kustomize",
+      "docId": "identity",
+      "docName": "identity",
+      "docRealm": "kustomize",
+      "docUrl": "/documentation/identity",
+      "docVersion": "0.16.0",
+    },
+    Object {
+      "docDeployment": "kustomize",
+      "docId": "kustomize",
+      "docName": "kustomize",
+      "docRealm": "kustomize",
+      "docUrl": "/documentation/kustomize",
+      "docVersion": "0.16.0",
+    },
+    Object {
+      "docDeployment": "kustomize",
+      "docId": "login",
+      "docName": "login",
+      "docRealm": "kustomize",
+      "docUrl": "/documentation/login",
+      "docVersion": "0.16.0",
+    },
+    Object {
+      "docDeployment": "kustomize",
+      "docId": "session",
+      "docName": "session",
+      "docRealm": "kustomize",
+      "docUrl": "/documentation/session",
+      "docVersion": "0.16.0",
+    },
+  ],
   "assets": Array [],
   "backingServiceRequest": Object {},
   "backingServices": Array [],
@@ -18,6 +60,7 @@ Object {
         "kustomize.gateway",
         "srv.orchestrator",
         "blong.adapter",
+        "blong.orchestrator",
         "blong.gateway",
       ],
       "name": "kustomize",
@@ -62,6 +105,36 @@ Object {
   },
   "portal": Object {},
   "profile": "realm",
+  "realmPkg": Object {
+    "adapter": Object {
+      "name": "adapter",
+      "version": "1.0.0",
+    },
+    "blong": Object {
+      "name": "@feasibleone/blong-realm",
+      "version": "1.0.0",
+    },
+    "blong-kustomize": Object {
+      "name": "@feasibleone/blong-kustomize",
+      "version": "0.16.0",
+    },
+    "codec": Object {
+      "name": "codec",
+      "version": "1.0.0",
+    },
+    "kustomize": Object {
+      "name": "@feasibleone/blong-kustomize",
+      "version": "0.16.0",
+    },
+    "orchestrator": Object {
+      "name": "orchestrator",
+      "version": "1.0.0",
+    },
+    "srv": Object {
+      "name": "@feasibleone/blong-server",
+      "version": "1.10.0",
+    },
+  },
   "secrets": Array [],
   "services": Array [
     Object {
@@ -458,7 +531,7 @@ Object {
   "namespacesInBase": 0,
   "nodesInBase": 0,
   "nodesInLocal": 2,
-  "patches": 6,
+  "patches": 7,
   "placeholderInBase": true,
   "placeholdersInTemplate": true,
   "realVolumeInPatch": true,
@@ -470,7 +543,7 @@ Object {
   "versionInBase": false,
   "versionInOverlay": true,
   "versionInTransformer": false,
-  "versionsInBase": 9,
+  "versionsInBase": 10,
 }
 `
 
@@ -591,7 +664,7 @@ Object {
 `
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > objectsAreFingerprinted > generatedFileCount 1`] = `
-16
+17
 `
 
 exports[`index.test.ts > TAP > kustomize flow (server) > tree generate > objectsAreFingerprinted > generatedTree 1`] = `
@@ -746,6 +819,66 @@ Object {
       - blong-suite-fill-1.0.0-node-b.yaml
     
   ),
+  "configmaps/blong-api-docs.yaml": String(
+    apiVersion: v1
+    data:
+      api-docs.json: |-
+        {
+          "docs": [
+            {
+              "docId": "blong",
+              "docName": "blong",
+              "docRealm": "blong",
+              "docDeployment": "kustomize",
+              "docVersion": "1.0.0",
+              "docUrl": "/documentation/blong"
+            },
+            {
+              "docId": "identity",
+              "docName": "identity",
+              "docRealm": "kustomize",
+              "docDeployment": "kustomize",
+              "docVersion": "0.16.0",
+              "docUrl": "/documentation/identity"
+            },
+            {
+              "docId": "kustomize",
+              "docName": "kustomize",
+              "docRealm": "kustomize",
+              "docDeployment": "kustomize",
+              "docVersion": "0.16.0",
+              "docUrl": "/documentation/kustomize"
+            },
+            {
+              "docId": "login",
+              "docName": "login",
+              "docRealm": "kustomize",
+              "docDeployment": "kustomize",
+              "docVersion": "0.16.0",
+              "docUrl": "/documentation/login"
+            },
+            {
+              "docId": "session",
+              "docName": "session",
+              "docRealm": "kustomize",
+              "docDeployment": "kustomize",
+              "docVersion": "0.16.0",
+              "docUrl": "/documentation/session"
+            }
+          ]
+        }
+    kind: ConfigMap
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: blong-kustomize
+        app.kubernetes.io/name: blong-suite
+        app.kubernetes.io/part-of: blong-suite
+        app.kubernetes.io/version: 1.0.0
+        blong.feasible.one/spec-hash: 157f5bed6333e1f0
+      name: blong-api-docs
+      namespace: blong-suite
+    
+  ),
   "configmaps/fill-script.yaml": String(
     apiVersion: v1
     binaryData:
@@ -766,6 +899,7 @@ Object {
     apiVersion: kustomize.config.k8s.io/v1beta1
     kind: Kustomization
     resources:
+      - blong-api-docs.yaml
       - fill-script.yaml
     
   ),
@@ -786,7 +920,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 7af2046414a25bca
+        blong.feasible.one/spec-hash: ecd7f967557d9dc2
       name: kustomize
       namespace: blong-suite
     spec:
@@ -817,6 +951,7 @@ Object {
                 - --kustomize.gateway
                 - --srv.orchestrator
                 - --blong.adapter
+                - --blong.orchestrator
                 - --blong.gateway
               env:
                 - name: BLONG_ENV
@@ -867,6 +1002,9 @@ Object {
                 - mountPath: /home/node/.config/blong_release/
                   name: secrets
                   readOnly: true
+                - mountPath: /etc/blong/api-docs
+                  name: api-docs
+                  readOnly: true
           serviceAccountName: blong
           volumes:
             - hostPath:
@@ -894,6 +1032,9 @@ Object {
                     path: config
                 optional: true
                 secretName: blong-secrets
+            - configMap:
+                name: blong-api-docs
+              name: api-docs
     
   ),
   "kustomization.yaml": String(
@@ -1254,6 +1395,11 @@ Object {
           "optional": true,
           "secretName": "blong-secrets",
         },
+        Object {
+          "mountPath": "/etc/blong/api-docs",
+          "optional": undefined,
+          "secretName": undefined,
+        },
       ],
     },
   ],
@@ -1383,6 +1529,7 @@ Object {
     "cache/kustomization.yaml",
     "cache/shop-fill-9.9.9-node-a.yaml",
     "cache/shop-fill-9.9.9-node-b.yaml",
+    "configmaps/blong-api-docs.yaml",
     "configmaps/fill-script.yaml",
     "configmaps/kustomization.yaml",
     "kustomization.yaml",
@@ -1452,6 +1599,12 @@ Object {
         "secretName": "blong-secrets",
       },
     },
+    Object {
+      "configMap": Object {
+        "name": "blong-api-docs",
+      },
+      "name": "api-docs",
+    },
   ],
   "mounts": Array [
     Array [
@@ -1479,6 +1632,11 @@ Object {
       Object {
         "mountPath": "/home/node/.config/blong_release/",
         "name": "secrets",
+        "readOnly": true,
+      },
+      Object {
+        "mountPath": "/etc/blong/api-docs",
+        "name": "api-docs",
         "readOnly": true,
       },
     ],

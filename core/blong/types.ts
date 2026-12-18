@@ -774,6 +774,13 @@ export interface IRegistry {
      */
     setPackage?: (pkg: {name?: string; version?: string}) => void;
     /**
+     * Publish the per-realm package manifests, by reference like `realmConfig`.
+     *
+     * The loader records each realm's `package.json` as it loads, so a caller asking later sees the
+     * realms that had not loaded yet when the registry was created (`@@D-1313`).
+     */
+    setRealmPackages?: (realmPkg: Record<string, {name?: string; version?: string}>) => void;
+    /**
      * The process's log component — the object a reload reaches its switches through.
      *
      * Declared because `load()` answers *the registry*, not the api it built, so a caller holding a
@@ -840,6 +847,15 @@ export interface IRegistryDescription {
      * none — so a release bump changes one file, the manifest.
      */
     pkg?: {name?: string; version?: string};
+    /**
+     * The package each loaded realm is, keyed by realm name (`@@D-1313`).
+     *
+     * Recorded by the loader from the manifest beside each realm's entry, separately from the
+     * suite's `pkg`: a deployment inventory names the version of the realm that serves a namespace,
+     * not the suite version. A realm whose manifest is unreadable is absent rather than reported
+     * with the suite's version.
+     */
+    realmPkg?: Record<string, {name?: string; version?: string}>;
 }
 
 type BlongType = typeof Type & {

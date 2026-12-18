@@ -54,7 +54,7 @@ system/kustomize/
 │   │                         #   each with a placeholder volume
 │   ├── services/             # one per orchestrator namespace, one per portal, and the
 │   │                         #   bundle server's
-│   ├── configmaps/           # the fill script, and the policy the bundle server applies
+│   ├── configmaps/           # the fill script, the bundle policy and the API docs inventory
 │   ├── ingresses/            # one per host: the portals and the contributed webhooks
 │   ├── storage/              # opt-in: the remote manifest for an RWX provider
 │   └── templates/            # one folder per kind the deploy owns by name: the fill Job (script and
@@ -142,7 +142,10 @@ position in a list.
   `/` redirects there. The root is a prefix rather than an exact path because a controller cannot
   tell an `Exact /` from a `Prefix /` — Traefik treats them as one path and picks one — so the
   realm's own surfaces are named explicitly instead: `/documentation` goes to the portal's process.
-  The host's other paths are the per-namespace `/rpc/<name>` routes.
+  The host's other paths are the per-namespace `/rpc/<name>` routes, each beside a
+  `/documentation/<name>` prefix pointing at the same namespace Service — that Service carries the
+  namespace's Swagger UI alias, so every namespace's API docs are reachable through the portal's
+  host.
 - One Service per portal **when a realm answers there**, named after the alias, and one Ingress per
   _host_ carrying every path that host serves — the bundle's paths, the portal's fallback, and
   whatever a realm contributed. Two entries claiming one path _and type_ on one host are refused,
@@ -151,7 +154,15 @@ position in a list.
 
 The annotations are the controller's, so they belong to the host: two portals on one host share
 them, and a realm's webhook may not share a portal's host — it would inherit that authentication, so
-the tree refuses it and names both paths.
+the tree refuses it and names both paths. A contributed path that already claims a
+`/documentation/<name>` path is refused the same way rather than shadowed by the generated alias.
+
+The same tree carries the API docs inventory as the `blong-api-docs` ConfigMap: one row per
+namespace across the whole deployment, with its serving realm, Deployment, that realm's package
+version and `/documentation/<namespace>` URL, sorted by Deployment then namespace. Every suite
+Deployment mounts it read-only at `/etc/blong/api-docs` as a directory (not a `subPath` file, so a
+ConfigMap update reaches a running pod), and `core/blong-realm` answers `blong.doc.find` from it.
+An operator install tree is not a suite and carries no inventory.
 
 A portal usually belongs to the **tenant** rather than to the suite: the host is a DNS record and a
 TLS certificate, and the auth is enforced by the ingress controller the cluster runs. A suite

@@ -390,41 +390,6 @@ labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.ts
 - verify: `cd core/blong-browser && npm test -- src/feedback/feedback.test.tsx`
 - verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
 
-### T-1278 — Render link widgets in browse table cells
-
-> _2026-12-17 · core/blong-browser · open · sha256:9dc46e78aa2c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Add a `link` case to the table body renderer so a `widget.type: 'link'` column draws an anchor with
-the widget's label, `target="_blank"` and `rel="noopener noreferrer"`. Accept the absolute URLs
-`LinkWidget` already accepts and root-relative same-origin paths such as `/documentation/core`;
-reject protocol-relative `//` and non-URL text as plain text. Extract a shared URL classifier from
-`LinkWidget` if that avoids two rules. The same `renderBody` path is used by the card grid view, so
-the link renders in both table cells and cards. Test an absolute URL, a root-relative path, a
-rejected value and an empty cell.
-
-- verify: `cd core/blong-browser && blong-dev test`
-
-### T-1282 — Add a card grid view to TableWidget
-
-> _2026-12-17 · core/blong-browser · open · sha256:e86f3658bbfb_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Add `view?: 'table' | 'grid'` to `IWidgetConfig` in `core/blong/widget.ts`. In
-`core/blong-browser/src/widgets/TableWidget.tsx`, when `view === 'grid'` on a read-only or list
-table, render the visible rows through PrimeReact `DataView` as a responsive grid of cards instead
-of `DataTable`; each card shows the declared columns as label/value pairs using `renderBody` and the
-same field schemas, so link, date, select and formatted cells look the same. Keep the existing
-toolbar, search, pagination and selection; clicking a card selects its row and the card grid reuses
-the selection state. Editing tables stay in table view because a card has no row editor; document
-that rule beside `view`. Add `.blong-table-grid` and `.blong-table-card` styles similar to
-Explorer's grid cards, a Storybook story with model-like columns including a link, and tests for
-card rendering, selection and search/pagination. The API docs model is the first consumer.
-
-- verify: `cd core/blong-browser && blong-dev test`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1600,6 +1565,48 @@ Existing `accessUser`, `accessRole` and `ticketTicket` details must keep their c
   `cd core/blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts`
 
 Implemented and verified in group 1.
+
+### T-1278 — Render link widgets in browse table cells
+
+> _2026-12-17 · core/blong-browser · done · sha256:a7e5469bf8b1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add a `link` case to the table body renderer so a `widget.type: 'link'` column draws an anchor with
+the widget's label, `target="_blank"` and `rel="noopener noreferrer"`. Accept the absolute URLs
+`LinkWidget` already accepts and root-relative same-origin paths such as `/documentation/core`;
+reject protocol-relative `//` and non-URL text as plain text. Extract a shared URL classifier from
+`LinkWidget` if that avoids two rules. The same `renderBody` path is used by the card grid view, so
+the link renders in both table cells and cards. Test an absolute URL, a root-relative path, a
+rejected value and an empty cell.
+
+- verify: `cd core/blong-browser && blong-dev test`
+
+Added shared linkHref classifier, LinkWidget uses it, and table cells render link/widget anchors
+with target _blank and rel noopener noreferrer; covered by LinkWidget.test.tsx and widgets.test.tsx.
+
+### T-1282 — Add a card grid view to TableWidget
+
+> _2026-12-17 · core/blong-browser · done · sha256:7ad96e577208_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add `view?: 'table' | 'grid'` to `IWidgetConfig` in `core/blong/widget.ts`. In
+`core/blong-browser/src/widgets/TableWidget.tsx`, when `view === 'grid'` on a read-only or list
+table, render the visible rows through PrimeReact `DataView` as a responsive grid of cards instead
+of `DataTable`; each card shows the declared columns as label/value pairs using `renderBody` and the
+same field schemas, so link, date, select and formatted cells look the same. Keep the existing
+toolbar, search, pagination and selection; clicking a card selects its row and the card grid reuses
+the selection state. Editing tables stay in table view because a card has no row editor; document
+that rule beside `view`. Add `.blong-table-grid` and `.blong-table-card` styles similar to
+Explorer's grid cards, a Storybook story with model-like columns including a link, and tests for
+card rendering, selection and search/pagination. The API docs model is the first consumer.
+
+- verify: `cd core/blong-browser && blong-dev test`
+
+Added IWidgetConfig.view, TableWidget grid cards via PrimeReact DataView with
+selection/search/pagination preserved, TableWidget.css, a Storybook story and widget tests; editable
+tables remain table view.
 
 ## Retired
 

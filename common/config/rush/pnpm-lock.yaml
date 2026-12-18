@@ -932,6 +932,9 @@ importers:
       '@feasibleone/blong-browser':
         specifier: workspace:^1.0.0
         version: link:../blong-browser
+      '@feasibleone/blong-lib':
+        specifier: workspace:^1.0.0
+        version: link:../blong-lib
       primereact:
         specifier: ^10.9.7
         version: 10.9.7(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)

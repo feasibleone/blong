@@ -1,4 +1,5 @@
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
+import {existsSync} from 'node:fs';
 
 /**
  * The realm's own flow test: does `blong.*` reach the cluster service, and does
@@ -20,7 +21,14 @@ import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
 export default handler(
     ({
         lib: {group},
-        handler: {blongFlowFind, blongFlowGet, blongTemplateFind, blongSearchFind, blongDigestGet},
+        handler: {
+            blongFlowFind,
+            blongFlowGet,
+            blongTemplateFind,
+            blongSearchFind,
+            blongDigestGet,
+            blongDocFind,
+        },
     }) => ({
         testBlongRealmFlow: ({name = 'blong realm flow'}: {name?: string} = {}) =>
             group(name)([
@@ -64,6 +72,34 @@ export default handler(
                         $meta,
                     );
                     assert.ok(found !== undefined && found !== null, 'the search answers');
+                },
+
+                /** The local API docs read answers from the mounted inventory or the local fallback. */
+                async function findApiDocs(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                    const docs = await blongDocFind<{
+                        items: Array<{
+                            docId: string;
+                            docName: string;
+                            docUrl: string;
+                            docRealm?: string;
+                            docDeployment?: string;
+                            docVersion?: string;
+                        }>;
+                        total: number;
+                    }>({}, $meta);
+                    assert.equal(docs.total, docs.items.length, 'the total matches the rows');
+                    assert.ok(docs.items.length > 0, 'there is at least one docs card');
+                    assert.ok(
+                        docs.items.every(row => row.docId && row.docName && row.docUrl),
+                        'every row names its id, label and URL',
+                    );
+                    if (!existsSync('/etc/blong/api-docs/api-docs.json')) {
+                        assert.deepEqual(
+                            docs.items,
+                            [{docId: 'local', docName: 'Local', docUrl: '/documentation'}],
+                            'without an inventory the local page is the one card',
+                        );
+                    }
                 },
 
                 /** A refusal is passed through, never flattened into an empty answer. */

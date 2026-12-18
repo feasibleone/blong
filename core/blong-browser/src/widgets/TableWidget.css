@@ -1,0 +1,42 @@
+/* Grid view for TableWidget: cards replace rows in read-only and list tables (@@D-1316). */
+.blong-table-grid .p-dataview-content {
+    background: none;
+    overflow-y: auto;
+    max-height: inherit;
+}
+
+.blong-table-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    height: 100%;
+    margin: 0.25rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--surface-border);
+    border-radius: var(--border-radius);
+    background: var(--surface-card);
+    cursor: pointer;
+}
+
+.blong-table-card-selected {
+    outline: 0.15rem solid var(--primary-color);
+    outline-offset: -0.15rem;
+}
+
+.blong-table-card-field {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    font-size: 0.875rem;
+}
+
+.blong-table-card-label {
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--text-color-secondary);
+}
+
+.blong-table-card-value {
+    min-width: 0;
+    word-break: break-word;
+}

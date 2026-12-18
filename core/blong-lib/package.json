@@ -5,6 +5,7 @@
     "type": "module",
     "exports": {
         ".": "./index.ts",
+        "./apiDocs": "./apiDocs.ts",
         "./ci/lint": "./ci/lint.ts",
         "./ci/report/*": "./ci/report/*.ts",
         "./ci/test": "./ci/test.ts",

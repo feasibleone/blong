@@ -259,7 +259,16 @@ Key widget types:
 | `number`      | InputNumber               |                             |
 | `currency`    | InputNumber (currency)    | `currency: 'USD'`           |
 | `select`      | SelectButton              | `options: [{value, label}]` |
+| `link`        | anchor (new tab)          | `label: 'Open API docs'`    |
 | `table`       | DataTable (editable)      | `widgets: ['col1', 'col2']` |
+
+A `link` cell renders an absolute `http`/`https`/`mailto` URL or a root-relative same-origin path
+(such as `/documentation/core`) as an anchor opening in a new tab; protocol-relative `//host` and
+plain text render as text. A table widget can show its rows as cards instead of a DataTable with
+`view: 'grid'` on a read-only or `listAction` table — the card grid keeps toolbar, search,
+pagination and selection and renders each declared column as a label/value pair through the same
+cell renderer, including `link`. Editing tables stay in table view because a card has no row
+editor.
 
 ---
 

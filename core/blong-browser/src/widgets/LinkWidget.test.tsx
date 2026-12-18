@@ -38,10 +38,23 @@ describe('LinkWidget', () => {
         expect(screen.getByRole('link').textContent).toBe('https://example.com/tickets');
     });
 
+    it('renders a root-relative path as a same-origin link', () => {
+        renderWidget('/documentation/core', 'Open API docs');
+        const link = screen.getByRole('link', {name: 'Open API docs'}) as HTMLAnchorElement;
+        expect(link.getAttribute('href')).toBe('/documentation/core');
+        expect(link.getAttribute('target')).toBe('_blank');
+    });
+
     it('keeps a value that is not a URL as text', () => {
         renderWidget('tickets/42');
         expect(screen.queryByRole('link')).toBeNull();
         expect(screen.getByText('tickets/42')).toBeTruthy();
+    });
+
+    it('rejects a protocol-relative value as plain text', () => {
+        renderWidget('//example.test/evil');
+        expect(screen.queryByRole('link')).toBeNull();
+        expect(screen.getByText('//example.test/evil')).toBeTruthy();
     });
 
     it('renders nothing for an empty value', () => {

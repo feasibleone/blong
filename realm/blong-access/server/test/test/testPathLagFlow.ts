@@ -248,6 +248,10 @@ export default handler(
                         result.actions.includes('blong.flow.find'),
                         'the counted write reached the paths, so it was never lost',
                     );
+                    assert.ok(
+                        result.actions.includes('blong.doc.find'),
+                        'the realm-read capability grants the API docs read too',
+                    );
                     return {userId, roleId};
                 },
 

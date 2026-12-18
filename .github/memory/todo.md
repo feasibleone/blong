@@ -3,67 +3,6 @@
 Work that is deferred, unfinished, or spotted and not done yet. Cross-cutting entries only: anything
 specific to one package belongs in that package's `.github/memory/todo.md`.
 
-## Manual
-
-- guard live databases against test intents
-- ensure prometheus collects metrics
-- D-1058 preserve the scroll
-- the plan execution created a separate session, but the channel still talks to the planning one
-- fix plan init to set the digest
-- channels still talks to an old session
-- avoid the type.unknown in the api validation
-- F-306
-- F-308
-- F-303
-- F-244
-- T-276
-- F-490
-- blong-ticket frictions
-- portal analytics
-- doc publishing
-- check the zip artifact - dependencies
-- check blong-sport vite build - dependencies
-- F-622
-- F-623
-- tunnel
-- qwen2.5-coder:14b,phi4-mini:latest
-- read the rc file for each intent
-- hindsight: store explore results
-- optimize blong boot in browser
-- sync modified memory during commit
-- produce explore results
-- avoid the method naming pitfall that fails to find local method when using the dot notation (try
-  to disable this notation)
-- move knex.connect to base class
-- load and report from registry intent
-- show test progress along a sequence diagram or graph
-- base image with the dependencies only
-- intents pivot table
-- check login.expire.deleteAfter, access.session.close
-- generate .http files
-- decisions as tests and code reference
-- implement implicit and explicit metrics
-- set default checkpointMode in blong-gogo
-- editor features visual content
-- gate the console calls in the browser
-- agents struggle with coverage, create a tool/skill for tap
-- lib unit tests - allow easy testing of library() functions
-- skills as tools
-- component diagram for a suite
-- https://github.com/trailhq/Graft
-- time bound debug tokens
-- match and mask
-- transient form fields
-- table widget dual role / no singleton
-- remove axios
-- same queries are repeated in multiple places, they should be refactored into a single function
-- commander ui enhancements for admin tasks
-- cross-reference all docs and critical source code
-- tests are doing too many assertions instead of snapshotting
-- compile queries to procedures
-- combined storybook
-- report hanging handlers after tests
-
 ## Open
 
 ### T-047 — `test/blong-ci-report` reserves Playwright ports nothing uses yet
@@ -1367,76 +1306,6 @@ host-volume and git-source work so the future path is discoverable.
 
 - verify: `blong-dev lint --files ...`
 
-### T-1271 — Verify the gateway aliases and inventory contract
-
-> _2026-12-17 · cross-cutting · open · sha256:42d5ba335f76_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Run the `core/blong-gogo` and `core/blong-lib` test suites and their lint checks after the two
-foundation tasks; confirm `/documentation/<namespace>` works for a process with multiple namespaces
-and that the parser rejects a file missing `docUrl` or `docNamespaces`.
-
-- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
-
-### T-1276 — Verify the deployment inventory and realm read
-
-> _2026-12-17 · cross-cutting · open · sha256:ced72045d656_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Run the blong-gogo, kustomize, blong-realm and blong-access suites and lint the touched packages;
-confirm a generated split tree mounts the ConfigMap, routes each namespace's docs path to its
-Service, that the inventory has one entry per namespace across all Deployments carrying its serving
-realm and that realm's package version, and that `blong.doc.find` returns the same rows in the
-monolith and split fixtures.
-
-- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`
-
-### T-1280 — Verify the portal page and browser change
-
-> _2026-12-17 · cross-cutting · open · sha256:d51f6234ddde_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Run the blong-realm Playwright spec, the blong-browser unit tests, and lint the touched packages;
-verify the page works with the kustomize inventory mounted and with no inventory file (local
-fallback), and that no existing Observe page disappears from the merged menu.
-
-- verify: `cd core/blong-realm && blong-dev test && blong-dev lint`
-
-### T-1281 — Document the API docs inventory and namespace paths
-
-> _2026-12-17 · docs · open · sha256:7101d6518d5c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Update `core/blong-realm/README.md` with the new `blong.doc.find` read and API docs model card page;
-update `realm/blong-kustomize/README.md` and `docs/blong/docs/patterns/kustomize.md` with the
-`/documentation/<namespace>` ingress paths, the generated `blong-api-docs` ConfigMap (one entry per
-namespace with its serving realm, Deployment and realm package version), and the operator exclusion;
-document the model table widget's `view: 'grid'` card mode beside the existing `link` cell note.
-Keep the docs at the level of user-visible contracts and point to the plan's decisions for rationale
-where needed.
-
-- verify: `cd core/blong-realm && blong-dev lint --files README.md`
-- verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
-- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
-
-### T-1337 — Verify docs, links and memory references for phase 3
-
-> _2026-12-18 · docs · open · sha256:ee9d7723059a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Run the memory reference checks after the docs and decision changes, confirm no dangling or
-non-compliant citations remain, and verify the generated docs build. Record any phase-3 deferred
-items as memory todos (for example procedure operations beyond `get`/`add`/`edit` or
-cross-realm/party procedure composition).
-
-- verify:
-  `blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply`
-
 ### T-1336 — Document generated stored-procedure multi-crud and supersede the phase-3 handoff
 
 > _2026-12-18 · docs · open · sha256:4a83af775b91_
@@ -1461,6 +1330,20 @@ memory. Keep the page in the pattern tier and retain live links to athlete/parti
 
 - verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md`
 - verify: `blong-dev lint --files .github/skills/*/SKILL.md && cd docs/blong && npm run build`
+
+### T-1337 — Verify docs, links and memory references for phase 3
+
+> _2026-12-18 · docs · open · sha256:ee9d7723059a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Run the memory reference checks after the docs and decision changes, confirm no dangling or
+non-compliant citations remain, and verify the generated docs build. Record any phase-3 deferred
+items as memory todos (for example procedure operations beyond `get`/`add`/`edit` or
+cross-realm/party procedure composition).
+
+- verify:
+  `blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply`
 
 ## Done
 
@@ -3541,6 +3424,75 @@ derived and that a memory file is edited only through the CLI.
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
 
+### T-1271 — Verify the gateway aliases and inventory contract
+
+> _2026-12-17 · cross-cutting · done · sha256:865333f269ae_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the `core/blong-gogo` and `core/blong-lib` test suites and their lint checks after the two
+foundation tasks; confirm `/documentation/<namespace>` works for a process with multiple namespaces
+and that the parser rejects a file missing `docUrl` or `docNamespaces`.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
+
+core/blong-gogo (2111 pass) and core/blong-lib (650 pass) test suites green, both packages lint
+clean (tsc, cspell, eslint)
+
+### T-1276 — Verify the deployment inventory and realm read
+
+> _2026-12-17 · cross-cutting · done · sha256:0edd576a3b85_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the blong-gogo, kustomize, blong-realm and blong-access suites and lint the touched packages;
+confirm a generated split tree mounts the ConfigMap, routes each namespace's docs path to its
+Service, that the inventory has one entry per namespace across all Deployments carrying its serving
+realm and that realm's package version, and that `blong.doc.find` returns the same rows in the
+monolith and split fixtures.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`
+
+blong-kustomize (176 pass), blong-realm (17 pass), blong-access (70 pass), blong-gogo and blong-lib
+suites green; lint clean for kustomize, blong-realm and blong-access
+
+### T-1280 — Verify the portal page and browser change
+
+> _2026-12-17 · cross-cutting · done · sha256:c3bddd1c2083_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the blong-realm Playwright spec, the blong-browser unit tests, and lint the touched packages;
+verify the page works with the kustomize inventory mounted and with no inventory file (local
+fallback), and that no existing Observe page disappears from the merged menu.
+
+- verify: `cd core/blong-realm && blong-dev test && blong-dev lint`
+
+Verified realm unit and Playwright suites, browser vitest (979 tests), realm/browser lint, gateway
+Playwright and suite portalMerge; inventory and local fallback cases covered and merged Observe
+pages retained.
+
+### T-1281 — Document the API docs inventory and namespace paths
+
+> _2026-12-17 · docs · done · sha256:c966f3ec37aa_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Update `core/blong-realm/README.md` with the new `blong.doc.find` read and API docs model card page;
+update `realm/blong-kustomize/README.md` and `docs/blong/docs/patterns/kustomize.md` with the
+`/documentation/<namespace>` ingress paths, the generated `blong-api-docs` ConfigMap (one entry per
+namespace with its serving realm, Deployment and realm package version), and the operator exclusion;
+document the model table widget's `view: 'grid'` card mode beside the existing `link` cell note.
+Keep the docs at the level of user-visible contracts and point to the plan's decisions for rationale
+where needed.
+
+- verify: `cd core/blong-realm && blong-dev lint --files README.md`
+- verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
+
+Updated blong-realm and kustomize READMEs, kustomize pattern doc and blong-model pattern doc;
+markdown/cspell lint passes for all touched docs.
+
 ### T-1300 — Document the multi-crud contract and the phase 2 and 3 handoff
 
 > _2026-12-18 · docs · done · sha256:de1e104c24b3_
@@ -3620,8 +3572,8 @@ Docs build, markdown lint, memory refs, check --refs and comply all pass.
 
 ## Retired
 
-real Viber bot is not available
-
-- T-689 — retired 2026-11-15
 - T-526 — retired 2026-11-23 — The post is written from the Slack deployment alone under T-523; a
   second entry would track the same article twice
+- T-689 — retired 2026-11-15
+
+real Viber bot is not available

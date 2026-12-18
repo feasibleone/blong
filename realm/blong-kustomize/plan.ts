@@ -9,6 +9,7 @@
  * `kustomize.plan.find` handler.
  */
 import {posix} from 'node:path';
+import {type IApiDocEntry, sortApiDocEntries} from '@feasibleone/blong-lib/apiDocs';
 import {
     type IBackingService,
     type IBackingServiceRequest,
@@ -217,6 +218,8 @@ export interface IDescribeCapable {
         realmConfig?: Record<string, unknown>;
         /** The package the loaded suite is, read by the loader from the entry's manifest. */
         pkg?: {name?: string; version?: string};
+        /** Each loaded realm's own package, keyed by realm name (`@@D-1313`). */
+        realmPkg?: Record<string, {name?: string; version?: string}>;
     };
     getPort?: (id: string) =>
         | {
@@ -253,6 +256,8 @@ export interface IRegistryView {
     needs?: Record<string, string[]>;
     /** The package the loaded suite is: the source of its version when the config names none. */
     pkg?: {name?: string; version?: string};
+    /** Each loaded realm's own package, keyed by realm name (`@@D-1313`). */
+    realmPkg?: Record<string, {name?: string; version?: string}>;
 }
 
 /** One process in the plan (a Kubernetes Deployment). */
@@ -903,6 +908,16 @@ export interface IDeploymentPlan {
     realmsRequest?: IRealmSwitchMap;
     /** The realm's own operator: identity, permissions, and its Deployment. */
     operator: ISuiteOperator;
+    /**
+     * The API docs inventory the tree publishes in its `blong-api-docs` ConfigMap (`@@D-1313`).
+     *
+     * One row per namespace across every Deployment, carrying the realm the namespace is served
+     * from, the Deployment that answers it, that realm's package version and the namespace's
+     * documentation URL. Sorted by Deployment then namespace.
+     */
+    apiDocs?: IApiDocEntry[];
+    /** Each loaded realm's own package, keyed by realm name (`@@D-1313`). */
+    realmPkg?: Record<string, {name?: string; version?: string}>;
     /** When set, the tree carries the CRD and this suite's CR. */
     crd?: boolean;
     /** True when this plan is the operator's install tree rather than a suite's. */
@@ -1243,6 +1258,7 @@ export const registryView = (registry?: IDescribeCapable): IRegistryView => {
         attachedTo,
         needs,
         pkg: described.pkg,
+        realmPkg: described.realmPkg,
     };
 };
 
@@ -1966,6 +1982,34 @@ export const planFromRegistry = (view: IRegistryView, options: IPlanOptions): ID
         // to one written before the field existed (`@@D-1248`).
         ...(options.node !== undefined ? {nodeRequest: options.node} : {}),
         operator: resolveSuiteOperator(options.operator),
+        // The API docs inventory, flattened to one row per namespace across the whole deployment:
+        // the realm the namespace is served from (its owning realm, else the realm whose port
+        // declares it) and that realm's package version give each card its answer (`@@D-1313`).
+        apiDocs: sortApiDocEntries(
+            [...new Set(deployments.flatMap(deployment => deployment.namespaces))].flatMap(
+                namespace => {
+                    const owner = owningRealm(namespace);
+                    const realm = owner ?? declaredNamespaces.get(namespace);
+                    const serving =
+                        (owner ? deploymentForRealm(owner) : undefined) ??
+                        deployments.find(deployment => deployment.namespaces.includes(namespace))
+                            ?.name;
+                    if (!serving) return [];
+                    const version = realm ? view.realmPkg?.[realm]?.version : undefined;
+                    return [
+                        {
+                            docId: namespace,
+                            docName: namespace,
+                            ...(realm && {docRealm: realm}),
+                            docDeployment: serving,
+                            ...(version && {docVersion: version}),
+                            docUrl: `/documentation/${namespace}`,
+                        },
+                    ];
+                },
+            ),
+        ),
+        ...(view.realmPkg ? {realmPkg: view.realmPkg} : {}),
         crd: options.crd,
         install: options.install ?? false,
     };

@@ -17,6 +17,7 @@ import {danglingReferences, isClusterResource, sweptResourceTypes} from '../../.
 import {FILL_MODULE} from '../../../artifact.ts';
 import {
     type KustomizeResource,
+    API_DOCS_CONFIG_MAP,
     artifactEntry,
     buildKustomizeTree,
     DEFAULT_SUITE_INTENTS,
@@ -30,6 +31,11 @@ import {
     volumeIdentity,
     writeKustomizeTree,
 } from '../../../generator.ts';
+import {
+    API_DOCS_FILE,
+    API_DOCS_MOUNT_DIR,
+    parseApiDocs,
+} from '@feasibleone/blong-lib/apiDocs';
 import {materializeGeneratedTree, materializeSplitTree} from '../../../materialize.ts';
 import {
     appliesUpdate,
@@ -1996,13 +2002,15 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     [
                         ['/', 'web-http'],
                         ['/rpc/core', 'core'],
+                        ['/documentation/core', 'core'],
                         ['/rpc/subject', 'subject'],
+                        ['/documentation/subject', 'subject'],
                         ['/rpc/marine', 'marine'],
+                        ['/documentation/marine', 'marine'],
                         ['/rpc/', 'web-http'],
                     ],
-                    'every namespace a process answers reaches the Service the tree publishes for ' +
-                        'it — the realm’s own, or the one that selects every process carrying a ' +
-                        'companion namespace — and the catch-all stays for what has no Service',
+                    'every namespace a process answers reaches its Service by /rpc and its docs ' +
+                        'alias, and the catch-all stays for what has no Service',
                 );
             },
 
@@ -2054,12 +2062,15 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     [
                         ['/', 'web-http'],
                         ['/rpc/core', 'core'],
+                        ['/documentation/core', 'core'],
                         ['/rpc/blong', 'blong'],
+                        ['/documentation/blong', 'blong'],
                         ['/rpc/marine', 'marine'],
+                        ['/documentation/marine', 'marine'],
                         ['/rpc/', 'web-http'],
                     ],
-                    'the attached namespace is routed to its own Service, which selects the ' +
-                        'process that carries the realm',
+                    'the attached namespace is routed to its own Service by /rpc and its docs ' +
+                        'alias, and that Service selects the process that carries the realm',
                 );
                 assert.ok(
                     tree.has('services/blong.yaml'),
@@ -2226,12 +2237,13 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                         ['/', 'Prefix', ASSET_SERVICE],
                         ['/documentation', 'Prefix', 'web-http'],
                         ['/rpc/core', 'Prefix', 'core'],
+                        ['/documentation/core', 'Prefix', 'core'],
                         ['/rpc/subject', 'Prefix', 'subject'],
+                        ['/documentation/subject', 'Prefix', 'subject'],
                         ['/rpc/', 'Prefix', 'web-http'],
                     ],
-                    'the bundle owns the root, the process keeps the page it alone serves, and ' +
-                        'every namespace a process answers reaches the Service the tree publishes ' +
-                        'for it — the catch-all stays for what has none',
+                    'the bundle owns the root, the process keeps /documentation, and every ' +
+                        'namespace reaches its Service by /rpc and its docs alias',
                 );
                 assert.ok(
                     tree.has('services/web-http.yaml'),
@@ -2313,6 +2325,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                         ['/s/', 'Prefix'],
                         ['/', 'Prefix'],
                         ['/rpc/core', 'Prefix'],
+                        ['/documentation/core', 'Prefix'],
                     ],
                     'and the host carries only the paths that have something behind them',
                 );
@@ -4172,6 +4185,220 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 assert.ok(
                     hasRetentionLabel(installOwned as never) === false,
                     'while an object that keeps no count is left where the install put it',
+                );
+            },
+
+            async function theApiDocsInventoryFlattensNamespacesAcrossDeployments(
+                assert: IAssert,
+            ) {
+                // One row per namespace across the whole deployment, carrying its serving realm,
+                // the Deployment that answers it and that realm's package version — not the
+                // suite's (`@@D-1313`). Every suite process mounts the ConfigMap as a directory so
+                // updates reach a running pod, and each namespace's docs alias routes beside `/rpc/`.
+                const split = lib.suitePlan({
+                    suite: lib.pinnedSuite,
+                    profile: 'realm',
+                    realmPkg: {
+                        core: {name: '@feasibleone/blong-core', version: '1.1.1'},
+                        blong: {name: '@feasibleone/blong-realm', version: '2.2.2'},
+                        marine: {name: '@feasibleone/blong-marine', version: '3.3.3'},
+                    },
+                    deployments: [
+                        {
+                            name: 'core',
+                            realms: ['core', 'blong'],
+                            layers: [],
+                            namespaces: ['core', 'blong'],
+                            replicas: 1,
+                        },
+                        {
+                            name: 'marine',
+                            realms: ['marine'],
+                            layers: [],
+                            namespaces: ['marine', 'core'],
+                            replicas: 1,
+                        },
+                    ],
+                    services: [
+                        {name: 'core', namespace: 'shop-suite', deployment: 'core'},
+                        {name: 'blong', namespace: 'shop-suite', deployment: 'core'},
+                        {name: 'marine', namespace: 'shop-suite', deployment: 'marine'},
+                    ],
+                    portal: {web: {host: 'portal.example', deployment: 'core'}},
+                }) as IDeploymentPlan;
+                const tree = buildKustomizeTree(split);
+                const config = tree.get(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`) as {
+                    data?: Record<string, string>;
+                };
+                const docs = parseApiDocs(config.data?.[API_DOCS_FILE] ?? '');
+                assert.deepEqual(
+                    docs,
+                    [
+                        {
+                            docId: 'blong',
+                            docName: 'blong',
+                            docRealm: 'blong',
+                            docDeployment: 'core',
+                            docVersion: '2.2.2',
+                            docUrl: '/documentation/blong',
+                        },
+                        {
+                            docId: 'core',
+                            docName: 'core',
+                            docRealm: 'core',
+                            docDeployment: 'core',
+                            docVersion: '1.1.1',
+                            docUrl: '/documentation/core',
+                        },
+                        {
+                            docId: 'marine',
+                            docName: 'marine',
+                            docRealm: 'marine',
+                            docDeployment: 'marine',
+                            docVersion: '3.3.3',
+                            docUrl: '/documentation/marine',
+                        },
+                    ],
+                    'namespaces are flattened once, sorted by Deployment then namespace, with ' +
+                        'their own realm package versions distinct from the suite version',
+                );
+
+                const deployment = tree.get('deployments/marine.yaml') as {
+                    spec?: {
+                        template?: {
+                            spec?: {
+                                volumes?: Array<Record<string, unknown>>;
+                                containers?: Array<{
+                                    name?: string;
+                                    volumeMounts?: Array<Record<string, unknown>>;
+                                }>;
+                            };
+                        };
+                    };
+                };
+                const volumes = deployment.spec?.template?.spec?.volumes ?? [];
+                assert.deepEqual(
+                    volumes.find(volume => volume.name === 'api-docs'),
+                    {name: 'api-docs', configMap: {name: API_DOCS_CONFIG_MAP}},
+                    'every suite Deployment carries the inventory ConfigMap as a volume',
+                );
+                const mount = (deployment.spec?.template?.spec?.containers ?? [])
+                    .find(container => container.name === 'blong')
+                    ?.volumeMounts?.find(entry => entry.name === 'api-docs');
+                assert.deepEqual(
+                    mount,
+                    {name: 'api-docs', mountPath: API_DOCS_MOUNT_DIR, readOnly: true},
+                    'mounted as a directory, so a ConfigMap update reaches the pod',
+                );
+                assert.equal('subPath' in (mount ?? {}), false, 'and without a subPath file mount');
+
+                const ingress = tree.get('ingresses/portal-example.yaml') as {
+                    spec?: {
+                        rules?: Array<{
+                            http?: {
+                                paths?: Array<{
+                                    path?: string;
+                                    backend?: {service?: {name?: string}};
+                                }>;
+                            };
+                        }>;
+                    };
+                };
+                const routes = new Map(
+                    (ingress.spec?.rules?.[0]?.http?.paths ?? []).map(entry => [
+                        entry.path,
+                        entry.backend?.service?.name,
+                    ]),
+                );
+                assert.equal(
+                    routes.get('/'),
+                    'web-http',
+                    'the portal keeps its own process for the surface it answers',
+                );
+                for (const namespace of ['core', 'blong', 'marine']) {
+                    assert.equal(
+                        routes.get(`/documentation/${namespace}`),
+                        namespace,
+                        `${namespace} routes to its own Service even when another Deployment serves it`,
+                    );
+                }
+
+                // A monolith answers every namespace in its one Deployment: each card names that
+                // Deployment, and the docs paths still point at the namespace's Service.
+                const monolith = buildKustomizeTree(
+                    lib.suitePlan({
+                        suite: lib.pinnedSuite,
+                        profile: 'monolith',
+                        realmPkg: {core: {version: '1.1.1'}, marine: {version: '3.3.3'}},
+                        deployments: [
+                            {
+                                name: 'shop',
+                                realms: ['core', 'marine'],
+                                layers: [],
+                                namespaces: ['core', 'marine'],
+                                replicas: 1,
+                            },
+                        ],
+                        services: [
+                            {name: 'core', namespace: 'shop-suite', deployment: 'shop'},
+                            {name: 'marine', namespace: 'shop-suite', deployment: 'shop'},
+                        ],
+                        portal: {web: {host: 'mono.example', deployment: 'shop'}},
+                    }) as IDeploymentPlan,
+                );
+                const monolithDocs = parseApiDocs(
+                    (monolith.get(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`) as {
+                        data?: Record<string, string>;
+                    }).data?.[API_DOCS_FILE] ?? '',
+                );
+                assert.deepEqual(
+                    monolithDocs.map(entry => [entry.docName, entry.docDeployment]),
+                    [['core', 'shop'], ['marine', 'shop']],
+                    'a monolith lists every namespace against its one Deployment',
+                );
+
+                // An operator install tree is not a suite: it carries no API docs inventory.
+                const install = buildKustomizeTree(lib.installPlan() as IDeploymentPlan);
+                assert.equal(
+                    install.has(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`),
+                    false,
+                    'an operator install tree does not gain a suite inventory',
+                );
+
+                // A realm-contributed ingress that already claims a docs path is refused rather
+                // than shadowed by the generator's alias.
+                const conflict = lib.suitePlan({
+                    profile: 'monolith',
+                    deployments: [
+                        {
+                            name: 'core',
+                            realms: ['core'],
+                            layers: [],
+                            namespaces: ['core', 'marine'],
+                            replicas: 1,
+                        },
+                    ],
+                    services: [
+                        {name: 'core', namespace: 'shop-suite', deployment: 'core'},
+                        {name: 'marine', namespace: 'shop-suite', deployment: 'core'},
+                    ],
+                    portal: {web: {host: 'portal.example', deployment: 'core'}},
+                    ingresses: [
+                        {
+                            name: 'docs',
+                            namespace: 'shop-suite',
+                            host: 'portal.example',
+                            path: '/documentation/marine',
+                            pathType: 'Prefix',
+                            serviceName: 'core',
+                            servicePort: 8080,
+                        },
+                    ],
+                }) as IDeploymentPlan;
+                assert.throws(
+                    () => buildKustomizeTree(conflict),
+                    /"\/documentation\/marine"/,
+                    'a contributed docs path on the portal host is refused instead of shadowed',
                 );
             },
         ]),

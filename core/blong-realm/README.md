@@ -4,7 +4,7 @@ The framework realm that renders what the semantic log service has observed: the
 sequence diagrams, the templates that messages collapse into, free-text search over what was seen,
 the recent change digest, and the incidents assembled from several services' records.
 
-Six reads, five pages, one service behind them all:
+Six reads and the API docs inventory, one service behind the reads and one card page:
 
 - `blong.flow.find` — **Flows**: what was observed, by kind and by execution.
 - `blong.flow.get` — **Flows**: one execution's diagram, as mermaid text.
@@ -12,6 +12,15 @@ Six reads, five pages, one service behind them all:
 - `blong.search.find` — **Search**: free text over everything observed.
 - `blong.digest.get` — **Digest**: what changed recently.
 - `blong.incident.find` — **Incidents**: what broke, merged across the services that saw it.
+- `blong.doc.find` — **API docs**: the deployment's namespace inventory, rendered as a card per
+  namespace. The inventory is the kustomize-generated ConfigMap mounted at
+  `/etc/blong/api-docs/api-docs.json`; `blong.doc.inventoryPath` overrides that path for tests and
+  non-kustomize deployments. A missing or unreadable file answers one `Local` card pointing at
+  `/documentation`, and a malformed one logs a warning and does the same. The method is answered
+  locally by the `blong.doc` handler group while the other `blong.*` reads still forward to the
+  `observer` port. The page is the `blong.doc` model, uses the table widget's `view: 'grid'` card
+  mode and opens each namespace's Swagger UI through the `link` cell in a new tab. Access is
+  granted by the `blongRealmRead` capability.
 
 The data is not this realm's: it belongs to the service described in
 [`core/semantic-log`](../semantic-log/README.md). The realm is a reader — an HTTP adapter to that
@@ -35,9 +44,9 @@ shows the answer.
 - **A method is only routed when the `gateway` layer declares it.** One `validation` handler per
   method under `gateway/blong/` registers the RPC route; without it the gateway answers
   `-32000 Not Found` while in-process calls still resolve, because those never touch the gateway's
-  routes. Those files are also the only place the six methods are stated: the adapter holds
-  conversions (a `<method>RequestSend` per read and one `responseReceive`), so no handler names a
-  method any more.
+  routes. Those files are also the only place the methods are stated: the adapter holds conversions
+  (a `<method>RequestSend` per read and one `responseReceive`), so no handler names a method any
+  more.
 - **A capability lists the method names that are called, dotted.** A grant of `blongFlowFind`
   matches nothing: `gateway.authorize` compares `blong.flow.find`. The symptom is a page-level error
   dialog on every page.

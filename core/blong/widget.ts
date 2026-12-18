@@ -308,6 +308,15 @@ export interface IWidgetConfig {
     /** Initial rows per page for listAction mode (default 25) */
     pageSize?: number;
     /**
+     * How the table presents its rows: `'table'` (default) or `'grid'` cards (`@@D-1316`).
+     *
+     * The grid view renders each row as a card built from the declared columns and the shared
+     * cell renderer, preserving toolbar, search, pagination and selection. A table that can
+     * edit a row stays in table view — a card has no row editor — so `grid` applies to read-only
+     * and list tables only.
+     */
+    view?: 'table' | 'grid';
+    /**
      * Scroll the rows inside a bounded height instead of growing the table.
      *
      * `'flex'` takes whatever height the card leaves it, which needs the page

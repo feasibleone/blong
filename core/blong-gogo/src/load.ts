@@ -1138,7 +1138,10 @@ export default async function loadRealm<T extends TSchema>(
     // This realm's own slice of the active config, recorded where a planner can reach it by name
     // (`describe().realmConfig`). Per realm rather than merged flat, because realms disagree — one is
     // a companion, another a service — and a flat key would keep only the last one's answer (D-433).
-    const apiState = (api ?? {}) as {realmConfig: Record<string, unknown>};
+    const apiState = (api ?? {}) as {
+        realmConfig: Record<string, unknown>;
+        realmPkg?: Record<string, {name?: string; version?: string}>;
+    };
     const realmConfig = (apiState.realmConfig ??= {});
     realmConfig[name] = merge(
         {},
@@ -1146,6 +1149,17 @@ export default async function loadRealm<T extends TSchema>(
             (block): block is object => Boolean(block) && typeof block === 'object',
         ),
     );
+    // Each realm's own package manifest, recorded by name separately from the suite's `pkg` so a
+    // deployment inventory can name the serving realm's version (`@@D-1313`). A realm without a
+    // readable manifest is left out rather than stamped with the suite's version.
+    const realmPkg = (apiState.realmPkg ??= {});
+    const modPkg = (mod as {pkg?: {name?: string; version?: string}}).pkg;
+    if (modPkg && (modPkg.name !== undefined || modPkg.version !== undefined)) {
+        realmPkg[name] = {
+            ...(modPkg.name !== undefined && {name: modPkg.name}),
+            ...(modPkg.version !== undefined && {version: modPkg.version}),
+        };
+    }
 
     // Populate the manifest from config values (e.g. `--manifest.gatewayPort=8080`
     // parsed by blong-config into `mergedConfig.manifest.gatewayPort`).
@@ -2168,6 +2182,11 @@ export default async function loadRealm<T extends TSchema>(
     // deployment names its version, and that version is a fact about the manifest beside the entry
     // rather than a value the entry repeats in its own `kustomize.deploy` config.
     api.registry.setPackage?.((mod as {pkg?: {name?: string; version?: string}}).pkg ?? {});
+    // Each realm's own package, handed over by reference for the same reason as `realmConfig`
+    // (`@@D-1313`).
+    api.registry.setRealmPackages?.(
+        (api as {realmPkg?: Record<string, {name?: string; version?: string}>}).realmPkg ?? {},
+    );
     // Resolved from the active intents (see the `exit` keys in the synthetic
     // config above). The runner uses it to decide whether this process outlives
     // its work; absent means "keep running". Set here rather than in the

@@ -594,7 +594,10 @@ export class Portal {
                 // (`renderActiveOnly={false}`): the tables of inactive tabs are still
                 // in the DOM, and without this a spec that opens a second page waits
                 // on the first page's hidden row.
-                .locator('.p-datatable-tbody tr:visible, .p-datatable-emptymessage:visible')
+                .locator(
+                    '.p-datatable-tbody tr:visible, .p-datatable-emptymessage:visible, ' +
+                        '.blong-table-card:visible, .p-dataview-emptymessage:visible',
+                )
                 .first()
                 .waitFor({state: 'visible', timeout: BLONG_ELEMENT_TIMEOUT}),
         );

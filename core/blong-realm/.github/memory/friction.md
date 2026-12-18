@@ -155,3 +155,18 @@ not a value to read once.
 
 Fixed: the layout assertions use toHaveCSS and expect.poll, which retry until the page settles; four
 consecutive full runs pass.
+
+### F-994 — A new Observe menu provider changes the portal group id and order
+
+> _2026-12-18 · core/blong-realm · resolved · sha256:9ba829bdc869_
+
+Adding the `blong.doc` model makes the model aggregator contribute the `Observe` group before the
+browser suite merges `blong-realm`'s hand-written `Observe` group. The portal derives a group's
+`data-testid` from the first provider's id or its first child method, so the suite menu group id
+moved from `portal-menu-blong` to `portal-menu-observe`, and the model-provided group moved ahead of
+`Kustomize`, changing the menubar screenshot. The realm's own and the gateway's portals keep
+`portal-menu-blong` because their provider order differs. Updated the suite selector and baseline;
+the differing id across suites is a trap for anyone adding another menu provider.
+
+Updated suite/blong-suite/test/portalMerge.play.ts to portal-menu-observe and refreshed
+portal-merged-suite-linux.png; gateway and realm Playwright suites pass unchanged.

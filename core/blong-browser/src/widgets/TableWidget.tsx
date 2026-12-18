@@ -13,6 +13,7 @@ import {
     Column,
     DataTable,
     type DataTableSelectionChangeParams,
+    DataView,
     Dialog,
     Dropdown,
     InputText,
@@ -58,6 +59,7 @@ import {useRowDrafts} from './table/useRowDrafts.js';
 import {useTableDropdowns} from './table/useTableDropdowns.js';
 import {type ITableListOptions, useTableList} from './table/useTableList.js';
 import {useTableRows} from './table/useTableRows.js';
+import './TableWidget.css';
 
 export function TableWidget({
     id,
@@ -297,6 +299,9 @@ export function TableWidget({
     const interactionDisabled = disabled || readOnly;
     const isSingleSelect = schema.widget?.selectionMode === 'single';
     const widgetLabel = schema.widget?.label;
+    // Cards replace only the row presentation of a read-only or list table; an editable table has
+    // no card row editor and stays a DataTable (`@@D-1316`).
+    const gridView = schema.widget?.view === 'grid' && (isListMode || !editable);
 
     const fireSingleSelect = useCallback(
         (row: Row | null) => {
@@ -631,6 +636,71 @@ export function TableWidget({
     // listAction mode: compute dataKey and active row key
     const dataKeyField = isListMode ? keyFieldName : KEY;
 
+    const rowKeyOf = (row: Row) => (isListMode ? row[keyFieldName] : row[KEY]);
+    const isCardSelected = (row: Row) =>
+        isSingleSelect
+            ? singleSelected !== null && rowKeyOf(singleSelected) === rowKeyOf(row)
+            : selected.some(item => rowKeyOf(item) === rowKeyOf(row));
+    const selectCard = (row: Row) => {
+        if (isSingleSelect) {
+            setSingleSelected(row);
+            fireSingleSelect(row);
+            return;
+        }
+        const key = rowKeyOf(row);
+        setSelected(current =>
+            current.some(item => rowKeyOf(item) === key)
+                ? current.filter(item => rowKeyOf(item) !== key)
+                : [...current, row],
+        );
+    };
+    const gridCard = (row: Row) => {
+        const cardKey = String(rowKeyOf(row));
+        const selectedCard = isCardSelected(row);
+        return (
+            <div
+                key={cardKey}
+                className="col-12 md:col-6 lg:col-4"
+            >
+                <div
+                    className={`blong-table-card${
+                        selectedCard ? ' blong-table-card-selected' : ''
+                    }`}
+                    data-testid={`${tableId}-card-${cardKey}`}
+                    onClick={() => selectCard(row)}
+                >
+                    {cols.map(({field, header, fieldSchema}) => {
+                        const widgetType = resolveWidgetType(fieldSchema);
+                        const options = getColumnOptions(fieldSchema, resolvedDropdowns);
+                        return (
+                            <div
+                                key={field}
+                                className="blong-table-card-field"
+                            >
+                                <span className="blong-table-card-label">
+                                    <Text>{header}</Text>
+                                </span>
+                                <span className="blong-table-card-value">
+                                    {renderBody(
+                                        widgetType,
+                                        field,
+                                        row,
+                                        `${tableId}-card-${cardKey}-${field}`,
+                                        options,
+                                        keyFieldName,
+                                        fieldSchema,
+                                        undefined,
+                                        format,
+                                    )}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div
             data-testid={`${tableId}`}
@@ -646,9 +716,27 @@ export function TableWidget({
                 />
             )}
             <RowDraftContext value={rowDrafts}>
-                {/* The table is a step in the path its column headers extend, and it
+                {gridView ? (
+                    <FeedbackRegion kind="table" name={name}>
+                        <DataView
+                            value={sortedRows}
+                            dataKey={dataKeyField}
+                            layout="grid"
+                            className="blong-table-grid w-full"
+                            loading={isListMode ? list.loading : undefined}
+                            emptyMessage="No rows."
+                            itemTemplate={gridCard}
+                            style={
+                                isListMode
+                                    ? {flex: 1, minHeight: 0, overflow: 'auto'}
+                                    : undefined
+                            }
+                        />
+                    </FeedbackRegion>
+                ) : (
+                /* The table is a step in the path its column headers extend, and it
                     is cloned with its own attributes because PrimeReact renders the
-                    columns (`@@T-487`). */}
+                    columns (`@@T-487`). */
                 <FeedbackRegion kind="table" name={name}>
                     <DataTable
                         key={dropdownSignature}
@@ -981,6 +1069,7 @@ export function TableWidget({
                     )}
                     </DataTable>
                 </FeedbackRegion>
+                )}
             </RowDraftContext>
             {isListMode && (list.total ?? list.rows.length) > 0 && (
                 <TablePaginator

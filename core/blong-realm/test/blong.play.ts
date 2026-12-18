@@ -77,6 +77,9 @@ openPages(test, expect, {
         // The search page has no table until a query is typed, so there is nothing
         // for the table wait to find; the capture is what proves it rendered.
         {method: 'blong.search.browse', waitForTableData: false},
+        // The model-generated API docs page: one card per namespace from the inventory, or the
+        // Local card when no inventory is mounted. Its rows are cards rather than a DataTable.
+        {method: 'blong.doc.browse', screenshot: 'blong-doc.png'},
         {
             method: 'blong.digest.browse',
             // Pinned to *one* change rather than to the newest change of a kind.
@@ -244,6 +247,40 @@ test('every run of a kind is drawn together', async ({portal}) => {
     });
 });
 
+test('the API docs page lists the local documentation from a card', async ({portal}) => {
+    // The dev deployment mounts no kustomize inventory, so the realm answers one `Local` row at
+    // `/documentation`. The page is a model browse page rendered through the card grid view.
+    await expect(portal.page.locator('.blong-portal-menubar')).toContainText('Observe');
+    await portal.menuClick('blong.doc.browse');
+    await expect(portal.page.getByTestId('portal-menu-blong-doc-browse')).toHaveCount(1);
+    await expect(portal.page.locator('.blong-table-grid')).toBeVisible();
+    const cards = portal.page.locator('.blong-table-card');
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first()).toContainText('Local');
+    const link = cards.first().getByRole('link', {name: 'Open API docs'});
+    await expect(link).toBeVisible();
+    const href = await link.getAttribute('href');
+    expect(href).toBe('/documentation');
+    const origin = new URL(portal.page.url()).origin;
+    expect(new URL(href as string, portal.page.url()).origin).toBe(origin);
+    const [popup] = await Promise.all([portal.page.waitForEvent('popup'), link.click()]);
+    await expect(popup).toHaveURL(`${origin}/documentation`);
+    await popup.close();
+    const permission = await portal.page.evaluate(async () => {
+        const handler = (
+            window as unknown as {
+                __blongHandler?: Record<
+                    string,
+                    (params: unknown, meta: unknown) => Promise<{permission?: string}>
+                >;
+            }
+        ).__blongHandler;
+        const component = await handler?.['component/blong.doc.browse']?.({}, {});
+        return component?.permission;
+    });
+    expect(permission).toBe('blong.doc.find');
+});
+
 // The realm's test seed grants `blongRealmRead` to `Admin`; `testViewer` holds
 // `Customer`, which has nothing from this realm. The gateway refuses the method
 // before the realm sees it, which is the behaviour a deployment depends on and the
@@ -273,6 +310,7 @@ test.describe('a role without the capability', () => {
         // before the click (`@@D-781`), and an administrator's menu no longer
         // appears to a role scoped to one realm.
         await expect(portal.page.getByTestId('portal-menu-blong-flow-browse')).toHaveCount(0);
+        await expect(portal.page.getByTestId('portal-menu-blong-doc-browse')).toHaveCount(0);
         await expect(portal.page).toHaveScreenshot('blong-refused.png');
         // A page is still reachable without the menu — a restored tab, a deep link, an
         // action inside another page — so the gateway's own refusal is what must hold,

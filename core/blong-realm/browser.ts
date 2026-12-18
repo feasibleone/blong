@@ -2,8 +2,8 @@
 /**
  * browser.ts — `blong` realm entry point (browser platform).
  *
- * Auto-discovers the model handler (`blongFlowModel`) from the `meta/`
- * folder plus the browser namespace orchestrator (`browser/orchestrator`).
+ * Auto-discovers the `blong.doc` model page from `meta/model` plus the browser namespace
+ * orchestrator (`browser/orchestrator`); the hand-written Observe pages remain in `component`.
  *
  * Consumed by suites that want the `blong` domain:
  *
@@ -17,15 +17,20 @@ import {realm} from '@feasibleone/blong';
 export default realm(() => ({
     url: import.meta.url,
     children: globalThis.window
-        ? import.meta.glob(['./component/**/*.ts', './browser/orchestrator/**/*.ts'])
+        ? import.meta.glob([
+              './component/**/*.ts',
+              './meta/model/**/*.ts',
+              './browser/orchestrator/**/*.ts',
+          ])
         : // Without a DOM the pages cannot render, and their files must not be loaded
           // either: a page imports PrimeReact, and a runner that strips types instead of
           // bundling (the tap suite) fails on a directory import inside it rather than
           // simply not rendering the page. The orchestrator layer is safe — it is where
           // the portal and the namespace bindings live.
-          ['./browser/orchestrator'],
+          ['./meta/model', './browser/orchestrator'],
     config: {
         default: {
+            meta: true,
             orchestrator: true,
             component: true,
             // The notation the pages draw diagrams with, named rather than

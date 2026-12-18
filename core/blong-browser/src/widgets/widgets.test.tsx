@@ -6,7 +6,7 @@ import type {IWidgetProps} from '@feasibleone/blong';
 import {useState} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 import {FormStateContext} from '../components/Form/FormContext.js';
-import {act, fireEvent, flushEffects, render, screen} from '../test/render.js';
+import {act, fireEvent, flushEffects, render, screen, waitFor} from '../test/render.js';
 
 import {AssetWidget} from './AssetWidget.js';
 import {BooleanWidget} from './BooleanWidget.js';
@@ -1208,6 +1208,212 @@ describe('TableWidget — listAction mode', () => {
         const [fieldName, sel] = onSelect.mock.calls[0];
         expect(fieldName).toBe('testField');
         expect(sel).toMatchObject({row: {id: 7, name: 'Coral'}, index: 0});
+    });
+});
+
+describe('TableWidget — link cells and grid view', () => {
+    it('renders link cells as anchors and rejects protocol-relative and plain text', () => {
+        const {container, getAllByRole} = render(
+            <TableWidget
+                {...mkProps({
+                    schema: {
+                        items: {
+                            properties: {
+                                name: {title: 'Name'},
+                                docUrl: {
+                                    title: 'API docs',
+                                    widget: {type: 'link', label: 'Open API docs'},
+                                },
+                                otherUrl: {title: 'Other', widget: {type: 'link'}},
+                            },
+                        },
+                        widget: {type: 'table', columns: ['name', 'docUrl', 'otherUrl']},
+                    },
+                    value: [
+                        {
+                            name: 'absolute',
+                            docUrl: 'https://example.test/docs',
+                            otherUrl: '/documentation/core',
+                        },
+                        {
+                            name: 'root-relative',
+                            docUrl: '/documentation/marine',
+                            otherUrl: '//example.test/evil',
+                        },
+                        {
+                            name: 'rejected',
+                            docUrl: '//example.test/evil',
+                            otherUrl: 'tickets/42',
+                        },
+                        {name: 'empty', docUrl: '', otherUrl: null},
+                    ],
+                    readOnly: true,
+                })}
+            />,
+        );
+        const links = getAllByRole('link') as HTMLAnchorElement[];
+        expect(links.map(link => link.getAttribute('href'))).toEqual([
+            'https://example.test/docs',
+            '/documentation/core',
+            '/documentation/marine',
+        ]);
+        for (const link of links) {
+            expect(link.getAttribute('target')).toBe('_blank');
+            expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        }
+        expect(links[0].textContent).toBe('Open API docs');
+        expect(container.textContent).toContain('tickets/42');
+        expect(container.textContent).toContain('//example.test/evil');
+        expect(container.querySelectorAll('a')).toHaveLength(3);
+    });
+
+    it('renders records as cards in grid view with declared columns and links', () => {
+        const {container, getAllByRole} = render(
+            <TableWidget
+                {...mkProps({
+                    schema: {
+                        items: {
+                            properties: {
+                                docName: {title: 'Namespace'},
+                                docRealm: {title: 'Realm'},
+                                docUrl: {
+                                    title: 'API docs',
+                                    widget: {type: 'link', label: 'Open API docs'},
+                                },
+                            },
+                        },
+                        widget: {
+                            type: 'table',
+                            view: 'grid',
+                            columns: ['docName', 'docRealm', 'docUrl'],
+                        },
+                    },
+                    value: [
+                        {
+                            docName: 'marine',
+                            docRealm: 'marine',
+                            docUrl: '/documentation/marine',
+                        },
+                        {docName: 'core', docRealm: 'core', docUrl: '/documentation/core'},
+                    ],
+                    readOnly: true,
+                })}
+            />,
+        );
+        expect(container.querySelector('.blong-table-grid')).toBeTruthy();
+        expect(container.querySelector('.p-datatable')).toBeNull();
+        const cards = container.querySelectorAll('.blong-table-card');
+        expect(cards).toHaveLength(2);
+        expect(cards[0].textContent).toContain('marine');
+        expect(cards[0].textContent).toContain('Namespace');
+        expect(cards[0].textContent).toContain('Realm');
+        const links = getAllByRole('link') as HTMLAnchorElement[];
+        expect(links.map(link => link.getAttribute('href'))).toEqual([
+            '/documentation/marine',
+            '/documentation/core',
+        ]);
+        expect(links[0].textContent).toBe('Open API docs');
+    });
+
+    it('keeps an editable table in table view even when view is grid', () => {
+        const {container} = render(
+            <TableWidget
+                {...mkProps({
+                    schema: {
+                        items: {properties: {name: {title: 'Name'}}},
+                        widget: {type: 'table', view: 'grid', columns: ['name']},
+                    },
+                    value: [{name: 'Alpha'}],
+                })}
+            />,
+        );
+        expect(container.querySelector('.p-datatable')).toBeTruthy();
+        expect(container.querySelector('.blong-table-grid')).toBeNull();
+    });
+
+    it('selects a card and reuses the single-selection callback', async () => {
+        const dispatch = vi.fn().mockResolvedValue({items: [{id: 7, name: 'Marine'}]});
+        const onSelect = vi.fn();
+        const {container, findByText} = render(
+            <TableWidget
+                {...mkProps({
+                    schema: {
+                        widget: {
+                            type: 'table',
+                            view: 'grid',
+                            listAction: 'testAction',
+                            keyField: 'id',
+                            selectionMode: 'single',
+                            columns: ['name'],
+                        },
+                        items: {properties: {id: {title: 'ID'}, name: {title: 'Name'}}},
+                    },
+                    value: undefined,
+                    onSelect,
+                })}
+            />,
+            {dispatch},
+        );
+        await findByText('Marine');
+        const card = container.querySelector('.blong-table-card') as HTMLElement;
+        expect(card).toBeTruthy();
+        fireEvent.click(card);
+        expect(onSelect).toHaveBeenCalledWith(
+            'testField',
+            expect.objectContaining({row: {id: 7, name: 'Marine'}, index: 0}),
+        );
+        expect(container.querySelector('.blong-table-card-selected')).toBe(card);
+    });
+
+    it('keeps search and pagination in grid list mode', async () => {
+        const dispatch = vi
+            .fn()
+            .mockResolvedValue({items: [{id: 1, name: 'Alpha'}], pagination: {recordsTotal: 3}});
+        const {container, findByText} = render(
+            <TableWidget
+                {...mkProps({
+                    schema: {
+                        widget: {
+                            type: 'table',
+                            view: 'grid',
+                            listAction: 'testAction',
+                            keyField: 'id',
+                            columns: ['name'],
+                            pageSize: 1,
+                        },
+                        items: {properties: {id: {title: 'ID'}, name: {title: 'Name'}}},
+                    },
+                    value: undefined,
+                })}
+            />,
+            {dispatch},
+        );
+        await findByText('Alpha');
+        const search = container.querySelector(
+            '[data-testid="browse-search"]',
+        ) as HTMLInputElement;
+        expect(search).toBeTruthy();
+        expect(container.querySelector('.blong-table-card')).toBeTruthy();
+        expect(container.querySelector('.blong-table-paginator')).toBeTruthy();
+
+        const next = container.querySelector('.pi-angle-right')?.closest('button') as HTMLElement;
+        fireEvent.click(next);
+        await waitFor(() =>
+            expect(dispatch).toHaveBeenCalledWith(
+                'testAction',
+                expect.objectContaining({paging: expect.objectContaining({pageNumber: 2})}),
+                {},
+            ),
+        );
+
+        fireEvent.change(search, {target: {value: 'Alpha'}});
+        await waitFor(() =>
+            expect(dispatch).toHaveBeenCalledWith(
+                'testAction',
+                expect.objectContaining({search: 'Alpha'}),
+                {},
+            ),
+        );
     });
 });
 

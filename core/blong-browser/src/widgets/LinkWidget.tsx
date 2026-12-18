@@ -15,17 +15,14 @@
  */
 import type {IWidgetProps} from '@feasibleone/blong';
 
+import {linkHref} from './linkHref.js';
 import './LinkWidget.css';
-
-/** Whether a stored value is something a browser can navigate to. */
-const hrefOf = (text: string): string | undefined =>
-    /^(?:https?:|mailto:)/i.test(text) ? text : undefined;
 
 export function LinkWidget({id, name, schema, value}: IWidgetProps) {
     const text = value == null ? '' : String(value).trim();
     if (!text) return null;
     const label = schema.widget?.label ? String(schema.widget.label) : text;
-    const href = hrefOf(text);
+    const href = linkHref(text);
     if (!href)
         return (
             <span

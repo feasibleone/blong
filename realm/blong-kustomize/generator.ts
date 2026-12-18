@@ -24,6 +24,13 @@ import {
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse, stringify} from 'yaml';
+import {
+    API_DOCS_FILE,
+    API_DOCS_MOUNT_DIR,
+    type IApiDocEntry,
+    buildApiDocsDocument,
+    sortApiDocEntries,
+} from '@feasibleone/blong-lib/apiDocs';
 import {GENERATED_CREDENTIALS_LABEL, isClusterResource, stampSpecHash} from './apply.ts';
 import {
     FILL_ENV,
@@ -238,6 +245,9 @@ export const DEFAULT_UI_PATH = '/';
  * first segment after `rpc` is the namespace whose process owns the method.
  */
 export const RPC_PREFIX = '/rpc/';
+export const DOCUMENTATION_PREFIX = '/documentation/';
+/** The ConfigMap carrying the deployment's API docs inventory (`@@D-1313`). */
+export const API_DOCS_CONFIG_MAP = 'blong-api-docs';
 
 /**
  * The container command line.
@@ -560,6 +570,7 @@ const deploymentResource = (
                                 ...extraMounts,
                                 ...releaseRc().mounts,
                                 ...suiteSecrets(plan).mounts,
+                                {name: 'api-docs', mountPath: API_DOCS_MOUNT_DIR, readOnly: true},
                             ],
                             // TCP, not HTTP: the RPC port is open as soon as the
                             // server listens, while an HTTP probe would depend on a
@@ -573,6 +584,12 @@ const deploymentResource = (
                         ...extraVolumes,
                         ...releaseRc().volumes,
                         ...suiteSecrets(plan).volumes,
+                        {
+                            name: 'api-docs',
+                            // A directory mount (no subPath), so a ConfigMap update reaches a
+                            // running pod rather than staying behind on the old mount.
+                            configMap: {name: API_DOCS_CONFIG_MAP},
+                        },
                     ],
                 },
             },
@@ -923,6 +940,52 @@ const assetConfigMapResource = (
         labels: suiteLabels(plan),
     },
     data: {'config.json': JSON.stringify(assetServerConfig(asset), null, 2)},
+});
+
+/**
+ * The deployment's API docs inventory, flattened to one row per namespace (`@@D-1313`).
+ *
+ * The plan carries the exact rows when it came from the registry; a hand-built plan still gets an
+ * answer from its deployments and Services, with the realm package version where one is known.
+ */
+const apiDocsEntries = (plan: IDeploymentPlan): IApiDocEntry[] => {
+    if (plan.apiDocs) return plan.apiDocs;
+    const entries = new Map<string, IApiDocEntry>();
+    for (const deployment of plan.deployments) {
+        for (const namespace of deployment.namespaces) {
+            if (entries.has(namespace)) continue;
+            const service = plan.services.find(candidate => candidate.name === namespace);
+            const servingName = service?.deployment ?? deployment.name;
+            const serving =
+                plan.deployments.find(candidate => candidate.name === servingName) ?? deployment;
+            const realm = serving.realms.includes(namespace)
+                ? namespace
+                : serving.realms[0];
+            const version = realm ? plan.realmPkg?.[realm]?.version : undefined;
+            entries.set(namespace, {
+                docId: namespace,
+                docName: namespace,
+                ...(realm && {docRealm: realm}),
+                docDeployment: servingName,
+                ...(version && {docVersion: version}),
+                docUrl: `/documentation/${namespace}`,
+            });
+        }
+    }
+    return sortApiDocEntries([...entries.values()]);
+};
+
+const apiDocsConfigMapResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
+    apiVersion: 'v1',
+    kind: 'ConfigMap',
+    metadata: {
+        name: API_DOCS_CONFIG_MAP,
+        namespace: plan.suite.namespace,
+        labels: suiteLabels(plan),
+    },
+    data: {
+        [API_DOCS_FILE]: JSON.stringify(buildApiDocsDocument(apiDocsEntries(plan)), null, 2),
+    },
 });
 
 /**
@@ -2849,6 +2912,8 @@ export const buildKustomizeTree = (
     for (const deployment of plan.deployments) {
         tree.set(`deployments/${deployment.name}.yaml`, deploymentResource(plan, deployment));
     }
+    // The deployment's API docs inventory, mounted into every suite process (`@@D-1313`).
+    tree.set(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`, apiDocsConfigMapResource(plan));
     // The process the bundle is served by, beside the suite's own: a file server is not a realm, so
     // it is planned as its own object rather than as a deployment the split below invents.
     if (plan.assetServer) {
@@ -3051,6 +3116,15 @@ export const buildKustomizeTree = (
                 routed.add(answered);
                 addPath(entry.host, {
                     path: `${RPC_PREFIX}${answered}`,
+                    pathType: 'Prefix',
+                    serviceName: answered,
+                    servicePort: 8080,
+                });
+                // Each namespace's Swagger UI alias reaches the process that answers the
+                // namespace, through the same Service (`@@D-1312`). `addPath` refuses a path a
+                // realm-contributed ingress already claimed rather than shadowing it.
+                addPath(entry.host, {
+                    path: `${DOCUMENTATION_PREFIX}${answered}`,
                     pathType: 'Prefix',
                     serviceName: answered,
                     servicePort: 8080,
