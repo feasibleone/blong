@@ -1,0 +1,80 @@
+apiVersion: v1
+data:
+  api-docs.json: |-
+    {
+      "docs": [
+        {
+          "docId": "access",
+          "docName": "access",
+          "docRealm": "access",
+          "docDeployment": "blong-sport",
+          "docVersion": "1.30.0",
+          "docUrl": "/documentation/access"
+        },
+        {
+          "docId": "blob",
+          "docName": "blob",
+          "docRealm": "blob",
+          "docDeployment": "blong-sport",
+          "docVersion": "0.1.0",
+          "docUrl": "/documentation/blob"
+        },
+        {
+          "docId": "blong",
+          "docName": "blong",
+          "docRealm": "blong",
+          "docDeployment": "blong-sport",
+          "docVersion": "1.0.0",
+          "docUrl": "/documentation/blong"
+        },
+        {
+          "docId": "core",
+          "docName": "core",
+          "docRealm": "core",
+          "docDeployment": "blong-sport",
+          "docVersion": "1.11.0",
+          "docUrl": "/documentation/core"
+        },
+        {
+          "docId": "feedback",
+          "docName": "feedback",
+          "docRealm": "feedback",
+          "docDeployment": "blong-sport",
+          "docVersion": "0.1.0",
+          "docUrl": "/documentation/feedback"
+        },
+        {
+          "docId": "login",
+          "docName": "login",
+          "docRealm": "login",
+          "docDeployment": "blong-sport",
+          "docVersion": "1.15.0",
+          "docUrl": "/documentation/login"
+        },
+        {
+          "docId": "party",
+          "docName": "party",
+          "docRealm": "party",
+          "docDeployment": "blong-sport",
+          "docVersion": "1.23.0",
+          "docUrl": "/documentation/party"
+        },
+        {
+          "docId": "sport",
+          "docName": "sport",
+          "docRealm": "sport",
+          "docDeployment": "blong-sport",
+          "docVersion": "0.19.0",
+          "docUrl": "/documentation/sport"
+        }
+      ]
+    }
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: blong-kustomize
+    app.kubernetes.io/name: blong-sport
+    app.kubernetes.io/part-of: blong-sport
+    app.kubernetes.io/version: PLACEHOLDER
+    blong.feasible.one/spec-hash: 31174ff859fd16ee
+  name: blong-api-docs

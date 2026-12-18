@@ -8,6 +8,7 @@ labels:
       app.kubernetes.io/part-of: blong-agent
 resources:
   - configmaps/assets-config.yaml
+  - configmaps/blong-api-docs.yaml
   - deployments/assets.yaml
   - deployments/blong-agent.yaml
   - services/access.yaml

@@ -8,6 +8,7 @@ labels:
       app.kubernetes.io/part-of: blong-chat
 resources:
   - configmaps/assets-config.yaml
+  - configmaps/blong-api-docs.yaml
   - deployments/assets.yaml
   - deployments/blong-chat.yaml
   - services/access.yaml

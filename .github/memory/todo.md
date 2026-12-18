@@ -3,6 +3,68 @@
 Work that is deferred, unfinished, or spotted and not done yet. Cross-cutting entries only: anything
 specific to one package belongs in that package's `.github/memory/todo.md`.
 
+## Manual
+
+- guard live databases against test intents
+- ensure prometheus collects metrics
+- D-1058 preserve the scroll
+- the plan execution created a separate session, but the channel still talks to the planning one
+- fix plan init to set the digest
+- channels still talks to an old session
+- avoid the type.unknown in the api validation
+- operator portal + monitoring dashboard
+- F-306
+- F-308
+- F-303
+- F-244
+- T-276
+- F-490
+- blong-ticket frictions
+- portal analytics
+- doc publishing
+- check the zip artifact - dependencies
+- check blong-sport vite build - dependencies
+- F-622
+- F-623
+- tunnel
+- qwen2.5-coder:14b,phi4-mini:latest
+- read the rc file for each intent
+- hindsight: store explore results
+- optimize blong boot in browser
+- sync modified memory during commit
+- produce explore results
+- avoid the method naming pitfall that fails to find local method when using the dot notation (try
+  to disable this notation)
+- move knex.connect to base class
+- load and report from registry intent
+- show test progress along a sequence diagram or graph
+- base image with the dependencies only
+- intents pivot table
+- check login.expire.deleteAfter, access.session.close
+- generate .http files
+- decisions as tests and code reference
+- implement implicit and explicit metrics
+- set default checkpointMode in blong-gogo
+- editor features visual content
+- gate the console calls in the browser
+- agents struggle with coverage, create a tool/skill for tap
+- lib unit tests - allow easy testing of library() functions
+- skills as tools
+- component diagram for a suite
+- https://github.com/trailhq/Graft
+- time bound debug tokens
+- match and mask
+- transient form fields
+- table widget dual role / no singleton
+- remove axios
+- same queries are repeated in multiple places, they should be refactored into a single function
+- commander ui enhancements for admin tasks
+- cross-reference all docs and critical source code
+- tests are doing too many assertions instead of snapshotting
+- compile queries to procedures
+- combined storybook
+- report hanging handlers after tests
+
 ## Open
 
 ### T-047 — `test/blong-ci-report` reserves Playwright ports nothing uses yet

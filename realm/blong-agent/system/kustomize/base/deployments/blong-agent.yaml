@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: cbc12b1c4b7f14f7
+    blong.feasible.one/spec-hash: 217ea4fb203e58f4
   name: blong-agent
 spec:
   replicas: 1
@@ -58,6 +58,7 @@ spec:
             - --chat.gateway
             - --srv.orchestrator
             - --blong.adapter
+            - --blong.orchestrator
             - --blong.gateway
           command:
             - node
@@ -134,6 +135,9 @@ spec:
             - mountPath: /home/node/.config/blong_release/
               name: secrets
               readOnly: true
+            - mountPath: /etc/blong/api-docs
+              name: api-docs
+              readOnly: true
       serviceAccountName: blong
       volumes:
         - hostPath:
@@ -167,3 +171,6 @@ spec:
                 path: config
             optional: true
             secretName: blong-secrets
+        - configMap:
+            name: blong-api-docs
+          name: api-docs
