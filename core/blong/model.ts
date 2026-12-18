@@ -295,6 +295,8 @@ export interface IModelDetailResolved extends IModelDetail {
     presentation: ModelDetailPresentation;
     /** Whether the referenced model was found among the loaded models. */
     modelFound: boolean;
+    /** False for a legacy inline detail declaration; true for a related-model reference. */
+    related: boolean;
     /** Warning produced while resolving the detail (e.g. missing model). */
     warning?: string;
 }

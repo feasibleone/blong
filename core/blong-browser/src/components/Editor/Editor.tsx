@@ -498,14 +498,15 @@ export function Editor({
         loadParams,
     );
     const entityValue = localValue ?? staticValue ?? loader.data ?? undefined;
-    const hasDetails = (details?.length ?? 0) > 0;
+    const relatedDetails = (details ?? []).filter(detail => detail.related !== false);
+    const hasDetails = relatedDetails.length > 0;
     const mainObject =
         modelObject ??
         Object.keys(schema?.properties ?? {}).find(
             key => key !== 'navigator' && schema?.properties?.[key]?.type !== 'array',
         ) ??
         '';
-    const multiModel = {object: mainObject, details: details ?? []};
+    const multiModel = {object: mainObject, details: relatedDetails};
     const baselineRef = useRef<Record<string, unknown> | undefined>(undefined);
     const loadedValue = staticValue ?? loader.data ?? undefined;
     useEffect(() => {

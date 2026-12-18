@@ -1295,6 +1295,103 @@ describe("mode='new' — typed value stability", () => {
     });
 });
 
+// ── legacy inline details keep the sibling-array request shape ────────────────
+describe('legacy inline detail requests', () => {
+    it('sends the sibling array unchanged instead of a change envelope', async () => {
+        const createMock = vi.fn().mockResolvedValue({
+            widget: {widgetId: 1, widgetName: 'Legacy'},
+            line: [{lineName: 'Row', lineQuantity: 1}],
+        });
+        const dispatch = vi.fn().mockImplementation(async (method: string, params: unknown) => {
+            if (method === 'e2e.widget.add') return createMock(params);
+            return {};
+        });
+        render(
+            <Editor
+                schema={{
+                    properties: {
+                        widget: {
+                            properties: {
+                                widgetId: {},
+                                widgetName: {title: 'Name'},
+                            },
+                        },
+                        line: {
+                            type: 'array',
+                            title: 'Line',
+                            items: {
+                                type: 'object',
+                                properties: {
+                                    lineName: {title: 'Line Name'},
+                                    lineQuantity: {title: 'Quantity'},
+                                },
+                            },
+                            widget: {
+                                type: 'table',
+                                keyField: 'lineId',
+                                columns: ['lineName', 'lineQuantity'],
+                                actions: {allowAdd: true, allowEdit: true, allowDelete: true},
+                            },
+                        },
+                    },
+                } as never}
+                cards={{
+                    edit: {label: 'Widget', widgets: ['widget.widgetName']},
+                    'details-line': {label: 'Line', widgets: ['line']},
+                } as never}
+                layouts={{
+                    edit: {
+                        orientation: 'left',
+                        items: [
+                            {id: 'edit', label: 'Widget', widgets: ['edit']},
+                            {id: 'details-line', label: 'Line', widgets: ['details-line']},
+                        ],
+                    },
+                } as never}
+                layout="edit"
+                mode="new"
+                modelObject="widget"
+                details={[
+                    {
+                        object: 'line',
+                        subject: 'e2e',
+                        relatedObject: 'line',
+                        modelKey: 'e2e.line',
+                        keyField: 'lineId',
+                        foreignKey: 'widgetId',
+                        presentation: 'page',
+                        modelFound: false,
+                        related: false,
+                    },
+                ]}
+                createAction="e2e.widget.add"
+                saveAction="e2e.widget.edit"
+                value={{
+                    widget: {widgetName: 'Legacy'},
+                    line: [{lineName: 'Row', lineQuantity: 1}],
+                }}
+            />,
+            {dispatch},
+        );
+        await act(async () => {});
+        await act(async () => {
+            fireEvent.change(
+                document.querySelector('input[name="widget.widgetName"]') as HTMLInputElement,
+                {target: {value: 'Legacy Edited'}},
+            );
+        });
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).not.toBeDisabled());
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+        });
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+        expect(createMock.mock.calls[0][0]).toEqual({
+            widget: {widgetName: 'Legacy Edited'},
+            line: [{lineName: 'Row', lineQuantity: 1}],
+        });
+    });
+});
+
 // ── multi-crud aggregate saves and create-to-edit key propagation ────────────
 describe('multi-crud aggregate create-to-edit', () => {
     const detail = {

@@ -138,6 +138,20 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
         const relatedObject = parts[parts.length - 1]!;
         const subject = parts.length === 2 ? parts[0]! : spec.subject;
         const modelKey = parts.length === 2 ? detail.object : `${spec.subject}.${relatedObject}`;
+        const hostSchema = spec.schema?.properties?.[relatedObject];
+        const hostInlineFields = Boolean(
+            hostSchema?.items?.properties && Object.keys(hostSchema.items.properties).length > 0,
+        );
+        const hasHints = Boolean(
+            detail.foreignKey ||
+                detail.keyField ||
+                detail.presentation ||
+                detail.tab ||
+                detail.schema ||
+                detail.cards ||
+                detail.layouts ||
+                detail.object.includes('.'),
+        );
         return {
             ...detail,
             subject,
@@ -147,6 +161,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             foreignKey: detail.foreignKey ?? `${object}Id`,
             presentation: detail.presentation ?? 'page',
             modelFound: false,
+            related: !hostInlineFields || hasHints,
         };
     });
     const detailSchemaProps: Record<string, IPropertyOverride> = {};

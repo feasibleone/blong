@@ -285,7 +285,11 @@ function resolveDetail(state: IDetailResolutionState, detail: IModelDetailResolv
     );
     const rawDetail = (state.raw.details ?? []).find(entry => entry.object === detail.object);
     const legacyInline = hostInlineFields && !(rawDetail && hasRelatedHints(rawDetail));
-    if (legacyInline) return;
+    if (legacyInline) {
+        detail.related = false;
+        return;
+    }
+    detail.related = true;
 
     if (detail.modelKey === hostKey) {
         const warning = `[${hostKey}] detail ${detail.object} references its own model — ignored`;
