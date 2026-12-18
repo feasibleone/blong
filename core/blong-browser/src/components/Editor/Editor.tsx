@@ -498,7 +498,7 @@ export function Editor({
         loadParams,
     );
     const entityValue = localValue ?? staticValue ?? loader.data ?? undefined;
-    const relatedDetails = (details ?? []).filter(detail => detail.related !== false);
+    const relatedDetails = (details ?? []).filter(detail => detail.modelReference !== false);
     const hasDetails = relatedDetails.length > 0;
     const mainObject =
         modelObject ??

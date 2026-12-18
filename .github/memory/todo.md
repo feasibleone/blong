@@ -1422,40 +1422,6 @@ where needed.
 - verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
 - verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
 
-### T-1317 — Document phase 2 persistence and generated validation in multi-crud
-
-> _2026-12-18 · docs · open · sha256:8c04da0399f4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Update `docs/blong/docs/patterns/multi-crud.md`: replace the phase-1 boundary/handoff wording with
-the phase-2 state — specialized athlete handlers persist main+related in one transaction (with the
-party call boundary), server owns FK/key generation and scoped edits/deletes, generated validation
-from resolved model + table schemas (add key omitted, edit/get key required, added/edited/deleted
-row rules, open aggregate result, legacy inline fallback), single-FK verification against
-`meta/type/schema.ts`, the shared declaration module, and what remains for phase 3 (generic knex
-stored procedure, JSON_TABLE, resultset pairs, error resultset). Keep the page in the pattern tier
-and retain its live links, including the athlete/participation example and test references.
-
-- verify:
-  `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md && cd docs/blong && npm run build`
-
-### T-1319 — Verify docs, links and memory references for phase 2
-
-> _2026-12-18 · docs · open · sha256:3bd73f8b997f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Build the docs site and run markdown lint on the changed page, then verify every reference resolves
-and no entry edited by this plan is cited without compliance; the multi-crud pattern describes only
-implemented phase-2 behavior and leaves phase 3 clearly marked.
-
-- verify:
-
-  ```text
-  blong-dev lint --files docs/blong/docs/patterns/multi-crud.md && cd docs/blong && npm run build && cd ../.. && blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply
-  ```
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -3573,6 +3539,44 @@ confirming the new page links resolve and no dangling reference was introduced.
   `blong-dev docs check` (or `cd docs/blong && npm run build`)
 
 Docs build, lint, memory refs dangling and memory check pass; no new dangling references.
+
+### T-1317 — Document phase 2 persistence and generated validation in multi-crud
+
+> _2026-12-18 · docs · done · sha256:1345f55c1c75_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Update `docs/blong/docs/patterns/multi-crud.md`: replace the phase-1 boundary/handoff wording with
+the phase-2 state — specialized athlete handlers persist main+related in one transaction (with the
+party call boundary), server owns FK/key generation and scoped edits/deletes, generated validation
+from resolved model + table schemas (add key omitted, edit/get key required, added/edited/deleted
+row rules, open aggregate result, legacy inline fallback), single-FK verification against
+`meta/type/schema.ts`, the shared declaration module, and what remains for phase 3 (generic knex
+stored procedure, JSON_TABLE, resultset pairs, error resultset). Keep the page in the pattern tier
+and retain its live links, including the athlete/participation example and test references.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md && cd docs/blong && npm run build`
+
+Updated multi-crud pattern doc for phase-2 persistence and generated validation.
+
+### T-1319 — Verify docs, links and memory references for phase 2
+
+> _2026-12-18 · docs · done · sha256:040307e9a55e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Build the docs site and run markdown lint on the changed page, then verify every reference resolves
+and no entry edited by this plan is cited without compliance; the multi-crud pattern describes only
+implemented phase-2 behavior and leaves phase 3 clearly marked.
+
+- verify:
+
+  ```text
+  blong-dev lint --files docs/blong/docs/patterns/multi-crud.md && cd docs/blong && npm run build && cd ../.. && blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply
+  ```
+
+Docs build, markdown lint, memory refs, check --refs and comply all pass.
 
 ## Retired
 

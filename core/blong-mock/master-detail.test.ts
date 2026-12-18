@@ -145,6 +145,7 @@ test('defaults related details: key, foreignKey, presentation and card placement
     });
     const details = model.details;
     assert.equal(details.length, 2);
+    assert.equal(details[0].modelReference, true);
     assert.equal(details[0].keyField, 'participationId');
     assert.equal(details[0].foreignKey, 'athleteId');
     assert.equal(details[0].presentation, 'page');
@@ -174,6 +175,7 @@ test('withDefaults keeps legacy sibling detail arrays and optional validation', 
         details: [{object: 'line'}],
     });
     assert.equal(model.details[0].presentation, 'page');
+    assert.equal(model.details[0].modelReference, false, 'legacy inline detail is not a model reference');
     const line = (model.schema.properties as Record<string, {type?: string}>).line;
     assert.equal(line.type, 'array');
 });

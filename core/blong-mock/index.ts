@@ -1,5 +1,4 @@
-import type {IAdapter, IHandlerProxy, IModelSpec, ValidationFn} from '@feasibleone/blong';
-import {Type} from 'typebox';
+import type {IAdapter, IHandlerProxy, IModelSpec} from '@feasibleone/blong';
 import {withDefaults} from './defaults.ts';
 // Registers the package's names with every port in this process (`@@D-918`).
 import './lukaot.ts';
@@ -270,76 +269,4 @@ export async function mock(
     return mocks;
 }
 
-export function validation(models: IModelSpec[]): Record<string, ValidationFn> {
-    const validations: Record<string, ValidationFn> = {};
-    for (const rawModel of models) {
-        const model = withDefaults(rawModel);
-        const {subject, object} = model;
-        // Master-detail: sibling detail arrays (IModelSpec.details) ride along
-        // in the `add`/`edit` params at the SAME level as the master object —
-        // e.g. `{invoice: {...}, line: [...], payment: [...]}`. Detail arrays
-        // are OPTIONAL (a master without details is valid); only the master
-        // object is required.
-        const crudParams = () =>
-            Type.Object({
-                [object]: model.schema?.properties?.[object] ?? Type.Unknown(),
-                ...Object.fromEntries(
-                    (model.details ?? []).map(detail => [
-                        detail.object,
-                        Type.Optional(model.schema?.properties?.[detail.object] ?? Type.Unknown()),
-                    ]),
-                ),
-            });
-        Object.assign(validations, {
-            [`${subject}.${object}.find`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Find ${object} with optional paging`,
-            }),
-            [`${subject}.${object}.get`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Get ${object} by key`,
-            }),
-            [`${subject}.${object}.report`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Get report data for ${object} with optional paging`,
-            }),
-            [`${subject}.${object}.edit`]: () => ({
-                params: crudParams(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Edit ${object} by key`,
-            }),
-            [`${subject}.${object}.add`]: () => ({
-                params: crudParams(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Add new ${object}`,
-            }),
-            [`${subject}.${object}.remove`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Remove ${object} by key`,
-            }),
-            /**
-             * The question a delete asks first: which records still refer to this
-             * one, counted per kind. It is a route of its own so the browse page can
-             * ask it without a realm handler, and it is authorized by the `remove`
-             * action — whoever may delete the record may learn what a delete would
-             * take with it, so no capability has to be seeded for it. `@@D-784`
-             */
-            [`${subject}.${object}.scan`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Count the records that refer to one ${object}`,
-                authorizeAs: `${subject}.${object}.remove`,
-            }),
-            [`${subject}.dropdown.list`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
-                description: `Get dropdown options for all objects in ${subject}`,
-            }),
-        });
-    }
-    return validations;
-}
+export {validation} from './validation.ts';

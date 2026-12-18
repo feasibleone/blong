@@ -58,6 +58,103 @@ async function captured(page: import('@playwright/test').Page): Promise<{
     });
 }
 
+
+/** One call to the server through the page's handler proxy. */
+async function api<T = unknown>(
+    page: import('@playwright/test').Page,
+    method: string,
+    params: Record<string, unknown> = {},
+): Promise<T> {
+    await page
+        .waitForFunction(
+            () => typeof (window as {__blongHandler?: unknown}).__blongHandler === 'object',
+            undefined,
+            {timeout: 15_000},
+        )
+        .catch(() => undefined);
+    return page.evaluate(
+        async ([name, args]) => {
+            const handler = (window as {__blongHandler?: Record<string, unknown>}).__blongHandler;
+            if (!handler) {
+                throw new Error(
+                    'the page exposed no `__blongHandler`: the integration intent (testHook) is off',
+                );
+            }
+            return (handler[name] as (p: unknown, m: object) => Promise<unknown>)(args, {});
+        },
+        [method, params] as [string, Record<string, unknown>],
+    ) as Promise<T>;
+}
+
+interface IStoredAggregate {
+    athlete: Record<string, unknown> & {athleteId: string};
+    participation: Array<Record<string, unknown>>;
+}
+
+/** Open an athlete's Results tab from the browse page. */
+async function openAthleteResults(
+    portal: import('@feasibleone/blong-browser/playwright').Portal,
+    search: string,
+): Promise<void> {
+    const {page} = portal;
+    await portal.menuClick('sport.athlete.browse');
+    await portal.waitForTableData();
+    await page.getByTestId('browse-search').fill(search);
+    await page.waitForTimeout(600);
+    await portal.waitForTableData();
+    const rows = page.locator('.p-datatable-tbody tr:not(.p-datatable-emptymessage)');
+    await rows.first().click();
+    await page.getByTestId('action-component-sport-athlete-open').first().click();
+    await portal.waitForFormLoad();
+    await portal.waitForFormData();
+    await page
+        .locator('.p-panelmenu-header-content:visible, .p-panelmenu-header:visible')
+        .filter({hasText: 'Results'})
+        .first()
+        .click();
+    await page.waitForTimeout(300);
+}
+
+/** Put the athlete's participation rows back to the two planned fixtures this spec starts from. */
+async function resetParticipationFixtures(page: import('@playwright/test').Page): Promise<void> {
+    const [athlete] = await api<Array<{athleteId: string}>>(page, 'sport.athlete.find', {
+        filterBy: {personName: athleteName},
+    });
+    if (!athlete) return;
+    const [edition] = await api<Array<{editionId: string}>>(page, 'sport.edition.find', {
+        filterBy: {editionName},
+    });
+    const [sport] = await api<Array<{sportId: string}>>(page, 'sport.sport.find', {
+        filterBy: {sportName: 'Athletics'},
+    });
+    const stored = await api<IStoredAggregate>(page, 'sport.athlete.get', {
+        athleteId: athlete.athleteId,
+    });
+    await api(page, 'sport.athlete.edit', {
+        athlete: stored.athlete,
+        participation: {
+            added: ['ENT-PLAY-MC one', 'ENT-PLAY-MC two'].map(teamName => ({
+                editionId: edition.editionId,
+                sportId: sport.sportId,
+                participationFormat: 'individual',
+                participationStatus: 'planned',
+                teamName,
+            })),
+            deleted: stored.participation.map(row => row.participationId),
+        },
+    });
+}
+
+/** Remove any athlete an earlier attempt created under the create test's name. */
+async function purgeCreatedAthletes(page: import('@playwright/test').Page): Promise<void> {
+    const rows = await api<Array<{athleteId: string}>>(page, 'sport.athlete.find', {
+        filterBy: {personName: 'ENT-PLAY-MC Created'},
+    });
+    for (const row of rows) {
+        await api(page, 'sport.athlete.remove', {athleteId: row.athleteId, cascade: true});
+    }
+}
+
 test.describe('Athlete multi-crud', () => {
     cleanupModel(test, expect, {
         ...quiet,
@@ -145,6 +242,7 @@ test.describe('Athlete multi-crud', () => {
 
     test('renders the related Results detail and sends added/edited/deleted', async ({portal}) => {
         const {page} = portal;
+        await resetParticipationFixtures(page);
         await captureActions(page);
         await portal.menuClick('sport.athlete.browse');
         await portal.waitForTableData();
@@ -218,11 +316,30 @@ test.describe('Athlete multi-crud', () => {
             true,
         );
 
+        const answer = editResult!.result as IStoredAggregate;
+        const athleteId = answer.athlete.athleteId;
+        expect(athleteId).toBeTruthy();
+        const fresh = await api<IStoredAggregate>(page, 'sport.athlete.get', {athleteId});
+        const addedRow = fresh.participation.find(row => row.teamName === 'ENT-PLAY-MC three');
+        expect(addedRow).toBeTruthy();
+        expect(addedRow!.participationId).toBeTruthy();
+        expect(addedRow!.athleteId).toBe(athleteId);
+        const editedKey = participation.edited?.[0]?.participationId;
+        expect(
+            fresh.participation.find(row => row.participationId === editedKey)?.participationStatus,
+        ).toBe('withdrawn');
+        const deletedKey = participation.deleted?.[0];
+        expect(
+            fresh.participation.some(row => row.participationId === deletedKey),
+        ).toBe(false);
+        expect(fresh.participation.length).toBe(2);
+
         await expect(page).toHaveScreenshot(snapshotName('sport-multi-crud-after-edit.png'));
     });
 
     test('create sends added rows and transitions to edit with server keys', async ({portal}) => {
         const {page} = portal;
+        await purgeCreatedAthletes(page);
         await captureActions(page);
         await portal.menuClick('sport.athlete.browse');
         await portal.waitForTableData();
@@ -270,6 +387,24 @@ test.describe('Athlete multi-crud', () => {
         expect(athlete.athleteId).toBeTruthy();
         expect(athlete.personName).toContain('ENT-PLAY-MC');
         expect(Array.isArray(answer.participation)).toBe(true);
+        const createdAthleteId = athlete.athleteId as string;
+        const createdRow = (answer.participation as Array<Record<string, unknown>>).find(
+            row => row.teamName === 'ENT-PLAY-MC created',
+        );
+        expect(createdRow).toBeTruthy();
+        expect(createdRow!.participationId).toBeTruthy();
+        expect(createdRow!.athleteId).toBe(createdAthleteId);
+        const fresh = await api<IStoredAggregate>(page, 'sport.athlete.get', {
+            athleteId: createdAthleteId,
+        });
+        expect(fresh.participation.some(row => row.teamName === 'ENT-PLAY-MC created')).toBe(
+            true,
+        );
+        expect(
+            fresh.participation.some(
+                row => row.participationId === createdRow!.participationId,
+            ),
+        ).toBe(true);
 
         // After create the editor is in edit mode; the server-returned key/name is shown.
         await page
@@ -279,5 +414,11 @@ test.describe('Athlete multi-crud', () => {
             .click();
         await page.waitForTimeout(300);
         await expect(page).toHaveScreenshot(snapshotName('sport-multi-crud-post-create.png'));
+
+        // A fresh page load of the saved athlete shows the persisted participation row.
+        await openAthleteResults(portal, 'ENT-PLAY-MC Created');
+        const persistedRows = page.locator('.p-datatable-tbody tr:visible');
+        await expect(persistedRows).toHaveCount(1);
+        await expect(persistedRows.first()).toContainText('ENT-PLAY-MC Edition');
     });
 });

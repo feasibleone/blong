@@ -22,6 +22,17 @@ test/portal.play.ts fails identically, so a red UI run here is not evidence abou
 test. Not chased yet: it needs a decision on whether the server should load a library realm
 meta/model or whether validation should skip a model the process cannot answer before calling it.
 
+### F-992 — structuredClone drops TypeBox's non-enumerable kind and Decode skips defaults
+
+> _2026-12-18 · core/blong-server · open · sha256:44c232cc5831_
+
+`structuredClone` keeps enumerable schema keys but drops TypeBox's non-enumerable `~kind` marker.
+The cloned object still passes `Value.Check`, but `Value.Decode` no longer applies JSON-Schema
+`default` values — so a nested `type.uuid()`/`type.ulid()` key stopped receiving its marker and
+inserts failed with `Field '<key>' doesn't have a default value`. A deep clone that copies every own
+property descriptor (including non-enumerable ones) preserves the marker; `Value.Clone` is the
+TypeBox-native alternative when the package depends on `typebox/value`.
+
 ## Resolved
 
 ### F-415 — A released db adapter imported nothing, so no schema existed

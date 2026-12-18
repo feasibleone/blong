@@ -1,6 +1,20 @@
 import {validation, type IModelSpec} from '@feasibleone/blong';
 import {subjectModelFind} from '../../subjectModels.ts';
 
+/** Deep-clone a schema while preserving TypeBox's non-enumerable `~kind` metadata. */
+function cloneSchema<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(cloneSchema) as T;
+    if (!value || typeof value !== 'object') return value;
+    const out: Record<PropertyKey, unknown> = {};
+    for (const key of Reflect.ownKeys(value)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (!descriptor) continue;
+        if ('value' in descriptor) descriptor.value = cloneSchema(descriptor.value);
+        Object.defineProperty(out, key, descriptor);
+    }
+    return out as T;
+}
+
 /**
  * `subject.validation` — generate the default gateway validations for the
  * standard CRUD operations (`find/get/add/edit/remove/report` + `dropdown.list`)
@@ -75,6 +89,7 @@ export default validation<{
         )
     ).filter((model): model is IModelSpec => model !== undefined);
     if (models.length === 0) return result;
+    // The collected table schemas are the validation input (`@@D-1336`).
     return {
         ...result,
         ...validation(
@@ -82,12 +97,16 @@ export default validation<{
                 mergeWithSymbols(
                     {
                         schema: type.Object({
-                            [model.object]: schema[model.subject][model.object],
+                            // Keep the collected table schema untouched: merging the model's UI
+                            // overlay into it would write UI-only keywords (`required: true`) onto
+                            // table columns, which the generated validation must not inherit.
+                            [model.object]: cloneSchema(schema[model.subject][model.object]),
                         }),
                     },
                     model,
                 ),
             ) as Parameters<typeof validation>[0],
+            schema,
         ),
     };
 });

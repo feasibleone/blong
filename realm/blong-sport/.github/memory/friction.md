@@ -204,6 +204,18 @@ leftovers then made every screenshot of the register differ. Both were found by 
 screenshot rather than the error text: the mismatch said "screenshot differs", and the picture
 showed two rows where the baseline had one.
 
+### F-993 — A shared declaration in meta/model logs a watch error
+
+> _2026-12-18 · realm/blong-sport · open · sha256:0e083e36f042_
+
+A named-export declaration module placed beside the model handlers in
+`realm/blong-sport/meta/model/` (`sportAthleteDetails.ts`) is ignored on initial load as a shared
+module, but the watch loader logs
+`error loading ... probably a generic source code was put in a handler group folder` because every
+file in a handler group is expected to default-export a framework primitive. The error is benign
+while the module stays a named import; moving shared declarations out of a scanned handler group
+folder would silence it.
+
 ## Resolved
 
 ### F-582 — sport: table order is dependency order

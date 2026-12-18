@@ -17,7 +17,7 @@ const details: IModelDetailResolved[] = [
         foreignKey: 'athleteId',
         presentation: 'page',
         modelFound: true,
-        related: true,
+        modelReference: true,
     },
 ];
 const model = {object: 'athlete', details};

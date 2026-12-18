@@ -1,4 +1,5 @@
 import {model} from '@feasibleone/blong';
+import {sportAthleteDetails} from './sportAthleteDetails.ts';
 
 /**
  * `sportAthleteModel` — the athlete page.
@@ -212,7 +213,7 @@ export default model(
                     },
                 },
 
-                details: [{object: 'participation', foreignKey: 'athleteId'}],
+                details: sportAthleteDetails,
 
                 cards: {
                     browse: {label: 'Athletes', widgets: ['athlete']},

@@ -200,174 +200,15 @@ in `sportView`, `sportMaintain` and `sportManage` in
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-sport`
 - verify: `cd realm/blong-sport && node --run ci-test`
 
-### T-1309 — Persist related change envelopes inside the profile transaction
+### T-1321 — Close the party and profile cross-realm transaction gap
 
-> _2026-12-18 · realm/blong-sport · open · sha256:10c331543ed0_
+> _2026-12-18 · realm/blong-sport · open · sha256:1df51aafc0e0_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Extend `realm/blong-sport/adapter/db/profile.ts` (or an injected library file beside it) so profile
-create/update apply each declared related table's change envelope in one knex transaction with the
-profile row write. Resolve each related detail (`subject`, `relatedObject`, `keyField`,
-`foreignKey`) against the injected `schema[subject][relatedObject]` and verify the table exists,
-`keyField` is a property, and `foreignKey` maps in `constraints.foreign` to
-`${host.subject}.${host.object}.${host.keyField}`. For `added` rows ignore client key/FK, generate
-keys from the column default marker (`ulid`/`uuid` via injected lib, encoded for `binary(16)`), set
-`foreignKey` to the host key, and filter columns to table schema properties; for `edited` rows
-require the key and update only rows matching key AND host FK (reject keys not owned by the host;
-never change the FK); for `deleted` keys delete only rows matching key AND host FK. Reuse the
-existing binary/date/wire conversions so returned rows match generic adapter encoding. `profileGet`
-reads declared related tables as sibling arrays; other profile objects keep current behavior unless
-they declare details.
-
-- verify: `cd realm/blong-sport && blong-dev lint --files adapter/db/profile.ts`
-
-### T-1310 — Wire athlete add, edit and get to related persistence
-
-> _2026-12-18 · realm/blong-sport · open · sha256:f4f029d07eb0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Pass the shared details and injected schema from `adapter/db/sportAthlete{Get,Add,Edit}.ts` into the
-profile helpers; make `sportAthleteGet` return `{athlete, participation}` from the table (keeping
-existing read-only `campaigns`, `conferrals` and `attachments` projections) and
-`sportAthleteAdd`/`sportAthleteEdit` return the full aggregate after commit, including generated
-keys and derived `personName`. Remove the phase-1 `if (object === 'athlete')` ignored-write branch
-and hardcoded participation helper; keep `testAthlete.ts` flat person/profile behavior working.
-Remove the manual athlete gateway overrides `gateway/sport/sportAthlete{Get,Add,Edit}.ts` so
-generated validation applies; keep `sportAthleteRemove.ts` and the other profile overrides.
-
-- verify: `cd realm/blong-sport && npm run typecheck`
-
-### T-1311 — Retire phase-1 manual athlete validation and memory test doubles
-
-> _2026-12-18 · realm/blong-sport · open · sha256:4cf5ceeefad2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Delete `realm/blong-sport/server/test/test/store.ts`, `testAthleteAdd.ts`, `testAthleteEdit.ts`,
-`testAthleteGet.ts` and `realm/blong-sport/gateway/test/testAthlete{Add,Edit,Get}.ts`; remove any
-imports or registrations that referenced them. Keep `test.multi.crud` wired in
-`realm/blong-sport/index.ts`, rewrite its handler to call the real `sport.athlete.*` methods, and
-update comments that describe phase-1 ignored writes or cite `@@D-1326` before the decision is
-superseded.
-
-- verify: `cd realm/blong-sport && npm run typecheck`
-
-### T-1312 — Prove real athlete persistence and generated validation in tap
-
-> _2026-12-18 · realm/blong-sport · open · sha256:21d13e257759_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Rewrite `realm/blong-sport/server/test/test/testMultiCrud.ts` to exercise real
-`sport.athlete.add/edit/get` handlers against the database and clean up created rows (build real
-sport/competition/edition fixtures because participation foreign keys are now enforced). Cover: add
-athlete with an added participation row returns generated `athleteId` and `participationId`, derived
-`personName`, and host `athleteId`; get returns the row; edit with added, edited and deleted rows
-returns and persists the aggregate; a malformed envelope (non-array `added`, unknown envelope key)
-and an added row missing a required column (e.g. `sportId`) are refused by generated validation; an
-edited or deleted key owned by another athlete is rejected or does not mutate that athlete's row; an
-added row with a forged `athleteId` receives the host athlete id. Keep the `test.multi.crud` group
-name and remove reliance on the deleted store.
-
-- verify: `cd realm/blong-sport && blong-dev test`
-
-### T-1313 — Verify athlete persistence round trip through server tap tests
-
-> _2026-12-18 · realm/blong-sport · open · sha256:0e2031c2491b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Run the sport server tap suite (`test.athlete`, `test.multi.crud`, `test.scope`) and package
-typecheck/lint. Fix generated-validation issues exposed by `test.athlete` (flat person fields,
-optional add key, edit key) in the generator rather than reintroducing a manual override.
-
-- verify: `cd realm/blong-sport && blong-dev test && npm run typecheck`
-
-### T-1314 — Assert persisted participation changes in the athlete Playwright spec
-
-> _2026-12-18 · realm/blong-sport · open · sha256:501d9b7cc76a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Extend `realm/blong-sport/test/multiCrud.play.ts` with an API helper (as `deletion.play.ts` uses) to
-verify after saving from the Results tab that a fresh `sport.athlete.get` returns the added row with
-a generated key and host `athleteId`, the edited row's new status, and no deleted key; after
-creating an athlete with a participation row, verify the server-returned keys are shown and a fresh
-get/reload shows the persisted row. Keep the existing envelope action capture assertions and update
-screenshots/baselines only after inspecting the rendered change.
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts`
-
-### T-1308 — Share the athlete participation declaration with its handler
-
-> _2026-12-18 · realm/blong-sport · open · sha256:e49a4baf1067_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Add `realm/blong-sport/meta/model/sportAthleteDetails.ts` exporting
-`sportAthleteDetails: IModelDetail[]` with
-`{object: 'participation', keyField: 'participationId', foreignKey: 'athleteId'}`; import it in
-`sportAthleteModel.ts` (`details: sportAthleteDetails`) and pass it from
-`realm/blong-sport/adapter/db/sportAthlete{Get,Add,Edit}.ts` into the profile helpers. Keep the
-table name and columns derived from the detail subject/object and injected `schema` context, with no
-second list of table names in `profile.ts` (`@@D-1321`).
-
-- verify:
-
-  ```text
-  cd realm/blong-sport && blong-dev lint --files meta/model/sportAthleteDetails.ts meta/model/sportAthleteModel.ts adapter/db/sportAthleteGet.ts adapter/db/sportAthleteAdd.ts adapter/db/sportAthleteEdit.ts
-  ```
-
-### T-1315 — Confirm unchanged athlete tabs and screenshots after persistence
-
-> _2026-12-18 · realm/blong-sport · open · sha256:06831312d015_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Run the multi-crud, athlete tabs, people and photo specs and inspect all baseline diffs. Expected
-screenshot changes are limited to the multi-crud captures where persisted rows now appear after save
-or post-create; update those with `--update-snapshots` using a single worker (the language baseline
-trap `@@F-692`) and confirm unrelated snapshots are unchanged. Verify the dedicated-card fixture and
-Results tab still render the related rows through the reused participation model.
-
-- verify:
-
-  ```text
-  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts
-  ```
-
-### T-1318 — Supersede the phase-1 manual validation decision and retarget citations
-
-> _2026-12-18 · realm/blong-sport · open · sha256:8759493f743c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-After phase 2 lands, close the phase-1 boundary decision (`@@D-1326`) with the new phase-2
-persistence decision created by this plan as its successor
-(`blong-dev memory close D-1326 --by <new-id> --note ...`). Retarget any remaining `@@D-1326`
-references in source, docs or knowledge files to the active decision, ensure new
-persistence/validation code cites the new decisions, and record any deferred party/profile
-transaction work as a todo rather than leaving it implicit.
-
-- verify: `blong-dev memory refs --dangling && blong-dev memory comply`
-
-### T-1316 — Verify the portal persists and reloads athlete participation changes
-
-> _2026-12-18 · realm/blong-sport · open · sha256:d51801f1f4b5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Run the Playwright coverage and package lint after the spec changes; prove a fresh page load after
-save shows added rows with server keys, edited statuses, and no deleted rows, while create-to-edit
-still shows returned keys and derived name and all unrelated screenshots remain stable.
-
-- verify:
-
-  ```text
-  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts && blong-dev lint
-  ```
+Phase 2 wraps the profile row write and all related changes in one knex transaction, but the party
+`person` add/edit calls remain the party realm's own handler-proxy transaction. A failure of the
+profile transaction after the party call succeeds can leave an orphan `party_person`/`core_resource`
+row. Close the gap when the party handlers accept the caller's transaction (or the profile helper
+compensates by removing the party row), and cite the decision that records the chosen boundary.
 
 ## Done
 
@@ -1212,3 +1053,192 @@ change envelopes are accepted and sent, and secondary participation changes are 
 
 Sport Playwright multi-crud, athleteTabs and people specs pass; deployed handler persists main
 record and ignores secondary participation writes.
+
+### T-1308 — Share the athlete participation declaration with its handler
+
+> _2026-12-18 · realm/blong-sport · done · sha256:898ad9f780d4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Add `realm/blong-sport/meta/model/sportAthleteDetails.ts` exporting
+`sportAthleteDetails: IModelDetail[]` with
+`{object: 'participation', keyField: 'participationId', foreignKey: 'athleteId'}`; import it in
+`sportAthleteModel.ts` (`details: sportAthleteDetails`) and pass it from
+`realm/blong-sport/adapter/db/sportAthlete{Get,Add,Edit}.ts` into the profile helpers. Keep the
+table name and columns derived from the detail subject/object and injected `schema` context, with no
+second list of table names in `profile.ts` (`@@D-1321`).
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev lint --files meta/model/sportAthleteDetails.ts meta/model/sportAthleteModel.ts adapter/db/sportAthleteGet.ts adapter/db/sportAthleteAdd.ts adapter/db/sportAthleteEdit.ts
+  ```
+
+Added shared sportAthleteDetails module and wired handlers.
+
+### T-1309 — Persist related change envelopes inside the profile transaction
+
+> _2026-12-18 · realm/blong-sport · done · sha256:912ad6d4ea07_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Extend `realm/blong-sport/adapter/db/profile.ts` (or an injected library file beside it) so profile
+create/update apply each declared related table's change envelope in one knex transaction with the
+profile row write. Resolve each related detail (`subject`, `relatedObject`, `keyField`,
+`foreignKey`) against the injected `schema[subject][relatedObject]` and verify the table exists,
+`keyField` is a property, and `foreignKey` maps in `constraints.foreign` to
+`${host.subject}.${host.object}.${host.keyField}`. For `added` rows ignore client key/FK, generate
+keys from the column default marker (`ulid`/`uuid` via injected lib, encoded for `binary(16)`), set
+`foreignKey` to the host key, and filter columns to table schema properties; for `edited` rows
+require the key and update only rows matching key AND host FK (reject keys not owned by the host;
+never change the FK); for `deleted` keys delete only rows matching key AND host FK. Reuse the
+existing binary/date/wire conversions so returned rows match generic adapter encoding. `profileGet`
+reads declared related tables as sibling arrays; other profile objects keep current behavior unless
+they declare details.
+
+- verify: `cd realm/blong-sport && blong-dev lint --files adapter/db/profile.ts`
+
+Implemented and verified in group 2.
+
+### T-1310 — Wire athlete add, edit and get to related persistence
+
+> _2026-12-18 · realm/blong-sport · done · sha256:947c08b246f7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Pass the shared details and injected schema from `adapter/db/sportAthlete{Get,Add,Edit}.ts` into the
+profile helpers; make `sportAthleteGet` return `{athlete, participation}` from the table (keeping
+existing read-only `campaigns`, `conferrals` and `attachments` projections) and
+`sportAthleteAdd`/`sportAthleteEdit` return the full aggregate after commit, including generated
+keys and derived `personName`. Remove the phase-1 `if (object === 'athlete')` ignored-write branch
+and hardcoded participation helper; keep `testAthlete.ts` flat person/profile behavior working.
+Remove the manual athlete gateway overrides `gateway/sport/sportAthlete{Get,Add,Edit}.ts` so
+generated validation applies; keep `sportAthleteRemove.ts` and the other profile overrides.
+
+- verify: `cd realm/blong-sport && npm run typecheck`
+
+Implemented and verified in group 2.
+
+### T-1311 — Retire phase-1 manual athlete validation and memory test doubles
+
+> _2026-12-18 · realm/blong-sport · done · sha256:74fa674d5f49_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Delete `realm/blong-sport/server/test/test/store.ts`, `testAthleteAdd.ts`, `testAthleteEdit.ts`,
+`testAthleteGet.ts` and `realm/blong-sport/gateway/test/testAthlete{Add,Edit,Get}.ts`; remove any
+imports or registrations that referenced them. Keep `test.multi.crud` wired in
+`realm/blong-sport/index.ts`, rewrite its handler to call the real `sport.athlete.*` methods, and
+update comments that describe phase-1 ignored writes or cite `@@D-1326` before the decision is
+superseded.
+
+- verify: `cd realm/blong-sport && npm run typecheck`
+
+Implemented and verified in group 2.
+
+### T-1312 — Prove real athlete persistence and generated validation in tap
+
+> _2026-12-18 · realm/blong-sport · done · sha256:3711744e95d0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Rewrite `realm/blong-sport/server/test/test/testMultiCrud.ts` to exercise real
+`sport.athlete.add/edit/get` handlers against the database and clean up created rows (build real
+sport/competition/edition fixtures because participation foreign keys are now enforced). Cover: add
+athlete with an added participation row returns generated `athleteId` and `participationId`, derived
+`personName`, and host `athleteId`; get returns the row; edit with added, edited and deleted rows
+returns and persists the aggregate; a malformed envelope (non-array `added`, unknown envelope key)
+and an added row missing a required column (e.g. `sportId`) are refused by generated validation; an
+edited or deleted key owned by another athlete is rejected or does not mutate that athlete's row; an
+added row with a forged `athleteId` receives the host athlete id. Keep the `test.multi.crud` group
+name and remove reliance on the deleted store.
+
+- verify: `cd realm/blong-sport && blong-dev test`
+
+Implemented and verified in group 2.
+
+### T-1313 — Verify athlete persistence round trip through server tap tests
+
+> _2026-12-18 · realm/blong-sport · done · sha256:53bb6503653e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the sport server tap suite (`test.athlete`, `test.multi.crud`, `test.scope`) and package
+typecheck/lint. Fix generated-validation issues exposed by `test.athlete` (flat person fields,
+optional add key, edit key) in the generator rather than reintroducing a manual override.
+
+- verify: `cd realm/blong-sport && blong-dev test && npm run typecheck`
+
+Implemented and verified in group 2.
+
+### T-1314 — Assert persisted participation changes in the athlete Playwright spec
+
+> _2026-12-18 · realm/blong-sport · done · sha256:cc4d200ea0e4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Extend `realm/blong-sport/test/multiCrud.play.ts` with an API helper (as `deletion.play.ts` uses) to
+verify after saving from the Results tab that a fresh `sport.athlete.get` returns the added row with
+a generated key and host `athleteId`, the edited row's new status, and no deleted key; after
+creating an athlete with a participation row, verify the server-returned keys are shown and a fresh
+get/reload shows the persisted row. Keep the existing envelope action capture assertions and update
+screenshots/baselines only after inspecting the rendered change.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts`
+
+Playwright persistence assertions, snapshots inspected, portal round trip verified.
+
+### T-1315 — Confirm unchanged athlete tabs and screenshots after persistence
+
+> _2026-12-18 · realm/blong-sport · done · sha256:b9e91253ee65_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the multi-crud, athlete tabs, people and photo specs and inspect all baseline diffs. Expected
+screenshot changes are limited to the multi-crud captures where persisted rows now appear after save
+or post-create; update those with `--update-snapshots` using a single worker (the language baseline
+trap `@@F-692`) and confirm unrelated snapshots are unchanged. Verify the dedicated-card fixture and
+Results tab still render the related rows through the reused participation model.
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts
+  ```
+
+Playwright persistence assertions, snapshots inspected, portal round trip verified.
+
+### T-1316 — Verify the portal persists and reloads athlete participation changes
+
+> _2026-12-18 · realm/blong-sport · done · sha256:fe30fb0f0de4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the Playwright coverage and package lint after the spec changes; prove a fresh page load after
+save shows added rows with server keys, edited statuses, and no deleted rows, while create-to-edit
+still shows returned keys and derived name and all unrelated screenshots remain stable.
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts && blong-dev lint
+  ```
+
+Playwright persistence assertions, snapshots inspected, portal round trip verified.
+
+### T-1318 — Supersede the phase-1 manual validation decision and retarget citations
+
+> _2026-12-18 · realm/blong-sport · done · sha256:d333ef30b8ac_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+After phase 2 lands, close the phase-1 boundary decision (`@@D-1326`) with the new phase-2
+persistence decision created by this plan as its successor
+(`blong-dev memory close D-1326 --by <new-id> --note ...`). Retarget any remaining `@@D-1326`
+references in source, docs or knowledge files to the active decision, ensure new
+persistence/validation code cites the new decisions, and record any deferred party/profile
+transaction work as a todo rather than leaving it implicit.
+
+- verify: `blong-dev memory refs --dangling && blong-dev memory comply`
+
+Superseded D-1326 with D-1338, retargeted docs, added deferred transaction todo.

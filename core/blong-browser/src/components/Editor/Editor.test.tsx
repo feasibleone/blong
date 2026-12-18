@@ -1361,7 +1361,7 @@ describe('legacy inline detail requests', () => {
                         foreignKey: 'widgetId',
                         presentation: 'page',
                         modelFound: false,
-                        related: false,
+                        modelReference: false,
                     },
                 ]}
                 createAction="e2e.widget.add"

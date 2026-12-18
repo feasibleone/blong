@@ -452,19 +452,6 @@ specializes the handlers behind those names and generates their validation from 
 3 backs them with the generated procedure. The model declaration is the single list of tables
 involved.
 
-### D-1326 — Phase 1 uses test handlers and manual gateway validation; sport ignores secondary writes
-
-> _2026-12-18 · realm/blong-sport · active · sha256:3589d016c0d0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-The deployed `sport.athlete.add/edit` handlers accept the aggregate envelope and continue to persist
-only the athlete/person; `sport.athlete.get` returns current participation rows under
-`participation` so the page loads them. Test-only handlers under `realm/blong-sport/server/test/`
-implement the full contract in memory, including generated keys and derived values, for tap
-coverage. The athlete gateway validations are manual in phase 1 and are replaced by model-generated
-validation in phase 2.
-
 ### D-1337 — The model's detail declaration is shared with the athlete handler
 
 > _2026-12-18 · realm/blong-sport · active · sha256:589a0e0cc5b2_
@@ -506,19 +493,6 @@ host and never moving the FK; `deleted` keys delete only rows matching key AND h
 the hidden FK server-owned and prevents one host's save from mutating another host's child rows; a
 client cannot forge ownership or cross-host deletes.
 
-### D-1340 — Phase 2 stays specialized to the athlete profile; generic stored-procedure multi-crud is phase 3
-
-> _2026-12-18 · realm/blong-sport · active · sha256:bfddd489f49c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-The persistence work lives in the sport profile handler and is proven with
-`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
-or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
-`specialist`, `club`, `federation`) stay as they are because those models declare no related
-details; the generated validation capability is general, the persistence specialization is the
-phase-2 scope. `@@D-1327` remains the phase-3 handoff.
-
 ### D-1341 — Real integration tests replace the in-memory multi-crud contract double
 
 > _2026-12-18 · realm/blong-sport · active · sha256:53c5f490113b_
@@ -530,6 +504,30 @@ validations, and rewrite `test.multi.crud` against the real `sport.athlete.*` ha
 Keeping a parallel in-memory implementation would let the real handlers drift while the tap test
 still passes; the real tap and Playwright coverage replaces it with the same assertions plus
 scoping, transaction and cleanup checks.
+
+### D-1342 — Profile add/edit keep the flat main response shape while related arrays come from the database
+
+> _2026-12-18 · realm/blong-sport · active · sha256:734a71de207c_
+
+`profileCreate`/`profileUpdate` keep returning the phase-1 flat
+`{[object]: {...party, ...own, [key]: id}}` main shape, with the declared related arrays read from
+the database after commit. Returning the full `profileQuery` row instead changed the People
+create/edit saved screenshots because the extra nullable columns altered the form's dirty state,
+while the aggregate contract only needs generated keys, derived `personName` and the related rows.
+The response stays in step with the fresh `get` for related rows and generated identities.
+
+### D-1340 — Phase 2 stays specialized to the athlete profile
+
+> _2026-12-18 · realm/blong-sport · active · sha256:5dcff0c4e780_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+The persistence work lives in the sport profile handler and is proven with
+`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
+or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
+`specialist`, `club`, `federation`) stay as they are because those models declare no related
+details; the generated validation capability is general, the persistence specialization is the
+phase-2 scope. `@@D-1327` remains the phase-3 handoff.
 
 ## Superseded
 
@@ -547,3 +545,21 @@ so the suite still reads as sport. Swap the file, and nothing else, when an appr
 Superseded by `D-792`.
 
 The committee's own artwork is now the source, and the mark is a separate file.
+
+### D-1326 — Phase 1 uses test handlers and manual gateway validation; sport ignores secondary writes
+
+> _2026-12-18 · realm/blong-sport · superseded · sha256:88a36ca0d151_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+The deployed `sport.athlete.add/edit` handlers accept the aggregate envelope and continue to persist
+only the athlete/person; `sport.athlete.get` returns current participation rows under
+`participation` so the page loads them. Test-only handlers under `realm/blong-sport/server/test/`
+implement the full contract in memory, including generated keys and derived values, for tap
+coverage. The athlete gateway validations are manual in phase 1 and are replaced by model-generated
+validation in phase 2.
+
+Superseded by `D-1338`.
+
+Phase 2 persists related rows and generates validation from the model declaration and table schemas;
+D-1338 is the phase-2 persistence decision.

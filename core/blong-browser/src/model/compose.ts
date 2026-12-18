@@ -2,7 +2,6 @@ import type {
     FlatLayoutConfig,
     ICardConfig,
     ILayoutTabItem,
-    IModelDetail,
     IModelDetailResolved,
     IModelSpec,
     IPropertyOverride,
@@ -196,20 +195,6 @@ function tabWidgetNames(item: ILayoutTabItem): string[] {
     return item.widgets.flatMap(entry => (Array.isArray(entry) ? entry : [entry]));
 }
 
-/** Whether a detail already declares a related-model reference rather than legacy inline fields. */
-function hasRelatedHints(detail: IModelDetail): boolean {
-    return Boolean(
-        detail.foreignKey ||
-            detail.keyField ||
-            detail.presentation ||
-            detail.tab ||
-            detail.schema ||
-            detail.cards ||
-            detail.layouts ||
-            detail.object.includes('.'),
-    );
-}
-
 /** Clone a value deeply enough that resolving one host cannot mutate the loaded model. */
 function cloneValue<T>(value: T): T {
     return structuredClone(value);
@@ -280,16 +265,7 @@ function resolveDetail(state: IDetailResolutionState, detail: IModelDetailResolv
     const detailKey = detail.relatedObject;
     const hostKey = `${state.raw.subject}.${state.raw.object}`;
     const hostProperty = state.properties[detailKey];
-    const hostInlineFields = Boolean(
-        hostProperty?.items?.properties && Object.keys(hostProperty.items.properties).length > 0,
-    );
-    const rawDetail = (state.raw.details ?? []).find(entry => entry.object === detail.object);
-    const legacyInline = hostInlineFields && !(rawDetail && hasRelatedHints(rawDetail));
-    if (legacyInline) {
-        detail.related = false;
-        return;
-    }
-    detail.related = true;
+    if (detail.modelReference === false) return;
 
     if (detail.modelKey === hostKey) {
         const warning = `[${hostKey}] detail ${detail.object} references its own model — ignored`;

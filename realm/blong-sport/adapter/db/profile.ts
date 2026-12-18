@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the knex builder and the
    flat profile payload are intentionally untyped here, as in the other realms'
    db handlers; the spec map above is what gives the columns their names. */
-import {library} from '@feasibleone/blong';
+import {
+    library,
+    type IModelDetail,
+    type IObjectSchema,
+} from '@feasibleone/blong';
 
 /**
  * adapter/db/profile.ts — the read/write half of a shared-PK profile table.
@@ -16,10 +20,43 @@ import {library} from '@feasibleone/blong';
  *
  * Ids travel as base64 (`binary(16)` on the wire, 24 characters), so every value
  * that reaches a binary column goes through `asBinary`.
+ *
+ * Related details are applied in the profile transaction (`@@D-1338`) and the server owns
+ * keys, the foreign key and row scope (`@@D-1339`).
  */
 
 type KnexQb = any;
 type Meta = Record<string, unknown>;
+
+export interface IProfileRelated {
+    /** The host subject the profile belongs to, e.g. `sport`. */
+    subject: string;
+    /** Collected `meta/type/schema.ts` table definitions. */
+    schema?: IObjectSchema;
+    /** Declared related details whose rows ride with this profile. */
+    details?: readonly IModelDetail[];
+}
+
+interface IColumnSchema {
+    type?: string;
+    format?: string;
+    default?: unknown;
+    anyOf?: IColumnSchema[];
+}
+
+interface IRelatedTable {
+    object: string;
+    table: string;
+    keyField: string;
+    foreignKey: string;
+    properties: Record<string, IColumnSchema>;
+}
+
+interface IKeyLib {
+    ulid: () => string;
+    uuid4: () => string;
+    crockfordDecode: (data: string) => Uint8Array;
+}
 
 /** What makes one profile object from the party half plus its own row. */
 export interface IProfileSpec {
@@ -177,6 +214,220 @@ function asDateLiteral(value: unknown): unknown {
     return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString().slice(0, 10);
 }
 
+function schemaBranch(prop: IColumnSchema | undefined): IColumnSchema | undefined {
+    if (!prop || typeof prop !== 'object') return undefined;
+    if (prop.format || prop.default || prop.type) return prop;
+    if (Array.isArray(prop.anyOf)) {
+        return prop.anyOf.find(branch => branch && branch.type !== 'null');
+    }
+    return prop;
+}
+
+function isBinaryProp(prop: IColumnSchema | undefined): boolean {
+    const branch = schemaBranch(prop);
+    if (!branch) return false;
+    if (branch.format === 'uid' || branch.format === 'uuid') return true;
+    return branch.default === 'ulid' || branch.default === 'uuid';
+}
+
+function isDateProp(prop: IColumnSchema | undefined): boolean {
+    const branch = schemaBranch(prop);
+    return branch?.format === 'date-time' || branch?.format === 'date';
+}
+
+function keyMarker(prop: IColumnSchema | undefined): string | undefined {
+    const branch = schemaBranch(prop);
+    return typeof branch?.default === 'string' ? branch.default : undefined;
+}
+
+function generateKey(
+    properties: Record<string, IColumnSchema>,
+    keyField: string,
+    keys: IKeyLib,
+): Buffer {
+    const marker = keyMarker(properties[keyField]);
+    if (marker === 'ulid') return Buffer.from(keys.crockfordDecode(keys.ulid()));
+    if (marker === 'uuid') return Buffer.from(keys.uuid4().replace(/-/g, ''), 'hex');
+    throw new Error(`cannot generate ${keyField}: column has no ulid or uuid marker`);
+}
+
+function toDbRow(
+    properties: Record<string, IColumnSchema>,
+    row: Record<string, unknown>,
+): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [column, value] of Object.entries(row)) {
+        const prop = properties[column];
+        if (!prop || value === undefined) continue;
+        if (isDateProp(prop)) out[column] = asDateLiteral(value);
+        else if (isBinaryProp(prop)) out[column] = asBinary(value);
+        else out[column] = value;
+    }
+    return out;
+}
+
+/**
+ * Resolve declared related details against the injected table schemas.
+ *
+ * The declaration (`meta/model/sportAthleteDetails.ts`) is the single list of
+ * related tables; this only derives each table name and verifies the single-FK
+ * relation (`@@D-1337`, `@@D-1339`).
+ */
+function relatedTables(spec: IProfileSpec, related?: IProfileRelated): IRelatedTable[] {
+    if (!related?.details?.length) return [];
+    const tables: IRelatedTable[] = [];
+    for (const detail of related.details) {
+        const parts = detail.object.split('.');
+        const relatedObject = parts[parts.length - 1]!;
+        const subject = parts.length === 2 ? parts[0]! : related.subject;
+        const keyField = detail.keyField ?? `${relatedObject}Id`;
+        const foreignKey = detail.foreignKey ?? `${spec.object}Id`;
+        const tableSchema = related.schema?.[subject]?.[relatedObject] as unknown as
+            | {
+                  properties?: Record<string, IColumnSchema>;
+                  constraints?: {foreign?: Record<string, string | {references?: string}>};
+              }
+            | undefined;
+        const properties = tableSchema?.properties;
+        if (!tableSchema || !properties) {
+            throw new Error(`related table schema not found: ${subject}.${relatedObject}`);
+        }
+        if (!(keyField in properties)) {
+            throw new Error(
+                `related table ${subject}.${relatedObject} has no key property ${keyField}`,
+            );
+        }
+        const foreign = tableSchema.constraints?.foreign?.[foreignKey];
+        const target =
+            typeof foreign === 'string'
+                ? foreign
+                : foreign && typeof foreign === 'object'
+                  ? foreign.references
+                  : undefined;
+        const expected = `${related.subject}.${spec.object}.${spec.key}`;
+        if (target !== expected) {
+            throw new Error(
+                `related table ${subject}.${relatedObject} ${foreignKey} references ${target ?? 'nothing'}, expected ${expected}`,
+            );
+        }
+        tables.push({
+            object: relatedObject,
+            table: `${subject}_${relatedObject}`,
+            keyField,
+            foreignKey,
+            properties,
+        });
+    }
+    return tables;
+}
+
+async function readRelated(
+    qb: KnexQb,
+    tables: IRelatedTable[],
+    hostId: unknown,
+): Promise<Record<string, Record<string, unknown>[]>> {
+    const hostKey = asBinary(hostId);
+    const result: Record<string, Record<string, unknown>[]> = {};
+    for (const table of tables) {
+        const rows = (await qb(table.table)
+            .where(table.foreignKey, hostKey)
+            .limit(50)) as Array<Record<string, unknown>>;
+        result[table.object] = rows.map(wireRow);
+    }
+    return result;
+}
+
+function requireArray(value: unknown, label: string): unknown[] {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+    return value;
+}
+
+/**
+ * Apply a related table's change envelope inside the profile transaction.
+ *
+ * Added rows ignore client key/FK, get a server-generated key and the host FK;
+ * edited rows must carry their key and match both key and host FK; deleted keys
+ * match both key and host FK (`@@D-1339`).
+ */
+async function applyRelated(
+    trx: KnexQb,
+    spec: IProfileSpec,
+    hostId: unknown,
+    tables: IRelatedTable[],
+    params: Record<string, unknown>,
+    keys: IKeyLib,
+): Promise<void> {
+    if (!tables.length) return;
+    const hostKey = asBinary(hostId);
+    for (const table of tables) {
+        const raw = params[table.object];
+        if (raw === undefined) continue;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error(`${table.object} change envelope must be an object`);
+        }
+        const envelope = raw as Record<string, unknown>;
+        for (const key of Object.keys(envelope)) {
+            if (!['added', 'edited', 'deleted'].includes(key)) {
+                throw new Error(`unknown change envelope key: ${key}`);
+            }
+        }
+        const added = requireArray(envelope.added, `${table.object}.added`) as Array<
+            Record<string, unknown>
+        >;
+        const edited = requireArray(envelope.edited, `${table.object}.edited`) as Array<
+            Record<string, unknown>
+        >;
+        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`);
+
+        for (const item of added) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                throw new Error(`an added ${table.object} row must be an object`);
+            }
+            const row = toDbRow(table.properties, item);
+            delete row[table.keyField];
+            delete row[table.foreignKey];
+            row[table.keyField] = generateKey(table.properties, table.keyField, keys);
+            row[table.foreignKey] = hostKey;
+            await trx(table.table).insert(row);
+        }
+
+        for (const item of edited) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                throw new Error(`an edited ${table.object} row must be an object`);
+            }
+            const keyValue = item[table.keyField];
+            if (keyValue === undefined || keyValue === null || keyValue === '') {
+                throw new Error(`an edited ${table.object} row needs ${table.keyField}`);
+            }
+            const keyBuffer = asBinary(keyValue);
+            const row = toDbRow(table.properties, item);
+            delete row[table.keyField];
+            delete row[table.foreignKey];
+            const owned = await trx(table.table)
+                .where({[table.keyField]: keyBuffer, [table.foreignKey]: hostKey})
+                .first(table.keyField);
+            if (!owned) {
+                throw new Error(
+                    `${table.object} ${String(keyValue)} does not belong to this ${spec.object}`,
+                );
+            }
+            if (Object.keys(row).length) {
+                await trx(table.table)
+                    .where({[table.keyField]: keyBuffer, [table.foreignKey]: hostKey})
+                    .update(row);
+            }
+        }
+
+        for (const keyValue of deleted) {
+            if (keyValue === undefined || keyValue === null || keyValue === '') continue;
+            await trx(table.table)
+                .where({[table.keyField]: asBinary(keyValue), [table.foreignKey]: hostKey})
+                .delete();
+        }
+    }
+}
+
 /** The spec for a profile object; throws when the object is not a profile. */
 function profileSpec(object: string): IProfileSpec {
     const spec = SPECS[object];
@@ -313,6 +564,7 @@ async function profileGet(
     qb: KnexQb,
     object: string,
     params: Record<string, unknown> = {},
+    related?: IProfileRelated,
 ): Promise<Record<string, unknown> | undefined> {
     const spec = profileSpec(object);
     const id = params[spec.key];
@@ -321,31 +573,21 @@ async function profileGet(
         .first();
     if (!row) return undefined;
     const result: Record<string, unknown> = {[spec.object]: wireRow(row)};
+    Object.assign(result, await readRelated(qb, relatedTables(spec, related), id));
 
-    // Participation is the phase-1 related aggregate key; the remaining read-only
-    // projections stay until their own related-model declarations land.
+    // Read-only projections that stay until their own related-model declarations land.
     if (object === 'athlete') {
         const key = asBinary(id);
-        const related = async (table: string, column: string) =>
+        const projection = async (table: string, column: string) =>
             ((await qb(table).where(column, key).limit(50)) as Array<Record<string, unknown>>).map(
                 wireRow,
             );
-        result.participation = await related('sport_participation', 'athleteId');
-        result.campaigns = await related('sport_campaign', 'athleteId');
-        result.conferrals = await related('sport_conferral', 'recipientResourceId');
-        result.attachments = await related('sport_attachment', 'targetResourceId');
+        result.campaigns = await projection('sport_campaign', 'athleteId');
+        result.conferrals = await projection('sport_conferral', 'recipientResourceId');
+        result.attachments = await projection('sport_attachment', 'targetResourceId');
     }
 
     return result;
-}
-
-/** Current participation rows for an athlete — the aggregate's related array. */
-async function participationRows(qb: KnexQb, id: unknown): Promise<Record<string, unknown>[]> {
-    return (
-        (await qb('sport_participation')
-            .where('athleteId', asBinary(id))
-            .limit(50)) as Array<Record<string, unknown>>
-    ).map(wireRow);
 }
 
 /** Split a flat payload into the party half and the profile half. */
@@ -403,8 +645,11 @@ async function profileCreate(
     params: Record<string, unknown>,
     partyAdd: (params: unknown, meta: Meta) => Promise<unknown>,
     $meta: Meta,
+    related?: IProfileRelated,
+    keys?: IKeyLib,
 ): Promise<unknown> {
     const spec = profileSpec(object);
+    const tables = relatedTables(spec, related);
     const {party, own} = splitPayload(spec, (params[spec.object] ?? {}) as Record<string, unknown>);
 
     if (spec.partyObject === 'person') {
@@ -426,14 +671,15 @@ async function profileCreate(
     if (!id) throw new Error(`party create returned no ${spec.partyKey}`);
 
     const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
-    await qb(spec.table).insert(record);
+    await qb.transaction(async (trx: KnexQb) => {
+        await trx(spec.table).insert(record);
+        await applyRelated(trx, spec, id, tables, params, keys!);
+    });
+
     const main = {...party, ...own, [spec.key]: id};
-    // Phase 1 accepts the related change envelope but persists only the main
-    // profile; the response still has the aggregate shape the page expects.
-    if (spec.object === 'athlete') {
-        return {[spec.object]: main, participation: await participationRows(qb, id)};
-    }
-    return {[spec.object]: main};
+    const result: Record<string, unknown> = {[spec.object]: main};
+    Object.assign(result, await readRelated(qb, tables, id));
+    return result;
 }
 
 /**
@@ -448,8 +694,11 @@ async function profileUpdate(
     params: Record<string, unknown>,
     partyEdit: (params: unknown, meta: Meta) => Promise<unknown>,
     $meta: Meta,
+    related?: IProfileRelated,
+    keys?: IKeyLib,
 ): Promise<unknown> {
     const spec = profileSpec(object);
+    const tables = relatedTables(spec, related);
     const payload = (params[spec.object] ?? {}) as Record<string, unknown>;
     const id = payload[spec.key];
     if (!id) throw new Error(`${spec.key} is required`);
@@ -468,16 +717,19 @@ async function profileUpdate(
         await partyEdit({[spec.partyObject]: {...party, [spec.partyKey]: id}}, $meta);
     }
 
-    if (Object.keys(own).length) {
-        await qb(spec.table).where(spec.key, asBinary(id)).update(toBinaryRecord(own));
-    }
+    await qb.transaction(async (trx: KnexQb) => {
+        if (Object.keys(own).length) {
+            await trx(spec.table)
+                .where(spec.key, asBinary(id))
+                .update(toBinaryRecord(own));
+        }
+        await applyRelated(trx, spec, id, tables, params, keys!);
+    });
 
     const main = {...party, ...own, [spec.key]: id};
-    if (spec.object === 'athlete') {
-        // Secondary participation writes are accepted and ignored until phase 2.
-        return {[spec.object]: main, participation: await participationRows(qb, id)};
-    }
-    return {[spec.object]: main};
+    const result: Record<string, unknown> = {[spec.object]: main};
+    Object.assign(result, await readRelated(qb, tables, id));
+    return result;
 }
 
 /**
@@ -530,11 +782,28 @@ async function profileRemove(
     return {[spec.object]: {...payload, [spec.key]: id}};
 }
 
-export default library(() => ({
-    profileSpec,
-    profileFind,
-    profileGet,
-    profileCreate,
-    profileUpdate,
-    profileRemove,
-}));
+export default library(({lib}) => {
+    const keys = lib as unknown as IKeyLib;
+    return {
+        profileSpec,
+        profileFind,
+        profileGet,
+        profileCreate: (
+            qb: KnexQb,
+            object: string,
+            params: Record<string, unknown>,
+            partyAdd: (params: unknown, meta: Meta) => Promise<unknown>,
+            $meta: Meta,
+            related?: IProfileRelated,
+        ) => profileCreate(qb, object, params, partyAdd, $meta, related, keys),
+        profileUpdate: (
+            qb: KnexQb,
+            object: string,
+            params: Record<string, unknown>,
+            partyEdit: (params: unknown, meta: Meta) => Promise<unknown>,
+            $meta: Meta,
+            related?: IProfileRelated,
+        ) => profileUpdate(qb, object, params, partyEdit, $meta, related, keys),
+        profileRemove,
+    };
+});

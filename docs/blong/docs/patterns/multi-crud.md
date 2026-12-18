@@ -2,11 +2,14 @@
 
 Edit one main record together with rows of related tables through the model pages. The model
 declares the related tables through `details`, the aggregate response carries them as sibling keys,
-and writes send a per-table `{added, edited, deleted}` envelope. Phase 1 defines and tests the
-contract; phases 2 and 3 implement persistence and generated validation.
+and writes send a per-table `{added, edited, deleted}` envelope. Phase 2 persists the related
+envelopes for the athlete profile and generates gateway validation from the model declaration and
+the table schemas; phase 3 generalises the persistence into a generated MySQL stored procedure.
 
 The worked example is `sport.athlete` with `sport.participation` rows in
-`realm/blong-sport/meta/model/sportAthleteModel.ts`.
+`realm/blong-sport/meta/model/sportAthleteModel.ts`; the declaration lives in
+`realm/blong-sport/meta/model/sportAthleteDetails.ts` and is shared by the model and the db
+handlers.
 
 ---
 
@@ -125,35 +128,86 @@ multi-crud action names are introduced.
 
 ---
 
-## Phase 1 boundary
+## Phase 2: persistence and generated validation
 
-Phase 1 keeps persistence unchanged:
+Phase 2 specializes the athlete profile and builds gateway validation from the model's `details`
+declaration and the table schemas in `meta/type/schema.ts`.
 
-- `sport.athlete.get` returns current participation rows under `participation`.
-- `sport.athlete.add`/`edit` accept the related change envelope but persist only the athlete/person
-  record and ignore secondary writes; they return the aggregate shape so the page loads and saves
-  honest server state.
-- Gateway validation for the athlete methods is manual in
-  `realm/blong-sport/gateway/sport/sportAthleteGet.ts`, `sportAthleteAdd.ts` and
-  `sportAthleteEdit.ts`, and rejects malformed envelopes.
-- Integration-only handlers under `realm/blong-sport/server/test/test/` implement the full
-  in-memory contract (generated keys, derived values, `added`/`edited`/`deleted`) for tap coverage
-  of the `test.multi.crud` group.
+### Specialized athlete persistence
 
-The Playwright spec `realm/blong-sport/test/multiCrud.play.ts` and the athlete tab captures confirm
-the detail page rendering, the related row editor, the card-placement override and the post-create
-edit state.
+`sport.athlete.add`, `sport.athlete.edit` and `sport.athlete.get` pass the shared
+`sportAthleteDetails` declaration and the injected `schema` map into
+`realm/blong-sport/adapter/db/profile.ts`. Each declared detail is resolved to its table
+(`${detail.subject}_${detail.relatedObject}`, for example `sport_participation`) and verified
+against the table schema: the table exists, `keyField` is a column, and
+`constraints.foreign[foreignKey]` maps to `${host.subject}.${host.object}.${host.keyField}`
+(`sport.athlete.athleteId` for participation).
 
-## Handoff to phases 2 and 3
+The profile row write and all related writes run in **one knex transaction**, so a failed related
+write cannot leave the profile half-applied. The party `person` add/edit calls stay the party
+realm's own handler-proxy transaction; an orphan party row when the profile transaction then fails
+is an accepted phase-2 boundary.
 
-Phase 2 replaces the manual gateway validation with validation generated from the resolved model and
-table schemas, and specializes the handlers behind the same `get`/`add`/`edit` names to persist the
-main table and each related table from the envelope. Phase 2 verifies the single-FK relation against
-the table schema constraints (`meta/type/schema.ts`); the declaration's `keyField` and `foreignKey`
-names remain its single declaration.
+The server owns keys, the foreign key and row scope:
 
-Phase 3 maps the change envelope directly to an operation sequence in a generated MySQL stored
-procedure:
+- An `added` row ignores any client-supplied key or foreign key, filters columns to the table
+  schema, generates the key from the column's `ulid`/`uuid` default marker (encoded for
+  `binary(16)`), and sets the foreign key to the host key.
+- An `edited` row requires its key, updates only the matching row whose foreign key is the host,
+  rejects a key not owned by the host, and never moves the foreign key.
+- A `deleted` key removes only the matching row whose foreign key is the host; a key owned by
+  another host leaves its row untouched.
+
+`sport.athlete.get` returns `{athlete, participation}` from the real tables while keeping the
+existing read-only `campaigns`, `conferrals` and `attachments` projections.
+`sport.athlete.add`/`edit` persist the aggregate and return the full `{athlete, participation}`
+aggregate after commit, including generated keys and the derived `personName`.
+
+### Generated gateway validation
+
+`core/blong-mock/validation.ts` builds multi-crud validation for every model whose related detail
+verifies against the table schemas; `core/blong-server/orchestrator/subject/validation.ts` passes
+the collected table-schema map to it. Verification checks that the related table schema exists,
+`keyField` is a property, and `foreignKey` appears in `constraints.foreign` pointing at
+`${host.subject}.${host.object}.${host.keyField}`.
+
+For a verified related detail:
+
+- `add` params carry the main table object without the main key (the server or party generates it);
+  `edit` params keep the main key required; `get` params require the main key.
+- Each related table is an optional `{added, edited, deleted}` envelope with
+  `additionalProperties: false`. Added rows omit key/foreign-key requirements, edited rows require
+  their key and omit the foreign-key requirement, and `deleted` is an array of key values.
+- `get`/`add`/`edit` result schemas describe the main object and related arrays with the table
+  schema's row types, while keeping `additionalProperties: true` so derived values (`personName`),
+  labels and read-only projections survive gateway serialization.
+
+A detail whose table schema or foreign-key constraint does not match the declaration falls back to
+the existing detail validation. Legacy inline details (`accessUser.credential`,
+`accessRole.capability`, `ticketTicket.assignee`) keep their optional sibling arrays unchanged, and
+`find`/`report`/`remove`/`scan`/`dropdown.list` are unchanged.
+
+One classification marks a related detail once: `withDefaults` records `modelReference` for the
+browser model resolution and the server validation generator, so both agree on which details carry
+the change envelope.
+
+### Retired phase-1 pieces
+
+- The manual athlete gateway overrides
+  `realm/blong-sport/gateway/sport/sportAthlete{Get,Add,Edit}.ts` are gone; generated validation
+  refuses malformed envelopes and invalid rows.
+- The in-memory contract double `realm/blong-sport/server/test/test/store.ts`,
+  `testAthlete{Add,Edit,Get}.ts` and the manual gateway test validations
+  `realm/blong-sport/gateway/test/testAthlete*.ts` are gone. `test.multi.crud` runs against the
+  real `sport.athlete.*` handlers and the real database with its own fixtures and cleanup.
+- `realm/blong-sport/test/multiCrud.play.ts` proves the round trip through the portal: saved
+  participation changes survive a fresh `sport.athlete.get`/reload, and create-to-edit uses the
+  server-returned keys.
+
+## Remaining for phase 3
+
+Phase 3 generalises this specialized persistence into the generic knex multi-crud path and a
+generated MySQL stored procedure:
 
 - chained knex operations wrapped in one stored procedure;
 - `JSON_TABLE` parameter processing for added rows, edited rows and deleted keys;
@@ -162,6 +216,11 @@ procedure:
   above;
 - a predefined error resultset name for validation/persistence failures.
 
-The aggregate key names, row identity rules and envelope semantics above are the contract those
+Other shared-PK profile models (`coach`, `specialist`, `club`, `federation`) declare no related
+details and keep their existing manual gateway overrides. The deferred party/profile cross-realm
+transaction gap is recorded as a todo rather than left implicit.
+
+The aggregate key names, row identity rules and envelope semantics above are the contract both
 phases consume rather than re-derive. See `@@D-1318`, `@@D-1319`, `@@D-1320`, `@@D-1321`,
-`@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`, `@@D-1326`, `@@D-1327`.
+`@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`, `@@D-1327`, `@@D-1333`, `@@D-1334`, `@@D-1335`,
+`@@D-1336`, `@@D-1337`, `@@D-1338`, `@@D-1339`, `@@D-1340`, `@@D-1341`.

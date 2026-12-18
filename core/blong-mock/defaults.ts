@@ -127,6 +127,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
         sort && sort.field !== nameColumn ? {[sort.field]: {sort: true}} : {};
 
     // ── Master-detail (IModelSpec.details) ─────────────────────────────────
+    // One related-vs-inline classification for browser resolution and server validation (`@@D-1333`).
     // Each detail entity becomes an array property at the SAME level as the
     // master record's dedicated key — `schema.properties[object]` (master) and
     // `schema.properties[detail.object]` (detail arrays) are siblings. The
@@ -161,7 +162,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             foreignKey: detail.foreignKey ?? `${object}Id`,
             presentation: detail.presentation ?? 'page',
             modelFound: false,
-            related: !hostInlineFields || hasHints,
+            modelReference: !hostInlineFields || hasHints,
         };
     });
     const detailSchemaProps: Record<string, IPropertyOverride> = {};

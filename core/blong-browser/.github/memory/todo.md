@@ -425,20 +425,6 @@ card rendering, selection and search/pagination. The API docs model is the first
 
 - verify: `cd core/blong-browser && blong-dev test`
 
-### T-1306 — Use the shared detail classification in browser model resolution
-
-> _2026-12-18 · core/blong-browser · open · sha256:a1d30b346d93_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-Remove the local `hasRelatedHints`/inline decision from `core/blong-browser/src/model/compose.ts`
-and read `detail.modelReference` from `withDefaults` while keeping self-reference guards,
-missing-model warnings, host override precedence, FK hiding, and page/card placement unchanged.
-Existing `accessUser`, `accessRole` and `ticketTicket` details must keep their current rendering.
-
-- verify:
-  `cd core/blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1598,6 +1584,22 @@ object, and update any related code comment or doc that still claims nesting.
 - verify: `blong-dev memory refs --dangling` and `blong-dev memory check --refs`
 
 Superseded D-039 with D-1319 and updated model.ts comment to sibling detail wording.
+
+### T-1306 — Use the shared detail classification in browser model resolution
+
+> _2026-12-18 · core/blong-browser · done · sha256:bd051ea995ed_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Remove the local `hasRelatedHints`/inline decision from `core/blong-browser/src/model/compose.ts`
+and read `detail.modelReference` from `withDefaults` while keeping self-reference guards,
+missing-model warnings, host override precedence, FK hiding, and page/card placement unchanged.
+Existing `accessUser`, `accessRole` and `ticketTicket` details must keep their current rendering.
+
+- verify:
+  `cd core/blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts`
+
+Implemented and verified in group 1.
 
 ## Retired
 

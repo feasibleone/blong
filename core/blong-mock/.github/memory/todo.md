@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1303 — Mark related details once in model defaults
 
-> _2026-12-18 · core/blong-mock · open · sha256:0d1bb128cdf6_
+> _2026-12-18 · core/blong-mock · done · sha256:f829aecd2af3_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
 
@@ -21,9 +23,11 @@ unchanged.
 
 - verify: `cd core/blong-mock && blong-dev test`
 
+Implemented and verified in group 1.
+
 ### T-1304 — Generate verified multi-crud validation from model and table schema
 
-> _2026-12-18 · core/blong-mock · open · sha256:a22f215ddf99_
+> _2026-12-18 · core/blong-mock · done · sha256:11a81540552a_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
 
@@ -45,9 +49,11 @@ pass, FK/key mismatch falls back, and an aggregate result keeps extra keys.
 
 - verify: `cd core/blong-mock && blong-dev test`
 
+Implemented and verified in group 1.
+
 ### T-1307 — Verify generated validation preserves inline details and accepts related envelopes
 
-> _2026-12-18 · core/blong-mock · open · sha256:882ef9484e50_
+> _2026-12-18 · core/blong-mock · done · sha256:e7b9af57b121_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
 
@@ -61,3 +67,5 @@ envelope and aggregate schemas.
   ```text
   cd core/blong-mock && blong-dev test && blong-dev lint && cd ../blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts
   ```
+
+Implemented and verified in group 1.
