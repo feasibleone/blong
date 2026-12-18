@@ -187,55 +187,6 @@ server-managed fields must be nullable — this is the declaration that comment 
 
 - verify: `cd realm/blong-sport && node --run ci-test`
 
-### T-1089 — Load the browser configuration realm and the analytics realm in the sport portal
-
-> _2026-12-12 · realm/blong-sport · open · sha256:c46de8115888_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`server.ts` and `index.ts` gain the `browser` child and its `{}` block in `default`, `release`,
-`k8s` and `upgrade` (the loader skips a child whose block is absent); `package.json` moves
-`@feasibleone/blong-browser` from `devDependencies` to `dependencies`, so a released artifact
-carries it. `index.browser.ts` gains the `analytics` child, its `{}` block and
-`ui.portal.portal.mount: ['analytics.start']`.
-
-- verify: `cd realm/blong-sport && blong-dev test` — the portal boots, no menu entry appears, the
-  mount runs, and `browser.config.get` answers from a dev run
-
-### T-1090 — Admit google-analytics in the sport portal's content security policy
-
-> _2026-12-12 · realm/blong-sport · open · sha256:a68212167e2f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`kustomize.deploy.assetServer.csp.directives` gains `script-src` (restating `'self'` and
-`'unsafe-eval'`, plus `https://www.googletagmanager.com`), `connect-src` (plus
-`https://www.google-analytics.com` and `https://region1.google-analytics.com`) and `img-src` (plus
-`https://www.google-analytics.com`). The tag is loaded from the first and beacons to the other two;
-a policy that omits either reports the beacons as violations and no view arrives.
-
-- verify: regenerate the tree with the command in the next task and read
-  `system/kustomize/base/configmaps/assets-config.yaml` — the three directives carry the hosts
-
-### T-1091 — Regenerate the sport tree and prove it does not drift
-
-> _2026-12-12 · realm/blong-sport · open · sha256:a652d2f3c8d9_
-
-The tree is committed and CI regenerates it before diffing, so the same command locally is the
-check. The tree and the example CR carry no account and no tenant title: those are the tenant's rc
-file, and a `G-` string or a deployment's own wording in the tree is a value that does not belong in
-a repository.
-
-verify: regenerate, then confirm a second run is clean and no account appears anywhere in the tree:
-
-```bash
-cd realm/blong-sport
-node --conditions=development ../../core/blong-gogo/bin/blong.ts index.ts k8s \
-  --kustomize.deploy.layout=base --kustomize.deploy.outputDir=system/kustomize
-git --no-pager diff --stat -- system
-grep -r "G-" system
-```
-
 ### T-1148 — Add report actions to the sport capability seed
 
 > _2026-12-14 · realm/blong-sport · open · sha256:798b65074626_
@@ -869,6 +820,66 @@ only.
 - verify: `git status --short realm/blong-sport/system`
 
 sport config sets node watch and base/example trees regenerated with --watch command and spec.node.
+
+### T-1089 — Load the browser configuration realm and the analytics realm in the sport portal
+
+> _2026-12-12 · realm/blong-sport · done · sha256:d3c71e56abe3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`server.ts` and `index.ts` gain the `browser` child and its `{}` block in `default`, `release`,
+`k8s` and `upgrade` (the loader skips a child whose block is absent); `package.json` moves
+`@feasibleone/blong-browser` from `devDependencies` to `dependencies`, so a released artifact
+carries it. `index.browser.ts` gains the `analytics` child, its `{}` block and
+`ui.portal.portal.mount: ['analytics.start']`.
+
+- verify: `cd realm/blong-sport && blong-dev test` — the portal boots, no menu entry appears, the
+  mount runs, and `browser.config.get` answers from a dev run
+
+Sport server.ts adds browser to k8sNeeds; index.ts adds the browser child and blocks in default,
+release, k8s and upgrade; package moves blong-browser to dependencies and adds blong-analytics;
+index.browser.ts adds analytics child, block and mount; sport blong-dev test passes and a dev run
+answers browser.config.get.
+
+### T-1090 — Admit google-analytics in the sport portal's content security policy
+
+> _2026-12-12 · realm/blong-sport · done · sha256:a9e2eaff442d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`kustomize.deploy.assetServer.csp.directives` gains `script-src` (restating `'self'` and
+`'unsafe-eval'`, plus `https://www.googletagmanager.com`), `connect-src` (plus
+`https://www.google-analytics.com` and `https://region1.google-analytics.com`) and `img-src` (plus
+`https://www.google-analytics.com`). The tag is loaded from the first and beacons to the other two;
+a policy that omits either reports the beacons as violations and no view arrives.
+
+- verify: regenerate the tree with the command in the next task and read
+  `system/kustomize/base/configmaps/assets-config.yaml` — the three directives carry the hosts
+
+Added sport kustomize.deploy.assetServer.csp directives for script-src, connect-src and img-src;
+regenerated tree carries the hosts in assets-config and the example CR.
+
+### T-1091 — Regenerate the sport tree and prove it does not drift
+
+> _2026-12-12 · realm/blong-sport · done · sha256:7f496ee0bfab_
+
+The tree is committed and CI regenerates it before diffing, so the same command locally is the
+check. The tree and the example CR carry no account and no tenant title: those are the tenant's rc
+file, and a `G-` string or a deployment's own wording in the tree is a value that does not belong in
+a repository.
+
+verify: regenerate, then confirm a second run is clean and no account appears anywhere in the tree:
+
+```bash
+cd realm/blong-sport
+node --conditions=development ../../core/blong-gogo/bin/blong.ts index.ts k8s \
+  --kustomize.deploy.layout=base --kustomize.deploy.outputDir=system/kustomize
+git --no-pager diff --stat -- system
+grep -r "G-" system
+```
+
+Regenerated the sport system tree with the exact k8s command; a second run produced identical file
+hashes and system holds no G- account string.
 
 ### T-1292 — Declare participation as a related model on the athlete model
 

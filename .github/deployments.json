@@ -21,7 +21,8 @@
             "blong-login",
             "blong-mock",
             "blong-party",
-            "blong-server"
+            "blong-server",
+            "blong-analytics"
         ]
     },
     "agent": {

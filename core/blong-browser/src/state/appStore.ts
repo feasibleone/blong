@@ -5,6 +5,7 @@
 import type {ReactNode} from 'react';
 import {create} from 'zustand';
 import type {IFeedbackItem} from '@feasibleone/blong';
+import type {IBrowserConfig} from '../browserConfig.js';
 import {composeTranslations} from '../i18n/bundled.js';
 import {setTranslationProvider} from '../i18n/collect.js';
 import type {IFormatConfig} from '../lib/format.js';
@@ -112,6 +113,8 @@ export interface IFeedbackDraft {
 export interface IAppState {
     auth: IAuthState;
     portal: IPortalState;
+    /** The merged browser configuration: build-time, served and database (`@@D-1217`). */
+    browserConfig: IBrowserConfig;
     toasts: IToast[];
     feedback: IFeedbackDraft;
     loader: {active: boolean; message?: string; count: number};
@@ -184,6 +187,8 @@ export interface IAppActions {
         component: React.ComponentType<Record<string, unknown>>,
     ) => void;
     setPortalConfig: (config: IPortalConfig | null) => void;
+    /** Replace the merged browser configuration document. */
+    setBrowserConfig: (config: IBrowserConfig) => void;
 
     // Toasts
     showToast: (toast: Omit<IToast, 'id'>) => void;
@@ -301,6 +306,7 @@ function markLanguage(language: string): void {
 export const useAppStore = create<IAppState & IAppActions>((set, get) => ({
     auth: initialAuth,
     portal: initialPortal,
+    browserConfig: {},
     toasts: [],
     feedback: {active: false, items: {}},
     loader: {active: false, count: 0},
@@ -387,6 +393,7 @@ export const useAppStore = create<IAppState & IAppActions>((set, get) => ({
             },
         })),
     setPortalConfig: config => set(state => ({portal: {...state.portal, portalConfig: config}})),
+    setBrowserConfig: config => set({browserConfig: config}),
 
     // Toast actions
     showToast: toast => {

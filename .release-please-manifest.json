@@ -33,5 +33,6 @@
     "core/blong-mle": "1.6.0",
     "realm/blong-access-mock": "1.1.2",
     "realm/blong-commander": "1.11.0",
-    "realm/blong-kustomize": "0.16.0"
+    "realm/blong-kustomize": "0.16.0",
+    "realm/blong-analytics": "0.1.0"
 }

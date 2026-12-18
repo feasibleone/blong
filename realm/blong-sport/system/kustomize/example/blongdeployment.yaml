@@ -6,10 +6,26 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 9fb9a23b37a3ec5d
+    blong.feasible.one/spec-hash: 97d8f8c355f2364f
   name: blong-sport
   namespace: blong-sport
 spec:
+  assetServer:
+    csp:
+      directives:
+        connect-src:
+          - "'self'"
+          - https://www.google-analytics.com
+          - https://region1.google-analytics.com
+        img-src:
+          - "'self'"
+          - "data:"
+          - "blob:"
+          - https://www.google-analytics.com
+        script-src:
+          - "'self'"
+          - "'unsafe-eval'"
+          - https://www.googletagmanager.com
   entry: /opt/deploy/suite/realm/blong-sport/index.ts
   externalServices:
     db:

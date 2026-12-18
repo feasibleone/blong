@@ -114,6 +114,12 @@ export interface IPortalConfig {
     /** The suite's brand: logo and organisation beside the title (`@@D-734`). */
     brand?: IPortalBrand;
     /**
+     * Component handlers mounted by the shell once, before a session exists (`analytics.start`).
+     * Each name is resolved as `component/<name>` and rendered; its effects subscribe to the store
+     * and are torn down with the mount (`@@D-1219`).
+     */
+    mount?: string[];
+    /**
      * Self-service account profile wiring for the top-right account menu.
      * `page` is the component method that returns the profile page (e.g.
      * 'access.user.profile'), `get` the server method returning the caller's

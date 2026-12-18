@@ -19,5 +19,5 @@ export default realm(() => ({
     // And what it needs beside it: this realm's own records carry a photograph, and the `blob`
     // companion is what stores the bytes. A suite that loads this realm therefore carries the store
     // in its process rather than in every process of the suite (@@D-871).
-    config: {default: {k8s: {k8sRealmRole: 'service', k8sNeeds: ['blob']}}},
+    config: {default: {k8s: {k8sRealmRole: 'service', k8sNeeds: ['blob', 'browser']}}},
 }));

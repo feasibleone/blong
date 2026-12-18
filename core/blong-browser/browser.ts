@@ -30,7 +30,14 @@ export default realm(blong => ({
         backend: blong.type.Boolean(),
     }),
     children: globalThis.window
-        ? import.meta.glob(['./adapter/**/*.ts', './lukaot/**/*.ts', './orchestrator/**/*.ts'])
+        ? import.meta.glob([
+              './adapter/**/*.ts',
+              // The configuration adapter belongs to the server half (`server.ts`).
+              '!./adapter/config.ts',
+              '!./adapter/config/**',
+              './lukaot/**/*.ts',
+              './orchestrator/**/*.ts',
+          ])
         : ['./adapter', './lukaot', './orchestrator'],
     config: {
         default: {

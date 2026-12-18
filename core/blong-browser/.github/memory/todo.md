@@ -346,110 +346,6 @@ on CI, where the boot is worth about a second a test rather than a warm laptop's
 instrument is `demo/blong-marine/test/latency.play.ts`, which prints dev against build per boot and
 runs there unconditionally.
 
-### T-1077 — Add a server half to blong-browser that answers its configuration
-
-> _2026-12-12 · core/blong-browser · open · sha256:8846d00c9951_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`core/blong-browser/server.ts` is a realm whose `config.default` declares
-`k8s: {k8sRealmRole: 'companion'}` (carried by every process, so the gateway that serves the page
-can answer, and with no Service of its own) and whose `validation` declares the keys it accepts.
-`adapter/config.ts` claims `namespace: 'browser'` with `imports: ['browser.config']`;
-`adapter/config/browserConfigGet.ts` exports `browserConfigGet` and answers `this.config` (the realm
-block); `gateway/browser/browserConfigGet.ts` declares the method with `auth: false`, an empty
-`params: type.Object({})` and a result that is a record — `{additionalProperties: true}`, because a
-realm adds a key without the framework's schema knowing it. The server entry must not import
-`browser.ts` or any React module: the server platform loads layers, and a browser import would drag
-PrimeReact into a process that serves JSON.
-
-The answer drops the keys the port itself owns — `namespace`, `imports` and the `databaseSource`
-seam — because they configure the loader rather than the deployment (`@@D-1224`). Typecheck the
-server half through a narrow include in `tsconfig.json`: `tsconfig.realm.json` does not typecheck
-its own sources (`@@F-965`).
-
-- verify: `cd core/blong-browser && blong-dev test` — a tap case loads `server.ts` alone in a Node
-  process and asserts the method registers
-
-### T-1078 — Publish the server half so a released artifact carries it
-
-> _2026-12-12 · core/blong-browser · open · sha256:e78cf5cc9b66_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`package.json` gains an `exports["./server.ts"]` entry beside `./browser.ts`, and the package's
-publish allow-list admits the file — the blob plan's `blob.ts` was declared in `exports` and shipped
-to nobody while every test it listed passed (`@@F-746`). No React or browser-only module may be
-reachable from `server.ts`, which the publish guard proves by packing the tarball a consumer would
-get.
-
-- verify: `cd tools/blong-dev && node --run test -- publishGuard` and `blong-dev publish --dry-run`
-  for `@feasibleone/blong-browser`
-
-### T-1079 — Merge the build-time, served and database configuration into one document
-
-> _2026-12-12 · core/blong-browser · open · sha256:b1d9e6958990_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`src/browserConfig.ts` holds `IBrowserConfig` and `mergeBrowserConfig(built, served, database)`, a
-pure recursive overlay that ignores absent members and never mutates its inputs.
-`src/state/appStore.ts` gains a `browserConfig` slice with `setBrowserConfig`, and
-`src/hooks/useBrowserConfig.ts` reads it. `orchestrator/portal/ready.ts` reads `browser.config.get`
-once, best-effort — a method-not-found, a 401, a malformed answer or no server half at all leaves
-the static document — merges, stores and renders. One call per page load, not one per realm.
-
-- verify: `cd core/blong-browser && blong-dev test` — the merge is unit-tested for overlay, absence,
-  `null` and nested objects; a ready test asserts one call and a stored result, and one asserts a
-  rejected read still renders
-
-### T-1080 — Take the browser's own server half through a database seam that is empty today
-
-> _2026-12-12 · core/blong-browser · open · sha256:306327e336d1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`browser.config.databaseSource` names a method; when non-empty `browserConfigGet` calls it through
-`runtime.handler` forwarding `$meta` and merges its answer over the static block, and when empty
-nothing is called — no lookup, no log line. The merge order is stated once, in the library:
-build-time < static rc < database. `blong-core` is not a dependency but a name in configuration,
-exactly as `translation.load.label` names `core.label.list` (`@@D-630`).
-
-The store this seam will reach and the change that points it there belong to `plans/core-config`;
-this task builds the seam and leaves it empty, so neither plan implements the other's half
-(`@@D-1225`).
-
-- verify: `cd core/blong-browser && blong-dev test` — a port test with a stub source asserts one
-  call and that its value wins; one with the key absent asserts no call
-
-### T-1081 — Verify a configuration answer never leaks what the deployment did not publish
-
-> _2026-12-12 · core/blong-browser · open · sha256:4fd3192edc7a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-The block is public, so the answer is exactly `browser.config` and nothing beside it: not the
-realm's neighbours, not the process's own `srv`/`login`/`gateway` slices, not the rc file's other
-keys. The test asserts that shape against a config carrying a password beside it, which is the
-mistake a public method must not make twice.
-
-- verify: `cd core/blong-browser && blong-dev test && blong-dev lint`
-
-### T-1082 — Read the portal's identity from the merged configuration
-
-> _2026-12-12 · core/blong-browser · open · sha256:dde104477714_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`App` reads `title`, `menuTitle`, `brand`, `theme`, `home` and `languages` from the merged document
-instead of the compiled slice, falling back to the compiled value when the server named none — which
-is what makes a logo, a title or a theme change without a rebuild. The login screen keeps painting
-the static values until the read lands and then updates. The menu is not taken from the document: it
-stays the suite's static menu plus the realms' `portalConfigGet` answers.
-
-- verify: `cd core/blong-browser && blong-dev test` — a component test renders with a served brand
-  and title, with a served theme, with neither (static), and with the menu unchanged
-
 ### T-1097 — Point the browser configuration seam at the core.config store
 
 > _2026-12-13 · core/blong-browser · open · sha256:2615b52c51af_
@@ -1399,6 +1295,132 @@ failing without a download. Update the widget type tests/build if needed.
 
 download flag on IToolbarButton and ActionButton Blob download with tests; browser tsc and vitest
 pass
+
+### T-1077 — Add a server half to blong-browser that answers its configuration
+
+> _2026-12-12 · core/blong-browser · done · sha256:90376c20811b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`core/blong-browser/server.ts` is a realm whose `config.default` declares
+`k8s: {k8sRealmRole: 'companion'}` (carried by every process, so the gateway that serves the page
+can answer, and with no Service of its own) and whose `validation` declares the keys it accepts.
+`adapter/config.ts` claims `namespace: 'browser'` with `imports: ['browser.config']`;
+`adapter/config/browserConfigGet.ts` exports `browserConfigGet` and answers `this.config` (the realm
+block); `gateway/browser/browserConfigGet.ts` declares the method with `auth: false`, an empty
+`params: type.Object({})` and a result that is a record — `{additionalProperties: true}`, because a
+realm adds a key without the framework's schema knowing it. The server entry must not import
+`browser.ts` or any React module: the server platform loads layers, and a browser import would drag
+PrimeReact into a process that serves JSON.
+
+The answer drops the keys the port itself owns — `namespace`, `imports` and the `databaseSource`
+seam — because they configure the loader rather than the deployment (`@@D-1224`). Typecheck the
+server half through a narrow include in `tsconfig.json`: `tsconfig.realm.json` does not typecheck
+its own sources (`@@F-965`).
+
+- verify: `cd core/blong-browser && blong-dev test` — a tap case loads `server.ts` alone in a Node
+  process and asserts the method registers
+
+Landed core/blong-browser/server.ts, adapter/config.ts, adapter/config/browserConfigGet.ts,
+gateway/browser/browserConfigGet.ts and the browser subject namespace binding; serverConfig
+companion loads the adapter on the server without browser layers.
+
+### T-1078 — Publish the server half so a released artifact carries it
+
+> _2026-12-12 · core/blong-browser · done · sha256:702fc2cc91c5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`package.json` gains an `exports["./server.ts"]` entry beside `./browser.ts`, and the package's
+publish allow-list admits the file — the blob plan's `blob.ts` was declared in `exports` and shipped
+to nobody while every test it listed passed (`@@F-746`). No React or browser-only module may be
+reachable from `server.ts`, which the publish guard proves by packing the tarball a consumer would
+get.
+
+- verify: `cd tools/blong-dev && node --run test -- publishGuard` and `blong-dev publish --dry-run`
+  for `@feasibleone/blong-browser`
+
+Exported ./server.ts; npm pack --dry-run includes server.ts, the serverConfig wrappers, adapter and
+gateway files; publishGuard passes. Package has no .npmignore so nothing is filtered; blong-browser
+is private with .ci-publish and outside the published-tarball guard.
+
+### T-1079 — Merge the build-time, served and database configuration into one document
+
+> _2026-12-12 · core/blong-browser · done · sha256:dc20e1ac9702_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`src/browserConfig.ts` holds `IBrowserConfig` and `mergeBrowserConfig(built, served, database)`, a
+pure recursive overlay that ignores absent members and never mutates its inputs.
+`src/state/appStore.ts` gains a `browserConfig` slice with `setBrowserConfig`, and
+`src/hooks/useBrowserConfig.ts` reads it. `orchestrator/portal/ready.ts` reads `browser.config.get`
+once, best-effort — a method-not-found, a 401, a malformed answer or no server half at all leaves
+the static document — merges, stores and renders. One call per page load, not one per realm.
+
+- verify: `cd core/blong-browser && blong-dev test` — the merge is unit-tested for overlay, absence,
+  `null` and nested objects; a ready test asserts one call and a stored result, and one asserts a
+  rejected read still renders
+
+Added src/browserConfig.ts, appStore browserConfig slice, useBrowserConfig and ready.ts one-shot
+read; full npm run test in core/blong-browser passes 99 files and 956 tests including merge and
+ready tests.
+
+### T-1080 — Take the browser's own server half through a database seam that is empty today
+
+> _2026-12-12 · core/blong-browser · done · sha256:1db532569ecc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`browser.config.databaseSource` names a method; when non-empty `browserConfigGet` calls it through
+`runtime.handler` forwarding `$meta` and merges its answer over the static block, and when empty
+nothing is called — no lookup, no log line. The merge order is stated once, in the library:
+build-time < static rc < database. `blong-core` is not a dependency but a name in configuration,
+exactly as `translation.load.label` names `core.label.list` (`@@D-630`).
+
+The store this seam will reach and the change that points it there belong to `plans/core-config`;
+this task builds the seam and leaves it empty, so neither plan implements the other's half
+(`@@D-1225`).
+
+- verify: `cd core/blong-browser && blong-dev test` — a port test with a stub source asserts one
+  call and that its value wins; one with the key absent asserts no call
+
+databaseSource seam added to adapter config and handler; tests cover empty seam making no call and a
+named source called once with and merged over the static block.
+
+### T-1081 — Verify a configuration answer never leaks what the deployment did not publish
+
+> _2026-12-12 · core/blong-browser · done · sha256:7515037d7a8e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+The block is public, so the answer is exactly `browser.config` and nothing beside it: not the
+realm's neighbours, not the process's own `srv`/`login`/`gateway` slices, not the rc file's other
+keys. The test asserts that shape against a config carrying a password beside it, which is the
+mistake a public method must not make twice.
+
+- verify: `cd core/blong-browser && blong-dev test && blong-dev lint`
+
+Handler strips namespace, imports, databaseSource, id and pkg; browserConfigDocument and
+serverConfig tests cover the exact answer; sport dev run with overrides returned exactly the
+deployment document.
+
+### T-1082 — Read the portal's identity from the merged configuration
+
+> _2026-12-12 · core/blong-browser · done · sha256:e147ed68cfec_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`App` reads `title`, `menuTitle`, `brand`, `theme`, `home` and `languages` from the merged document
+instead of the compiled slice, falling back to the compiled value when the server named none — which
+is what makes a logo, a title or a theme change without a rebuild. The login screen keeps painting
+the static values until the read lands and then updates. The menu is not taken from the document: it
+stays the suite's static menu plus the realms' `portalConfigGet` answers.
+
+- verify: `cd core/blong-browser && blong-dev test` — a component test renders with a served brand
+  and title, with a served theme, with neither (static), and with the menu unchanged
+
+App reads title, menuTitle, brand, theme, home and languages from the merged document while the menu
+stays composed; App tests cover served overlay, static fallback and login screen identity.
 
 ### T-1285 — Resolve a related model's schema, cards and layouts into the host model
 

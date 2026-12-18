@@ -38,6 +38,15 @@ export default server(() => ({
         async function blob() {
             return import('@feasibleone/blong-blob/server.ts');
         },
+        /**
+         * The browser configuration channel (`@@D-1213`).
+         *
+         * A companion carrying `browser.config.get`, so the portal reads the deployment's
+         * `browser.config` block without a build.
+         */
+        async function browser() {
+            return import('@feasibleone/blong-browser/server.ts');
+        },
         /** `sport` management realm */
         async function sport() {
             return import('./server.ts');
@@ -82,6 +91,7 @@ export default server(() => ({
             blob: {
                 store: {namespaces: {sport: {}, party: {}}},
             },
+            browser: {},
             // The suite definition read by the `k8s` generator and the operator. The framework
             // image and version are overridden by the CR, which names the release image.
             kustomize: {
@@ -111,6 +121,31 @@ export default server(() => ({
                             tls: {secretName: 'sport-tls'},
                             annotations: {
                                 'cert-manager.io/cluster-issuer': 'letsencrypt-prod',
+                            },
+                        },
+                    },
+                    // A supplied directive replaces the default list, so each one restates what it
+                    // depends on. The tag loads from googletagmanager and beacons to Google Analytics
+                    // (`@@D-1221`).
+                    assetServer: {
+                        csp: {
+                            directives: {
+                                'script-src': [
+                                    "'self'",
+                                    "'unsafe-eval'",
+                                    'https://www.googletagmanager.com',
+                                ],
+                                'connect-src': [
+                                    "'self'",
+                                    'https://www.google-analytics.com',
+                                    'https://region1.google-analytics.com',
+                                ],
+                                'img-src': [
+                                    "'self'",
+                                    'data:',
+                                    'blob:',
+                                    'https://www.google-analytics.com',
+                                ],
                             },
                         },
                     },
@@ -144,6 +179,7 @@ export default server(() => ({
             // `Cannot read properties of undefined (reading 'map')`. The test fixtures are for the
             // dev and integration intents; a released process does not need them.
             party: {schema: {dbTest: false}},
+            browser: {},
             // A released process carries the store: without the child there is no directory to mount
             // and every upload answers that no namespace is configured (`@@D-854`).
             gateway: {
@@ -178,6 +214,7 @@ export default server(() => ({
             gateway: {},
             party: {},
             viewer: {},
+            browser: {},
         },
         upgrade: {
             sport: {},
@@ -188,6 +225,7 @@ export default server(() => ({
             party: {},
             feedback: {},
             viewer: {},
+            browser: {},
         },
         dev: {
             srv: {},

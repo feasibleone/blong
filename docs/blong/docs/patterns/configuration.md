@@ -224,6 +224,42 @@ handler group's config key are legitimate without being declared. See the
 A root load writes one `config.load` record naming the rc files, the environment variable names and
 the command-line keys it read — names only, never values.
 
+## Browser configuration
+
+A browser portal reads a realm-keyed configuration document from the server through the public
+`browser.config.get` method. The same shape is used at build time, in the suite's
+`index.browser.ts`, and in a deployment's rc file; the browser merges the served document over the
+build-time one once at startup, so a changed title, brand, theme, language list or home page takes
+effect without rebuilding the bundle.
+
+Write the deployment's block under `browser.config`, keyed by the realm names the browser suite
+uses (`ui` for `blong-browser`, `analytics` for `blong-analytics`):
+
+```yaml
+browser:
+    config:
+        ui:
+            portal:
+                portal:
+                    title: National Olympic Information Platform
+                    brand:
+                        logoUrl: /s/sport-logo-mark.svg
+                        orgTitle: Bulgarian Olympic Committee
+        analytics:
+            measurementId: G-XXXXXXXXXX
+```
+
+The method is public and therefore carries no secret: the block it answers is world-readable by
+construction. The three layers merge build-time configuration < rc file < database; the database
+half is reached by the method name in `browser.config.databaseSource`, which is empty today and
+will be supplied by the `core.config` store described under
+[Stored realm configuration](#stored-realm-configuration). The portal settings read from the merged
+document are `title`, `menuTitle`, `brand`, `theme`, `languages` and `home`; the menu itself stays
+composed from the realms' `portalConfigGet` answers.
+
+The worked example is [`realm/blong-analytics`](../../../../realm/blong-analytics/README.md), which
+reads `analytics.measurementId` from this document.
+
 ## Stored realm configuration
 
 Startup configuration stays in the rc file; runtime, **non-secret** configuration lives in the

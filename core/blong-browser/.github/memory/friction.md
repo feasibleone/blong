@@ -1073,6 +1073,41 @@ the gateway answers for an unbound method; `access.*` and authorization failures
 same way with a trailing `.*` but were left to raise the dialog, because those are the deployment's
 own mistake.
 
+### F-985 — browser.config.get returned id and pkg from the port config
+
+> _2026-12-18 · core/blong-browser · resolved · sha256:d7f118e740ee_
+
+The handler answers this.config per the plan note, but at runtime that object carries the
+loader-injected id and pkg beside the deployment block, so the public route returned the whole
+package manifest. Adding id and pkg to the stripped loader keys restored the exact document;
+verified against the sport dev gateway with overrides.
+
+Resolved by adding id and pkg to the stripped loader keys in browserConfigDocument; sport dev
+gateway returns the exact block.
+
+### F-986 — blong-dev test cannot run the blong-browser tap runner
+
+> _2026-12-18 · core/blong-browser · resolved · sha256:d52888d82e1b_
+
+core/blong-browser tests are vitest and the package declares no tap dependency, so blong-dev test
+fails with ERR_MODULE_NOT_FOUND tap. The verify command was run as npm run test instead: 99 files
+and 956 tests passed, including every new browser config and portal ready test.
+
+Resolved as documented: package tests are vitest and run with npm run test; full suite passed.
+
+### F-984 — Auto-discovered root layers pulled browser adapters into the server realm
+
+> _2026-12-18 · core/blong-browser · resolved · sha256:e776d9934f0e_
+
+Adding server.ts at the blong-browser package root made the server platform discover the existing
+root adapter and orchestrator folders and instantiate browser adapters such as adapter.storage,
+which extends adapter.generic absent on the server. The k8s run failed with "(intermediate value) is
+not a function". Resolved by disabling those layers on the realm and loading a serverConfig
+companion folder; other shared-root packages would hit the same trap.
+
+Resolved by server.ts declaring children `['./serverConfig']` and disabling adapter, orchestrator
+and lukaot on the server realm.
+
 ### F-988 — Detail row dialog inside Editor must stop its form submit from bubbling
 
 > _2026-12-18 · core/blong-browser · resolved · sha256:2596e4061213_

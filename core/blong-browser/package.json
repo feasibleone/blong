@@ -27,6 +27,7 @@
             "import": "./dist/browser.js"
         },
         "./browser.ts": "./browser.ts",
+        "./server.ts": "./server.ts",
         "./testRun.ts": {
             "development": "./testRun.ts",
             "import": "./testRun.ts"

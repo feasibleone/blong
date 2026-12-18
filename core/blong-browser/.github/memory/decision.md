@@ -1874,6 +1874,46 @@ the baseline become `edited` when any non-synthetic field differs; baseline keys
 current rows become `deleted`. Synthetic row identity fields (`__key`) are not compared or sent.
 Composite keys and keyed-by-PK maps are outside phase 1.
 
+### D-1329 — The browser half binds the browser subject namespace
+
+> _2026-12-18 · core/blong-browser · active · sha256:d809408606f1_
+
+A browser platform call to a server subject only leaves through the backend adapter when the subject
+namespace is declared in a browser orchestrator subject/init.ts handler.
+orchestrator/subject/init.ts returns namespace browser, so browser.config.get reaches the gateway;
+without it the handler proxy fails to bind the method and the portal silently keeps the static
+document.
+
+### D-1330 — browser.config.get strips the loader's id and pkg keys too
+
+> _2026-12-18 · core/blong-browser · active · sha256:2f8fd3eddc7c_
+
+The port config a handler sees is its activation defaults and deployment slice plus the
+loader-injected id and pkg. browserConfigDocument now drops all five loader keys; otherwise the
+public answer leaked the whole package manifest as id and pkg even when browser.config was empty,
+found against the sport dev server.
+
+### D-1331 — Portal mounts resolve `component/<name>` handlers
+
+> _2026-12-18 · core/blong-browser · active · sha256:9e6b0b505a66_
+
+ui.portal.portal.mount is a list of component handler names such as analytics.start. PortalMounts
+resolves each through the portal handler proxy as `component/<name>`, accepts a component function
+or descriptor, renders them above the shell and ignores missing or failing mounts so the portal
+still paints.
+
+### D-1328 — The server half isolates its layers under serverConfig
+
+> _2026-12-18 · core/blong-browser · active · sha256:0db434750bca_
+
+The browser package's root adapter, orchestrator and lukaot folders belong to the browser platform,
+and the server platform auto-discovers those well-known folders whenever a realm's url is the
+package root. Loading the root on a server dragged in browser adapters and failed on
+adapter.generic. server.ts therefore declares children `['./serverConfig']` and sets adapter,
+orchestrator and lukaot false in its default block; serverConfig holds thin re-exports of
+adapter/config.ts and adapter/config/browserConfigGet.ts so the plan's file paths stay canonical
+while only the companion adapter loads on the server.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection

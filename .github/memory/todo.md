@@ -1131,41 +1131,6 @@ reasoning; `@@F-622` keeps the record of the two calls it replaced.
 - verify: `blong-dev memory show F-622` reports `resolved`, and `blong-dev memory refs --dangling`
   is clean.
 
-### T-1092 — Register the analytics realm with release-please and follow it from sport
-
-> _2026-12-12 · ci · open · sha256:2eaf17dd2225_
-
-`release-please-config.json` gains `"realm/blong-analytics": {}` and `.release-please-manifest.json`
-its `0.1.0` entry, so the package publishes a version like every other shipped realm; then
-`.github/deployments.json`'s `sport.follows` gains `blong-analytics`. Both halves are one change
-because the deploy job's guard (`@@D-832@root`) refuses a `follows` name no component answers. Do
-not re-sort either file; entries are in the order packages arrived.
-
-verify: the deploy workflow's own guard, run locally, prints nothing:
-
-```bash
-jq -r --slurpfile manifest .release-please-manifest.json \
-  '[ to_entries[].value.follows // [] ] | add | unique
-     - [$manifest[0] | keys[] | split("/") | last] | .[]' .github/deployments.json
-```
-
-### T-1094 — Document the browser configuration channel in the configuration pattern page
-
-> _2026-12-12 · docs · open · sha256:3a2510a18e74_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
-
-`docs/blong/docs/patterns/configuration.md` gains a section: `browser.config` is a realm-keyed
-document a deployment writes; `browser.config.get` is public and therefore carries no secret; the
-merge is build-time < rc < database, with the database half a method name this plan leaves empty;
-and a setting served there changes the portal without a rebuild. Link the analytics README as the
-worked example. The database store, the realm-keyed tables and the composed editor are documented by
-`plans/core-config`, so this page states where the channel ends and points there rather than
-describing both (`@@D-1225`).
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/configuration.md` and
-  `blong-dev memory refs --dangling`
-
 ### T-1155 — Document the coverage rule, exemptions and check command
 
 > _2026-12-14 · docs · open · sha256:cc40eea6820a_
@@ -3493,6 +3458,48 @@ derived and that a memory file is edited only through the CLI.
   `blong-dev lint --files docs/blong/docs/patterns/memory.md .github/copilot-instructions.md`
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
+
+### T-1092 — Register the analytics realm with release-please and follow it from sport
+
+> _2026-12-12 · ci · done · sha256:77b6166a4162_
+
+`release-please-config.json` gains `"realm/blong-analytics": {}` and `.release-please-manifest.json`
+its `0.1.0` entry, so the package publishes a version like every other shipped realm; then
+`.github/deployments.json`'s `sport.follows` gains `blong-analytics`. Both halves are one change
+because the deploy job's guard (`@@D-832@root`) refuses a `follows` name no component answers. Do
+not re-sort either file; entries are in the order packages arrived.
+
+verify: the deploy workflow's own guard, run locally, prints nothing:
+
+```bash
+jq -r --slurpfile manifest .release-please-manifest.json \
+  '[ to_entries[].value.follows // [] ] | add | unique
+     - [$manifest[0] | keys[] | split("/") | last] | .[]' .github/deployments.json
+```
+
+Registered realm/blong-analytics in release-please-config.json and manifest at 0.1.0 and added
+blong-analytics to sport.follows; the deploy guard equivalent reports no missing name.
+
+### T-1094 — Document the browser configuration channel in the configuration pattern page
+
+> _2026-12-12 · docs · done · sha256:7020f88d4770_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/505).
+
+`docs/blong/docs/patterns/configuration.md` gains a section: `browser.config` is a realm-keyed
+document a deployment writes; `browser.config.get` is public and therefore carries no secret; the
+merge is build-time < rc < database, with the database half a method name this plan leaves empty;
+and a setting served there changes the portal without a rebuild. Link the analytics README as the
+worked example. The database store, the realm-keyed tables and the composed editor are documented by
+`plans/core-config`, so this page states where the channel ends and points there rather than
+describing both (`@@D-1225`).
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/configuration.md` and
+  `blong-dev memory refs --dangling`
+
+Added Browser configuration section to docs/blong/docs/patterns/configuration.md covering the
+realm-keyed document, public method, merge layers, database seam, portal settings and the analytics
+worked example; markdown lint and memory refs pass.
 
 ### T-1300 — Document the multi-crud contract and the phase 2 and 3 handoff
 

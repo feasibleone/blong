@@ -25,11 +25,13 @@ export {
     type IAssetReference,
 } from './blob/assetReference.js';
 export {useAppStore, type ITranslationBundle} from './state/appStore.js';
+export {browserConfigDocument, mergeBrowserConfig} from './browserConfig.js';
 
 // ── Hooks ────────────────────────────────────────────────────────────────────
 export {useAction} from './hooks/useAction.js';
 export {useAsync} from './hooks/useAsync.js';
 export {useAuth} from './hooks/useAuth.js';
+export {useBrowserConfig} from './hooks/useBrowserConfig.js';
 export {
     useCommanderNav,
     type CommanderPane,

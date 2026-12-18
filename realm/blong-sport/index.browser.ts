@@ -30,6 +30,7 @@ export default browser(blong => ({
         feedback: blong.type.Object({}),
         access: blong.type.Object({}),
         viewer: blong.type.Object({}),
+        analytics: blong.type.Object({}),
     }),
     children: [
         async function blong() {
@@ -93,6 +94,13 @@ export default browser(blong => ({
          */
         async function viewer() {
             return import('@feasibleone/blong-viewer/browser.ts');
+        },
+        /**
+         * Google Analytics tag installation and per-tab `page_view` reporting, configured from
+         * `browser.config.analytics.measurementId`.
+         */
+        async function analytics() {
+            return import('@feasibleone/blong-analytics/browser.ts');
         },
     ],
     config: {
@@ -161,6 +169,9 @@ export default browser(blong => ({
                             // same thing as the person's microphone language.
                             speech: {engine: 'webSpeech'},
                         },
+                        // The realms mounted once by the shell; analytics installs the tag from the
+                        // merged browser configuration (`@@D-1219`).
+                        mount: ['analytics.start'],
                     },
                 },
             },
@@ -180,6 +191,7 @@ export default browser(blong => ({
             // from the viewer realm, and a portal that does not name it has no way
             // to read the records the deployment is already sending (`@@D-946`).
             viewer: {},
+            analytics: {},
         },
         // TEST-ONLY: the `integration` intent (active in a browser run) exposes the
         // wrapped handler as `window.__blongHandler` and the store as

@@ -4,6 +4,7 @@
 export {useAction} from './useAction.js';
 export {useAsync} from './useAsync.js';
 export {useAuth} from './useAuth.js';
+export {useBrowserConfig} from './useBrowserConfig.js';
 export {useDarkMode} from './useDarkMode.js';
 export {useFilter} from './useFilter.js';
 export {useHandler, useHandlerCall, useHandlerMutation} from './useHandler.js';

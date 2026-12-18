@@ -329,6 +329,17 @@ value and blurs after both edits.
 Spec now chooses a target different from the loaded value and blurs both edits; cd realm/blong-sport
 && blong-dev playwright test/config.play.ts passes.
 
+### F-987 — The sport tests need the k3d database port started
+
+> _2026-12-18 · realm/blong-sport · resolved · sha256:d9dcbda3912d_
+
+The first sport blong-dev test and dev start died with ECONNREFUSED 127.0.0.1:3306 because the k3d
+cluster was stopped. k3d cluster start dev-cluster exposed the integration MySQL port, after which
+sport blong-dev test passed and a dev run answered browser.config.get with the expected deployment
+document.
+
+Resolved by starting the k3d dev cluster; sport tests and dev server then ran and passed.
+
 ### F-989 — Manual gateway validation must accept null detail fields
 
 > _2026-12-18 · realm/blong-sport · resolved · sha256:6f34749b463e_

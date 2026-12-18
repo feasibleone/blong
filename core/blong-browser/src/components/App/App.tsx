@@ -23,6 +23,8 @@ import {collectStart} from '../../i18n/collect.js';
 import {withTranslationReport} from '../../i18n/menu.js';
 import {bgLocale} from '../../primereact/locales.js';
 import {useAppStore} from '../../state/appStore.js';
+import {mergeBrowserConfig, type IBrowserConfig} from '../../browserConfig.js';
+import {useBrowserConfig} from '../../hooks/useBrowserConfig.js';
 import {type IPortalConfig} from '../../storybook.js';
 import {AccountMenu} from '../AccountMenu/AccountMenu.js';
 import {ErrorDialog} from '../Error/Error.js';
@@ -40,6 +42,40 @@ import {Portal, type IPortalProps} from '../Portal/Portal.js';
 import {Theme, type IThemeConfig} from '../Theme/Theme.js';
 import {ThemeSwitcher} from '../ThemeSwitcher/ThemeSwitcher.js';
 import {LanguageDataRefresh} from './LanguageDataRefresh.js';
+import {PortalMounts} from './PortalMounts.js';
+
+/** The portal settings a served document is allowed to override; the menu is not one of them. */
+const PORTAL_SETTING_KEYS = ['title', 'menuTitle', 'brand', 'theme', 'home', 'languages'] as const;
+
+function portalDocumentSlice(config: IBrowserConfig | undefined): Partial<IPortalConfig> | undefined {
+    const ui = config?.ui as {portal?: {portal?: unknown}} | undefined;
+    const slice = ui?.portal?.portal;
+    if (!slice || typeof slice !== 'object' || Array.isArray(slice)) return undefined;
+    return slice as Partial<IPortalConfig>;
+}
+
+function resolvePortalSettings(
+    compiled: Partial<IPortalConfig> | undefined,
+    browserConfig: IBrowserConfig,
+): Partial<IPortalConfig> {
+    return mergeBrowserConfig(
+        (compiled ?? {}) as IBrowserConfig,
+        (portalDocumentSlice(browserConfig) ?? {}) as IBrowserConfig,
+    ) as Partial<IPortalConfig>;
+}
+
+function applyPortalSettings(
+    config: IPortalConfig,
+    settings: Partial<IPortalConfig>,
+): IPortalConfig {
+    const next = {...config};
+    for (const key of PORTAL_SETTING_KEYS) {
+        if (settings[key] !== undefined) {
+            (next as unknown as Record<string, unknown>)[key] = settings[key];
+        }
+    }
+    return next;
+}
 
 const DEFAULT_THEME: IThemeConfig = {
     type: 'compact',
@@ -84,7 +120,26 @@ function AppShell({
     portalProps: IPortalProps;
 }) {
     const {handler, config} = useBlong();
+    const browserConfig = useBrowserConfig();
+    const appConfig = config as {
+        portal?: IBlongPortalConfig;
+        login?: {
+            registerPage?: string;
+            username?: string;
+            tokenHint?: {text?: string; command?: string};
+        };
+        google?: {baseUrl?: string; clientId?: string; redirectUri?: string; scope?: string};
+    };
+    const portalSettings = React.useMemo(
+        () =>
+            resolvePortalSettings(
+                appConfig.portal as Partial<IPortalConfig> | undefined,
+                browserConfig,
+            ),
+        [appConfig.portal, browserConfig],
+    );
     const isAuthenticated = useAppStore(s => s.auth.isAuthenticated);
+    const [portalComposed, setPortalComposed] = React.useState<IPortalConfig | null>(null);
     // Boot-time session restore: exchange the restore cookie for fresh tokens
     // so a reload with a live session skips the login screen.  `restored`
     // gates the first paint to avoid a login-screen flash while the request
@@ -123,10 +178,7 @@ function AppShell({
             const merged = handler.portalConfigMerge({}, {}) as Promise<IPortalConfig> | undefined;
             Promise.resolve(merged)
                 .then(config => {
-                    // The untranslated-strings page is only reachable from a portal
-                    // that collects, so a normal menu never grows it (`D-634`).
-                    if (config)
-                        useAppStore.getState().setPortalConfig(withTranslationReport(config));
+                    if (config) setPortalComposed(config);
                 })
                 // The composed answer arrives after the suite's own config has
                 // already painted, so the menu (and a realm's brand) changes under
@@ -141,6 +193,16 @@ function AppShell({
                 });
         }
     }, [handler, isAuthenticated]);
+    React.useEffect(() => {
+        if (!portalComposed) return;
+        // The menu stays the composition of static config and realm providers; only the settings
+        // named by the served document are overlaid, so a served answer cannot replace the menu.
+        // The untranslated-strings page is only reachable from a portal that collects, so a normal
+        // menu never grows it (`D-634`).
+        useAppStore
+            .getState()
+            .setPortalConfig(withTranslationReport(applyPortalSettings(portalComposed, portalSettings)));
+    }, [portalComposed, portalSettings]);
     // The database half of the dictionary. The method names come from the merged
     // portal configuration, so blong-browser needs no dependency on blong-core and
     // a suite can point them elsewhere (D-630). Registering the loader does not
@@ -204,15 +266,6 @@ function AppShell({
         [handler],
     );
 
-    const appConfig = config as {
-        portal?: IBlongPortalConfig;
-        login?: {
-            registerPage?: string;
-            username?: string;
-            tokenHint?: {text?: string; command?: string};
-        };
-        google?: {baseUrl?: string; clientId?: string; redirectUri?: string; scope?: string};
-    };
     // Register the app's per-language translation dictionaries so the UI can
     // apply the user's preferred language (returned at login) to the locale.
     // An empty map is registered too: composition then answers with the bundled
@@ -235,10 +288,9 @@ function AppShell({
         }
     }, []);
     const registerPage = appConfig.login?.registerPage;
-    // The suite's brand, when it named one (`ui.portal.portal.brand`). Read from
-    // the static config and not from the merged portal config: the login screen
-    // paints before a session exists, and composing the merged config needs one.
-    const brand = appConfig.portal?.brand;
+    // The suite's brand, or the one the served document supplied. The login screen paints before a
+    // session exists, so it reads the merged browser document rather than the composed portal config.
+    const brand = portalSettings.brand;
     const googleEnabled = Boolean(appConfig.google?.baseUrl && appConfig.google?.clientId);
     const onGoogle = React.useCallback(() => {
         void handler.authGoogleRedirect({}, {});
@@ -285,7 +337,7 @@ function AppShell({
                 onLogin={loginHandler}
                 logoIcon={brand?.logoIcon ?? 'pi pi-globe'}
                 logoUrl={brand?.logoUrl}
-                title={appConfig.portal?.title ?? 'Blong Portal'}
+                title={portalSettings.title ?? 'Blong Portal'}
                 orgTitle={brand?.orgTitle}
                 orgIcon={brand?.orgIcon}
                 orgLogoUrl={brand?.orgLogoUrl}
@@ -326,15 +378,26 @@ export function App({
     // One subscription for the whole tree: the annotated components read this
     // through context instead of each subscribing to the store (`@@D-667`).
     const feedbackActive = useAppStore(state => state.feedback.active);
+    const browserConfig = useBrowserConfig();
+    const staticPortal = (handlerProxy.config as {portal?: IBlongPortalConfig} | undefined)
+        ?.portal as Partial<IPortalConfig> | undefined;
+    const portalSettings = React.useMemo(
+        () => resolvePortalSettings(staticPortal, browserConfig),
+        [staticPortal, browserConfig],
+    );
+    const effectiveTheme = portalSettings.theme
+        ? {...theme, name: portalSettings.theme}
+        : theme;
     return (
         <BlongProvider
             handlerProxy={handlerProxy}
             log={log}
         >
             <PrimeReactProvider>
-                <Theme theme={theme}>
+                <Theme theme={effectiveTheme}>
                     <FeedbackActiveContext value={feedbackActive}>
                         <LanguageDataRefresh />
+                        <PortalMounts names={portalSettings.mount} />
                         <AppShell
                             loginComponent={loginComponent}
                             portalProps={portalProps}

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: fec817a637882eaf
+    blong.feasible.one/spec-hash: ece7a02f35a6ae0f
   name: assets
 spec:
   replicas: 1
@@ -18,7 +18,7 @@ spec:
   template:
     metadata:
       annotations:
-        blong.feasible.one/asset-config: ac2232edfac3dbb7
+        blong.feasible.one/asset-config: 1c67a058c3c21397
       labels:
         app.kubernetes.io/instance: assets
         app.kubernetes.io/managed-by: blong-kustomize

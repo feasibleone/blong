@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 3cb9a26e73501e70
+    blong.feasible.one/spec-hash: 4e9b6636f2c8edcb
   name: blong-sport
 spec:
   replicas: 1
@@ -60,6 +60,8 @@ spec:
             - --blob.adapter
             - --blob.orchestrator
             - --blob.gateway
+            - --browser.serverConfig
+            - --browser.gateway
             - --blong.adapter
             - --blong.gateway
           command:

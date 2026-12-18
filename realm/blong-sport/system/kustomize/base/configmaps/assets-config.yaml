@@ -3,7 +3,28 @@ data:
   config.json: |-
     {
       "base": "/s/",
-      "headers": {}
+      "headers": {
+        "csp": {
+          "directives": {
+            "script-src": [
+              "'self'",
+              "'unsafe-eval'",
+              "https://www.googletagmanager.com"
+            ],
+            "connect-src": [
+              "'self'",
+              "https://www.google-analytics.com",
+              "https://region1.google-analytics.com"
+            ],
+            "img-src": [
+              "'self'",
+              "data:",
+              "blob:",
+              "https://www.google-analytics.com"
+            ]
+          }
+        }
+      }
     }
 kind: ConfigMap
 metadata:
@@ -12,5 +33,5 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: d835310972098f28
+    blong.feasible.one/spec-hash: df8dadfe0b97e770
   name: assets-config

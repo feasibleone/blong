@@ -8,6 +8,7 @@ import {App} from './App.js';
 beforeEach(() => {
     useAppStore.setState(s => ({
         ...s,
+        browserConfig: {},
         portal: {tabs: [], activeTabId: null, portalConfig: null},
         auth: {...s.auth, isAuthenticated: true},
     }));
@@ -134,5 +135,126 @@ describe('App', () => {
         );
         await flushEffects();
         expect(getByAltText('App Logo')).toBeInTheDocument();
+    });
+
+    describe('served browser configuration', () => {
+        const served = {
+            ui: {
+                portal: {
+                    portal: {
+                        title: 'Served Portal',
+                        menuTitle: 'Served Menu',
+                        brand: {logoUrl: '/served.svg', orgTitle: 'Served Org'},
+                        theme: 'glass',
+                        languages: [
+                            {value: 'en', label: 'English'},
+                            {value: 'bg', label: 'Български'},
+                        ],
+                        home: {title: 'Home', method: 'home.page'},
+                        menu: [{title: 'Served Menu Group', items: []}],
+                    },
+                },
+            },
+        };
+
+        const composed = {
+            name: 'portal',
+            title: 'Compiled Portal',
+            brand: {logoUrl: '/compiled.svg', orgTitle: 'Compiled Org'},
+            menu: [
+                {
+                    id: 'static',
+                    title: 'Static',
+                    items: [{title: 'Home', method: 'home.page'}],
+                },
+            ],
+        };
+
+        it('overlays served title, menu title, brand, theme, languages, home over compiled, keeping the composed menu', async () => {
+            useAppStore.getState().setBrowserConfig(served);
+            const dispatch = vi.fn(async (method: string) =>
+                method === 'portalConfigMerge' ? composed : {},
+            );
+            tlRender(
+                <App
+                    handlerProxy={makeHandlerProxy(dispatch, {
+                        portal: {
+                            title: 'Compiled Portal',
+                            brand: {logoUrl: '/compiled.svg', orgTitle: 'Compiled Org'},
+                        },
+                    })}
+                />,
+            );
+            await flushEffects();
+            await flushEffects();
+
+            const portalConfig = useAppStore.getState().portal.portalConfig;
+            expect(portalConfig?.title).toBe('Served Portal');
+            expect(portalConfig?.menuTitle).toBe('Served Menu');
+            expect(portalConfig?.brand).toEqual({
+                logoUrl: '/served.svg',
+                orgTitle: 'Served Org',
+            });
+            expect(portalConfig?.theme).toBe('glass');
+            expect(portalConfig?.languages).toHaveLength(2);
+            expect(portalConfig?.home).toEqual({title: 'Home', method: 'home.page'});
+            // The served document never replaces the menu composed from providers.
+            expect(portalConfig?.menu).toEqual(composed.menu);
+            expect(document.querySelector('.blong-app')).toHaveClass('blong-app-glass');
+            expect(document.querySelector('.blong-portal-welcome__title')).toHaveTextContent(
+                'Served Portal',
+            );
+            expect(document.querySelector('.blong-portal-brand-name')).toHaveTextContent(
+                'Served Menu',
+            );
+        });
+
+        it('keeps the compiled identity when the server named none', async () => {
+            const dispatch = vi.fn(async (method: string) =>
+                method === 'portalConfigMerge' ? composed : {},
+            );
+            tlRender(
+                <App
+                    handlerProxy={makeHandlerProxy(dispatch, {
+                        portal: {
+                            title: 'Compiled Portal',
+                            brand: {logoUrl: '/compiled.svg', orgTitle: 'Compiled Org'},
+                        },
+                    })}
+                />,
+            );
+            await flushEffects();
+            await flushEffects();
+            expect(useAppStore.getState().portal.portalConfig?.title).toBe('Compiled Portal');
+            expect(useAppStore.getState().portal.portalConfig?.brand?.logoUrl).toBe(
+                '/compiled.svg',
+            );
+            expect(document.querySelector('.blong-portal-brand-logo')).toHaveAttribute(
+                'src',
+                '/compiled.svg',
+            );
+        });
+
+        it('renders the login screen with the served identity once the document lands', async () => {
+            useAppStore.setState(s => ({...s, auth: {...s.auth, isAuthenticated: false}}));
+            useAppStore.getState().setBrowserConfig(served);
+            const dispatch = vi.fn().mockResolvedValue({});
+            tlRender(
+                <App
+                    handlerProxy={makeHandlerProxy(dispatch, {
+                        portal: {title: 'Compiled Portal'},
+                    })}
+                />,
+            );
+            await flushEffects();
+            await flushEffects();
+            expect(document.querySelector('.blong-login__brand-name')).toHaveTextContent(
+                'Served Portal',
+            );
+            expect(document.querySelector('.blong-login__brand-img')).toHaveAttribute(
+                'src',
+                '/served.svg',
+            );
+        });
     });
 });

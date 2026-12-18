@@ -9,6 +9,7 @@ import {isExpectedError} from '../expected.js';
 import {blongEvents} from '../lib/eventBus.js';
 import {schemaRegistry as defaultSchemaRegistry} from '../schema/registry.js';
 import {useAppStore, type TranslationDict} from '../state/appStore.js';
+import type {IAction} from '@feasibleone/blong';
 import type {IBlongError} from '../types/action.js';
 import type {IPortalBrand, IPortalFeedbackConfig} from '../types/portal.js';
 import type {ISchemaRegistry} from '../types/schema.js';
@@ -19,6 +20,14 @@ export interface IBlongPortalConfig {
     title?: string;
     /** Machine name of the portal; defaults to `blong-portal`. */
     name?: string;
+    /** Title shown in the menubar brand slot; falls back to `title`. */
+    menuTitle?: string;
+    /** PrimeReact theme option id (for example `lara-blue`). */
+    theme?: string;
+    /** The page the portal opens on start. */
+    home?: IAction;
+    /** Component handlers mounted once by the shell. */
+    mount?: string[];
     /** URL to fetch the OpenAPI schema document from (default: '/openapi.json') */
     schemaUrl?: string;
     /** Application base URL */

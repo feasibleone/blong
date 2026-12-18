@@ -29,3 +29,12 @@ depends on (`script-src` keeps `'unsafe-eval'`) — the failure is silent.
 
 The alternative, a realm contributing CSP directives through its own configuration, was rejected
 because a policy is a statement about the whole page rather than about one realm's script.
+
+### D-1332 — The browser-only analytics realm runs Playwright against Vite only
+
+> _2026-12-18 · realm/blong-analytics · active · sha256:cde32ace9b7a_
+
+The analytics realm has no server half, so its playwright.config.ts overrides the shared webServer
+list to start only the Vite dev server on the resolved frontend port, and the spec stubs /rpc/** in
+page.route for the MLE handshake and browser.config.get. A real gateway is unnecessary for the
+empty-portal baseline and the gtag stubs.
