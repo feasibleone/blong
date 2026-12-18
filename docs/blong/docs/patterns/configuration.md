@@ -257,8 +257,9 @@ will be supplied by the `core.config` store described under
 document are `title`, `menuTitle`, `brand`, `theme`, `languages` and `home`; the menu itself stays
 composed from the realms' `portalConfigGet` answers.
 
-The worked example is [`realm/blong-analytics`](../../../../realm/blong-analytics/README.md), which
-reads `analytics.measurementId` from this document.
+The worked example is
+[`realm/blong-analytics`](https://github.com/feasibleone/blong/blob/main/realm/blong-analytics/README.md),
+which reads `analytics.measurementId` from this document.
 
 ## Stored realm configuration
 
