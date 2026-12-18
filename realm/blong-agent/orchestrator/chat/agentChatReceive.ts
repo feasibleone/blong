@@ -5,7 +5,12 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
 import {sessionSettle} from '../session/sessionSettle.ts';
-import {agentSettings, type IAgentDispatchPort, type IAgentDispatchSettings} from '../settings.ts';
+import {
+    agentSettings,
+    sessionIsActive,
+    type IAgentDispatchPort,
+    type IAgentDispatchSettings,
+} from '../settings.ts';
 import {agentHistory} from '../tools.ts';
 
 /**
@@ -29,10 +34,11 @@ import {agentHistory} from '../tools.ts';
  */
 export interface IAgentChatReceiveResult {
     /**
-     * `answered` when the run produced a reply, `asked` when a persona pick went out, `bound` when the
-     * channel got a persona and nothing was answered, `command` for a handled slash command.
+     * `answered` when the run produced a reply, `steered` when the message was delivered into a run
+     * already working, `asked` when a persona pick went out, `bound` when the channel got a persona
+     * and nothing was answered, `command` for a handled slash command.
      */
-    status: 'answered' | 'asked' | 'bound' | 'command';
+    status: 'answered' | 'steered' | 'asked' | 'bound' | 'command';
     sessionId?: string;
     personaKey?: string;
     message?: string;
@@ -97,7 +103,7 @@ export const channelKeyOf = (inbound: {
  * saw the work restart from nothing. A spent turn is `done` and is still the same conversation. A
  * conversation ends when somebody says so, with `/new` or a persona switch, both of which close it.
  */
-const OPEN = new Set(['running', 'awaiting', 'suspended', 'claimed', 'done', 'failed']);
+const OPEN = new Set(['running', 'awaiting', 'suspended', 'claimed', 'done', 'failed', 'stopped']);
 
 /** Whether a message continues a session in this status (`@@D-1175`). */
 export const sessionIsOpen = (status: string | undefined): boolean =>
@@ -136,6 +142,8 @@ export default handler(
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
+            agentSessionSteer,
+            agentSessionStop,
             agentQuestionSupersede,
             workspaceRepoPrepare,
             engineAccountCheck,
@@ -212,6 +220,8 @@ export default handler(
                         agentSessionFind,
                         agentEventFind,
                         agentCheckpointLastGet,
+                        agentSessionSteer,
+                        agentSessionStop,
                     },
                     inbound,
                     {
@@ -244,6 +254,33 @@ export default handler(
                 $meta,
             );
             const sessionId = opened.sessionId;
+            /**
+             * A message sent while a turn is working steers that turn instead of opening another.
+             *
+             * The engine's own steering is what keeps progress: a native turn receives the prompt before
+             * its next model request, and a step turn appends it at the next boundary. A session that
+             * is waiting on a question is not steered — the message is that question's answer, which the
+             * path below handles.
+             */
+            const beforeTurn = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                checkpoint?: Record<string, unknown>;
+            };
+            const pendingQuestion = beforeTurn.checkpoint?.pendingPromptId
+                ? String(beforeTurn.checkpoint.pendingPromptId)
+                : '';
+            if (!opened.created && sessionIsActive(opened.status) && pendingQuestion === '') {
+                const steered = (await agentSessionSteer(
+                    {sessionId, prompt: text, mode: 'immediate'},
+                    $meta,
+                )) as {steered?: boolean};
+                if (steered?.steered) {
+                    await agentSessionEdit(
+                        {sessionId, patch: {lastActivityAt: new Date().toISOString()}},
+                        $meta,
+                    );
+                    return {status: 'steered', sessionId, personaKey: persona.personaKey};
+                }
+            }
             /**
              * A question the session was carrying is closed by the message that follows it (`@@T-1095`).
              *
@@ -603,7 +640,7 @@ const openOrCreateSession = async (
     channelKey: string,
     channel: IChatChannel | undefined,
     $meta: IMeta,
-): Promise<{sessionId: string; created: boolean}> => {
+): Promise<{sessionId: string; created: boolean; status?: string}> => {
     const windowMinutes =
         Number(persona.continuationMinutes) || ports.settings.continuationMinutes || 1440;
     const found = (await ports.agentSessionFind(
@@ -631,7 +668,7 @@ const openOrCreateSession = async (
                 $meta,
             );
         }
-        return {sessionId: id, created: false};
+        return {sessionId: id, created: false, status: String(session.status ?? '')};
     }
     const sessionId = randomUUID();
     let workspacePath: string | undefined;
@@ -695,7 +732,7 @@ const openOrCreateSession = async (
     if (persona.greeting) {
         await reply(ports.port, ports.settings, inbound, persona.greeting, $meta);
     }
-    return {sessionId, created: true};
+    return {sessionId, created: true, status: 'running'};
 };
 
 /**
@@ -715,6 +752,11 @@ const runCommand = async (
         agentSessionFind: Port['findSession'];
         agentEventFind: Port['findEvent'];
         agentCheckpointLastGet: Port['lastCheckpoint'];
+        agentSessionSteer: (
+            params: {sessionId: string; prompt: string; mode?: 'immediate' | 'enqueue'},
+            $meta: IMeta,
+        ) => unknown;
+        agentSessionStop: (params: {sessionId: string; reason?: string}, $meta: IMeta) => unknown;
     },
     inbound: IChatInbound,
     request: {
@@ -748,6 +790,31 @@ const runCommand = async (
         return (found.sessions ?? []).find(session => OPEN.has(String(session.status ?? '')));
     };
     if (verb === 'help') return say(HELP);
+    if (verb === 'stop') {
+        const session = await open();
+        if (!session?.sessionId) return say('Nothing is running in this conversation.');
+        const sessionId = String(session.sessionId);
+        const stopped = (await ports.agentSessionStop(
+            {sessionId, reason: 'stopped from chat'},
+            $meta,
+        )) as {stopped?: boolean; status?: string; reason?: string};
+        if (stopped?.stopped) return say('Stopped. Send a message to carry on.', {sessionId});
+        return say(`Nothing to stop (${stopped?.reason ?? stopped?.status ?? 'not running'}).`, {
+            sessionId,
+        });
+    }
+    if (verb === 'steer') {
+        if (!argument) return say('Usage: /steer <prompt>');
+        const session = await open();
+        if (!session?.sessionId) return say('Nothing is running to steer.');
+        const sessionId = String(session.sessionId);
+        const steered = (await ports.agentSessionSteer(
+            {sessionId, prompt: argument, mode: 'immediate'},
+            $meta,
+        )) as {steered?: boolean; reason?: string};
+        if (steered?.steered) return say('Steering the running turn.', {sessionId});
+        return say(`Could not steer it (${steered?.reason ?? 'not running'}).`, {sessionId});
+    }
     if (verb === 'new') {
         const session = await open();
         if (session?.sessionId) {
@@ -862,6 +929,8 @@ const HELP = [
     '/persona — list the personas this channel may use',
     '/persona <key> — switch this channel to that persona',
     '/stats — turns, steps, tools and history of this conversation',
+    '/steer <prompt> — redirect the turn that is running',
+    '/stop — stop the turn that is running',
     '/help — this list',
 ].join('\n');
 

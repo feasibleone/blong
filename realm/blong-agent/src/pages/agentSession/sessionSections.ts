@@ -279,7 +279,15 @@ const renderOf = (value: unknown): string | undefined => {
  * `running` and `done` are not among them: the status bar carries both, and a run in progress shows
  * itself as a cursor. The rest stop a session and wait for someone (`@@D-1010`).
  */
-const NOTABLE_STATES = ['awaiting', 'failed', 'error', 'suspended', 'aborted', 'blocked'];
+const NOTABLE_STATES = [
+    'awaiting',
+    'failed',
+    'error',
+    'suspended',
+    'stopped',
+    'aborted',
+    'blocked',
+];
 
 /**
  * What a note says: the words a payload carries, or the payload itself.

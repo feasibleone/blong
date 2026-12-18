@@ -112,6 +112,7 @@ export default model(
                                             {value: 'running', label: 'running'},
                                             {value: 'awaiting', label: 'awaiting'},
                                             {value: 'suspended', label: 'suspended'},
+                                            {value: 'stopped', label: 'stopped'},
                                             {value: 'done', label: 'done'},
                                             {value: 'failed', label: 'failed'},
                                         ],

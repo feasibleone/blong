@@ -422,6 +422,49 @@ export interface IAgentSessionResult {
      * rides along because the resume states it to an engine that has no transcript to replay.
      */
     suspended?: {promptId?: string; question?: string};
+    /**
+     * Set when a person stopped the run while the engine was working.
+     *
+     * The turn was interrupted rather than failed: the transcript stays on the engine, so the next
+     * prompt continues the same session instead of starting another one.
+     */
+    stopped?: boolean;
+}
+
+/** Which live engine session a steer or a stop addresses. */
+export interface IAgentSessionControlRequest {
+    /** The account alias whose engine holds the session, not the kind. */
+    account: string;
+    /** The engine's own session id, when the realm already stored it. */
+    engineSessionId?: string;
+    /** The realm session, for an engine that registered the live session under it. */
+    realmSessionId?: string;
+    /** The directory the run works in, when the engine must find a session without an id. */
+    workspacePath?: string;
+}
+
+/** A prompt delivered to a run that is already working. */
+export interface IAgentSessionSteerRequest extends IAgentSessionControlRequest {
+    /** What the person said, as the next user message the engine sees. */
+    prompt: string;
+    /** `immediate` redirects the current turn; `enqueue` waits for the next one. */
+    mode?: 'immediate' | 'enqueue';
+}
+
+/** Whether a steering prompt reached the live engine session. */
+export interface IAgentSessionSteerResult {
+    steered: boolean;
+    messageId?: string;
+    reason?: string;
+}
+
+/** Ask the engine to stop a run it is holding. */
+export type IAgentSessionStopRequest = IAgentSessionControlRequest;
+
+/** Whether the engine found and aborted the live session. */
+export interface IAgentSessionStopResult {
+    stopped: boolean;
+    reason?: string;
 }
 
 /**

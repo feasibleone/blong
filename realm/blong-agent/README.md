@@ -36,6 +36,14 @@ todo ──claim──► claimed ──run──► running ──┬──► 
   prompt, naming the engine session the row kept or finding it on the runtime from its stored
   events, and leaves it failed after a few attempts so a crash loop reaches a person. A follow-up
   prompt takes such a row over the same way.
+- **Stop** ends a working or waiting session without calling it a failure. A live run is aborted
+  (the engine turn for a native session, the next boundary for a step one), the pending question is
+  withdrawn, a pooled ticket goes back to `review`, and the row becomes `stopped`. The transcript
+  and the engine session stay, so the next prompt continues the same conversation.
+- **Steer** sends a prompt into a working session. A native Copilot session takes it immediately
+  into the current turn; a step session appends it before the next model request. The portal's
+  composer sends a steer while a run is active and has a Stop button beside it; Slack continues a
+  working conversation in the same way, and exposes `/steer <prompt>` and `/stop`.
 
 **A worker is the engine account it runs.** The account alias (`nuc`, `minisforum`) is the identity
 a session's `workerId` carries, the value a pool claim filters on and the host a plan names as

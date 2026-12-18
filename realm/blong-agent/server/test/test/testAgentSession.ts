@@ -42,6 +42,12 @@ export default handler(context => {
         agentSessionLink,
         agentSessionPrompt,
         agentSessionRun,
+        agentSessionSteer,
+        agentSessionStop,
+        agentPersonaAdd,
+        agentChatReceive,
+        engineSessionSteer,
+        engineSessionStop,
         agentSessionAdd,
         agentSessionEdit,
         agentSessionExport,
@@ -94,7 +100,7 @@ export default handler(context => {
         let status = '';
         for (let attempt = 0; attempt < 200; attempt += 1) {
             status = await statusOf(sessionId);
-            if (status === 'done' || status === 'failed') return status;
+            if (status === 'done' || status === 'failed' || status === 'stopped') return status;
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         return status;
@@ -644,6 +650,215 @@ export default handler(context => {
                         ),
                         'the follow-up is part of the transcript',
                     );
+                },
+
+                async function aStopEndsARunningSessionAndKeepsTheTranscript(assert: IAssert) {
+                    const started = (await agentSessionStart(
+                        {prompt: 'A long step', engineAccount: 'sleepy'},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    const sessionId = String(started.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session opens');
+                    const stopped = (await agentSessionStop(
+                        {sessionId, reason: 'test stop'},
+                        $meta,
+                    )) as {stopped?: boolean; live?: boolean; settled?: boolean; status?: string};
+                    assert.equal(stopped.stopped, true, 'the running session is stopped');
+                    assert.equal(stopped.live, true, 'through its live run control');
+                    assert.equal(stopped.settled, true, 'and the run lets go');
+                    assert.equal(await statusOf(sessionId), 'stopped', 'the row says stopped');
+                    const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                        checkpoint?: Record<string, unknown>;
+                    };
+                    assert.ok(
+                        JSON.stringify(last.checkpoint?.historyJSON ?? '').includes('A long step'),
+                        'the transcript is kept for a later prompt',
+                    );
+                    assert.ok(
+                        (await kinds(sessionId)).includes('status'),
+                        'the stop is recorded as a status event',
+                    );
+                },
+
+                async function aSteeringPromptJoinsTheRunningStepLoop(assert: IAssert) {
+                    const started = (await agentSessionStart(
+                        {prompt: 'A steerable step', engineAccount: 'sleepy'},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    const sessionId = String(started.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session opens');
+                    let steered: {steered?: boolean; delivered?: string} | undefined;
+                    for (let attempt = 0; attempt < 80; attempt += 1) {
+                        steered = (await agentSessionSteer(
+                            {sessionId, prompt: 'change course', mode: 'immediate'},
+                            $meta,
+                        )) as {steered?: boolean; delivered?: string};
+                        if (steered.steered) break;
+                        await new Promise(resolve => setTimeout(resolve, 25));
+                    }
+                    assert.equal(steered?.steered, true, 'the live run takes the steering prompt');
+                    assert.equal(
+                        steered?.delivered,
+                        'queued',
+                        'a step run queues it to its boundary',
+                    );
+                    assert.equal(
+                        await settle(sessionId),
+                        'done',
+                        'the run finishes after the steering prompt',
+                    );
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        trace.events.some(
+                            event =>
+                                event.kind === 'prompt' &&
+                                JSON.stringify(event.payloadJSON ?? '').includes('change course'),
+                        ),
+                        'the steering prompt is in the transcript',
+                    );
+                    const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                        checkpoint?: Record<string, unknown>;
+                    };
+                    assert.ok(
+                        JSON.stringify(last.checkpoint?.historyJSON ?? '').includes(
+                            'change course',
+                        ),
+                        'and in the checkpoint the next turn continues from',
+                    );
+                },
+
+                async function aChatMessageDuringARunSteersTheTurn(assert: IAssert) {
+                    // A workspace the sleepy tool can run in: the prompt session prepares it under
+                    // its own id, which the chat row uses as its path-safe ticket id.
+                    const seeded = (await agentSessionStart(
+                        {prompt: 'prepare a workspace', engineAccount: 'chat'},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    const workspaceKey = String(seeded.session?.sessionId ?? '');
+                    assert.ok(workspaceKey, 'a prepared workspace exists');
+                    assert.equal(await settle(workspaceKey), 'done', 'the seeding turn finishes');
+                    const personaKey = `steerable${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Steerable',
+                            enabled: true,
+                            engineAccount: 'sleepy',
+                            workspaceMode: 'none',
+                        },
+                        $meta,
+                    );
+                    const conversationId = `C${randomUUID().slice(0, 8)}`;
+                    const channelKey = `slack:demo:${conversationId}`;
+                    const sessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId: workspaceKey,
+                            ticketTitle: 'A steerable conversation',
+                            source: 'chat',
+                            channelKey,
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sleepy',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            workspacePath: String(seeded.session?.workspacePath ?? ''),
+                        },
+                        $meta,
+                    );
+                    const running = agentSessionRun(
+                        {
+                            sessionId,
+                            workerId: thisHost(),
+                            prompt: 'start the slow work',
+                            claim: true,
+                        },
+                        $meta,
+                    );
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    const steered = (await agentChatReceive(
+                        {
+                            kind: 'message',
+                            platform: 'slack',
+                            account: 'demo',
+                            conversationId,
+                            text: 'change course',
+                            channel: {
+                                channelId: '',
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId,
+                                conversationTitle: 'steer-the-work',
+                                bindingKind: 'persona',
+                                bindingKey: personaKey,
+                            },
+                        },
+                        $meta,
+                    )) as {status?: string; sessionId?: string};
+                    assert.equal(
+                        steered.status,
+                        'steered',
+                        'a message while the turn works steers it',
+                    );
+                    assert.equal(steered.sessionId, sessionId, 'the same conversation is steered');
+                    await running;
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        trace.events.some(event =>
+                            JSON.stringify(event.payloadJSON ?? '').includes('change course'),
+                        ),
+                        'the steering prompt is in the trace',
+                    );
+                },
+
+                async function theEngineControlHandlersAnswerForAStepAccount(assert: IAssert) {
+                    const stopped = (await engineSessionStop({account: 'chat'}, $meta)) as {
+                        stopped?: boolean;
+                        reason?: string;
+                    };
+                    assert.equal(stopped.stopped, false, 'a step account has no live turn to stop');
+                    const steered = (await engineSessionSteer(
+                        {account: 'chat', prompt: 'change course'},
+                        $meta,
+                    )) as {steered?: boolean; reason?: string};
+                    assert.equal(steered.steered, false, 'and no live turn to steer');
+                },
+
+                async function aStopEndsASuspendedChatSessionWithoutTouchingThePool(
+                    assert: IAssert,
+                ) {
+                    const sessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId: `slack:blong-bot:C${randomUUID().slice(0, 9)}`,
+                            ticketTitle: 'A waiting conversation',
+                            source: 'chat',
+                            status: 'suspended',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            // An engine id on a step account exercises the engine stop handler's
+                            // refusal path rather than skipping the call.
+                            engineSessionId: 'sim-missing',
+                            workerId: thisHost(),
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    const stopped = (await agentSessionStop({sessionId}, $meta)) as {
+                        stopped?: boolean;
+                        live?: boolean;
+                        status?: string;
+                    };
+                    assert.equal(stopped.stopped, true, 'a parked conversation is stopped');
+                    assert.equal(stopped.live, false, 'without a live run to interrupt');
+                    assert.equal(await statusOf(sessionId), 'stopped', 'the row says stopped');
                 },
 
                 async function anExportRefusesMissingAndUnsupportedSessions(assert: IAssert) {

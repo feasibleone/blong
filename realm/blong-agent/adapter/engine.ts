@@ -104,6 +104,24 @@ export default adapter<
                         {text: 'Applied the answer.'},
                     ],
                 },
+                // One tool call that pauses, so a stop or a steering prompt can arrive while the
+                // run is working rather than after it finished.
+                sleepy: {
+                    kind: 'sim',
+                    mode: 'step',
+                    script: [
+                        {
+                            toolCall: {
+                                toolName: 'runCommand',
+                                args: {
+                                    command: process.execPath,
+                                    args: ['-e', 'setTimeout(() => {}, 1200)'],
+                                },
+                            },
+                        },
+                        {text: 'Finished after the pause.'},
+                    ],
+                },
                 // Asks a question the answer method will not answer in time, so the suspension path is
                 // the real one rather than a stand-in for it.
                 slow: {
@@ -125,7 +143,10 @@ export default adapter<
                 failing: {
                     kind: 'sim',
                     mode: 'step',
-                    script: [{toolCall: {toolName: 'listFiles', args: {}}}, {error: 'the runtime went away'}],
+                    script: [
+                        {toolCall: {toolName: 'listFiles', args: {}}},
+                        {error: 'the runtime went away'},
+                    ],
                 },
                 // The engine owns the loop: one prompt in, the events it reports out.
                 native: {

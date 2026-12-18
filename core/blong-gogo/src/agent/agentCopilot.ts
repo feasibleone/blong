@@ -14,8 +14,12 @@
 import type {
     AgentTelemetryReport,
     IAgentEngineAccount,
+    IAgentSessionControlRequest,
     IAgentSessionRequest,
     IAgentSessionResult,
+    IAgentSessionSteerRequest,
+    IAgentSessionSteerResult,
+    IAgentSessionStopResult,
     IAgentToolCall,
     IAgentToolDefinition,
 } from '@feasibleone/blong/types';
@@ -138,6 +142,16 @@ const clients = new Map<string, CopilotClient>();
 const sessions = new Map<string, CopilotSession>();
 /** Which runtime session a workspace was last worked in, for a close that was given no id. */
 const workspaceSessions = new Map<string, string>();
+/**
+ * The live sessions named by the realm session that owns them.
+ *
+ * The runtime id reaches the session row as soon as the session exists, but a stop or a steer can
+ * arrive before that write lands. The realm's own id is known from the start, so it is the second
+ * key a live control uses to find the session it is talking about.
+ */
+const realmSessions = new Map<string, CopilotSession>();
+/** The sessions a person stopped, so an aborted wait is reported as stopped rather than failed. */
+let stoppedSessions = new WeakSet<CopilotSession>();
 
 /**
  * How long one `sendAndWait` may wait for `session.idle` before the SDK gives up on it.
@@ -171,6 +185,30 @@ const sessionKeyOf = (account: IAgentEngineAccount, engineSessionId: string): st
 
 const workspaceKeyOf = (account: IAgentEngineAccount, workspacePath?: string): string =>
     `${clientKeyOf(account)}|${workspacePath ?? ''}`;
+
+/**
+ * The live runtime session a steer or a stop names.
+ *
+ * The engine id is the exact key when the realm kept it; the realm id and the workspace are fallbacks
+ * for the moment before the id is stored, or for a caller that holds only the row's fields.
+ */
+const liveSessionOf = (
+    account: IAgentEngineAccount,
+    request: IAgentSessionControlRequest,
+): CopilotSession | undefined => {
+    const engineSessionId = request.engineSessionId?.trim();
+    if (engineSessionId) {
+        const found = sessions.get(sessionKeyOf(account, engineSessionId));
+        if (found) return found;
+    }
+    const realmSessionId = request.realmSessionId?.trim();
+    if (realmSessionId) {
+        const found = realmSessions.get(sessionKeyOf(account, realmSessionId));
+        if (found) return found;
+    }
+    const last = workspaceSessions.get(workspaceKeyOf(account, request.workspacePath));
+    return last ? sessions.get(sessionKeyOf(account, last)) : undefined;
+};
 
 /**
  * The session's configuration, without anything a call creates or resumes differently.
@@ -470,6 +508,10 @@ export const copilotSession = async (
     if (current.sessionId) {
         sessions.set(sessionKeyOf(account, current.sessionId), current);
         workspaceSessions.set(workspaceKeyOf(account, request.workspacePath), current.sessionId);
+        // The realm id names the same live session for a steer or a stop that arrives before the
+        // runtime id has reached the row.
+        const realmId = request.sessionKeyDispatch?.sessionId ?? request.toolDispatch?.sessionId;
+        if (realmId) realmSessions.set(sessionKeyOf(account, realmId), current);
         // The realm learns the id now, before the first turn: a process killed during the turn would
         // otherwise leave the transcript on the runtime with nothing on the session row to name it.
         if (request.sessionKeyDispatch) {
@@ -728,8 +770,9 @@ export const copilotSession = async (
         try {
             final = await sendTurn();
         } catch (error) {
-            // The abort this module raised to park the session is the outcome, not a failure (`@@D-976`).
-            if (run.aborted) final = undefined;
+            // The abort this module raised to park the session, or a person launched with a stop, is
+            // the outcome rather than a failure (`@@D-976`).
+            if (run.aborted || stoppedSessions.has(current)) final = undefined;
             else if (reasoningLost(error)) {
                 final = await recoverTurn();
                 if (final === undefined) throw error;
@@ -737,7 +780,13 @@ export const copilotSession = async (
         }
         // A runtime that went idle on the refusal instead of rejecting the wait leaves no answer to
         // return, and the same recovery applies — as long as no abort or stall is what ended the run.
-        if (!final?.data?.content && !parked.promptId && !stalled && reasoningLost())
+        if (
+            !final?.data?.content &&
+            !parked.promptId &&
+            !stalled &&
+            !stoppedSessions.has(current) &&
+            reasoningLost()
+        )
             final = await recoverTurn();
     } finally {
         offMessage?.();
@@ -751,6 +800,9 @@ export const copilotSession = async (
         offToolDone?.();
     }
 
+    const stopped = stoppedSessions.has(current);
+    stoppedSessions.delete(current);
+
     const text =
         final?.data?.content ??
         (
@@ -760,7 +812,7 @@ export const copilotSession = async (
         )?.text;
 
     // A run nobody heard from is not a finished one: the realm records the end it actually had.
-    if (stalled)
+    if (stalled && !stopped)
         throw new Error(
             `the copilot runtime went quiet for ${Math.round(idleMs / 1000)}s and the run was ` +
                 'aborted',
@@ -771,25 +823,32 @@ export const copilotSession = async (
     // how the run ended, not to repeat what was read (`@@T-825`).
     const alreadySaid =
         typeof text === 'string' && text !== '' && lastMessageText.trim() === text.trim();
-    report('status', {
-        state: parked.promptId ? 'awaiting-human' : 'finished',
-        ...(typeof text === 'string' && !alreadySaid && {text}),
-        // The runtime counts what the model cost, and a header that said "no usage" for every native
-        // run was reporting the harness's silence rather than a free session (`@@T-594`).
-        ...(reported && {
-            usage: {
-                inputTokens: usage.inputTokens,
-                outputTokens: usage.outputTokens,
-                cacheReadTokens: usage.cacheReadTokens,
-                reasoningTokens: usage.reasoningTokens,
-            },
-        }),
-    });
+    if (stopped)
+        report('status', {
+            state: 'stopped',
+            ...(typeof text === 'string' && text !== '' && !alreadySaid && {text}),
+        });
+    else
+        report('status', {
+            state: parked.promptId ? 'awaiting-human' : 'finished',
+            ...(typeof text === 'string' && !alreadySaid && {text}),
+            // The runtime counts what the model cost, and a header that said "no usage" for every native
+            // run was reporting the harness's silence rather than a free session (`@@T-594`).
+            ...(reported && {
+                usage: {
+                    inputTokens: usage.inputTokens,
+                    outputTokens: usage.outputTokens,
+                    cacheReadTokens: usage.cacheReadTokens,
+                    reasoningTokens: usage.reasoningTokens,
+                },
+            }),
+        });
     return {
         text,
         sessionKey: current.sessionId,
-        finishReason: parked.promptId ? 'suspended' : 'idle',
+        finishReason: stopped ? 'stopped' : parked.promptId ? 'suspended' : 'idle',
         events,
+        ...(stopped && {stopped: true}),
         ...(parked.promptId && {suspended: parked}),
     };
 };
@@ -1004,6 +1063,62 @@ export const copilotCheck = async (
 };
 
 /**
+ * Send a prompt into a live session: the SDK's own steering.
+ *
+ * `immediate` is injected before the next model request of the current turn, which is what lets a
+ * person redirect work that is already running; `enqueue` waits for the next turn. The session is
+ * found by the engine id the realm stored, else by the realm id it registered at creation, so a
+ * prompt typed in the first seconds of a run still reaches the session.
+ */
+export const copilotSteer = async (
+    account: IAgentEngineAccount,
+    request: IAgentSessionSteerRequest,
+): Promise<IAgentSessionSteerResult> => {
+    const session = liveSessionOf(account, request);
+    if (!session)
+        return {
+            steered: false,
+            reason: 'this process holds no live copilot session for the run',
+        };
+    try {
+        const messageId = await session.send({
+            prompt: request.prompt,
+            mode: request.mode ?? 'immediate',
+        });
+        return {steered: true, messageId};
+    } catch (error) {
+        return {
+            steered: false,
+            reason: error instanceof Error ? error.message : String(error),
+        };
+    }
+};
+
+/** Stop the turn a live session is processing, leaving the session valid to continue. */
+export const copilotStop = async (
+    account: IAgentEngineAccount,
+    request: IAgentSessionControlRequest,
+): Promise<IAgentSessionStopResult> => {
+    const session = liveSessionOf(account, request);
+    if (!session)
+        return {
+            stopped: false,
+            reason: 'this process holds no live copilot session for the run',
+        };
+    stoppedSessions.add(session);
+    try {
+        await session.abort();
+        return {stopped: true};
+    } catch (error) {
+        stoppedSessions.delete(session);
+        return {
+            stopped: false,
+            reason: error instanceof Error ? error.message : String(error),
+        };
+    }
+};
+
+/**
  * Disconnect the session this workspace was holding, never delete it.
  *
  * The runtime keeps the transcript on disk, which is what a resume of a suspended ticket names
@@ -1022,6 +1137,9 @@ export const copilotClose = (
     const session = sessions.get(key);
     if (!session) return;
     sessions.delete(key);
+    stoppedSessions.delete(session);
+    for (const [realmKey, held] of realmSessions)
+        if (held === session) realmSessions.delete(realmKey);
     const workspaceKey = workspaceKeyOf(account, workspacePath);
     if (named && workspaceSessions.get(workspaceKey) === named)
         workspaceSessions.delete(workspaceKey);
@@ -1032,6 +1150,8 @@ export const copilotClose = (
 export const copilotReset = (): void => {
     sessions.clear();
     workspaceSessions.clear();
+    realmSessions.clear();
+    stoppedSessions = new WeakSet<CopilotSession>();
     clients.clear();
 };
 
@@ -1048,5 +1168,7 @@ export const copilotStopClients = async (): Promise<void> => {
     clients.clear();
     sessions.clear();
     workspaceSessions.clear();
+    realmSessions.clear();
+    stoppedSessions = new WeakSet<CopilotSession>();
     for (const client of started) await client.stop().catch(() => undefined);
 };

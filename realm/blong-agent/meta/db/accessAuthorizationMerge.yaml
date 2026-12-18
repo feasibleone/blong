@@ -40,7 +40,7 @@ role:
   # nothing this one does — so `agent.session.link` was refused with `method not allowed`.
   Agent CLI: agentCli,loginCapability
 capability:
-  agentManage: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionRetry,agentSessionExport,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive,agentRecoveryScan
-  agentMaintain: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionRetry,agentSessionExport,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive
+  agentManage: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionSteer,agentSessionStop,agentSessionRetry,agentSessionExport,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive,agentRecoveryScan
+  agentMaintain: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionRun,agentSessionStart,agentSessionPrompt,agentSessionSteer,agentSessionStop,agentSessionRetry,agentSessionExport,agentEventFind,agentTicketClaim,agentTicketRelease,agentAnswerReceive
   agentView: agentSessionGet,agentSessionFind,agentSessionWatch,agentSessionExport,agentEventFind
   agentCli: agentSessionLink,core.counter.next

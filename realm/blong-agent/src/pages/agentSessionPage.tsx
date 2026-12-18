@@ -1076,11 +1076,15 @@ export function AgentTranscript({
                 else if (state === 'finished') fromEvents = 'done';
                 else if (state === 'failed') fromEvents = 'failed';
                 else if (state === 'awaiting') fromEvents = 'awaiting';
+                else if (state === 'stopped') fromEvents = 'stopped';
                 if (fromEvents !== undefined) break;
             }
             // A feed whose last word is `running` describes a run that may have died before it could
             // say otherwise, and only the row knows that; so the row wins over that one word.
-            if (fromEvents === 'running' && (row?.status === 'done' || row?.status === 'failed'))
+            if (
+                fromEvents === 'running' &&
+                (row?.status === 'done' || row?.status === 'failed' || row?.status === 'stopped')
+            )
                 base = row.status;
             else base = fromEvents ?? row?.status;
         }
@@ -1305,7 +1309,9 @@ export function AgentTranscript({
                 // A settled session is not asked again: its status is known and its tail has been
                 // read. Everything else — running, awaiting, or a status the feed never reported —
                 // is a reason to look again.
-                const settled = ['done', 'failed'].includes(String(liveStatusRef.current ?? ''));
+                const settled = ['done', 'failed', 'stopped'].includes(
+                    String(liveStatusRef.current ?? ''),
+                );
                 if (settled) return;
                 attempt += 1;
                 await pause(Math.min(1_000 * attempt, 5_000));
@@ -1563,6 +1569,7 @@ export function AgentSessionChat({
     const [account, setAccount] = useState('');
     const [error, setError] = useState<string | undefined>(undefined);
     const [starting, setStarting] = useState(false);
+    const [stopping, setStopping] = useState(false);
 
     // The bar draws the row before the first event arrives; a model page has only the id, so the
     // record is read once here rather than making the transcript discover its own title.
@@ -1587,6 +1594,8 @@ export function AgentSessionChat({
     const running = status === 'running';
     const stalled = status === 'stalled';
     const failed = status === 'failed';
+    /** A status whose run can still be steered or stopped. */
+    const active = running || status === 'claimed' || status === 'awaiting';
     /**
      * Try the failed session's last turn again (`@@T-854`).
      *
@@ -1604,12 +1613,55 @@ export function AgentSessionChat({
             setError(String((problem as Error)?.message ?? problem).slice(0, 300));
         }
     };
+    /**
+     * Stop the turn that is working, or the question that is waiting.
+     *
+     * The run's own live control is what the server talks to, so the row moves to `stopped` when the
+     * engine lets go rather than when this click lands; the feed and the poll both carry that end.
+     */
+    const stop = async () => {
+        if (!activeId || stopping) return;
+        setError(undefined);
+        setStopping(true);
+        try {
+            const answered = (await call['agent.session.stop']?.({sessionId: activeId}, {})) as
+                | {stopped?: boolean; status?: string}
+                | undefined;
+            if (answered?.status) setStatus(answered.status);
+        } catch (problem) {
+            setError(String((problem as Error)?.message ?? problem).slice(0, 300));
+        } finally {
+            setStopping(false);
+        }
+    };
     const send = async () => {
         const text = prompt.trim();
-        if (!text || running || starting) return;
+        if (!text || starting || stopping) return;
         setError(undefined);
         if (activeId) {
             setPrompt('');
+            if (active) {
+                // A prompt sent while a turn works is a steering prompt: it reaches the run that is
+                // already open instead of waiting for it to finish.
+                void Promise.resolve(
+                    call['agent.session.steer']?.(
+                        {sessionId: activeId, prompt: text, mode: 'immediate'},
+                        {},
+                    ),
+                )
+                    .then((answer: unknown) => {
+                        const result = answer as {steered?: boolean; reason?: string} | undefined;
+                        if (result && result.steered === false)
+                            setError(
+                                result.reason ??
+                                    'The session is no longer running; send the prompt again.',
+                            );
+                    })
+                    .catch((problem: unknown) =>
+                        setError(String((problem as Error)?.message ?? problem).slice(0, 300)),
+                    );
+                return;
+            }
             setStatus('running');
             // The turn itself arrives on the watch stream, so a real task never holds an HTTP
             // connection open for its minutes; the run reports the prompt into that same feed, which
@@ -1680,7 +1732,7 @@ export function AgentSessionChat({
             )}
             <div
                 className="agent-composer"
-                data-active={running || starting ? 'yes' : 'no'}
+                data-active={active || starting ? 'yes' : 'no'}
             >
                 {!activeId && (
                     <input
@@ -1718,15 +1770,26 @@ export function AgentSessionChat({
                         Retry
                     </button>
                 )}
+                {activeId && (active || stalled) && (
+                    <button
+                        className="agent-composer-stop"
+                        disabled={stopping || disabled === true}
+                        onClick={() => void stop()}
+                        title="Stop the running turn"
+                        type="button"
+                    >
+                        {stopping ? 'stopping…' : 'Stop'}
+                    </button>
+                )}
                 <button
                     className="agent-composer-send"
                     disabled={
-                        prompt.trim().length === 0 || running || starting || disabled === true
+                        prompt.trim().length === 0 || starting || stopping || disabled === true
                     }
                     onClick={() => void send()}
                     type="button"
                 >
-                    {starting ? 'starting…' : running ? 'working…' : 'Send'}
+                    {starting ? 'starting…' : active ? 'Steer' : 'Send'}
                 </button>
             </div>
             {error !== undefined && (

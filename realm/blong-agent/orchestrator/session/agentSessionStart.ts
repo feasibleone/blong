@@ -44,7 +44,7 @@ export interface IAgentSessionStartParams {
 }
 
 /** The statuses an issue's session may be continued rather than opened again. */
-const OPEN = new Set(['claimed', 'running', 'awaiting', 'suspended']);
+const OPEN = new Set(['claimed', 'running', 'awaiting', 'suspended', 'stopped']);
 
 /** The first line of a prompt as a title, shortened to what the column holds. */
 const titleOf = (prompt: string): string => {

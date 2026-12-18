@@ -20,6 +20,8 @@ import {
     copilotSessionConfig,
     copilotSessionEvents,
     copilotSessionFind,
+    copilotSteer,
+    copilotStop,
     copilotToolOf,
     type CopilotSdk,
 } from './agentCopilot.ts';
@@ -86,6 +88,12 @@ const stubSession = (content = 'done', onSend?: () => Promise<void>): StubSessio
         },
         abort: async () => {
             session.aborted = true;
+        },
+        send: async (options: unknown) => {
+            const holder = session as unknown as {sent?: unknown[]};
+            holder.sent ??= [];
+            holder.sent.push(options);
+            return 'message-1';
         },
         disconnect: async () => undefined,
         sendAndWait: async (...args: unknown[]) => {
@@ -1156,6 +1164,77 @@ test('copilot.session hands over its session id before the first turn', async t 
         'with the realm session and the runtime session it names',
     );
     t.equal(calls[0]?.meta.method, 'agent.session.key', 'through the named method');
+    t.end();
+});
+
+test('copilot.steer delivers a prompt into the session a run registered', async t => {
+    copilotReset();
+    const session = stubSession('done');
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    await copilotSession(
+        account,
+        request({sessionKeyDispatch: {method: 'agent.session.key', sessionId: 'realm-steer'}}),
+        async () => ({result: {}}),
+        {sdk: stubSdk(), client},
+    );
+    const steered = await copilotSteer(account, {
+        account: 'srv1',
+        realmSessionId: 'realm-steer',
+        prompt: 'Use the smaller change instead',
+        mode: 'immediate',
+    });
+    t.equal(steered.steered, true, 'the live session took the steering prompt');
+    t.equal(steered.messageId, 'message-1', 'and the SDK returned its message id');
+    t.same(
+        (session as unknown as {sent?: unknown[]}).sent,
+        [{prompt: 'Use the smaller change instead', mode: 'immediate'}],
+        'the SDK is asked for immediate steering, not a queued turn',
+    );
+    copilotClose(account, request().workspacePath, 's-1');
+    copilotReset();
+    t.end();
+});
+
+test('copilot.stop aborts the live turn and reports it as stopped', async t => {
+    copilotReset();
+    let abortWait: ((error: Error) => void) | undefined;
+    let started: () => void = () => undefined;
+    const begun = new Promise<void>(resolve => {
+        started = resolve;
+    });
+    const live = stubSession(
+        'stopped part way',
+        () =>
+            new Promise<void>((_, reject) => {
+                started();
+                abortWait = reject;
+            }),
+    );
+    live.abort = async () => {
+        live.aborted = true;
+        abortWait?.(new Error('aborted'));
+    };
+    const client = {createSession: async () => live} as unknown as CopilotClient;
+    const running = copilotSession(
+        account,
+        request({sessionKeyDispatch: {method: 'agent.session.key', sessionId: 'realm-stop'}}),
+        async () => ({result: {}}),
+        {sdk: stubSdk(), client},
+    );
+    await begun;
+    const stopped = await copilotStop(account, {
+        account: 'srv1',
+        realmSessionId: 'realm-stop',
+    });
+    t.equal(stopped.stopped, true, 'the live session was found and aborted');
+    const result = await running;
+    t.ok(live.aborted, 'the runtime session was aborted');
+    t.equal(result.finishReason, 'stopped', 'the run reports it was stopped');
+    t.equal(result.stopped, true, 'not finished or suspended');
+    copilotReset();
     t.end();
 });
 

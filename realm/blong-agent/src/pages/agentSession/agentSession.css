@@ -113,6 +113,11 @@
     color: var(--agent-warn);
 }
 
+.agent-statusbar .agent-pill[data-status='stopped'] {
+    border-color: var(--agent-muted);
+    color: var(--agent-fg);
+}
+
 .agent-metrics {
     display: flex;
     flex-wrap: wrap;
@@ -1027,9 +1032,31 @@ the section it opened is open, which is the only time the direction means someth
     background: color-mix(in oklab, var(--agent-danger, #cf222e) 10%, transparent);
 }
 
+.agent-composer-stop {
+    flex: none;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--agent-line);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--agent-fg);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.agent-composer-stop:hover {
+    border-color: var(--agent-danger, #cf222e);
+    color: var(--agent-danger, #cf222e);
+}
+
 .agent-composer-send:disabled {
     border-color: var(--agent-line);
     background: transparent;
+    color: var(--agent-muted);
+    cursor: default;
+}
+
+.agent-composer-stop:disabled {
     color: var(--agent-muted);
     cursor: default;
 }

@@ -2,6 +2,10 @@ import type {
     IAgentEngineAccount,
     IAgentSessionRequest,
     IAgentSessionResult,
+    IAgentSessionSteerRequest,
+    IAgentSessionSteerResult,
+    IAgentSessionStopRequest,
+    IAgentSessionStopResult,
     IAgentStepRequest,
     IAgentStepResult,
 } from '@feasibleone/blong/types';
@@ -404,6 +408,53 @@ export default adapter<IConfig>(api => {
                 ) => Promise<{engineSessionId?: string; scanned: number}>;
             };
             return copilotSessionFind(account, params);
+        },
+        /**
+         * Deliver a steering prompt to a run that is already working, when the kind supports it.
+         *
+         * Only a kind that owns its loop and exposes steering can redirect a live turn; the others
+         * answer that they cannot, and the realm decides what to do with the prompt.
+         */
+        async engineSessionSteer(
+            this: Adapter<IConfig>,
+            params: IAgentSessionSteerRequest,
+        ): Promise<IAgentSessionSteerResult> {
+            const account = accountOf(this, params.account);
+            if (!account) throw new Error(`engine account ${params.account} is not configured`);
+            if (account.kind !== 'copilot')
+                return {
+                    steered: false,
+                    reason: `engine kind ${account.kind} cannot steer a running turn`,
+                };
+            const {copilotSteer} = (await loadKind('Copilot').catch(() =>
+                unavailable(account),
+            )) as {
+                copilotSteer: (
+                    a: IAgentEngineAccount,
+                    r: IAgentSessionSteerRequest,
+                ) => Promise<IAgentSessionSteerResult>;
+            };
+            return copilotSteer(account, params);
+        },
+        /** Stop the turn a live native session is processing, when the kind supports it. */
+        async engineSessionStop(
+            this: Adapter<IConfig>,
+            params: IAgentSessionStopRequest,
+        ): Promise<IAgentSessionStopResult> {
+            const account = accountOf(this, params.account);
+            if (!account) throw new Error(`engine account ${params.account} is not configured`);
+            if (account.kind !== 'copilot')
+                return {
+                    stopped: false,
+                    reason: `engine kind ${account.kind} cannot stop a running turn`,
+                };
+            const {copilotStop} = (await loadKind('Copilot').catch(() => unavailable(account))) as {
+                copilotStop: (
+                    a: IAgentEngineAccount,
+                    r: IAgentSessionStopRequest,
+                ) => Promise<IAgentSessionStopResult>;
+            };
+            return copilotStop(account, params);
         },
         /** The configured accounts and their kinds, so a worker can find the runtimes it owns (`@@D-1270`). */
         async engineAccounts(this: Adapter<IConfig>) {

@@ -14,6 +14,7 @@ test('a failed session is one a message continues', t => {
     t.equal(sessionIsOpen('done'), true, 'a spent turn is the same conversation');
     t.equal(sessionIsOpen('running'), true);
     t.equal(sessionIsOpen('awaiting'), true);
+    t.equal(sessionIsOpen('stopped'), true, 'a stopped turn is continued by the next message');
     t.equal(sessionIsOpen('closed'), false, '/new ends the conversation');
     t.equal(sessionIsOpen(undefined), false);
     t.end();

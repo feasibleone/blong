@@ -1346,6 +1346,21 @@ the tests compute them through the same function; cards posted before the deploy
 the next message asks again. Carrying old hashes forward would keep weak crypto for no durable
 benefit.
 
+### D-1317 — Stopping and steering a live agent session
+
+> _2026-12-17 · realm/blong-agent · active · sha256:ccddfaae354c_
+
+Stopping and steering use a process-local live-run control registered by agentSessionRun. A stop
+sets its flag before withdrawing a pending question, aborts a native engine through
+engine.session.stop (Copilot session.abort) or lets a step loop stop at its next boundary, releases
+a pooled ticket to review, and writes status stopped so the next prompt continues the same session
+with its transcript and engine session id intact. Steering uses the SDK's message modes through
+engine.session.steer: Copilot takes immediate steering into the current turn, and a step run injects
+a queued prompt before its next model request. Slack and the portal send a prompt during a running
+turn through agent.session.steer; agent.session.stop and the Slack /stop command stop one. A stopped
+session is a new status rather than a suspended one because there is no pending question to answer
+and a prompt must continue it directly.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run
