@@ -493,6 +493,19 @@ host and never moving the FK; `deleted` keys delete only rows matching key AND h
 the hidden FK server-owned and prevents one host's save from mutating another host's child rows; a
 client cannot forge ownership or cross-host deletes.
 
+### D-1340 — Phase 2 stays specialized to the athlete profile
+
+> _2026-12-18 · realm/blong-sport · active · sha256:5dcff0c4e780_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+The persistence work lives in the sport profile handler and is proven with
+`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
+or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
+`specialist`, `club`, `federation`) stay as they are because those models declare no related
+details; the generated validation capability is general, the persistence specialization is the
+phase-2 scope. `@@D-1327` remains the phase-3 handoff.
+
 ### D-1341 — Real integration tests replace the in-memory multi-crud contract double
 
 > _2026-12-18 · realm/blong-sport · active · sha256:53c5f490113b_
@@ -516,18 +529,37 @@ create/edit saved screenshots because the extra nullable columns altered the for
 while the aggregate contract only needs generated keys, derived `personName` and the related rows.
 The response stays in step with the fresh `get` for related rows and generated identities.
 
-### D-1340 — Phase 2 stays specialized to the athlete profile
+### D-1353 — The athlete uses the procedure for participation, campaign and qualification details
 
-> _2026-12-18 · realm/blong-sport · active · sha256:5dcff0c4e780_
+> _2026-12-18 · realm/blong-sport · active · sha256:ae8dac833dd9_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
 
-The persistence work lives in the sport profile handler and is proven with
-`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
-or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
-`specialist`, `club`, `federation`) stay as they are because those models declare no related
-details; the generated validation capability is general, the persistence specialization is the
-phase-2 scope. `@@D-1327` remains the phase-3 handoff.
+`sportAthleteDetails` declares `participation`, `campaign` and `qualification`; every detail
+resolves to a ULID-keyed sport table whose FK `athleteId` targets `sport.athlete.athleteId`.
+`sportAthleteModel` sets `storedProcedure: true`, producing the tracked
+`meta/model/_sport_athleteMultiCrud.sql` with four involved tables (athlete, then the three details
+in declaration order). The profile helper keeps splitting party person fields and calling the party
+handler as today, then calls the generated procedure for the `sport_athlete` row plus the three
+detail envelopes on add/edit and for get, merging party columns, derived `personName` and the
+remaining read-only projections (`conferrals`, `attachments`) so the phase-2 response shape stays
+intact. The party call remaining outside the procedure is the accepted phase-2 boundary
+(`@@D-1338`).
+
+### D-1354 — The editable campaign detail replaces the read-only campaigns projection and card
+
+> _2026-12-18 · realm/blong-sport · active · sha256:8d82c625790c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+The athlete model and `profileGet` currently project `campaigns` read-only from `sport_campaign` and
+render it in the read-only `olympicCard`. Declaring `campaign` as a related detail makes it editable
+with the related model's schema/cards through the standard change envelope, so the plural
+`campaigns` inline property, read-only projection and `olympicCard` are retired to avoid two
+representations of the same rows. The `campaign` detail uses `presentation: 'card'` in the existing
+`olympic` tab; `qualification` gets the default generated detail page/tab. The `conferrals` and
+`attachments` projections stay read-only because their FK columns target a resource id rather than
+the athlete key and are out of this phase's single-FK detail contract.
 
 ## Superseded
 

@@ -3182,6 +3182,75 @@ under one alias per namespace lets the kustomize ingress route each alias to the
 on port 8080, beside `/rpc/<namespace>`, so no proxy, extra host, or deployment-name plumbing is
 needed. `/documentation` stays as the compatibility path and the local default.
 
+### D-1345 — One private procedure per opted-in model handles `get`, `add` and `edit` via an operation parameter
+
+> _2026-12-18 · core/blong-gogo · active · sha256:ab445d970449_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+The generated name is `_<subject>_<object>MultiCrud` (e.g. `_sport_athleteMultiCrud`) and its
+tracked file sits beside the model as `meta/model/_sport_athleteMultiCrud.sql`. The leading `_`
+follows the existing private-procedure convention and keeps `schemaProcedureBind` from exposing it
+as a synthetic API handler. Per-operation procedures were rejected because they multiply tracked
+files and procedure names for the same table/column/resultset layout and make drift comparison
+harder.
+
+### D-1346 — The procedure receives normalized JSON and enforces host key and FK scope in SQL
+
+> _2026-12-18 · core/blong-gogo · active · sha256:60ace2b86777_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+The adapter keeps server-owned key generation (`@@D-1339`): it generates missing ULID/UUID keys from
+the column default markers, stamps the host FK, filters rows to table columns and encodes
+binary/date values before the `CALL`. The procedure extracts the main row and each detail's
+`added`/`edited`/`deleted` rows with `JSON_TABLE`, stamps the host FK from the main key on writes,
+and scopes edits/deletes with `WHERE fk = mainKey AND pk = rowPk`. Presence columns let partial main
+edits update only supplied fields; inserts apply schema defaults/nulls through `JSON_TABLE`
+defaults. Keys remain in the adapter because MySQL has no native ULID generator and existing generic
+CRUD already owns this behavior.
+
+### D-1347 — Resultset pairs name the next resultset in odd metadata and reserve `__error` for failures
+
+> _2026-12-18 · core/blong-gogo · active · sha256:d315dc13e989_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Each involved table (main first, then declared details in order) emits an odd single-row metadata
+resultset naming the next even data resultset with the aggregate key (`athlete`, `participation`, …)
+plus a details JSON value, followed by the data resultset with that table's columns; empty tables
+still emit the pair. The predefined error name is the exported constant `__error`: the odd metadata
+names it and the even resultset carries `{errorName, errorMessage, errorDetails}`. A
+`DECLARE EXIT HANDLER FOR SQLEXCEPTION` rolls back and emits the error pair; the adapter checks for
+the error pair first, discards partial pairs and throws the mapped error.
+
+### D-1349 — A knex procedure chain records query builders like a transaction callback and compiles one body
+
+> _2026-12-18 · core/blong-gogo · active · sha256:7cc09e2b0d81_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+The builder is exposed from the knex schema extension and wrapped knex, takes a callback that
+receives a recording query builder, compiles each knex query through `toSQL()` instead of executing
+it, and emits deterministic `CREATE PROCEDURE` SQL. It supports `IN` parameters, declared
+`JSON_TABLE` sources, named resultsets and the standard transaction/error wrapper, so both the model
+generator and custom chains use one implementation. Ad-hoc execution creates a random-named
+procedure, calls it and drops it in a `finally`; because DDL implicitly commits in MySQL, ad-hoc
+creation is not composed inside a caller transaction.
+
+### D-1352 — Generic `get`/`add`/`edit` for an opted-in model routes through its generated procedure
+
+> _2026-12-18 · core/blong-gogo · active · sha256:1761ed66a89e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+In the knex adapter's generic `exec`, an opted-in model with an available procedure prepares the
+normalized payload, issues `CALL` on the top-level query builder (never inside an outer transaction,
+because the procedure owns its transaction), parses the resultset pairs and returns the aggregate.
+Models without the flag keep the existing generic path, including legacy sibling-array/transaction
+handling; `find`, `report`, `remove`, `scan`, `dropdown.list`, merge and bulk operations stay
+unchanged.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

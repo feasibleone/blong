@@ -28,6 +28,25 @@ nothing fails.
 
 - verify: the group's tap log shows recorded assertions, and a deliberately empty answer fails it.
 
+### T-1332 — Verify generated procedure round trip against real MySQL
+
+> _2026-12-18 · test/blong-int-adapter · open · sha256:c683662a82b5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Extend the MySQL integration suite (`mysql/meta/type/schema.ts`, a test model with
+`storedProcedure: true`, its related table and the sql adapter imports) to cover schema sync
+creating the procedure, generic `add`/`edit`/`get` through it with aggregate/envelope shapes,
+generated ULID/UUID keys, binary and date columns, empty resultsets, host-scoped edit/delete
+refusal, rollback and error resultset mapping, and idempotent second sync. Cover the core helper
+paths too: a resource-backed model creates its `core_type`/`core_resource` rows via the helpers,
+edit renames the resource, and an edge-bearing model reconciles `core_triple` and bumps the path
+generation counter. Add an ad-hoc or custom chain integration case that creates, calls and drops a
+random-named procedure. Verify the generated `.sql` matches the synced procedure definition and that
+core helpers sync before generated procedures.
+
+- verify: `cd test/blong-int-adapter && blong-dev test "mysql.test.ts"`
+
 ## Done
 
 ### T-667 — The MinIO integration test in the harness

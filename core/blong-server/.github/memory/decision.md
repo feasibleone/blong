@@ -41,4 +41,19 @@ collected `meta/type/schema.ts` object schemas); it passes that map as the secon
 or adding a per-realm validation layer. Model enumeration, opt-out filtering, `subjectObjectSchema`
 and explicit-override precedence stay unchanged.
 
+### D-1351 — Schema migration generates and syncs model procedures, with models loaded in `upgrade`
+
+> _2026-12-18 · core/blong-server · active · sha256:3c71f59b0e5d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+`blong-server/adapter/db.ts` adds `/\.model$/` to the `upgrade` imports so the migration job has
+model handlers. In the knex adapter `ready()`, after tables and constraints sync, opted-in models
+are turned into procedure definitions and passed to the existing `schemaProcedureSyncImpl` (body
+comparison keeps repeated runs cheap); the generated `.sql` beside the model is written when its
+source path is known and writable in dev/upgrade. In release/microservice starts without schema
+sync, the adapter builds the same model-to-procedure map and verifies the procedure exists, warning
+and falling back to the existing path if absent. The loader records source paths for loaded
+handler/model modules so the generator can find the model file's directory.
+
 ## Superseded

@@ -40,6 +40,19 @@ created with an auto-generated name), an unknown property is stripped rather tha
 two probes prove nothing. A wrong _type_ does: `{"role":{"roleName":12345}}` answered
 `Validation failed: must be string`, which no handler would have said.
 
+### T-1329 — Load model handlers into the database adapter for schema migration
+
+> _2026-12-18 · core/blong-server · open · sha256:d2f537abdeb8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `/\.model$/` to the `upgrade` intent imports of `core/blong-server/adapter/db.ts` (and its
+upgrade config block), so the migration process receives model handlers just as dev and release do.
+Verify through the adapter config test or a config merge assertion that the upgrade intent's db
+adapter imports models and that other intents keep their existing import sets.
+
+- verify: `cd core/blong-server && blong-dev test "src/*.test.ts"`
+
 ## Done
 
 ### T-1167 — No intent set from a developer machine may name a deployment database

@@ -179,4 +179,21 @@ foreign key to core.resource.resourceId. Because coreConfigEdit writes inside a 
 rather than through the generic typed write path, it converts the actor id with the framework
 crockfordDecode; the matching toBinary16 fallback now decodes the same way.
 
+### D-1348 — Core-schema bookkeeping is delegated to private helper procedures in `blong-core`
+
+> _2026-12-18 · realm/blong-core · active · sha256:5e5d5042aba9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Generated multi-crud procedures call `_core_typeEnsure`, `_core_resourceEnsure`,
+`_core_resourceRename` and `_core_tripleSync` from `realm/blong-core/meta/db/schema/*.sql` instead
+of inlining `core_type`/`core_resource`/`core_triple`/`core_counter` writes. `core` is a library
+realm carried by every process that writes to the database (the core schema exists in each such
+database), so the helpers are present wherever a generated procedure runs and sync through core's
+`procedurePaths` before generated model procedures. This keeps resource/edge and path-generation
+rules in one place and keeps generated `.sql` smaller and readable; `add`/`edit` call only the
+helpers the model's table shape needs (resource-backed, `resource.nameColumn`, declared `edges`),
+and plain detail tables stay free of core bookkeeping. The helpers are private (`_` prefix) and
+never bound as API handlers.
+
 ## Superseded

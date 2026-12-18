@@ -293,6 +293,20 @@ defaults to the related model's key field; both can be overridden in the detail 
 browser uses them to hide the FK and key rows; phase 2 verifies the relation against the table
 schema constraints (`meta/type/schema.ts`), which remain authoritative for the single-FK scope.
 
+### D-1350 — The model opts in with `storedProcedure: true` and its `.sql` file lives beside the model
+
+> _2026-12-18 · core/blong · active · sha256:a73817600842_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+`IModelSpec.storedProcedure?: boolean` defaults to `false` in `withDefaults`, so existing models and
+new realm scaffolds are unchanged. Opt-in applies to the model's own table plus its declared detail
+tables, verified against the table schemas with the phase-2 rules (table exists, key column exists,
+FK targets `${subject}.${object}.${keyField}`); a broken declaration fails migration instead of
+silently generating a wrong procedure. The generated `.sql` is an artifact named after the procedure
+next to the model, deterministic with no timestamps, and regenerated during migration when it
+differs.
+
 ## Superseded
 
 ### D-1006 — A perf run reports a distribution and attaches it through five separable pieces

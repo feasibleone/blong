@@ -58,6 +58,20 @@ Keep the output for `https://host/...`, bare hosts and empty input; add a long s
 
 - verify: `cd core/blong && blong-dev test`
 
+### T-1326 — Add the stored-procedure opt-in to the model spec
+
+> _2026-12-18 · core/blong · open · sha256:9699580d19f2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `storedProcedure?: boolean` to `IModelSpec` in `core/blong/model.ts` with a comment naming the
+multi-crud procedure and its migration `.sql` artifact; fill the resolved default `false` in
+`core/blong-mock/defaults.ts` without changing browser behavior. Add a defaults unit test that an
+unspecified model resolves false and an opted-in model resolves true, and verify the field survives
+the existing model merge path.
+
+- verify: `cd core/blong-mock && blong-dev test "src/defaults.test.ts"`
+
 ## Done
 
 ### T-460 — Define the feedback payload types
