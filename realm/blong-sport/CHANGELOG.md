@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.20.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.19.0...blong-sport-v0.20.0) (2026-12-18)
+
+
+### Features
+
+* multi-crud phase 1 related model editing ([72aa0f1](https://github.com/feasibleone/blong/commit/72aa0f178c1979f06b318d83d6573bd4308b395b))
+* multi-crud phase 2 persistence and generated validation ([4b60e8a](https://github.com/feasibleone/blong/commit/4b60e8aa9683b08e871a0385a06c33b65414d5be))
+* portal analytics and browser configuration channel ([8139a06](https://github.com/feasibleone/blong/commit/8139a06633ef3a40b0e4c8c2f9c49d9d7022c00d))
+
+
+### Bug Fixes
+
+* keep API docs inventory out of committed base [#542](https://github.com/feasibleone/blong/issues/542) ([d63bc9a](https://github.com/feasibleone/blong/commit/d63bc9a9a352bfd4c1cdf692c059f1617d5acc0e))
+* kustomize base ([91df736](https://github.com/feasibleone/blong/commit/91df7361021a6c8bfbfd45452aa374788eecb9c0))
+
 ## [0.19.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.18.0...blong-sport-v0.19.0) (2026-12-17)
 
 

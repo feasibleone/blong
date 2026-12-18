@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.61.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.60.0...blong-docs-v1.61.0) (2026-12-18)
+
+
+### Features
+
+* API docs from the portal [#542](https://github.com/feasibleone/blong/issues/542) ([2ea8b27](https://github.com/feasibleone/blong/commit/2ea8b2794d310ef03f181a23f00a6d9e63acbaad))
+* multi-crud phase 1 related model editing ([72aa0f1](https://github.com/feasibleone/blong/commit/72aa0f178c1979f06b318d83d6573bd4308b395b))
+* multi-crud phase 2 persistence and generated validation ([4b60e8a](https://github.com/feasibleone/blong/commit/4b60e8aa9683b08e871a0385a06c33b65414d5be))
+* portal analytics and browser configuration channel ([8139a06](https://github.com/feasibleone/blong/commit/8139a06633ef3a40b0e4c8c2f9c49d9d7022c00d))
+
+
+### Bug Fixes
+
+* worker assignee ([49f9430](https://github.com/feasibleone/blong/commit/49f9430056993518319fde75d9c0e8aed646276d))
+
 ## [1.60.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.59.0...blong-docs-v1.60.0) (2026-12-17)
 
 

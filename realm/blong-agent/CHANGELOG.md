@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.15.1...blong-agent-v0.16.0) (2026-12-18)
+
+
+### Features
+
+* agent session steer and stop ([dce0571](https://github.com/feasibleone/blong/commit/dce0571c37e70390a1f45a176891b3a8b16d0097))
+* chat queue ([e6365b7](https://github.com/feasibleone/blong/commit/e6365b7bbff12d4842ddb9ba5c61f5bc23154ce0))
+
+
+### Bug Fixes
+
+* keep API docs inventory out of committed base [#542](https://github.com/feasibleone/blong/issues/542) ([d63bc9a](https://github.com/feasibleone/blong/commit/d63bc9a9a352bfd4c1cdf692c059f1617d5acc0e))
+* kustomize base ([91df736](https://github.com/feasibleone/blong/commit/91df7361021a6c8bfbfd45452aa374788eecb9c0))
+* worker assignee ([49f9430](https://github.com/feasibleone/blong/commit/49f9430056993518319fde75d9c0e8aed646276d))
+
 ## [0.15.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.15.0...blong-agent-v0.15.1) (2026-12-17)
 
 

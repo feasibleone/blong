@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.16.0...blong-kustomize-v0.17.0) (2026-12-18)
+
+
+### Features
+
+* API docs from the portal [#542](https://github.com/feasibleone/blong/issues/542) ([2ea8b27](https://github.com/feasibleone/blong/commit/2ea8b2794d310ef03f181a23f00a6d9e63acbaad))
+
+
+### Bug Fixes
+
+* API docs snapshot stability [#542](https://github.com/feasibleone/blong/issues/542) ([d5b6d2b](https://github.com/feasibleone/blong/commit/d5b6d2ba4bab9bdf11fdcb0086ca34641c834513))
+* keep API docs inventory out of committed base [#542](https://github.com/feasibleone/blong/issues/542) ([d63bc9a](https://github.com/feasibleone/blong/commit/d63bc9a9a352bfd4c1cdf692c059f1617d5acc0e))
+
 ## [0.16.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.15.0...blong-kustomize-v0.16.0) (2026-12-17)
 
 
