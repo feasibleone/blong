@@ -457,6 +457,15 @@ those folders to the Bundler `tsconfig.json` dragged the same pre-existing failu
 `tsconfig.realm.json` is a separate change. The attempt that found this was reverted, so the task is
 open again and the narrow include is the shape to reuse.
 
+### F-990 — Legacy inline details must stay out of the multi-crud envelope
+
+> _2026-12-18 · core/blong-browser · open · sha256:efd69e37b311_
+
+Editor treated every resolved detail as a related-model detail, so legacy inline declaration models
+sent {added,edited,deleted} envelopes where the gateway still expects sibling arrays (params.line:
+must be array). Resolved details now carry a related flag (false for legacy inline declarations) and
+Editor filters to related details only; a regression test covers the legacy request shape.
+
 ## Resolved
 
 ### F-086 — `?inline` CSS is denied under Vitest but loads in the real app
