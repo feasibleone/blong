@@ -1,7 +1,10 @@
-import type loadFn from '@feasibleone/blong-gogo';
 import browser from './index.browser.ts';
 
-type Load = typeof loadFn;
+type Load = (...params: unknown[]) => Promise<{
+    start: (params: Record<string, unknown>) => Promise<unknown>;
+    test: (params?: unknown) => Promise<unknown>;
+    stop: () => Promise<unknown>;
+}>;
 
 /**
  * index.ts — standalone runner for the browser-only `analytics` realm.
@@ -11,12 +14,12 @@ type Load = typeof loadFn;
  */
 export default async function runAnalytics(load: Load): Promise<void> {
     if (typeof load !== 'function') return;
-    const platform = await load(
-        browser,
-        'blong-analytics',
-        'blong-analytics',
-        ['microservice', 'integration', 'dev', 'playwright'],
-    );
+    const platform = await load(browser, 'blong-analytics', 'blong-analytics', [
+        'microservice',
+        'integration',
+        'dev',
+        'playwright',
+    ]);
     await platform.start({});
     try {
         await platform.test(undefined);

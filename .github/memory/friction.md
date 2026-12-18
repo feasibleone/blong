@@ -1262,6 +1262,25 @@ the comprehension, and gh's jq reported "expected an object but got: string
 '[.workflow_runs[]] | sort_by(.created_at) | last | .id'. Reproduced locally with gh api against the
 same run before editing.
 
+### F-991 — A new realm can leave CI red in three places at once
+
+> _2026-12-18 · ci · open · sha256:29ae1a7d771f_
+
+After 8139a066 added realm/blong-analytics, the Build and Kustomize E2E workflows went red together
+for three unrelated reasons. The generated package-manifest block in
+core/blong-gogo/docker/blong-gogo.Dockerfile had not been regenerated, so the blong-gogo ci-lint
+failed on a missing COPY line and the Docker image's rush install could not find the package.json;
+regenerating it with node core/blong-gogo/docker/manifests.mjs --write fixed both, and the check is
+now part of that package's ci-lint. The Build tests job also failed the blong-dev guard because
+realm/blong-analytics/index.ts imported the runtime just for the Load type. The runtime is a binary
+and never a dependency of deployed code, so the local structural Load type already used by
+demo/blong-eip and demo/handler-test-poc is the pattern to copy rather than relaxing the guard. The
+ticket Playwright baselines were stale because 09e85d44 moved the description into its own card and
+hid the widget label without updating realm/blong-ticket/test/ticket.play.ts-snapshots; regenerating
+them with --update-snapshots=all, reading the images, and rerunning the suite green fixed the last
+failure. The blong-int-adapter kafka timeout is broker flakiness in the integration cluster, as the
+local kafka pod restarts confirm, and it does not follow any code change.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
