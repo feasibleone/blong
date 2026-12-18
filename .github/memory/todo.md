@@ -10,7 +10,7 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - D-1058 preserve the scroll
 - the plan execution created a separate session, but the channel still talks to the planning one
 - fix plan init to set the digest
-- stop, steer a session from Slack or portal
+- channels still talks to an old session
 - F-306
 - F-308
 - F-303

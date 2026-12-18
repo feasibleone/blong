@@ -138,7 +138,7 @@ export function TicketTimeline({value, readOnly, disabled}: IWidgetProps): React
         );
 
     return (
-        <div className="ticket-timeline">
+        <div className="ticket-timeline w-full">
             {error ? (
                 <p
                     className="ticket-timeline-error"

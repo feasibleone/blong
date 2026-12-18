@@ -94,7 +94,7 @@ export default model(
                                     // the focus: a description is written as markdown and read
                                     // as text, and one field that is both saves the reader from
                                     // parsing asterisks.
-                                    widget: {type: 'markdown'},
+                                    widget: {type: 'markdown', hideLabel: true},
                                 },
                                 // The tags as one editable list (`@@T-892`): the table's
                                 // unique key is `(ticketId, tagName)`, so a person typing
@@ -236,16 +236,13 @@ export default model(
                             // A card is what places a widget, and the field alone would be a
                             // resolver entry no page drew.
                             'ticket.sessionId',
-                            'ticket.ticketDescription',
+                            'assignee',
                         ],
                     },
-                    // The Open page's details: who holds the ticket. The tags are the chips field
-                    // in the card above, not a detail table (`@@T-892`). The widget names the
-                    // sibling `assignee` array — a `ticket.assignee` path resolves to nothing,
-                    // which is a card drawn empty.
+                    // The Open page's details: ticket description
                     details: {
-                        label: 'Who holds it',
-                        widgets: ['assignee'],
+                        label: 'Description',
+                        widgets: ['ticket.ticketDescription'],
                     },
                     history: {
                         label: 'History',
@@ -277,7 +274,6 @@ export default model(
                             {
                                 name: '$.edit.ticket.ticketDescription',
                                 id: 'description',
-                                widget: {hideLabel: true},
                             },
                         ],
                     },
