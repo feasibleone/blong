@@ -598,6 +598,16 @@ is raised.
 
 - verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`
 
+### T-1320 — Re-sign plan entries after plan init rewrites provenance
+
+> _2026-12-18 · tools/blong-dev · open · sha256:39e7482fd830_
+
+Running plan init rewrites every new entry's provenance line from `Planned in plans/<slug>/plan.md.`
+to the issue link after addMemoryEntry already signed the digest, so memory check immediately
+reports a digest mismatch for every entry the plan created. plan init should re-sign each touched
+entry (and wrap over-long verify lines) before finishing. Also memory format reorders pre-existing
+entries in unrelated memory files, which pollutes the change.
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report

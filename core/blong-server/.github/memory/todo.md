@@ -40,6 +40,24 @@ created with an auto-generated name), an unknown property is stripped rather tha
 two probes prove nothing. A wrong _type_ does: `{"role":{"roleName":12345}}` answered
 `Validation failed: must be string`, which no handler would have said.
 
+### T-1305 — Feed subject validation the collected table schemas
+
+> _2026-12-18 · core/blong-server · open · sha256:ceb10381427f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+In `core/blong-server/orchestrator/subject/validation.ts`, pass the validation context `schema` map
+as the second argument to `@feasibleone/blong-mock`'s `validation(models, schema)`. Update the
+`blong-mock` declaration/index type for the optional schemas argument and keep model enumeration,
+`validations` filtering, warnings, and `subjectObjectSchema` unchanged; explicit gateway overrides
+still win through registry precedence.
+
+- verify:
+
+  ```text
+  blong-dev lint --files core/blong-server/orchestrator/subject/validation.ts && cd core/blong-mock && blong-dev test
+  ```
+
 ## Done
 
 ### T-1167 — No intent set from a developer machine may name a deployment database

@@ -200,6 +200,175 @@ in `sportView`, `sportMaintain` and `sportManage` in
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-sport`
 - verify: `cd realm/blong-sport && node --run ci-test`
 
+### T-1309 — Persist related change envelopes inside the profile transaction
+
+> _2026-12-18 · realm/blong-sport · open · sha256:10c331543ed0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Extend `realm/blong-sport/adapter/db/profile.ts` (or an injected library file beside it) so profile
+create/update apply each declared related table's change envelope in one knex transaction with the
+profile row write. Resolve each related detail (`subject`, `relatedObject`, `keyField`,
+`foreignKey`) against the injected `schema[subject][relatedObject]` and verify the table exists,
+`keyField` is a property, and `foreignKey` maps in `constraints.foreign` to
+`${host.subject}.${host.object}.${host.keyField}`. For `added` rows ignore client key/FK, generate
+keys from the column default marker (`ulid`/`uuid` via injected lib, encoded for `binary(16)`), set
+`foreignKey` to the host key, and filter columns to table schema properties; for `edited` rows
+require the key and update only rows matching key AND host FK (reject keys not owned by the host;
+never change the FK); for `deleted` keys delete only rows matching key AND host FK. Reuse the
+existing binary/date/wire conversions so returned rows match generic adapter encoding. `profileGet`
+reads declared related tables as sibling arrays; other profile objects keep current behavior unless
+they declare details.
+
+- verify: `cd realm/blong-sport && blong-dev lint --files adapter/db/profile.ts`
+
+### T-1310 — Wire athlete add, edit and get to related persistence
+
+> _2026-12-18 · realm/blong-sport · open · sha256:f4f029d07eb0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Pass the shared details and injected schema from `adapter/db/sportAthlete{Get,Add,Edit}.ts` into the
+profile helpers; make `sportAthleteGet` return `{athlete, participation}` from the table (keeping
+existing read-only `campaigns`, `conferrals` and `attachments` projections) and
+`sportAthleteAdd`/`sportAthleteEdit` return the full aggregate after commit, including generated
+keys and derived `personName`. Remove the phase-1 `if (object === 'athlete')` ignored-write branch
+and hardcoded participation helper; keep `testAthlete.ts` flat person/profile behavior working.
+Remove the manual athlete gateway overrides `gateway/sport/sportAthlete{Get,Add,Edit}.ts` so
+generated validation applies; keep `sportAthleteRemove.ts` and the other profile overrides.
+
+- verify: `cd realm/blong-sport && npm run typecheck`
+
+### T-1311 — Retire phase-1 manual athlete validation and memory test doubles
+
+> _2026-12-18 · realm/blong-sport · open · sha256:4cf5ceeefad2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Delete `realm/blong-sport/server/test/test/store.ts`, `testAthleteAdd.ts`, `testAthleteEdit.ts`,
+`testAthleteGet.ts` and `realm/blong-sport/gateway/test/testAthlete{Add,Edit,Get}.ts`; remove any
+imports or registrations that referenced them. Keep `test.multi.crud` wired in
+`realm/blong-sport/index.ts`, rewrite its handler to call the real `sport.athlete.*` methods, and
+update comments that describe phase-1 ignored writes or cite `@@D-1326` before the decision is
+superseded.
+
+- verify: `cd realm/blong-sport && npm run typecheck`
+
+### T-1312 — Prove real athlete persistence and generated validation in tap
+
+> _2026-12-18 · realm/blong-sport · open · sha256:21d13e257759_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Rewrite `realm/blong-sport/server/test/test/testMultiCrud.ts` to exercise real
+`sport.athlete.add/edit/get` handlers against the database and clean up created rows (build real
+sport/competition/edition fixtures because participation foreign keys are now enforced). Cover: add
+athlete with an added participation row returns generated `athleteId` and `participationId`, derived
+`personName`, and host `athleteId`; get returns the row; edit with added, edited and deleted rows
+returns and persists the aggregate; a malformed envelope (non-array `added`, unknown envelope key)
+and an added row missing a required column (e.g. `sportId`) are refused by generated validation; an
+edited or deleted key owned by another athlete is rejected or does not mutate that athlete's row; an
+added row with a forged `athleteId` receives the host athlete id. Keep the `test.multi.crud` group
+name and remove reliance on the deleted store.
+
+- verify: `cd realm/blong-sport && blong-dev test`
+
+### T-1313 — Verify athlete persistence round trip through server tap tests
+
+> _2026-12-18 · realm/blong-sport · open · sha256:0e2031c2491b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the sport server tap suite (`test.athlete`, `test.multi.crud`, `test.scope`) and package
+typecheck/lint. Fix generated-validation issues exposed by `test.athlete` (flat person fields,
+optional add key, edit key) in the generator rather than reintroducing a manual override.
+
+- verify: `cd realm/blong-sport && blong-dev test && npm run typecheck`
+
+### T-1314 — Assert persisted participation changes in the athlete Playwright spec
+
+> _2026-12-18 · realm/blong-sport · open · sha256:501d9b7cc76a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Extend `realm/blong-sport/test/multiCrud.play.ts` with an API helper (as `deletion.play.ts` uses) to
+verify after saving from the Results tab that a fresh `sport.athlete.get` returns the added row with
+a generated key and host `athleteId`, the edited row's new status, and no deleted key; after
+creating an athlete with a participation row, verify the server-returned keys are shown and a fresh
+get/reload shows the persisted row. Keep the existing envelope action capture assertions and update
+screenshots/baselines only after inspecting the rendered change.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts`
+
+### T-1308 — Share the athlete participation declaration with its handler
+
+> _2026-12-18 · realm/blong-sport · open · sha256:e49a4baf1067_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Add `realm/blong-sport/meta/model/sportAthleteDetails.ts` exporting
+`sportAthleteDetails: IModelDetail[]` with
+`{object: 'participation', keyField: 'participationId', foreignKey: 'athleteId'}`; import it in
+`sportAthleteModel.ts` (`details: sportAthleteDetails`) and pass it from
+`realm/blong-sport/adapter/db/sportAthlete{Get,Add,Edit}.ts` into the profile helpers. Keep the
+table name and columns derived from the detail subject/object and injected `schema` context, with no
+second list of table names in `profile.ts` (`@@D-1321`).
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev lint --files meta/model/sportAthleteDetails.ts meta/model/sportAthleteModel.ts adapter/db/sportAthleteGet.ts adapter/db/sportAthleteAdd.ts adapter/db/sportAthleteEdit.ts
+  ```
+
+### T-1315 — Confirm unchanged athlete tabs and screenshots after persistence
+
+> _2026-12-18 · realm/blong-sport · open · sha256:06831312d015_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the multi-crud, athlete tabs, people and photo specs and inspect all baseline diffs. Expected
+screenshot changes are limited to the multi-crud captures where persisted rows now appear after save
+or post-create; update those with `--update-snapshots` using a single worker (the language baseline
+trap `@@F-692`) and confirm unrelated snapshots are unchanged. Verify the dedicated-card fixture and
+Results tab still render the related rows through the reused participation model.
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts
+  ```
+
+### T-1318 — Supersede the phase-1 manual validation decision and retarget citations
+
+> _2026-12-18 · realm/blong-sport · open · sha256:8759493f743c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+After phase 2 lands, close the phase-1 boundary decision (`@@D-1326`) with the new phase-2
+persistence decision created by this plan as its successor
+(`blong-dev memory close D-1326 --by <new-id> --note ...`). Retarget any remaining `@@D-1326`
+references in source, docs or knowledge files to the active decision, ensure new
+persistence/validation code cites the new decisions, and record any deferred party/profile
+transaction work as a todo rather than leaving it implicit.
+
+- verify: `blong-dev memory refs --dangling && blong-dev memory comply`
+
+### T-1316 — Verify the portal persists and reloads athlete participation changes
+
+> _2026-12-18 · realm/blong-sport · open · sha256:d51801f1f4b5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Run the Playwright coverage and package lint after the spec changes; prove a fresh page load after
+save shows added rows with server keys, edited statuses, and no deleted rows, while create-to-edit
+still shows returned keys and derived name and all unrelated screenshots remain stable.
+
+- verify:
+
+  ```text
+  cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts test/athleteTabs.play.ts test/people.play.ts test/photo.play.ts && blong-dev lint
+  ```
+
 ## Done
 
 ### T-374 — Scaffold realm/blong-sport and boot it
@@ -764,63 +933,6 @@ sport suite lists gateway, party, sport, feedback, which exercises the realm ran
 Fresh blong-sport upgrade created 22 sport tables and exited 0; a second run exited 0; a temporarily
 swapped suite order logged the cross-realm warning and still synced.
 
-### T-1109 — Add a sport configuration model as the worked cross-realm example
-
-> _2026-12-13 · realm/blong-sport · done · sha256:99c0ade3f98d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`realm/blong-sport/meta/model/sportConfigModel.ts`: `subject: 'sport'`, `object: 'config'`,
-`pages: 'none'`, with two settings (`competition.defaultRoundCount` and `club.renewalNoticeDays`)
-and one card grouping them. The sport browser glob already loads `meta/model`; the model registers
-no page and no menu entry, and the composed page is the only place it appears.
-
-- verify: `cd realm/blong-sport && blong-dev test` and the sport spec's Sport tab.
-
-Added sportConfigModel pages none with competition.defaultRoundCount and club.renewalNoticeDays
-grouped in one card; Sport tab renders in composed page.
-
-Revised after review (D-1273): sportConfigModel is auto-discovered by core.config; its schema root
-and card field paths use the realm key sport, matching the stored document.
-
-### T-1110 — Prove the configuration page shows a tab per realm and persists an edit
-
-> _2026-12-13 · realm/blong-sport · done · sha256:c61b917fe752_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`realm/blong-sport/test/config.play.ts`: sign in with the admin permissions, open the page with
-`portal.menuClick('core.config.open')`, assert a `Core` and a `Sport` panel-menu item, edit
-`sport.competition.defaultRoundCount` in the Sport tab, save, reload the page, assert the saved
-value, then restore the original and save again. The cleanup leaves the seeded state.
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`.
-
-config.play.ts proves Core/Sport tabs, edit save, reload persistence and restore; cd
-realm/blong-sport && blong-dev playwright test/config.play.ts passes (1 test).
-
-### T-1134 — Set node watch in the sport deployment and regenerate its tree
-
-> _2026-12-13 · realm/blong-sport · done · sha256:73b046cdae5d_
-
-Add `node: {watch: true}` to the `kustomize.deploy` block in `index.ts` (beside `profile`).
-Regenerate the repository half with the command CI runs, from the package folder:
-
-```text
-node --conditions=development ../../core/blong-gogo/bin/blong.ts \
-    index.ts k8s --kustomize.deploy.layout=base \
-    --kustomize.deploy.outputDir=system/kustomize
-```
-
-Expect `command` under the `blong` container in `base/deployments/blong-sport.yaml`,
-`node: {watch: true}` in `example/blongdeployment.yaml`, and a new `spec-hash` on the Deployment
-only.
-
-- verify: `grep -n -- '--watch' realm/blong-sport/system/kustomize/base/deployments/*.yaml`
-- verify: `git status --short realm/blong-sport/system`
-
-sport config sets node watch and base/example trees regenerated with --watch command and spec.node.
-
 ### T-1089 — Load the browser configuration realm and the analytics realm in the sport portal
 
 > _2026-12-12 · realm/blong-sport · done · sha256:d3c71e56abe3_
@@ -880,6 +992,63 @@ grep -r "G-" system
 
 Regenerated the sport system tree with the exact k8s command; a second run produced identical file
 hashes and system holds no G- account string.
+
+### T-1109 — Add a sport configuration model as the worked cross-realm example
+
+> _2026-12-13 · realm/blong-sport · done · sha256:99c0ade3f98d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`realm/blong-sport/meta/model/sportConfigModel.ts`: `subject: 'sport'`, `object: 'config'`,
+`pages: 'none'`, with two settings (`competition.defaultRoundCount` and `club.renewalNoticeDays`)
+and one card grouping them. The sport browser glob already loads `meta/model`; the model registers
+no page and no menu entry, and the composed page is the only place it appears.
+
+- verify: `cd realm/blong-sport && blong-dev test` and the sport spec's Sport tab.
+
+Added sportConfigModel pages none with competition.defaultRoundCount and club.renewalNoticeDays
+grouped in one card; Sport tab renders in composed page.
+
+Revised after review (D-1273): sportConfigModel is auto-discovered by core.config; its schema root
+and card field paths use the realm key sport, matching the stored document.
+
+### T-1110 — Prove the configuration page shows a tab per realm and persists an edit
+
+> _2026-12-13 · realm/blong-sport · done · sha256:c61b917fe752_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`realm/blong-sport/test/config.play.ts`: sign in with the admin permissions, open the page with
+`portal.menuClick('core.config.open')`, assert a `Core` and a `Sport` panel-menu item, edit
+`sport.competition.defaultRoundCount` in the Sport tab, save, reload the page, assert the saved
+value, then restore the original and save again. The cleanup leaves the seeded state.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`.
+
+config.play.ts proves Core/Sport tabs, edit save, reload persistence and restore; cd
+realm/blong-sport && blong-dev playwright test/config.play.ts passes (1 test).
+
+### T-1134 — Set node watch in the sport deployment and regenerate its tree
+
+> _2026-12-13 · realm/blong-sport · done · sha256:73b046cdae5d_
+
+Add `node: {watch: true}` to the `kustomize.deploy` block in `index.ts` (beside `profile`).
+Regenerate the repository half with the command CI runs, from the package folder:
+
+```text
+node --conditions=development ../../core/blong-gogo/bin/blong.ts \
+    index.ts k8s --kustomize.deploy.layout=base \
+    --kustomize.deploy.outputDir=system/kustomize
+```
+
+Expect `command` under the `blong` container in `base/deployments/blong-sport.yaml`,
+`node: {watch: true}` in `example/blongdeployment.yaml`, and a new `spec-hash` on the Deployment
+only.
+
+- verify: `grep -n -- '--watch' realm/blong-sport/system/kustomize/base/deployments/*.yaml`
+- verify: `git status --short realm/blong-sport/system`
+
+sport config sets node watch and base/example trees regenerated with --watch command and spec.node.
 
 ### T-1292 — Declare participation as a related model on the athlete model
 

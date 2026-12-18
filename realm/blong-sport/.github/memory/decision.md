@@ -465,6 +465,72 @@ implement the full contract in memory, including generated keys and derived valu
 coverage. The athlete gateway validations are manual in phase 1 and are replaced by model-generated
 validation in phase 2.
 
+### D-1337 — The model's detail declaration is shared with the athlete handler
+
+> _2026-12-18 · realm/blong-sport · active · sha256:589a0e0cc5b2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Move the athlete `details` array to a pure `realm/blong-sport/meta/model/sportAthleteDetails.ts`
+module exporting `sportAthleteDetails: IModelDetail[]`, imported by both `sportAthleteModel.ts` and
+the athlete db handlers/profiling helper. The related table name and columns are derived from the
+detail's subject/object and the injected `schema` context, keeping the model declaration the single
+list of tables (`@@D-1321`). A runtime model lookup is rejected because it adds a cross-namespace
+call per save when the declaration is static source metadata.
+
+### D-1338 — The athlete handler applies related changes in one transaction beside the profile write
+
+> _2026-12-18 · realm/blong-sport · active · sha256:1e56235623e8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+`profileCreate`/`profileUpdate` wrap the profile row write and all related inserts/updates/deletes
+in one knex transaction so a failed related write cannot leave the profile half-applied. The party
+half stays the existing `partyPersonAdd`/`partyPersonEdit` handler-proxy call with its own
+transaction (the party realm owns the resource and validation); the remaining cross-realm gap (an
+orphan party row if the profile transaction then fails) is an accepted, documented constraint of
+this phase, not a reason to duplicate party logic. Generic stored-procedure transactions are phase 3
+(`@@D-1327`).
+
+### D-1339 — The server owns the foreign key, row scope and missing keys for related rows
+
+> _2026-12-18 · realm/blong-sport · active · sha256:31916a96edee_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Related payloads are filtered to the table schema's declared properties; `added` rows ignore
+client-supplied key/FK values, generate the key from the column's schema default marker
+(`ulid`/`uuid`, encoded for `binary(16)`) and set `foreignKey` to the host key; `edited` rows
+require their key and update only rows matching key AND host FK, rejecting a key not owned by the
+host and never moving the FK; `deleted` keys delete only rows matching key AND host FK. This keeps
+the hidden FK server-owned and prevents one host's save from mutating another host's child rows; a
+client cannot forge ownership or cross-host deletes.
+
+### D-1340 — Phase 2 stays specialized to the athlete profile; generic stored-procedure multi-crud is phase 3
+
+> _2026-12-18 · realm/blong-sport · active · sha256:bfddd489f49c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+The persistence work lives in the sport profile handler and is proven with
+`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
+or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
+`specialist`, `club`, `federation`) stay as they are because those models declare no related
+details; the generated validation capability is general, the persistence specialization is the
+phase-2 scope. `@@D-1327` remains the phase-3 handoff.
+
+### D-1341 — Real integration tests replace the in-memory multi-crud contract double
+
+> _2026-12-18 · realm/blong-sport · active · sha256:53c5f490113b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Delete the phase-1 in-memory `store.ts`, `testAthlete{Add,Edit,Get}.ts` and their manual gateway
+validations, and rewrite `test.multi.crud` against the real `sport.athlete.*` handlers and database.
+Keeping a parallel in-memory implementation would let the real handlers drift while the tap test
+still passes; the real tap and Playwright coverage replaces it with the same assertions plus
+scoping, transaction and cleanup checks.
+
 ## Superseded
 
 ### D-735 — Sport's logo is a neutral torch mark, not the Olympic rings

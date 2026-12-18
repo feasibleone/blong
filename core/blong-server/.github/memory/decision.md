@@ -29,4 +29,16 @@ port writes are the validation reads and `subjectModelList` answers from the sam
 files can no longer disagree. The slot is gone from the port rather than kept beside the store,
 because two places holding the same map is how the disagreement started.
 
+### D-1336 — `subject.validation` feeds the collected table schemas into the validation generator
+
+> _2026-12-18 · core/blong-server · active · sha256:182f1fe5e85d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+`subject.validation` already has the model list and the validation context's `schema` map (the
+collected `meta/type/schema.ts` object schemas); it passes that map as the second argument to
+`core/blong-mock`'s `validation(models, schemas?)` instead of copying table schemas into model specs
+or adding a per-realm validation layer. Model enumeration, opt-out filtering, `subjectObjectSchema`
+and explicit-override precedence stay unchanged.
+
 ## Superseded

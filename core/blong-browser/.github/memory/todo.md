@@ -425,6 +425,20 @@ card rendering, selection and search/pagination. The API docs model is the first
 
 - verify: `cd core/blong-browser && blong-dev test`
 
+### T-1306 — Use the shared detail classification in browser model resolution
+
+> _2026-12-18 · core/blong-browser · open · sha256:a1d30b346d93_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+Remove the local `hasRelatedHints`/inline decision from `core/blong-browser/src/model/compose.ts`
+and read `detail.modelReference` from `withDefaults` while keeping self-reference guards,
+missing-model warnings, host override precedence, FK hiding, and page/card placement unchanged.
+Existing `accessUser`, `accessRole` and `ticketTicket` details must keep their current rendering.
+
+- verify:
+  `cd core/blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts`
+
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1182,120 +1196,6 @@ moved tap tests converted to vitest, 4 new component tests including a list, a f
 case); agent realm 35 tests and ticket realm 38 green; lint clean on the component, its test and
 both pages.
 
-### T-1098 — Add the model-composition types and a pure composer to blong-browser
-
-> _2026-12-13 · core/blong-browser · done · sha256:1d5d2dc11450_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`core/blong/model.ts` gains `pages` and `compose` on `IModelSpec`, the `IModelComposePart` and
-`IModelCompose` types, and the resolved spec carries the two fields.
-`core/blong-browser/src/model/compose.ts` exports `composeModel(raw, models)`: it takes the
-composing model's own `schema.properties[object]` and cards, re-roots them under its subject,
-resolves each part by `${subject}.${object}`, places the part's `schema.properties[object]` under
-`properties[as]`, re-keys its cards as `<as>.<card>` with `object.` prefixes rewritten to `as.`, and
-builds `layouts.edit` as
-`{orientation: compose.orientation ?? 'left', items: [own tab, ...part tabs]}`. A part whose model
-is absent is skipped. The module imports only types.
-
-- verify: `cd core/blong-browser && npx vitest run src/model/compose.test.ts` — a two-part model, a
-  missing part, and a nested field path.
-
-Added pages/compose types to core/blong/model.ts and pure composeModel in
-core/blong-browser/src/model/compose.ts; vitest compose.test.ts passes.
-
-Revised after review (D-1273): the compose field was removed;
-core/blong-browser/src/model/compose.ts now exports resolveModelReferences, which resolves qualified
-card references (`<subject>.<object>.<card>`) in existing layouts and auto-discovers config parts.
-
-### T-1099 — Teach the model aggregator to compose references and honour the page kinds
-
-> _2026-12-13 · core/blong-browser · done · sha256:8d6709cdacd3_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`src/model/component/subjectObjectComponent.ts` first collects the models by `${subject}.${object}`;
-a model with `pages: 'none'` registers nothing and gets no menu entry; a composed model applies
-`withDefaults` and then replaces `schema`, `cards` and `layouts` with the composer's answer; a
-`pages: 'single'` model registers only `open`. `src/model/menu.ts`'s `menuLeaf` names
-`<subject>.<object>.open` for a single model and the browse method otherwise.
-`core/blong-mock/defaults.ts` defaults `pages: 'all'`, passes `compose` through, and `modelWarnings`
-skips the paged-sort warning when there is no browse page.
-
-- verify: `cd core/blong-browser && npm test` — the aggregator registers no browse page for a part
-  model and one open page for a single model.
-
-Aggregator composes referenced parts, honours pages none/single/all, and defaults/menu warnings
-updated; browser 936 tests pass.
-
-Revised after review (D-1273): the aggregator resolves card references in existing layouts (e.g.
-editThumbIndex.items.widgets) and auto-discovers object:'config', pages:'none' models for the
-editor; there is no compose field.
-
-### T-1100 — Use the composed schema in the generated open page instead of the server's
-
-> _2026-12-13 · core/blong-browser · done · sha256:5183968cddd7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`src/model/component/subjectObjectOpen.ts` (and the new/open path where a composed model can be
-created) skips `blong.handler.subjectObjectSchema` when the model is composed and uses
-`model.schema` as the complete schema; otherwise it keeps the merge. The single page passes no
-`loadParams`, so `core.config.get` is called with `{}`, and its save calls `core.config.edit` with
-the form value.
-
-- verify: `cd core/blong-browser && npm test` — a composed page resolves its fields from the model
-  and makes no `subjectObjectSchema` call.
-
-Composed open page uses the composed schema without subjectObjectSchema and single pages pass no
-loadParams; browser tests pass.
-
-Revised after review (D-1273): a pages:'single' model uses its model schema directly without
-subjectObjectSchema and passes no loadParams; the compose test moved to that signal.
-
-### T-1101 — Prove the composition with a part-only and a two-part model
-
-> _2026-12-13 · core/blong-browser · done · sha256:9dcd4481c604_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
-
-`src/model/compose.test.ts` (vitest) pins: a `pages: 'none'` part contributes its schema and cards
-under its alias; two parts produce two tabs in declaration order with `orientation: 'left'`; a
-missing part produces no tab and no throw; a nested field path is prefixed; the composing model's
-own card is the first tab; a card left out of a part's schema is filtered by `useLayout`'s existing
-rule, not invented.
-
-- verify: `cd core/blong-browser && npm test` and `cd core/blong-browser && npx tsc --noEmit`.
-
-compose.test.ts pins part aliases, two tabs, missing part, nested paths, own first tab and schema
-filtering; all 7 cases pass.
-
-Revised after review (D-1273): compose.test.ts now pins qualified card references in
-editThumbIndex.items.widgets, missing references dropped, config auto-discovery and schema
-filtering.
-
-### T-1160 — Give portal toolbar buttons a download flag backed by the handler result
-
-> _2026-12-14 · core/blong-browser · done · sha256:94cb0820b1a6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/516).
-
-Add `download?: boolean` to `IToolbarButton` in `core/blong/widget.ts` (with a short comment on the
-result contract). In `core/blong-browser/src/components/ActionButton/ActionButton.tsx`, capture the
-result of `perform`/`call` and, when `download` is true, download `{filename, content, contentType}`
-via `URL.createObjectURL(new Blob([content], {type}))` and a temporary anchor; fall back to a
-generated filename and show the failure hint when content is absent. Keep existing
-action/method/confirm/refresh behaviour unchanged. Add cases to `ActionButton.test.tsx` (with
-URL/Blob stubs) for successful download filename/type/content and for a result without content
-failing without a download. Update the widget type tests/build if needed.
-
-- verify:
-  `cd core/blong-browser && node --run test -- src/components/ActionButton/ActionButton.test.tsx`
-  and `cd core/blong && node --run ci-lint`
-
-download flag on IToolbarButton and ActionButton Blob download with tests; browser tsc and vitest
-pass
-
 ### T-1077 — Add a server half to blong-browser that answers its configuration
 
 > _2026-12-12 · core/blong-browser · done · sha256:90376c20811b_
@@ -1421,6 +1321,120 @@ stays the suite's static menu plus the realms' `portalConfigGet` answers.
 
 App reads title, menuTitle, brand, theme, home and languages from the merged document while the menu
 stays composed; App tests cover served overlay, static fallback and login screen identity.
+
+### T-1098 — Add the model-composition types and a pure composer to blong-browser
+
+> _2026-12-13 · core/blong-browser · done · sha256:1d5d2dc11450_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`core/blong/model.ts` gains `pages` and `compose` on `IModelSpec`, the `IModelComposePart` and
+`IModelCompose` types, and the resolved spec carries the two fields.
+`core/blong-browser/src/model/compose.ts` exports `composeModel(raw, models)`: it takes the
+composing model's own `schema.properties[object]` and cards, re-roots them under its subject,
+resolves each part by `${subject}.${object}`, places the part's `schema.properties[object]` under
+`properties[as]`, re-keys its cards as `<as>.<card>` with `object.` prefixes rewritten to `as.`, and
+builds `layouts.edit` as
+`{orientation: compose.orientation ?? 'left', items: [own tab, ...part tabs]}`. A part whose model
+is absent is skipped. The module imports only types.
+
+- verify: `cd core/blong-browser && npx vitest run src/model/compose.test.ts` — a two-part model, a
+  missing part, and a nested field path.
+
+Added pages/compose types to core/blong/model.ts and pure composeModel in
+core/blong-browser/src/model/compose.ts; vitest compose.test.ts passes.
+
+Revised after review (D-1273): the compose field was removed;
+core/blong-browser/src/model/compose.ts now exports resolveModelReferences, which resolves qualified
+card references (`<subject>.<object>.<card>`) in existing layouts and auto-discovers config parts.
+
+### T-1099 — Teach the model aggregator to compose references and honour the page kinds
+
+> _2026-12-13 · core/blong-browser · done · sha256:8d6709cdacd3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`src/model/component/subjectObjectComponent.ts` first collects the models by `${subject}.${object}`;
+a model with `pages: 'none'` registers nothing and gets no menu entry; a composed model applies
+`withDefaults` and then replaces `schema`, `cards` and `layouts` with the composer's answer; a
+`pages: 'single'` model registers only `open`. `src/model/menu.ts`'s `menuLeaf` names
+`<subject>.<object>.open` for a single model and the browse method otherwise.
+`core/blong-mock/defaults.ts` defaults `pages: 'all'`, passes `compose` through, and `modelWarnings`
+skips the paged-sort warning when there is no browse page.
+
+- verify: `cd core/blong-browser && npm test` — the aggregator registers no browse page for a part
+  model and one open page for a single model.
+
+Aggregator composes referenced parts, honours pages none/single/all, and defaults/menu warnings
+updated; browser 936 tests pass.
+
+Revised after review (D-1273): the aggregator resolves card references in existing layouts (e.g.
+editThumbIndex.items.widgets) and auto-discovers object:'config', pages:'none' models for the
+editor; there is no compose field.
+
+### T-1100 — Use the composed schema in the generated open page instead of the server's
+
+> _2026-12-13 · core/blong-browser · done · sha256:5183968cddd7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`src/model/component/subjectObjectOpen.ts` (and the new/open path where a composed model can be
+created) skips `blong.handler.subjectObjectSchema` when the model is composed and uses
+`model.schema` as the complete schema; otherwise it keeps the merge. The single page passes no
+`loadParams`, so `core.config.get` is called with `{}`, and its save calls `core.config.edit` with
+the form value.
+
+- verify: `cd core/blong-browser && npm test` — a composed page resolves its fields from the model
+  and makes no `subjectObjectSchema` call.
+
+Composed open page uses the composed schema without subjectObjectSchema and single pages pass no
+loadParams; browser tests pass.
+
+Revised after review (D-1273): a pages:'single' model uses its model schema directly without
+subjectObjectSchema and passes no loadParams; the compose test moved to that signal.
+
+### T-1101 — Prove the composition with a part-only and a two-part model
+
+> _2026-12-13 · core/blong-browser · done · sha256:9dcd4481c604_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/507).
+
+`src/model/compose.test.ts` (vitest) pins: a `pages: 'none'` part contributes its schema and cards
+under its alias; two parts produce two tabs in declaration order with `orientation: 'left'`; a
+missing part produces no tab and no throw; a nested field path is prefixed; the composing model's
+own card is the first tab; a card left out of a part's schema is filtered by `useLayout`'s existing
+rule, not invented.
+
+- verify: `cd core/blong-browser && npm test` and `cd core/blong-browser && npx tsc --noEmit`.
+
+compose.test.ts pins part aliases, two tabs, missing part, nested paths, own first tab and schema
+filtering; all 7 cases pass.
+
+Revised after review (D-1273): compose.test.ts now pins qualified card references in
+editThumbIndex.items.widgets, missing references dropped, config auto-discovery and schema
+filtering.
+
+### T-1160 — Give portal toolbar buttons a download flag backed by the handler result
+
+> _2026-12-14 · core/blong-browser · done · sha256:94cb0820b1a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/516).
+
+Add `download?: boolean` to `IToolbarButton` in `core/blong/widget.ts` (with a short comment on the
+result contract). In `core/blong-browser/src/components/ActionButton/ActionButton.tsx`, capture the
+result of `perform`/`call` and, when `download` is true, download `{filename, content, contentType}`
+via `URL.createObjectURL(new Blob([content], {type}))` and a temporary anchor; fall back to a
+generated filename and show the failure hint when content is absent. Keep existing
+action/method/confirm/refresh behaviour unchanged. Add cases to `ActionButton.test.tsx` (with
+URL/Blob stubs) for successful download filename/type/content and for a result without content
+failing without a download. Update the widget type tests/build if needed.
+
+- verify:
+  `cd core/blong-browser && node --run test -- src/components/ActionButton/ActionButton.test.tsx`
+  and `cd core/blong && node --run ci-lint`
+
+download flag on IToolbarButton and ActionButton Blob download with tests; browser tsc and vitest
+pass
 
 ### T-1285 — Resolve a related model's schema, cards and layouts into the host model
 
