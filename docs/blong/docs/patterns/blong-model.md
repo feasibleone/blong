@@ -3,7 +3,8 @@
 How to define model specs in a realm.
 
 See [Model System](../concepts/blong-model.md) for the concept overview and the blong-model skill
-for agent assistance with model development.
+for agent assistance with model development. For related-table editing and the
+aggregate/change-envelope contract see [Multi-crud](multi-crud.md).
 
 ---
 

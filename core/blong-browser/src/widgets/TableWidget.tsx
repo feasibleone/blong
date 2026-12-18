@@ -13,6 +13,7 @@ import {
     Column,
     DataTable,
     type DataTableSelectionChangeParams,
+    Dialog,
     Dropdown,
     InputText,
     Toolbar,
@@ -21,6 +22,7 @@ import {
 import type {IEnrichedFieldSchema, IWidgetProps, IWidgetToolbarButton} from '@feasibleone/blong';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Button} from '../components/Button/Button.js';
+import {Form} from '../components/Form/Form.js';
 import {useBlongFormState} from '../components/Form/FormContext.js';
 import {Text} from '../components/Text/Text.js';
 import {useBlong} from '../context/BlongContext.js';
@@ -252,6 +254,34 @@ export function TableWidget({
     const allowAdd = schema.widget?.actions?.allowAdd !== false && !pivotBaseRows;
     const allowDelete = schema.widget?.actions?.allowDelete !== false && !pivotBaseRows;
     const editable = !readOnly && allowEdit;
+    const detailEditor = (
+        schema.widget as
+            | {
+                  detailEditor?: {
+                      schema: Record<string, unknown>;
+                      cards: Record<string, unknown>;
+                      layouts: Record<string, unknown>;
+                      layout: string;
+                      object: string;
+                  };
+              }
+            | undefined
+    )?.detailEditor as
+        | {
+              schema: Record<string, unknown>;
+              cards: Record<string, unknown>;
+              layouts: Record<string, unknown>;
+              layout: string;
+              object: string;
+          }
+        | undefined;
+    const usesDetailEditor = !isListMode && editable && !!detailEditor;
+    const rowFormId = `${tableId}-rowDialogForm`;
+    const [rowEditorKey, setRowEditorKey] = useState(0);
+    const [rowEditorOpen, setRowEditorOpen] = useState(false);
+    const [rowEditorIndex, setRowEditorIndex] = useState<number | null>(null);
+    const [rowEditorValue, setRowEditorValue] = useState<Record<string, unknown> | undefined>();
+    const rowEditorDraftRef = useRef<Record<string, unknown> | undefined>(undefined);
     // A pivot whose editable columns are all `cycle` cells is toggle-only: each
     // click commits a value, so the rows need no edit button at all.
     const cycleOnly =
@@ -262,8 +292,8 @@ export function TableWidget({
      * every change written into the form value as it happens. The column is the unit
      * of refusal — a `readOnly` column still reads. `@@D-618`
      */
-    const inlineEdit = !isListMode && editable && schema.widget?.inlineEdit === true;
-    const needsRowEditor = !isListMode && editable && !cycleOnly && !inlineEdit;
+    const inlineEdit = !isListMode && editable && !usesDetailEditor && schema.widget?.inlineEdit === true;
+    const needsRowEditor = !isListMode && editable && !cycleOnly && !inlineEdit && !usesDetailEditor;
     const interactionDisabled = disabled || readOnly;
     const isSingleSelect = schema.widget?.selectionMode === 'single';
     const widgetLabel = schema.widget?.label;
@@ -381,6 +411,44 @@ export function TableWidget({
         [mergeRow, onChange],
     );
 
+    const openRowEditor = useCallback(
+        (row?: Row) => {
+            if (!detailEditor) return;
+            const index = row ? rows.findIndex(r => r[KEY] === row[KEY]) : null;
+            const {[KEY]: _key, ...clean} = row ?? {};
+            setRowEditorIndex(index === -1 ? null : index);
+            setRowEditorValue({[detailEditor.object]: clean});
+            rowEditorDraftRef.current = {[detailEditor.object]: clean};
+            setRowEditorKey(k => k + 1);
+            setRowEditorOpen(true);
+        },
+        [detailEditor, rows],
+    );
+
+    const closeRowEditor = useCallback(() => {
+        setRowEditorOpen(false);
+        setRowEditorValue(undefined);
+        rowEditorDraftRef.current = undefined;
+    }, []);
+
+    const saveRowEditor = useCallback(
+        (values: Record<string, unknown>) => {
+            if (!detailEditor) return;
+            const source = values ?? rowEditorDraftRef.current ?? {};
+            const rowValue = (source as Record<string, unknown>)[detailEditor.object];
+            const edited = (rowValue && typeof rowValue === 'object' ? rowValue : {}) as Record<
+                string,
+                unknown
+            >;
+            const nextRows = rows.map(({[KEY]: _k, ...r}) => r);
+            if (rowEditorIndex === null) nextRows.push({...edited});
+            else nextRows[rowEditorIndex] = {...nextRows[rowEditorIndex], ...edited};
+            onChange(nextRows);
+            closeRowEditor();
+        },
+        [detailEditor, rows, rowEditorIndex, onChange, closeRowEditor],
+    );
+
     const addRow = useCallback(
         (event: React.MouseEvent) => {
             event.preventDefault();
@@ -390,11 +458,15 @@ export function TableWidget({
                     row[ownKey] = parentSelection.row[String(parentKey)];
                 }
             }
+            if (usesDetailEditor) {
+                openRowEditor(row);
+                return;
+            }
             const updated = [...rows, row];
             onChange(updated.map(({[KEY]: _k, ...r}) => r));
             setPendingEdit({[rows.length]: true});
         },
-        [rows, colFields, properties, onChange, parentSelection, masterMapping],
+        [rows, colFields, properties, onChange, parentSelection, masterMapping, usesDetailEditor, openRowEditor],
     );
 
     const deleteSelected = useCallback(
@@ -500,6 +572,22 @@ export function TableWidget({
                         type="button"
                         disabled={interactionDisabled}
                         data-testid={`${tableId}-addButton`}
+                    />
+                )}
+                {usesDetailEditor && allowEdit && (
+                    <Button
+                        label="Edit"
+                        icon="pi pi-pencil"
+                        className="p-button mr-2"
+                        onClick={() => {
+                            const target = singleSelected ?? selected[0];
+                            if (target) openRowEditor(target);
+                        }}
+                        type="button"
+                        disabled={
+                            interactionDisabled || (!selected.length && !singleSelected)
+                        }
+                        data-testid={`${tableId}-editButton`}
                     />
                 )}
                 {allowDelete && (
@@ -777,7 +865,7 @@ export function TableWidget({
                                         );
                                     }
                                     const commit =
-                                        editable && !fieldSchema.readOnly
+                                        editable && !usesDetailEditor && !fieldSchema.readOnly
                                             ? (nextValue: unknown) =>
                                                   commitCell(rowData, field, nextValue)
                                             : undefined;
@@ -838,6 +926,7 @@ export function TableWidget({
                                 editor={
                                     !isListMode &&
                                     editable &&
+                                    !usesDetailEditor &&
                                     !fieldSchema.readOnly &&
                                     !pivotJoinDataFields.has(field)
                                         ? colOptions => {
@@ -902,6 +991,55 @@ export function TableWidget({
                     onFirstChange={list.setFirst}
                     onPageSizeChange={list.setPageSize}
                 />
+            )}
+            {usesDetailEditor && detailEditor && (
+                <Dialog
+                    visible={rowEditorOpen}
+                    header={rowEditorIndex === null ? 'Add row' : 'Edit row'}
+                    onHide={closeRowEditor}
+                    data-testid={`${tableId}-rowDialog`}
+                    footer={
+                        <div className="flex justify-content-end gap-2">
+                            <Button
+                                label="Cancel"
+                                icon="pi pi-times"
+                                type="button"
+                                className="p-button-text"
+                                onClick={closeRowEditor}
+                            />
+                            <Button
+                                label="Save"
+                                icon="pi pi-check"
+                                type="submit"
+                                form={rowFormId}
+                                data-testid={`${tableId}-rowDialogSave`}
+                            />
+                        </div>
+                    }
+                >
+                    {rowEditorValue && (
+                        <div onSubmit={event => event.stopPropagation()}>
+                            <Form
+                                key={rowEditorKey}
+                                id={rowFormId}
+                                schema={detailEditor.schema as never}
+                                cards={detailEditor.cards as never}
+                                layout={detailEditor.layout}
+                                layouts={detailEditor.layouts as never}
+                                value={rowEditorValue}
+                                onChange={v => {
+                                    rowEditorDraftRef.current = v;
+                                }}
+                                onSubmit={saveRowEditor}
+                                dropdowns={
+                                    dropdowns as
+                                        | Record<string, {value: unknown; label: string}[]>
+                                        | undefined
+                                }
+                            />
+                        </div>
+                    )}
+                </Dialog>
             )}
         </div>
     );

@@ -322,21 +322,30 @@ async function profileGet(
     if (!row) return undefined;
     const result: Record<string, unknown> = {[spec.object]: wireRow(row)};
 
-    // The model.md groups are read-only lists on the athlete page until each is
-    // a page of its own; the projection is what feeds them.
+    // Participation is the phase-1 related aggregate key; the remaining read-only
+    // projections stay until their own related-model declarations land.
     if (object === 'athlete') {
         const key = asBinary(id);
         const related = async (table: string, column: string) =>
             ((await qb(table).where(column, key).limit(50)) as Array<Record<string, unknown>>).map(
                 wireRow,
             );
-        result.participations = await related('sport_participation', 'athleteId');
+        result.participation = await related('sport_participation', 'athleteId');
         result.campaigns = await related('sport_campaign', 'athleteId');
         result.conferrals = await related('sport_conferral', 'recipientResourceId');
         result.attachments = await related('sport_attachment', 'targetResourceId');
     }
 
     return result;
+}
+
+/** Current participation rows for an athlete — the aggregate's related array. */
+async function participationRows(qb: KnexQb, id: unknown): Promise<Record<string, unknown>[]> {
+    return (
+        (await qb('sport_participation')
+            .where('athleteId', asBinary(id))
+            .limit(50)) as Array<Record<string, unknown>>
+    ).map(wireRow);
 }
 
 /** Split a flat payload into the party half and the profile half. */
@@ -418,7 +427,13 @@ async function profileCreate(
 
     const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
     await qb(spec.table).insert(record);
-    return {[spec.object]: {...party, ...own, [spec.key]: id}};
+    const main = {...party, ...own, [spec.key]: id};
+    // Phase 1 accepts the related change envelope but persists only the main
+    // profile; the response still has the aggregate shape the page expects.
+    if (spec.object === 'athlete') {
+        return {[spec.object]: main, participation: await participationRows(qb, id)};
+    }
+    return {[spec.object]: main};
 }
 
 /**
@@ -457,7 +472,12 @@ async function profileUpdate(
         await qb(spec.table).where(spec.key, asBinary(id)).update(toBinaryRecord(own));
     }
 
-    return {[spec.object]: {...party, ...own, [spec.key]: id}};
+    const main = {...party, ...own, [spec.key]: id};
+    if (spec.object === 'athlete') {
+        // Secondary participation writes are accepted and ignored until phase 2.
+        return {[spec.object]: main, participation: await participationRows(qb, id)};
+    }
+    return {[spec.object]: main};
 }
 
 /**

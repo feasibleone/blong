@@ -303,3 +303,267 @@ describe('subjectObjectComponent references', () => {
         expect(blong.handler.subjectObjectSchema).not.toHaveBeenCalled();
     });
 });
+
+describe('resolveModelReferences related details', () => {
+    function sportParticipation(): IModelSpec {
+        return {
+            subject: 'sport',
+            object: 'participation',
+            keyField: 'participationId',
+            nameField: 'participation.participationFormat',
+            schema: {
+                properties: {
+                    participation: {
+                        title: 'Participation',
+                        properties: {
+                            editionId: {title: 'Edition', widget: {dropdown: 'sport.edition'}},
+                            athleteId: {title: 'Athlete'},
+                            participationFormat: {title: 'Format'},
+                            participationStatus: {title: 'Status'},
+                        },
+                        widget: {
+                            columns: ['editionId', 'athleteId', 'participationFormat'],
+                        },
+                    },
+                },
+            },
+            cards: {
+                identity: {
+                    label: 'Participation',
+                    widgets: [
+                        'participation.editionId',
+                        'participation.athleteId',
+                        'participation.participationFormat',
+                    ],
+                },
+            },
+            layouts: {
+                edit: [['identity']],
+            },
+        };
+    }
+
+    function sportAthlete(detail: {object: string; [key: string]: unknown}) {
+        return {
+            subject: 'sport',
+            object: 'athlete',
+            nameField: 'athlete.personName',
+            schema: {
+                properties: {
+                    athlete: {
+                        properties: {
+                            athleteId: {},
+                            firstName: {title: 'First Name'},
+                            personName: {title: 'Full Name'},
+                        },
+                    },
+                },
+            },
+            cards: {
+                identity: {label: 'Identification', widgets: ['athlete.firstName']},
+            },
+            layouts: {
+                edit: {
+                    orientation: 'left',
+                    items: [
+                        {id: 'edit', label: 'Athlete', widgets: ['identity']},
+                        ...(detail.presentation === 'card'
+                            ? []
+                            : [
+                                  {
+                                      id: 'results',
+                                      label: 'Results',
+                                      widgets: ['details-participation'],
+                                  },
+                              ]),
+                    ],
+                },
+            },
+            details: [detail],
+        } as IModelSpec;
+    }
+
+    it('resolves same-subject related model schema, cards, layouts and hides the FK', () => {
+        const raw = sportAthlete({object: 'participation', foreignKey: 'athleteId'});
+        const resolved = resolve(raw, [raw, sportParticipation()]);
+        const property = resolved.schema.properties?.participation as {
+            type?: string;
+            widget?: {
+                keyField?: string;
+                columns?: string[];
+                foreignKey?: string;
+                detailEditor?: {
+                    schema: {properties?: Record<string, {properties?: Record<string, unknown>}>};
+                    cards?: Record<string, unknown>;
+                };
+            };
+            items?: {properties?: Record<string, unknown>};
+        };
+        expect(property.type).toBe('array');
+        expect(property.widget?.keyField).toBe('participationId');
+        expect(property.widget?.columns).toEqual(['editionId', 'participationFormat']);
+        expect(property.items?.properties?.athleteId).toBeUndefined();
+        expect(property.items?.properties?.participationStatus).toBeDefined();
+        expect(property.widget?.detailEditor?.cards?.identity).toBeDefined();
+        expect(
+            property.widget?.detailEditor?.schema?.properties?.participation?.properties
+                ?.athleteId,
+        ).toBeUndefined();
+        expect(resolved.cards['details-participation']).toBeDefined();
+        const layout = resolved.layouts.edit as {items: Array<{id: string; widgets: unknown[]}>};
+        expect(layout.items.some(item => item.id === 'results')).toBe(true);
+    });
+
+    it('resolves a qualified realm.table reference', () => {
+        const attachment: IModelSpec = {
+            subject: 'document',
+            object: 'attachment',
+            schema: {
+                properties: {
+                    attachment: {
+                        properties: {
+                            attachmentId: {},
+                            fileName: {title: 'File'},
+                            athleteId: {title: 'Athlete'},
+                        },
+                        widget: {columns: ['fileName', 'athleteId']},
+                    },
+                },
+            },
+        };
+        const raw = sportAthlete({object: 'document.attachment', foreignKey: 'athleteId'});
+        const resolved = resolve(raw, [raw, attachment]);
+        const property = resolved.schema.properties?.attachment as {
+            items?: {properties?: Record<string, unknown>};
+            widget?: {columns?: string[]};
+        };
+        expect(property.items?.properties?.fileName).toBeDefined();
+        expect(property.items?.properties?.athleteId).toBeUndefined();
+        expect(property.widget?.columns).toEqual(['fileName']);
+        expect(resolved.details[0].modelKey).toBe('document.attachment');
+        expect(resolved.details[0].subject).toBe('document');
+    });
+
+    it('lets host schema, columns and card overrides win over the related model', () => {
+        const raw = sportAthlete({
+            object: 'participation',
+            foreignKey: 'athleteId',
+            schema: {
+                properties: {
+                    participation: {
+                        properties: {
+                            participationStatus: {title: 'Host Status'},
+                        },
+                    },
+                },
+            },
+            cards: {
+                identity: {label: 'Host card', widgets: ['participation.participationStatus']},
+            },
+        });
+        raw.schema = {
+            properties: {
+                ...(raw.schema?.properties ?? {}),
+                participation: {
+                    widget: {columns: ['participationStatus', 'athleteId']},
+                },
+            },
+        };
+        const resolved = resolve(raw, [raw, sportParticipation()]);
+        const property = resolved.schema.properties?.participation as {
+            widget?: {columns?: string[]; detailEditor?: {cards?: Record<string, {label?: string}>}};
+            items?: {properties?: Record<string, {title?: string}>};
+        };
+        expect(property.items?.properties?.participationStatus?.title).toBe('Host Status');
+        expect(property.widget?.columns).toEqual(['participationStatus']);
+        expect(property.widget?.detailEditor?.cards?.identity?.label).toBe('Host card');
+    });
+
+    it('uses page placement by default and card placement inside a named tab without a duplicate tab', () => {
+        const pageRaw = sportAthlete({object: 'participation', foreignKey: 'athleteId'});
+        (pageRaw.layouts as {edit: {items: unknown[]}}).edit.items = [
+            {id: 'edit', label: 'Athlete', widgets: ['identity']},
+        ];
+        const page = resolve(pageRaw, [pageRaw, sportParticipation()]);
+        const pageLayout = page.layouts.edit as {items: Array<{id: string}>};
+        expect(pageLayout.items.map(item => item.id)).toContain('details-participation');
+
+        const cardRaw = sportAthlete({
+            object: 'participation',
+            foreignKey: 'athleteId',
+            presentation: 'card',
+            tab: 'edit',
+        });
+        const card = resolve(cardRaw, [cardRaw, sportParticipation()]);
+        const cardLayout = card.layouts.edit as {
+            items: Array<{id: string; widgets: unknown[]}>;
+        };
+        expect(cardLayout.items.map(item => item.id)).not.toContain('details-participation');
+        expect(cardLayout.items[0].widgets).toContain('details-participation');
+        expect(card.cards['details-participation']).toBeDefined();
+    });
+
+    it('warns when a referenced related model is not loaded', () => {
+        const raw = sportAthlete({object: 'missing.participation', foreignKey: 'athleteId'});
+        const resolved = resolve(raw, [raw]);
+        expect(resolved.details[0].modelFound).toBe(false);
+        expect(resolved.detailWarnings?.join('\n')).toContain('missing.participation');
+        expect(modelWarnings(resolved).join('\n')).toContain('not loaded');
+    });
+
+    it('keeps a legacy inline detail declaration untouched', () => {
+        const raw: IModelSpec = {
+            subject: 'sport',
+            object: 'athlete',
+            nameField: 'athlete.personName',
+            schema: {
+                properties: {
+                    athlete: {properties: {athleteId: {}, personName: {title: 'Name'}}},
+                    capability: {
+                        items: {
+                            properties: {
+                                capabilityId: {},
+                                capabilityName: {title: 'Capability'},
+                                granted: {title: 'Granted', type: 'boolean'},
+                            },
+                        },
+                        widget: {type: 'table', columns: ['capabilityName', 'granted']},
+                    },
+                },
+            },
+            details: [{object: 'capability'}],
+        };
+        const related: IModelSpec = {
+            subject: 'sport',
+            object: 'capability',
+            schema: {
+                properties: {
+                    capability: {
+                        properties: {
+                            capabilityName: {title: 'Capability'},
+                            description: {title: 'Description'},
+                        },
+                    },
+                },
+            },
+        };
+        const resolved = resolve(raw, [raw, related]);
+        const property = resolved.schema.properties?.capability as {
+            widget?: {detailEditor?: unknown; columns?: string[]};
+            items?: {properties?: Record<string, unknown>};
+        };
+        expect(property.widget?.detailEditor).toBeUndefined();
+        expect(Object.keys(property.items?.properties ?? {})).toEqual([
+            'capabilityId',
+            'capabilityName',
+            'granted',
+        ]);
+    });
+
+    it('refuses a self-reference without recursing', () => {
+        const raw = sportAthlete({object: 'athlete'});
+        const resolved = resolve(raw, [raw]);
+        expect(resolved.details[0].modelFound).toBe(false);
+        expect(resolved.detailWarnings?.join('\n')).toContain('references its own model');
+    });
+});

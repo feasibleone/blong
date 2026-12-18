@@ -50,6 +50,8 @@ export async function subjectObjectNew(model: IResolvedModelSpec, blong: IHandle
                     editable: false,
                     title,
                     feedbackContext: {subject, object, page: 'new'},
+                    modelObject: object,
+                    details: model.details,
                     ...props,
                 });
             }

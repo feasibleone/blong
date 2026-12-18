@@ -133,3 +133,47 @@ test('auto add validation includes sibling detail arrays (no override needed)', 
     );
     assert.ok(params.required.includes('invoice'));
 });
+
+test('defaults related details: key, foreignKey, presentation and card placement', () => {
+    const model = withDefaults({
+        subject: 'sport',
+        object: 'athlete',
+        details: [
+            {object: 'participation'},
+            {object: 'document.attachment', presentation: 'card', tab: 'results'},
+        ],
+    });
+    const details = model.details;
+    assert.equal(details.length, 2);
+    assert.equal(details[0].keyField, 'participationId');
+    assert.equal(details[0].foreignKey, 'athleteId');
+    assert.equal(details[0].presentation, 'page');
+    assert.equal(details[1].subject, 'document');
+    assert.equal(details[1].relatedObject, 'attachment');
+    assert.equal(details[1].presentation, 'card');
+    assert.equal(details[1].tab, 'results');
+    const edit = model.layouts.edit as {items: Array<{id: string}>};
+    assert.deepEqual(
+        edit.items.map(i => i.id),
+        ['edit', 'details-participation'],
+        'only the page-presented detail gets an auto tab',
+    );
+    assert.ok(model.cards['details-attachment'], 'card-presented detail still gets its card');
+});
+
+test('withDefaults keeps legacy sibling detail arrays and optional validation', () => {
+    const model = withDefaults({
+        subject: 'invoice',
+        object: 'invoice',
+        schema: {
+            properties: {
+                invoice: {properties: {invoiceName: {title: 'Name'}}},
+                line: {items: {properties: {lineName: {type: 'string'}}}},
+            },
+        },
+        details: [{object: 'line'}],
+    });
+    assert.equal(model.details[0].presentation, 'page');
+    const line = (model.schema.properties as Record<string, {type?: string}>).line;
+    assert.equal(line.type, 'array');
+});

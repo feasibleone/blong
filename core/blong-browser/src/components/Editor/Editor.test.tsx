@@ -1294,3 +1294,156 @@ describe("mode='new' — typed value stability", () => {
         });
     });
 });
+
+// ── multi-crud aggregate saves and create-to-edit key propagation ────────────
+describe('multi-crud aggregate create-to-edit', () => {
+    const detail = {
+        object: 'participation',
+        subject: 'sport',
+        relatedObject: 'participation',
+        modelKey: 'sport.participation',
+        keyField: 'participationId',
+        foreignKey: 'athleteId',
+        presentation: 'page' as const,
+        modelFound: true,
+    };
+    const schema = {
+        properties: {
+            athlete: {
+                properties: {
+                    athleteId: {},
+                    firstName: {title: 'First Name'},
+                    lastName: {title: 'Last Name'},
+                    personName: {title: 'Full Name'},
+                },
+            },
+            participation: {
+                type: 'array',
+                title: 'Participation',
+                items: {
+                    type: 'object',
+                    properties: {
+                        participationId: {},
+                        editionId: {title: 'Edition'},
+                        participationStatus: {title: 'Status'},
+                    },
+                },
+                widget: {
+                    type: 'table',
+                    keyField: 'participationId',
+                    columns: ['editionId', 'participationStatus'],
+                    actions: {allowAdd: true, allowEdit: true, allowDelete: true},
+                },
+            },
+        },
+    };
+    const cards = {
+        edit: {label: 'Athlete', widgets: ['athlete.firstName', 'athlete.lastName']},
+        'details-participation': {label: 'Participation', widgets: ['participation']},
+    };
+    const layouts = {
+        edit: {
+            orientation: 'left' as const,
+            items: [
+                {id: 'edit', label: 'Athlete', widgets: ['edit']},
+                {id: 'results', label: 'Results', widgets: ['details-participation']},
+            ],
+        },
+    };
+
+    it('switches create to edit with returned keys and sends only later deltas', async () => {
+        const createMock = vi.fn().mockResolvedValue({
+            athlete: {
+                athleteId: 'a1',
+                firstName: 'Nera K',
+                lastName: 'Kelp',
+                personName: 'Nera K Kelp',
+            },
+            participation: [
+                {
+                    participationId: 'p1',
+                    athleteId: 'a1',
+                    editionId: 'e1',
+                    participationStatus: 'planned',
+                },
+            ],
+        });
+        const editMock = vi.fn().mockResolvedValue({
+            athlete: {athleteId: 'a1', firstName: 'Nera', lastName: 'Kelp-Edited'},
+            participation: [
+                {
+                    participationId: 'p1',
+                    athleteId: 'a1',
+                    editionId: 'e1',
+                    participationStatus: 'planned',
+                },
+            ],
+        });
+        const dispatch = vi.fn().mockImplementation(async (method: string, params: unknown) => {
+            if (method === 'sport.athlete.add') return createMock(params);
+            if (method === 'sport.athlete.edit') return editMock(params);
+            return {};
+        });
+        render(
+            <Editor
+                schema={schema as never}
+                cards={cards as never}
+                layouts={layouts as never}
+                layout="edit"
+                mode="new"
+                modelObject="athlete"
+                details={[detail]}
+                createAction="sport.athlete.add"
+                saveAction="sport.athlete.edit"
+                value={{
+                    athlete: {firstName: 'Nera'},
+                    participation: [{editionId: 'e1', participationStatus: 'planned'}],
+                }}
+            />,
+            {dispatch},
+        );
+        await act(async () => {});
+
+        await act(async () => {
+            fireEvent.change(
+                document.querySelector('input[name="athlete.firstName"]') as HTMLInputElement,
+                {target: {value: 'Nera K'}},
+            );
+        });
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).not.toBeDisabled());
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+        });
+        await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+        expect(createMock.mock.calls[0][0]).toEqual({
+            athlete: {firstName: 'Nera K'},
+            participation: {
+                added: [{editionId: 'e1', participationStatus: 'planned'}],
+                edited: [],
+                deleted: [],
+            },
+        });
+        expect(editMock).not.toHaveBeenCalled();
+
+        // The response becomes the baseline; an edit changes only the main object.
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled());
+        await act(async () => {
+            fireEvent.change(
+                document.querySelector('input[name="athlete.lastName"]') as HTMLInputElement,
+                {target: {value: 'Kelp-Edited'}},
+            );
+        });
+        await waitFor(() => expect(screen.getByRole('button', {name: 'Save'})).not.toBeDisabled());
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+        });
+        await waitFor(() => expect(editMock).toHaveBeenCalledTimes(1));
+        const editRequest = editMock.mock.calls[0][0] as Record<string, unknown>;
+        expect(editRequest.athlete).toMatchObject({
+            athleteId: 'a1',
+            lastName: 'Kelp-Edited',
+        });
+        expect(editRequest.participation).toBeUndefined();
+        expect(createMock).toHaveBeenCalledTimes(1);
+    });
+});

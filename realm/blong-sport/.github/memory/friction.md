@@ -328,3 +328,13 @@ value and blurs after both edits.
 
 Spec now chooses a target different from the loaded value and blurs both edits; cd realm/blong-sport
 && blong-dev playwright test/config.play.ts passes.
+
+### F-989 — Manual gateway validation must accept null detail fields
+
+> _2026-12-18 · realm/blong-sport · resolved · sha256:6f34749b463e_
+
+TypeBox optional strings reject null, and real participation rows carry null for optional fields
+such as disciplineId, partnerName and participationNote. The manual phase-1 athlete validations use
+optional nullable unions so edited rows validated by the gateway pass through.
+
+Manual athlete gateway validations allow optional null fields in participation rows.

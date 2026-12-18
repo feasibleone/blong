@@ -275,6 +275,7 @@ export function BlongProvider({
         const win = window as unknown as Record<string, unknown>;
         win.__blongHandler = wrappedHandler;
         win.__blongStore = useAppStore;
+        win.__blongEvents = blongEvents;
     }
 
     const value = useMemo<IBlongContextValue>(

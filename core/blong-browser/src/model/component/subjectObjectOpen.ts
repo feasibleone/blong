@@ -46,6 +46,8 @@ export async function subjectObjectOpen(model: IResolvedModelSpec, blong: IHandl
                     editable: true,
                     title: `Edit ${objectTitle}`,
                     feedbackContext: {subject, object, page: 'open'},
+                    modelObject: object,
+                    details: model.details,
                     ...props,
                 });
             }

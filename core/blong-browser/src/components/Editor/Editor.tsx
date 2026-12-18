@@ -4,7 +4,7 @@
  * Wires a Form to load/save actions, renders a configurable toolbar,
  * and manages edit/read-only toggling. Designed to edit a single entity.
  */
-import type {ICardConfig, IEnrichedSchema} from '@feasibleone/blong';
+import type {ICardConfig, IEnrichedSchema, IModelDetail, IModelDetailResolved} from '@feasibleone/blong';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {DesignModeProvider} from '../../design/DesignModeContext.js';
@@ -25,6 +25,7 @@ import {type FlatLayoutConfig, type LayoutConfig} from '../../hooks/useLayout.js
 import {useTranslate} from '../../hooks/useText.js';
 import type {IToolbarButton} from '../../index.js';
 import {invalidateDropdowns} from '../../model/dropdownRegistry.js';
+import {applyAggregateResponse, buildSaveRequest} from '../../model/multi.js';
 import {confirmPopup, OverlayPanel, Toolbar} from '../../primereact/index.js';
 import {useAppStore} from '../../state/appStore.js';
 import type {IBlongError} from '../../types/action.js';
@@ -41,6 +42,10 @@ export interface IEditorProps {
     /** Active layout key */
     layout?: string;
     layouts?: Record<string, LayoutConfig>;
+    /** Resolved related details that ride beside the main object in the multi-crud aggregate. */
+    details?: Array<IModelDetail & Partial<IModelDetailResolved>>;
+    /** The aggregate key naming the main object (e.g. `athlete`). */
+    modelObject?: string;
 
     /** Static initial value (skips loadAction when provided) */
     value?: Record<string, unknown>;
@@ -305,6 +310,8 @@ export function Editor({
     refreshNamespace,
     queryAction,
     feedbackContext,
+    details,
+    modelObject,
 }: IEditorProps) {
     // The toolbar is icon-only, so its labels and titles are the text that has to
     // be translated and collected (`D-625`).
@@ -491,6 +498,19 @@ export function Editor({
         loadParams,
     );
     const entityValue = localValue ?? staticValue ?? loader.data ?? undefined;
+    const hasDetails = (details?.length ?? 0) > 0;
+    const mainObject =
+        modelObject ??
+        Object.keys(schema?.properties ?? {}).find(
+            key => key !== 'navigator' && schema?.properties?.[key]?.type !== 'array',
+        ) ??
+        '';
+    const multiModel = {object: mainObject, details: details ?? []};
+    const baselineRef = useRef<Record<string, unknown> | undefined>(undefined);
+    const loadedValue = staticValue ?? loader.data ?? undefined;
+    useEffect(() => {
+        if (hasDetails && loadedValue !== undefined) baselineRef.current = loadedValue;
+    }, [hasDetails, loadedValue]);
 
     const queryClient = useQueryClient();
 
@@ -521,12 +541,23 @@ export function Editor({
         setServerErrors(undefined);
         const isCreate = currentMode === 'new';
         try {
-            const result = (await activeSaver.call(formValue)) as
+            const request = hasDetails
+                ? buildSaveRequest(
+                      multiModel,
+                      isCreate ? undefined : baselineRef.current,
+                      formValue,
+                      isCreate ? 'new' : 'edit',
+                  )
+                : formValue;
+            const result = (await activeSaver.call(request)) as
                 | Record<string, unknown>
                 | undefined;
             // Use the server-returned value — the back end may apply side-effect updates
             // (timestamps, computed fields, etc.) that the client form does not know about.
-            const savedValue = result ?? formValue;
+            const savedValue = hasDetails
+                ? applyAggregateResponse(multiModel, result ?? request)
+                : (result ?? formValue);
+            if (hasDetails) baselineRef.current = savedValue;
             setLocalValue(savedValue);
             setIsDirty(false);
             setSavedSuccess(true);
@@ -622,7 +653,7 @@ export function Editor({
         }
         if (actionName === '__cancel__') {
             const doReset = () => {
-                setLocalValue(undefined);
+                setLocalValue(hasDetails ? baselineRef.current : undefined);
                 setIsDirty(false);
                 setSavedSuccess(false);
                 setValidationHint(undefined);

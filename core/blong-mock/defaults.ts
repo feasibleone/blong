@@ -8,6 +8,7 @@
  * another between pages.
  */
 import type {
+    IModelDetailResolved,
     IModelParent,
     IModelParentResolved,
     IModelSort,
@@ -132,17 +133,33 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
     // detail-ROW schema (`items.properties`) is declared by the realm on that
     // sibling and deep-merges in here (mergeWithSymbols); we fill in the array
     // typing, the editable table widget, a card and a tab.
-    const details = spec.details ?? [];
+    const details: IModelDetailResolved[] = (spec.details ?? []).map(detail => {
+        const parts = detail.object.split('.');
+        const relatedObject = parts[parts.length - 1]!;
+        const subject = parts.length === 2 ? parts[0]! : spec.subject;
+        const modelKey = parts.length === 2 ? detail.object : `${spec.subject}.${relatedObject}`;
+        return {
+            ...detail,
+            subject,
+            relatedObject,
+            modelKey,
+            keyField: detail.keyField ?? `${relatedObject}Id`,
+            foreignKey: detail.foreignKey ?? `${object}Id`,
+            presentation: detail.presentation ?? 'page',
+            modelFound: false,
+        };
+    });
     const detailSchemaProps: Record<string, IPropertyOverride> = {};
     const detailCards: Record<string, {label: string; widgets: string[]}> = {};
     for (const detail of details) {
-        const detailObjectTitle = capital(detail.object);
-        detailSchemaProps[detail.object] = {
+        const detailKey = detail.relatedObject;
+        const detailObjectTitle = capital(detailKey);
+        detailSchemaProps[detailKey] = {
             type: 'array',
             title: detailObjectTitle,
             widget: {
                 type: 'table',
-                keyField: detail.keyField ?? `${detail.object}Id`,
+                keyField: detail.keyField,
                 actions: {allowAdd: true, allowEdit: true, allowDelete: true},
             },
             items: {
@@ -152,21 +169,22 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             // `items` carries `type` (schema semantics) beyond IPropertyOverride's
             // narrow `items` declaration.
         } as IPropertyOverride;
-        const cardId = `details-${detail.object}`;
+        const cardId = `details-${detailKey}`;
         detailCards[cardId] = {
             label: detailObjectTitle,
-            widgets: [detail.object],
+            widgets: [detailKey],
         };
     }
+    const pageDetails = details.filter(detail => detail.presentation !== 'card');
     const editLayout =
         details.length > 0
             ? {
                   items: [
                       {id: 'edit', label: objectTitle, widgets: ['edit']},
-                      ...details.map(detail => ({
-                          id: `details-${detail.object}`,
-                          label: capital(detail.object),
-                          widgets: [`details-${detail.object}`],
+                      ...pageDetails.map(detail => ({
+                          id: `details-${detail.relatedObject}`,
+                          label: capital(detail.relatedObject),
+                          widgets: [`details-${detail.relatedObject}`],
                       })),
                   ],
               }
@@ -188,7 +206,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             parent,
             public: false,
             pages: spec.pages ?? 'all',
-            details: spec.details ?? [],
+            details,
             schema: {
                 properties: {
                     [object]: {
@@ -385,6 +403,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
         {
             ...spec,
             parent: undefined,
+            details: undefined,
             browser: spec.browser ? {...spec.browser, sort: undefined} : undefined,
         },
     ) as unknown as IResolvedModelSpec;
@@ -400,7 +419,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
  * the pages are built.
  */
 export function modelWarnings(model: IResolvedModelSpec): string[] {
-    const warnings: string[] = [];
+    const warnings: string[] = [...(model.detailWarnings ?? [])];
     if (model.pages === 'all' && model.browser.sort === false)
         warnings.push(
             `[${model.subject}.${model.object}] browse page is paged but no sort could be ` +

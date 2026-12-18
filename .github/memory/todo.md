@@ -1457,40 +1457,6 @@ where needed.
 - verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
 - verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
 
-### T-1300 — Document the multi-crud contract and the phase 2 and 3 handoff
-
-> _2026-12-18 · docs · open · sha256:b643a8088df7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Write `docs/blong/docs/patterns/multi-crud.md` covering the `details` model declaration (same realm,
-qualified `realm.table`, key/FK defaults and overrides, schema/card/layout reuse and override
-precedence), the default auto-generated page/tab per detail and the `presentation: 'card'` override
-placing a detail as a dedicated card in an existing tab, the aggregate get/save response shape, the
-per-table change envelope and row identity rules (missing PK = new, present key = edited, deleted
-keys), the create-to-edit transition with server-returned keys/derived values, the phase-1 manual
-gateway/test-handler boundary, and the phase 2/3 expectations (generated validation from the model;
-phase-3 chained knex operations/MySQL stored procedure with JSON_TABLE, resultset pairs per involved
-table with metadata in odd resultsets and a predefined error resultset name). Link it from
-`docs/blong/docs/concepts/blong-model.md` and `docs/blong/docs/patterns/blong-model.md`, mention the
-athlete/participation example, and reference the Playwright screenshots/spec that confirm the detail
-rendering. Keep each tier to its scope (concept vs pattern).
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md` and
-  `cd docs/blong && npm run build`
-
-### T-1302 — Verify documentation links, glossary and memory references resolve
-
-> _2026-12-18 · docs · open · sha256:a7e86fa080de_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Run the docs lint/build and memory reference checks after the new page and decision reconciliation,
-confirming the new page links resolve and no dangling reference was introduced.
-
-- verify: `blong-dev memory refs --dangling`, `blong-dev memory check --refs`, and
-  `blong-dev docs check` (or `cd docs/blong && npm run build`)
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -3527,6 +3493,45 @@ derived and that a memory file is edited only through the CLI.
   `blong-dev lint --files docs/blong/docs/patterns/memory.md .github/copilot-instructions.md`
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
+
+### T-1300 — Document the multi-crud contract and the phase 2 and 3 handoff
+
+> _2026-12-18 · docs · done · sha256:de1e104c24b3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Write `docs/blong/docs/patterns/multi-crud.md` covering the `details` model declaration (same realm,
+qualified `realm.table`, key/FK defaults and overrides, schema/card/layout reuse and override
+precedence), the default auto-generated page/tab per detail and the `presentation: 'card'` override
+placing a detail as a dedicated card in an existing tab, the aggregate get/save response shape, the
+per-table change envelope and row identity rules (missing PK = new, present key = edited, deleted
+keys), the create-to-edit transition with server-returned keys/derived values, the phase-1 manual
+gateway/test-handler boundary, and the phase 2/3 expectations (generated validation from the model;
+phase-3 chained knex operations/MySQL stored procedure with JSON_TABLE, resultset pairs per involved
+table with metadata in odd resultsets and a predefined error resultset name). Link it from
+`docs/blong/docs/concepts/blong-model.md` and `docs/blong/docs/patterns/blong-model.md`, mention the
+athlete/participation example, and reference the Playwright screenshots/spec that confirm the detail
+rendering. Keep each tier to its scope (concept vs pattern).
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md` and
+  `cd docs/blong && npm run build`
+
+Wrote docs/blong/docs/patterns/multi-crud.md documenting declaration, aggregate/envelope contract,
+placement, phase boundary and phase 2/3 handoff, linked from concepts and patterns pages.
+
+### T-1302 — Verify documentation links, glossary and memory references resolve
+
+> _2026-12-18 · docs · done · sha256:7e69b38d8bde_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the docs lint/build and memory reference checks after the new page and decision reconciliation,
+confirming the new page links resolve and no dangling reference was introduced.
+
+- verify: `blong-dev memory refs --dangling`, `blong-dev memory check --refs`, and
+  `blong-dev docs check` (or `cd docs/blong && npm run build`)
+
+Docs build, lint, memory refs dangling and memory check pass; no new dangling references.
 
 ## Retired
 

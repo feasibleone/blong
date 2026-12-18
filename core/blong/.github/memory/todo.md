@@ -58,29 +58,6 @@ Keep the output for `https://host/...`, bare hosts and empty input; add a long s
 
 - verify: `cd core/blong && blong-dev test`
 
-### T-1284 — Extend IModelDetail with related model references and payload types
-
-> _2026-12-18 · core/blong · open · sha256:1ae580968119_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-In `core/blong/model.ts`, extend `IModelDetail` with the related-model reference shape (keeping
-`object` as the table/object name or qualified `realm.table`, adding optional `keyField`,
-`foreignKey`, `presentation` (`'page' | 'card'`, default `'page'`) with optional tab/card placement,
-and `schema`, `cards` and `layouts` overrides), define the resolved detail type and shared
-aggregate/change-envelope types (`added`, `edited`, `deleted` per related object, and
-`{[object]: Row}`/`{[object]: Row[]}` aggregate types), and update the doc comments on
-`IModelSpec.details`. Keep existing inline detail declarations source-compatible and do not change
-the runtime behaviour of unrelated model fields. Update `core/blong-mock/defaults.ts` so
-`withDefaults` fills detail defaults (`keyField` from the related model or `<object>Id`,
-`foreignKey` as `<hostObject>Id`, `presentation` defaulting to `'page'`, overrides preserved)
-without requiring the related model to be loaded at default time. Add tests to
-`core/blong-mock/master-detail.test.ts` (or a new test) for defaults (including the card
-presentation), for auto-generated page/tab placement, and for the existing
-sibling-array/optional-validation behaviour (`@@D-056`).
-
-- verify: `cd core/blong-mock && blong-dev test` and `cd core/blong && blong-dev test`
-
 ## Done
 
 ### T-460 — Define the feedback payload types
@@ -198,3 +175,29 @@ realms never import the base.
 
 Added IApi.metrics and Adapter.metrics contracts in core/blong/types.ts plus metric type exports;
 tsc and lint pass in core/blong and core/blong-gogo.
+
+### T-1284 — Extend IModelDetail with related model references and payload types
+
+> _2026-12-18 · core/blong · done · sha256:b394da1ea612_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+In `core/blong/model.ts`, extend `IModelDetail` with the related-model reference shape (keeping
+`object` as the table/object name or qualified `realm.table`, adding optional `keyField`,
+`foreignKey`, `presentation` (`'page' | 'card'`, default `'page'`) with optional tab/card placement,
+and `schema`, `cards` and `layouts` overrides), define the resolved detail type and shared
+aggregate/change-envelope types (`added`, `edited`, `deleted` per related object, and
+`{[object]: Row}`/`{[object]: Row[]}` aggregate types), and update the doc comments on
+`IModelSpec.details`. Keep existing inline detail declarations source-compatible and do not change
+the runtime behaviour of unrelated model fields. Update `core/blong-mock/defaults.ts` so
+`withDefaults` fills detail defaults (`keyField` from the related model or `<object>Id`,
+`foreignKey` as `<hostObject>Id`, `presentation` defaulting to `'page'`, overrides preserved)
+without requiring the related model to be loaded at default time. Add tests to
+`core/blong-mock/master-detail.test.ts` (or a new test) for defaults (including the card
+presentation), for auto-generated page/tab placement, and for the existing
+sibling-array/optional-validation behaviour (`@@D-056`).
+
+- verify: `cd core/blong-mock && blong-dev test` and `cd core/blong && blong-dev test`
+
+Extended IModelDetail with related-model reference/presentation/override fields, added resolved
+detail and aggregate/change-envelope types, and filled detail defaults in withDefaults with tests.

@@ -2,6 +2,8 @@ import type {
     FlatLayoutConfig,
     ICardConfig,
     ILayoutTabItem,
+    IModelDetail,
+    IModelDetailResolved,
     IModelSpec,
     IPropertyOverride,
     IResolvedModelSpec,
@@ -11,6 +13,7 @@ import type {
     LayoutConfig,
     LayoutRow,
 } from '@feasibleone/blong';
+import {withDefaults} from '@feasibleone/blong-mock';
 
 type ModelsByKey = Record<string, IModelSpec | undefined>;
 
@@ -193,6 +196,259 @@ function tabWidgetNames(item: ILayoutTabItem): string[] {
     return item.widgets.flatMap(entry => (Array.isArray(entry) ? entry : [entry]));
 }
 
+/** Whether a detail already declares a related-model reference rather than legacy inline fields. */
+function hasRelatedHints(detail: IModelDetail): boolean {
+    return Boolean(
+        detail.foreignKey ||
+            detail.keyField ||
+            detail.presentation ||
+            detail.tab ||
+            detail.schema ||
+            detail.cards ||
+            detail.layouts ||
+            detail.object.includes('.'),
+    );
+}
+
+/** Clone a value deeply enough that resolving one host cannot mutate the loaded model. */
+function cloneValue<T>(value: T): T {
+    return structuredClone(value);
+}
+
+/** Remove the FK field from a property's field map and required list. */
+function withoutForeignKey(
+    property: IPropertyOverride | undefined,
+    foreignKey: string,
+): IPropertyOverride {
+    const out = cloneValue(property ?? {});
+    if (out.properties) delete out.properties[foreignKey];
+    if (Array.isArray((out as {required?: unknown}).required)) {
+        (out as {required?: string[]}).required = (
+            (out as {required?: string[]}).required ?? []
+        ).filter(field => field !== foreignKey);
+    }
+    return out;
+}
+
+/** A generated card placed inside an existing tab without duplicating it. */
+function ensureCardInTab(
+    layout: ITabLayoutConfig,
+    tabId: string,
+    cardId: string,
+): ITabLayoutConfig {
+    const items = layout.items.map(item => ({
+        ...item,
+        widgets: item.widgets.map(entry => (Array.isArray(entry) ? [...entry] : entry)),
+    }));
+    const hasCard = items.some(item =>
+        item.widgets.some(entry =>
+            Array.isArray(entry) ? entry.includes(cardId) : entry === cardId,
+        ),
+    );
+    if (hasCard) return {...layout, items};
+    const target = items.find(item => item.id === tabId);
+    if (target) {
+        target.widgets = [...target.widgets, cardId];
+    } else if (items[0]) {
+        items[0].widgets = [...items[0].widgets, cardId];
+    } else {
+        items.push({id: tabId, label: capital(tabId), widgets: [cardId]});
+    }
+    return {...layout, items};
+}
+
+function tabsHaveCard(layout: ITabLayoutConfig, cardId: string): boolean {
+    return layout.items.some(item =>
+        item.widgets.some(entry =>
+            Array.isArray(entry) ? entry.includes(cardId) : entry === cardId,
+        ),
+    );
+}
+
+interface IDetailResolutionState {
+    raw: IModelSpec;
+    resolved: IResolvedModelSpec;
+    models: ModelsByKey;
+    properties: Record<string, IPropertyOverride>;
+    cards: Record<string, ICardConfig>;
+    layouts: Record<string, LayoutConfig>;
+    warnings: string[];
+}
+
+/** Resolve one related-model detail and merge its schema/UI under the detail key. */
+function resolveDetail(state: IDetailResolutionState, detail: IModelDetailResolved): void {
+    const detailKey = detail.relatedObject;
+    const hostKey = `${state.raw.subject}.${state.raw.object}`;
+    const hostProperty = state.properties[detailKey];
+    const hostInlineFields = Boolean(
+        hostProperty?.items?.properties && Object.keys(hostProperty.items.properties).length > 0,
+    );
+    const rawDetail = (state.raw.details ?? []).find(entry => entry.object === detail.object);
+    const legacyInline = hostInlineFields && !(rawDetail && hasRelatedHints(rawDetail));
+    if (legacyInline) return;
+
+    if (detail.modelKey === hostKey) {
+        const warning = `[${hostKey}] detail ${detail.object} references its own model — ignored`;
+        detail.warning = warning;
+        detail.modelFound = false;
+        state.warnings.push(warning);
+        return;
+    }
+
+    const rawRelated = state.models[detail.modelKey];
+    if (!rawRelated) {
+        const warning = `[${hostKey}] related model ${detail.modelKey} is not loaded — detail ${detail.object} keeps its inline schema`;
+        detail.warning = warning;
+        detail.modelFound = false;
+        state.warnings.push(warning);
+        return;
+    }
+    detail.modelFound = true;
+
+    const related = withDefaults(rawRelated);
+    const relatedProperty = related.schema?.properties?.[detail.relatedObject];
+    const relatedFields = relatedProperty?.properties ?? {};
+    const detailOverrideProperty =
+        detail.schema?.properties?.[detail.relatedObject] ??
+        detail.schema?.properties?.[detailKey];
+    const overrideFields = detailOverrideProperty?.properties ?? {};
+    const hostFields = {
+        ...(hostProperty?.properties ?? {}),
+        ...(hostProperty?.items?.properties ?? {}),
+    };
+
+    const mergedFields: Record<string, IPropertyOverride> = {
+        ...cloneValue(relatedFields),
+        ...cloneValue(overrideFields),
+        ...cloneValue(hostFields),
+    };
+    delete mergedFields[detail.foreignKey];
+
+    // Host columns win; otherwise the related model's browse columns are reused, without the FK.
+    const hostColumns = hostProperty?.widget?.columns as string[] | undefined;
+    const relatedColumns = relatedProperty?.widget?.columns as string[] | undefined;
+    const columns = (hostColumns ?? relatedColumns ?? Object.keys(mergedFields)).filter(
+        column => column !== detail.foreignKey && column in mergedFields,
+    );
+    const actions =
+        (hostProperty?.widget?.actions as Record<string, unknown> | undefined) ?? {
+            allowAdd: true,
+            allowEdit: true,
+            allowDelete: true,
+        };
+
+    // The related model's declared cards/layouts back its row editor when it has any.
+    const rawRelatedCards = rawRelated.cards ?? {};
+    const relatedCardNames = Object.keys(rawRelatedCards);
+    const cardsForEditor: Record<string, ICardConfig> = {};
+    for (const name of relatedCardNames) {
+        const card = related.cards?.[name] ?? rawRelatedCards[name];
+        if (card) cardsForEditor[name] = cloneValue(card);
+    }
+    for (const [name, card] of Object.entries(detail.cards ?? {})) {
+        cardsForEditor[name] = cloneValue(card);
+    }
+    const hasRelatedCards = Object.keys(cardsForEditor).length > 0;
+    const detailEditor = hasRelatedCards
+        ? (() => {
+              const relatedSchema = cloneValue(related.schema ?? {});
+              const editorProperties = {...(relatedSchema.properties ?? {})} as Record<
+                  string,
+                  IPropertyOverride
+              >;
+              editorProperties[detail.relatedObject] = withoutForeignKey(
+                  {
+                      ...(relatedProperty ?? {}),
+                      properties: mergedFields,
+                  },
+                  detail.foreignKey,
+              );
+              const editorCards = {...cardsForEditor};
+              const declaredLayouts = {
+                  ...(related.layouts ?? {}),
+                  ...(detail.layouts ?? {}),
+              };
+              const layoutKey = rawRelated.openLayout ?? 'edit';
+              const editorLayouts: Record<string, LayoutConfig> = {};
+              for (const [key, value] of Object.entries(declaredLayouts)) {
+                  editorLayouts[key] = cloneValue(value);
+              }
+              let editorLayout = layoutKey;
+              if (!(layoutKey in editorLayouts)) {
+                  const cardNames = Object.keys(editorCards);
+                  editorLayout = 'cards';
+                  editorLayouts.cards = cardNames;
+              }
+              return {
+                  schema: {...relatedSchema, properties: editorProperties},
+                  cards: editorCards,
+                  layouts: editorLayouts,
+                  layout: editorLayout,
+                  object: detail.relatedObject,
+              };
+          })()
+        : undefined;
+
+    state.properties[detailKey] = {
+        ...(hostProperty ?? {}),
+        title:
+            hostProperty?.title && hostProperty.title !== capital(detailKey)
+                ? hostProperty.title
+                : (relatedProperty?.title ?? hostProperty?.title ?? capital(detailKey)),
+        type: 'array',
+        widget: {
+            ...(hostProperty?.widget ?? {}),
+            type: 'table',
+            keyField: detail.keyField,
+            actions,
+            columns,
+            foreignKey: detail.foreignKey,
+            ...(detailEditor ? {detailEditor} : {}),
+        },
+        items: {
+            type: 'object',
+            properties: mergedFields,
+        },
+    } as IPropertyOverride;
+
+    // Card: host override wins; otherwise make sure the generated card exists.
+    const cardId = `details-${detailKey}`;
+    if (!(cardId in state.cards)) {
+        state.cards[cardId] = {
+            label: capital(detailKey),
+            widgets: [detailKey],
+        };
+    }
+
+    // Placement: default auto page/tab; card presentation wires the generated card into an
+    // existing tab instead of adding a duplicate tab.
+    const layoutKeys = new Set<string>([state.resolved.openLayout ?? 'edit']);
+    if ('edit' in state.layouts) layoutKeys.add('edit');
+    for (const layoutKey of layoutKeys) {
+        const layout = state.layouts[layoutKey];
+        if (detail.presentation === 'card') {
+            if (layout && isTabLayout(layout) && detail.tab) {
+                state.layouts[layoutKey] = ensureCardInTab(layout, detail.tab, cardId);
+            }
+            continue;
+        }
+        if (layout && isTabLayout(layout)) {
+            if (tabsHaveCard(layout, cardId)) continue;
+            state.layouts[layoutKey] = {
+                ...layout,
+                items: [
+                    ...layout.items,
+                    {
+                        id: cardId,
+                        label: capital(detailKey),
+                        widgets: [cardId],
+                    },
+                ],
+            };
+        }
+    }
+}
+
 /**
  * Resolve references from a model's layouts: a card named `<subject>.<object>.<card>` is imported
  * from the loaded model with that key, including its schema properties. A config model with a page
@@ -211,6 +467,20 @@ export function resolveModelReferences(
         missing: [],
     };
     const layouts = resolveLayouts(resolved.layouts ?? {}, state);
+
+    const detailWarnings: string[] = [];
+    if (resolved.details?.length) {
+        const detailState: IDetailResolutionState = {
+            raw,
+            resolved,
+            models,
+            properties: state.properties,
+            cards: state.cards,
+            layouts,
+            warnings: detailWarnings,
+        };
+        for (const detail of resolved.details) resolveDetail(detailState, detail);
+    }
 
     const openLayout = resolved.openLayout;
     const isConfigEditor = raw.object === 'config' && (raw.pages ?? 'all') !== 'none';
@@ -292,6 +562,7 @@ export function resolveModelReferences(
         schema: {...resolved.schema, properties: state.properties} as ISchemaOverlay,
         cards: state.cards,
         layouts,
+        ...(detailWarnings.length ? {detailWarnings} : {}),
     };
 }
 

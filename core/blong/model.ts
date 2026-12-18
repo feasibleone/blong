@@ -214,17 +214,89 @@ export interface IMethodsConfig {
  *   invoice `add` accepts `{invoice: {...}, line: [...], payment: [...]}`,
  * - an editable table + a tab in the browser New/Open forms (one per detail).
  */
+export type ModelDetailPresentation = 'page' | 'card';
+
+/**
+ * Shared row shape carried in an aggregate response or change envelope.
+ */
+export type IModelAggregateRow = Record<string, unknown>;
+
+/**
+ * Per-table write envelope: new rows, changed rows and deleted primary keys.
+ * An omitted table in a save request means unchanged (`@@D-1320`).
+ */
+export interface IModelChangeSet {
+    added: IModelAggregateRow[];
+    edited: IModelAggregateRow[];
+    deleted: unknown[];
+}
+
+/** Write payload keyed by related table/object name, plus the main object. */
+export type IModelChangeEnvelope = Record<string, IModelChangeSet>;
+
+/** Aggregate response keyed by main object name and related table names. */
+export type IModelAggregate = Record<string, IModelAggregateRow | IModelAggregateRow[]>;
+
+/**
+ * Master-detail detail entity. A master model (e.g. `invoice`) declares its
+ * detail entities (e.g. `line`, `payment`) here. Each detail is an **array
+ * property at the SAME level as the master record** — the model schema has a
+ * dedicated key for the master object (`schema.properties[object]`) and one
+ * sibling array key per detail (`schema.properties[detail.object]`), whose
+ * `items` hold the detail-row schema (declared right there by the realm).
+ *
+ * A detail may also reference another loaded model — a bare same-subject
+ * `object` (`participation`) or a qualified `realm.table` one
+ * (`document.attachment`). Its schema, cards and layouts are reused and merged
+ * under the detail key, with host overrides winning (`@@D-1322`).
+ */
 export interface IModelDetail {
     /**
-     * Detail entity name, e.g. 'line'. The framework looks it up as a sibling
-     * array property of the master object schema
-     * (`schema.properties[detail.object]`) whose `items` hold the detail-row
-     * schema; it fills in `type: 'array'`, the editable table widget, a
-     * `details-<object>` card and an edit-layout tab.
+     * Detail entity name, e.g. 'line' or a qualified `realm.table` model
+     * reference. The framework looks it up as a sibling array property of the
+     * master object schema (`schema.properties[detail.object]`) whose `items`
+     * hold the detail-row schema; it fills in `type: 'array'`, the editable
+     * table widget, a `details-<object>` card and an edit-layout tab.
      */
     object: string;
     /** Primary key field of the detail rows, e.g. 'lineId'. Defaults to `${object}Id`. */
     keyField?: string;
+    /**
+     * Foreign-key column on the detail table pointing at the host record.
+     * Defaults to `${hostObject}Id` (`@@D-1325`).
+     */
+    foreignKey?: string;
+    /**
+     * How the generated New/Open page presents the detail. `'page'` (default)
+     * auto-generates a page/tab; `'card'` places the generated
+     * `details-<object>` card inside an existing tab (`@@D-1323`).
+     */
+    presentation?: ModelDetailPresentation;
+    /** Existing tab id to receive the generated card when `presentation: 'card'`. */
+    tab?: string;
+    /** Schema overrides merged over the related model's schema. */
+    schema?: ISchemaOverlay;
+    /** Card overrides merged over the related model's cards. */
+    cards?: Record<string, ICardConfig>;
+    /** Layout overrides merged over the related model's layouts. */
+    layouts?: Record<string, LayoutConfig>;
+}
+
+/**
+ * A detail after defaults and related-model resolution. The related model is
+ * named by `subject` + `relatedObject`; `modelKey` is its loaded-model key.
+ */
+export interface IModelDetailResolved extends IModelDetail {
+    subject: string;
+    relatedObject: string;
+    modelKey: string;
+    keyField: string;
+    foreignKey: string;
+    presentation: ModelDetailPresentation;
+    /** Whether the referenced model was found among the loaded models. */
+    modelFound: boolean;
+    /** Warning produced while resolving the detail (e.g. missing model). */
+    warning?: string;
 }
 
 /**
@@ -366,8 +438,8 @@ export interface IModelSpec {
     schema?: ISchemaOverlay;
     /**
      * Optional master-detail entities. When present, the auto `add`/`edit`
-     * validations include a nested array per detail and the New/Open forms
-     * render one editable table + tab per detail.
+     * validations include a sibling array per detail and the New/Open forms render
+     * one editable table/page per detail (or a card with `presentation: 'card'`).
      */
     details?: IModelDetail[];
     /** Named card layout definitions */
@@ -426,6 +498,10 @@ export interface IResolvedModelSpec extends Required<Omit<IModelSpec, 'parent'>>
     objectTitle: string;
     keyField: string;
     nameField: string;
+    /** Details after defaults and related-model resolution. */
+    details: IModelDetailResolved[];
+    /** Warnings collected while resolving related models. */
+    detailWarnings?: string[];
     /** Filled in when the spec declares a `parent`; absent on a plain table. */
     parent?: IModelParentResolved;
     browser: Required<IBrowserConfig> & IBrowserConfigOptional;

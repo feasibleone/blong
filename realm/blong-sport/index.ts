@@ -204,19 +204,19 @@ export default server(() => ({
             testRealm: {
                 // Only this realm's server group may be started from the Test
                 // runs console; the runner refuses every other method.
-                testRun: {serverGroups: ['test.athlete', 'test.nomenclature', 'test.scope']},
+                testRun: {serverGroups: ['test.athlete', 'test.multi.crud', 'test.nomenclature', 'test.scope']},
             },
         },
         integration: {
             watch: {
-                test: ['test.athlete', 'test.nomenclature', 'test.scope'],
+                test: ['test.athlete', 'test.multi.crud', 'test.nomenclature', 'test.scope'],
             },
             gateway: {},
             party: {},
             sport: {},
             feedback: {},
             testRealm: {
-                testRun: {serverGroups: ['test.athlete', 'test.nomenclature', 'test.scope']},
+                testRun: {serverGroups: ['test.athlete', 'test.multi.crud', 'test.nomenclature', 'test.scope']},
             },
         },
         // Playwright drives the UI; the server does not need to run every test
@@ -226,7 +226,7 @@ export default server(() => ({
         },
         'test-ui': {
             testRealm: {
-                testRun: {serverGroups: ['test.athlete', 'test.nomenclature', 'test.scope']},
+                testRun: {serverGroups: ['test.athlete', 'test.multi.crud', 'test.nomenclature', 'test.scope']},
             },
         },
     },

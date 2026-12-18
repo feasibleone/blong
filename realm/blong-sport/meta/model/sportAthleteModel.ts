@@ -121,50 +121,6 @@ export default model(
                                 ],
                             },
                         },
-                        /** Results — the athlete's competition participations. */
-                        participations: {
-                            title: 'Results',
-                            items: {
-                                properties: {
-                                    editionId: {
-                                        title: 'Edition',
-                                        widget: {dropdown: 'sport.edition'},
-                                    },
-                                    participationFormat: {
-                                        title: 'Format',
-                                        widget: {
-                                            options: [
-                                                {value: 'individual', label: 'Individual'},
-                                                {value: 'partners', label: 'With Partners'},
-                                                {value: 'team', label: 'In a Team'},
-                                            ],
-                                        },
-                                    },
-                                    participationStatus: {
-                                        title: 'Status',
-                                        widget: {
-                                            options: [
-                                                {value: 'planned', label: 'Planned'},
-                                                {value: 'confirmed', label: 'Confirmed'},
-                                                {value: 'withdrawn', label: 'Withdrawn'},
-                                            ],
-                                        },
-                                    },
-                                    participationNote: {title: 'Notes'},
-                                },
-                            },
-                            widget: {
-                                type: 'table',
-                                columns: [
-                                    'editionId',
-                                    'editionYear',
-                                    'disciplineId',
-                                    'participationFormat',
-                                    'participationStatus',
-                                ],
-                                actions: {allowAdd: false, allowEdit: false, allowDelete: false},
-                            },
-                        },
                         /** Olympic status — the athlete's cycle campaigns. */
                         campaigns: {
                             title: 'Olympic Status',
@@ -256,6 +212,8 @@ export default model(
                     },
                 },
 
+                details: [{object: 'participation', foreignKey: 'athleteId'}],
+
                 cards: {
                     browse: {label: 'Athletes', widgets: ['athlete']},
                     // The face and the name, side by side and unlabelled: what a person reads first,
@@ -298,12 +256,6 @@ export default model(
                             'athlete.careerEndDate',
                             'athlete.athleteNote',
                         ],
-                    },
-                    resultsCard: {
-                        label: 'Results and Competitions',
-                        className: 'col-12',
-                        readOnly: true,
-                        widgets: ['participations'],
                     },
                     olympicCard: {
                         label: 'Olympic Status',
@@ -365,7 +317,7 @@ export default model(
                                 id: 'results',
                                 label: 'Results',
                                 icon: 'pi pi-flag',
-                                widgets: ['resultsCard'],
+                                widgets: ['details-participation'],
                             },
                             {
                                 id: 'olympic',

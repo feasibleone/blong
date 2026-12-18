@@ -1073,6 +1073,17 @@ the gateway answers for an unbound method; `access.*` and authorization failures
 same way with a trailing `.*` but were left to raise the dialog, because those are the deployment's
 own mistake.
 
+### F-988 — Detail row dialog inside Editor must stop its form submit from bubbling
+
+> _2026-12-18 · core/blong-browser · resolved · sha256:2596e4061213_
+
+The related-row editor renders a Form inside the Dialog that lives inside the Editor's outer Form. A
+submit button on the inner form submitted the outer Editor too, saving the aggregate before the
+dialog closed and leaving Save disabled afterwards. Wrapping the inner Form in a div that calls
+event.stopPropagation() on submit keeps the inner validation/submit local.
+
+Inner detail-row Form wrapped so submit stops propagating to the Editor form.
+
 ## Retired
 
 - F-962 — retired 2026-12-13 — renumbered to F-965 because realm/blong-agent holds F-962

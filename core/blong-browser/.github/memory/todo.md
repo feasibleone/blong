@@ -529,146 +529,6 @@ card rendering, selection and search/pagination. The API docs model is the first
 
 - verify: `cd core/blong-browser && blong-dev test`
 
-### T-1285 — Resolve a related model's schema, cards and layouts into the host model
-
-> _2026-12-18 · core/blong-browser · open · sha256:54cb385fd698_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Extend `resolveModelReferences` in `core/blong-browser/src/model/compose.ts` (and the model map
-built in `subjectObjectComponent.ts`) so a detail declaration resolves the loaded related model
-(same subject by default, or the qualified `realm.table` named in `object`), resolves that model's
-defaults, and merges its schema properties (field widgets, column lists, items properties), cards
-and layouts under the related key. Host inline schema and detail/card/layout overrides win; the FK
-column to the host is removed/marked hidden in the embedded schema and table columns; a detail that
-names an unloaded model reports a `modelWarnings` warning; a cycle is refused or warned and does not
-recurse. Placement resolution produces either an auto-generated page/tab per detail (default) or,
-when `presentation: 'card'`, the generated `details-<object>` card wired into the named existing
-tab's widgets (or the host layout's explicit card reference), without auto-generating a duplicate
-tab; the same related schema and cards back both renderings. Leave legacy inline detail declarations
-behaving as before. Cover same-subject resolution, cross-realm resolution, host override precedence,
-FK hiding, page-vs-card placement and missing-model warning in
-`core/blong-browser/src/model/compose.test.ts`; verify `accessRoleModel`, `accessUserModel`,
-`ticketTicketModel` and the kopi template pages still compose unchanged.
-
-- verify: `cd core/blong-browser && npx vitest run src/model`
-
-### T-1287 — Verify model resolution reuses schema and keeps existing details intact
-
-> _2026-12-18 · core/blong-browser · open · sha256:07d7e7df6e43_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Run the model-system test suites and lint after the foundation changes and fix any regression in the
-existing master-detail models. Confirm with the `core/blong-browser` and `core/blong-mock` suites
-that the sibling-array contract (`@@D-056`) and legacy inline details still behave as before, and
-that a related model's schema/cards/layouts are actually reused (no repeated field schema) in the
-resolution tests.
-
-- verify: `cd core/blong-browser && npx vitest run src/model && cd ../blong-mock && blong-dev test`
-  and `blong-dev lint` in both packages for the touched files
-
-### T-1288 — Add baseline diff helpers for add, edit and delete change envelopes
-
-> _2026-12-18 · core/blong-browser · open · sha256:a307befe084d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Add `core/blong-browser/src/model/multi.ts` with pure helpers that, given a resolved model's related
-details, a loaded/saved baseline aggregate and the current form value, produce the save request: the
-main object unchanged plus one `{added, edited, deleted}` envelope per related table whose rows
-changed (omitting unchanged tables). Treat missing/null/empty-string PKs as added, key matching rows
-as edited when any non-synthetic field differs, and baseline keys absent from the current array as
-deleted (PK values); strip the table widget's synthetic `__key` and never mutate inputs. Add helpers
-to apply a save/get response as the aggregate form value and new baseline. Cover added, edited,
-deleted, unchanged-row omission, empty-PK new rows, and an unchanged save producing no related
-envelopes in `core/blong-browser/src/model/multi.test.ts`.
-
-- verify: `cd core/blong-browser && npx vitest run src/model/multi.test.ts`
-
-### T-1289 — Wire Editor load and save through the multi-crud envelope and response
-
-> _2026-12-18 · core/blong-browser · open · sha256:41a33da4b507_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Give `Editor` (and the New/Open page factories that instantiate it) the resolved related detail
-metadata when the model declares related tables. On load, keep the aggregate response as the
-baseline; on Save in `new` mode, build the request from the current form value with no baseline (all
-related rows added), call the model's `add`, replace the form value with the returned aggregate,
-update the baseline, and switch to `edit`; on Save in `edit` mode, build the change envelope against
-the baseline, call `edit`, and replace the form value/baseline with the returned aggregate. Reset
-restores the baseline-loaded value; models with no related details keep the current request/response
-behaviour exactly. Ensure `isDirty` still follows related table edits, and keep existing
-server-error and query/dropdown invalidation handling.
-
-- verify: `cd core/blong-browser && npx vitest run src/model` (or the Editor tests covering the new
-  props)
-
-### T-1290 — Prove create-to-edit keeps returned keys and sends only later deltas
-
-> _2026-12-18 · core/blong-browser · open · sha256:843e6e2dce1c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Add a component/unit test (mock handler proxy or React test) that saves a new aggregate whose add
-response assigns keys and derived fields to the main object and related rows, asserts the form value
-and baseline become that response, that the Editor is in edit mode, and that a subsequent save calls
-`edit` with only edited/deleted rows plus any newly added row relative to the returned keys. Also
-assert that a related row added during create whose response has no key remains in `added` on the
-next save.
-
-- verify: the new test in `cd core/blong-browser && npx vitest run <the test file>`
-
-### T-1291 — Verify multi-crud model and editor tests and lint pass
-
-> _2026-12-18 · core/blong-browser · open · sha256:1fd3635c4046_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Run the browser model/editor suites and lint after the change-envelope work, confirming the existing
-single-object model pages still send their original request shapes and no test relies on the old
-`editor` behaviour for unrelated screens.
-
-- verify: `cd core/blong-browser && npx vitest run src/model` and `blong-dev lint` for the touched
-  files
-
-### T-1301 — Supersede the nested master-detail decision with the sibling payload contract
-
-> _2026-12-18 · core/blong-browser · open · sha256:1cd89829dab8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Once the plan's decisions are created, close `@@D-039` (nested child arrays) with a reference to the
-new sibling-payload decision (`blong-dev memory close D-039 --by <new decision id>`), noting that
-the implemented details and multi-crud contract carry related tables as sibling keys beside the main
-object, and update any related code comment or doc that still claims nesting.
-
-- verify: `blong-dev memory refs --dangling` and `blong-dev memory check --refs`
-
-### T-1286 — Render editable related pages, tabs and cards from resolved model schema
-
-> _2026-12-18 · core/blong-browser · open · sha256:9d9e6beb9360_
-
-Make the generated New/Open pages (`subjectObjectNew.ts`, `subjectObjectOpen.ts` and the defaults in
-`core/blong-mock/defaults.ts`) render a page/tab per resolved related model by default as an
-editable table keyed by the related `keyField`, with Add/Edit/Delete actions and columns/widgets
-from the related model's schema. Honour the `presentation: 'card'` override so the same related
-editor renders as a dedicated card inside the named existing tab (via the generated
-`details-<object>` card referenced by the host tab's widgets) without a duplicate auto-generated
-tab. For a related model that declares cards/layouts, the row add/edit form reuses that model's
-resolved cards/layouts (wrapping the row as `{[object]: row}` and rendering through the existing
-Form/Card/layout primitives) so all of the model's fields are editable, not only its browse columns;
-a related model with no cards falls back to the editable table row editor, and legacy inline details
-keep the current inline table behaviour. Host cards/layouts and per-detail overrides can replace or
-extend the related editor. Add/extend component tests with a resolved related model that has cards
-and a field outside the browse columns, covering both the default auto-generated page/tab and the
-card-in-existing-tab override, and ensure the existing kopi/access detail pages still render and
-pass their tests.
-
-- verify: `cd core/blong-browser && npx vitest run src/model` and
-  `cd core/blong-mock && blong-dev test`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1539,6 +1399,169 @@ failing without a download. Update the widget type tests/build if needed.
 
 download flag on IToolbarButton and ActionButton Blob download with tests; browser tsc and vitest
 pass
+
+### T-1285 — Resolve a related model's schema, cards and layouts into the host model
+
+> _2026-12-18 · core/blong-browser · done · sha256:8b8f567886b6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Extend `resolveModelReferences` in `core/blong-browser/src/model/compose.ts` (and the model map
+built in `subjectObjectComponent.ts`) so a detail declaration resolves the loaded related model
+(same subject by default, or the qualified `realm.table` named in `object`), resolves that model's
+defaults, and merges its schema properties (field widgets, column lists, items properties), cards
+and layouts under the related key. Host inline schema and detail/card/layout overrides win; the FK
+column to the host is removed/marked hidden in the embedded schema and table columns; a detail that
+names an unloaded model reports a `modelWarnings` warning; a cycle is refused or warned and does not
+recurse. Placement resolution produces either an auto-generated page/tab per detail (default) or,
+when `presentation: 'card'`, the generated `details-<object>` card wired into the named existing
+tab's widgets (or the host layout's explicit card reference), without auto-generating a duplicate
+tab; the same related schema and cards back both renderings. Leave legacy inline detail declarations
+behaving as before. Cover same-subject resolution, cross-realm resolution, host override precedence,
+FK hiding, page-vs-card placement and missing-model warning in
+`core/blong-browser/src/model/compose.test.ts`; verify `accessRoleModel`, `accessUserModel`,
+`ticketTicketModel` and the kopi template pages still compose unchanged.
+
+- verify: `cd core/blong-browser && npx vitest run src/model`
+
+Resolved related models in compose.ts (same-subject and qualified), merged schema/cards/layouts with
+host precedence, hid FK, added page/card placement and missing-model/self-reference warnings, and
+covered with compose tests.
+
+### T-1286 — Render editable related pages, tabs and cards from resolved model schema
+
+> _2026-12-18 · core/blong-browser · done · sha256:351f364147ca_
+
+Make the generated New/Open pages (`subjectObjectNew.ts`, `subjectObjectOpen.ts` and the defaults in
+`core/blong-mock/defaults.ts`) render a page/tab per resolved related model by default as an
+editable table keyed by the related `keyField`, with Add/Edit/Delete actions and columns/widgets
+from the related model's schema. Honour the `presentation: 'card'` override so the same related
+editor renders as a dedicated card inside the named existing tab (via the generated
+`details-<object>` card referenced by the host tab's widgets) without a duplicate auto-generated
+tab. For a related model that declares cards/layouts, the row add/edit form reuses that model's
+resolved cards/layouts (wrapping the row as `{[object]: row}` and rendering through the existing
+Form/Card/layout primitives) so all of the model's fields are editable, not only its browse columns;
+a related model with no cards falls back to the editable table row editor, and legacy inline details
+keep the current inline table behaviour. Host cards/layouts and per-detail overrides can replace or
+extend the related editor. Add/extend component tests with a resolved related model that has cards
+and a field outside the browse columns, covering both the default auto-generated page/tab and the
+card-in-existing-tab override, and ensure the existing kopi/access detail pages still render and
+pass their tests.
+
+- verify: `cd core/blong-browser && npx vitest run src/model` and
+  `cd core/blong-mock && blong-dev test`
+
+Rendered editable related detail tables and card placement from resolved schema; added related-model
+card/layout row editor dialog in TableWidget and wired New/Open pages.
+
+### T-1287 — Verify model resolution reuses schema and keeps existing details intact
+
+> _2026-12-18 · core/blong-browser · done · sha256:5c108ba2fe8f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the model-system test suites and lint after the foundation changes and fix any regression in the
+existing master-detail models. Confirm with the `core/blong-browser` and `core/blong-mock` suites
+that the sibling-array contract (`@@D-056`) and legacy inline details still behave as before, and
+that a related model's schema/cards/layouts are actually reused (no repeated field schema) in the
+resolution tests.
+
+- verify: `cd core/blong-browser && npx vitest run src/model && cd ../blong-mock && blong-dev test`
+  and `blong-dev lint` in both packages for the touched files
+
+Verified model resolution tests and legacy inline detail behaviour; blong-mock and blong-browser
+model tests and lint pass.
+
+### T-1288 — Add baseline diff helpers for add, edit and delete change envelopes
+
+> _2026-12-18 · core/blong-browser · done · sha256:4d6f51736d45_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Add `core/blong-browser/src/model/multi.ts` with pure helpers that, given a resolved model's related
+details, a loaded/saved baseline aggregate and the current form value, produce the save request: the
+main object unchanged plus one `{added, edited, deleted}` envelope per related table whose rows
+changed (omitting unchanged tables). Treat missing/null/empty-string PKs as added, key matching rows
+as edited when any non-synthetic field differs, and baseline keys absent from the current array as
+deleted (PK values); strip the table widget's synthetic `__key` and never mutate inputs. Add helpers
+to apply a save/get response as the aggregate form value and new baseline. Cover added, edited,
+deleted, unchanged-row omission, empty-PK new rows, and an unchanged save producing no related
+envelopes in `core/blong-browser/src/model/multi.test.ts`.
+
+- verify: `cd core/blong-browser && npx vitest run src/model/multi.test.ts`
+
+Added core/blong-browser/src/model/multi.ts pure baseline diff/request/response helpers and
+multi.test.ts coverage.
+
+### T-1289 — Wire Editor load and save through the multi-crud envelope and response
+
+> _2026-12-18 · core/blong-browser · done · sha256:3c0b768e50ca_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Give `Editor` (and the New/Open page factories that instantiate it) the resolved related detail
+metadata when the model declares related tables. On load, keep the aggregate response as the
+baseline; on Save in `new` mode, build the request from the current form value with no baseline (all
+related rows added), call the model's `add`, replace the form value with the returned aggregate,
+update the baseline, and switch to `edit`; on Save in `edit` mode, build the change envelope against
+the baseline, call `edit`, and replace the form value/baseline with the returned aggregate. Reset
+restores the baseline-loaded value; models with no related details keep the current request/response
+behaviour exactly. Ensure `isDirty` still follows related table edits, and keep existing
+server-error and query/dropdown invalidation handling.
+
+- verify: `cd core/blong-browser && npx vitest run src/model` (or the Editor tests covering the new
+  props)
+
+Wired Editor multi-crud save/load with baseline, create-to-edit transition and reset restoring
+baseline; New/Open pass resolved details and modelObject.
+
+### T-1290 — Prove create-to-edit keeps returned keys and sends only later deltas
+
+> _2026-12-18 · core/blong-browser · done · sha256:65262c007766_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Add a component/unit test (mock handler proxy or React test) that saves a new aggregate whose add
+response assigns keys and derived fields to the main object and related rows, asserts the form value
+and baseline become that response, that the Editor is in edit mode, and that a subsequent save calls
+`edit` with only edited/deleted rows plus any newly added row relative to the returned keys. Also
+assert that a related row added during create whose response has no key remains in `added` on the
+next save.
+
+- verify: the new test in `cd core/blong-browser && npx vitest run <the test file>`
+
+Added Editor create-to-edit aggregate test proving returned keys become baseline and later save
+sends only deltas.
+
+### T-1291 — Verify multi-crud model and editor tests and lint pass
+
+> _2026-12-18 · core/blong-browser · done · sha256:976af8486c6d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the browser model/editor suites and lint after the change-envelope work, confirming the existing
+single-object model pages still send their original request shapes and no test relies on the old
+`editor` behaviour for unrelated screens.
+
+- verify: `cd core/blong-browser && npx vitest run src/model` and `blong-dev lint` for the touched
+  files
+
+Browser model/editor suites and lint pass with existing single-object behaviour preserved.
+
+### T-1301 — Supersede the nested master-detail decision with the sibling payload contract
+
+> _2026-12-18 · core/blong-browser · done · sha256:25261e587684_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Once the plan's decisions are created, close `@@D-039` (nested child arrays) with a reference to the
+new sibling-payload decision (`blong-dev memory close D-039 --by <new decision id>`), noting that
+the implemented details and multi-crud contract carry related tables as sibling keys beside the main
+object, and update any related code comment or doc that still claims nesting.
+
+- verify: `blong-dev memory refs --dangling` and `blong-dev memory check --refs`
+
+Superseded D-039 with D-1319 and updated model.ts comment to sibling detail wording.
 
 ## Retired
 

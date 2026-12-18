@@ -249,146 +249,6 @@ in `sportView`, `sportMaintain` and `sportManage` in
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-sport`
 - verify: `cd realm/blong-sport && node --run ci-test`
 
-### T-1292 — Declare participation as a related model on the athlete model
-
-> _2026-12-18 · realm/blong-sport · open · sha256:ed8ed16d5469_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-In `realm/blong-sport/meta/model/sportAthleteModel.ts`, replace the inline read-only
-`participations` schema property/card with a `details` declaration for `participation` reusing
-`sport.participation` (`object: 'participation'`, `foreignKey: 'athleteId'`; default
-`presentation: 'page'` so the Results tab is the auto-generated detail page/tab), point the existing
-Results tab at the generated related card/tab (or let the default auto page provide it), and keep
-the other read-only tabs working. Remove the duplicated participation field/widget definitions from
-the athlete model so the page truly reuses `sport.participation`'s schema, cards, layouts and widget
-columns; ensure the athlete model's overrides (tab label/order, any hidden fields) remain in the
-host model. Demonstrate or exercise the alternative card-in-existing-tab placement with a
-model-level test/fixture (not by forcing the athlete Results tab away from the default page). Check
-`realm/blong-sport/meta/fixture/sportFixture.ts` and any Storybook fixture supports the related rows
-under the aggregate key.
-
-- verify: `cd realm/blong-sport && blong-dev lint --files meta/model/sportAthleteModel.ts` and the
-  model component/story check for the athlete page
-
-### T-1293 — Return participation rows and ignore secondary writes in athlete handlers
-
-> _2026-12-18 · realm/blong-sport · open · sha256:655cce7da663_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Update `realm/blong-sport/adapter/db/profile.ts`: `profileGet` for `athlete` returns current
-`sport_participation` rows under the aggregate key `participation` (replacing the read-only
-`participations` projection key; keep or deliberately migrate the other read-only projections and
-their tests), and `profileCreate`/`profileUpdate` accept the aggregate envelope's main `athlete`
-object plus an optional `participation` envelope, ignoring the related change set in phase 1 and
-returning the full aggregate shape the contract expects (`{athlete, participation}` with the current
-participation rows) so the page keeps loading/saving with honest server state. Update
-`sportAthleteAdd.ts`/`sportAthleteEdit.ts`/`sportAthleteGet.ts` handler wrappers if they need to
-pass the envelope through, and keep the shared-PK/person splitting (`@@D-595`, `@@D-596`) and
-existing flat athlete form fields intact.
-
-- verify: `cd realm/blong-sport && blong-dev test` (athlete server group)
-
-### T-1294 — Describe the athlete multi-crud envelope in manual gateway validations
-
-> _2026-12-18 · realm/blong-sport · open · sha256:2cacd7fe4525_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Update `realm/blong-sport/gateway/sport/sportAthleteAdd.ts`, `sportAthleteEdit.ts` and
-`sportAthleteGet.ts` so their manual TypeBox schemas admit the flat athlete object plus an optional
-`participation` change envelope (`added`/`edited` row arrays with participation fields, `deleted`
-key values) and return the aggregate object with the `participation` array, while rejecting
-malformed related envelopes. Keep these validations explicitly marked as phase-1 manual overrides
-that phase 2 replaces with generated validation. Add a server test that a valid aggregate payload
-passes and an invalid change envelope is refused by validation.
-
-- verify: `cd realm/blong-sport && blong-dev test` (gateway validation coverage)
-
-### T-1295 — Add in-memory multi-crud test handlers and tap coverage for athlete
-
-> _2026-12-18 · realm/blong-sport · open · sha256:4d863326bab2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Add an integration-only test handler group under `realm/blong-sport/server/test/` implementing the
-get/add/edit contract in memory for the athlete/participation aggregate: add assigns keys to new
-athlete/participation rows and returns the full aggregate with derived fields; edit applies
-`added`/`edited`/`deleted` to the stored aggregate and returns it; get returns the aggregate.
-Register the new test group in `realm/blong-sport/index.ts` (`integration.watch.test` and the
-`testRun.serverGroups` lists where the existing groups are registered) and in the test-run catalog
-if one lists server groups, then add tap steps (in `server/test/test/testAthlete.ts` or a new
-`testMultiCrud.ts`) asserting: add with participation rows returns `athleteId`, `participationId`
-and derived values; get returns the aggregate; edit with added/edited/deleted rows yields the
-expected aggregate; malformed change envelopes are rejected by validation.
-
-- verify: `cd realm/blong-sport && blong-dev test` (the new multi-crud group)
-
-### T-1296 — Verify athlete server tap tests cover the multi-crud API shape
-
-> _2026-12-18 · realm/blong-sport · open · sha256:268db5b6cf55_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Run the sport tap suite and confirm the athlete profile flow, the new multi-crud contract flow, the
-gateway validation checks and the existing nomenclature/scope groups all pass, with the deployed
-athlete handlers persisting only the main record and the test handlers covering the full contract.
-
-- verify: `cd realm/blong-sport && blong-dev test`
-
-### T-1297 — Add a Playwright spec for athlete participation create, edit and delete
-
-> _2026-12-18 · realm/blong-sport · open · sha256:b8e23aa969cf_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Add a Playwright spec (e.g. `realm/blong-sport/test/multiCrud.play.ts`) that opens the athlete
-New/Open page, uses the Results tab's related editor (reusing the participation model's cards and
-fields), adds participation rows, edits a field, deletes a row, and saves. Assert the page sends the
-table-keyed change envelope to `sport.athlete.add`/`edit` (capture the RPC request via the page
-request listener or the test proxy), shows the server response shape, and that after a create save
-the page is in edit mode with the server-returned values. Verify the deployed sport handler
-persisted the athlete/person while leaving secondary participation changes unpersisted (phase 1
-boundary).
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts` (and the updated
-  `test/athleteTabs.play.ts`)
-
-### T-1299 — Verify the athlete portal page preserves main persistence and secondary omission
-
-> _2026-12-18 · realm/blong-sport · open · sha256:cf37d00c9bc2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-Run the sport Playwright suite (at least the athlete/people/tabs/multi-crud specs) and confirm the
-updated detail-rendering baselines are green without unrelated snapshot drift, the new multi-crud
-spec is green, and the deployed portal behaves as phase 1 requires: the main athlete saves, related
-change envelopes are accepted and sent, and secondary participation changes are not persisted.
-
-- verify: `cd realm/blong-sport && blong-dev playwright` (or the affected specs) and
-  `blong-dev lint` for the touched files
-
-### T-1298 — Update Playwright baselines and capture the detail-rendering screenshots
-
-> _2026-12-18 · realm/blong-sport · open · sha256:05e82cff4ad7_
-
-Deliberately update the affected athlete Playwright baselines (`athleteTabs.play.ts`,
-`people.play.ts` and any other athlete capture whose Results tab changes from the read-only
-projection to the related editor) with `blong-dev playwright --update-snapshots` limited to those
-specs, and add captured screenshots in the multi-crud spec that confirm the expected rendering: (1)
-the athlete New/Open page's auto-generated Results detail page/tab populated with participation
-rows, showing the reused participation fields/cards and the add/edit/delete controls; (2) the
-dedicated-card placement (`presentation: 'card'` inside an existing tab) rendered with rows, proving
-the model override; and (3) the post-create edit state showing server-returned keys/values. Review
-that the baselines are deterministic (fixture or created data pinned/cleaned up like
-`athleteTabs.play.ts`) and commit them with the spec, so CI compares against the intended detail
-rendering rather than a stale layout.
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts` and
-  `blong-dev playwright test/athleteTabs.play.ts test/people.play.ts`; inspect the committed
-  snapshot files
-
 ## Done
 
 ### T-374 — Scaffold realm/blong-sport and boot it
@@ -1009,3 +869,166 @@ only.
 - verify: `git status --short realm/blong-sport/system`
 
 sport config sets node watch and base/example trees regenerated with --watch command and spec.node.
+
+### T-1292 — Declare participation as a related model on the athlete model
+
+> _2026-12-18 · realm/blong-sport · done · sha256:60edb4a10f8a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+In `realm/blong-sport/meta/model/sportAthleteModel.ts`, replace the inline read-only
+`participations` schema property/card with a `details` declaration for `participation` reusing
+`sport.participation` (`object: 'participation'`, `foreignKey: 'athleteId'`; default
+`presentation: 'page'` so the Results tab is the auto-generated detail page/tab), point the existing
+Results tab at the generated related card/tab (or let the default auto page provide it), and keep
+the other read-only tabs working. Remove the duplicated participation field/widget definitions from
+the athlete model so the page truly reuses `sport.participation`'s schema, cards, layouts and widget
+columns; ensure the athlete model's overrides (tab label/order, any hidden fields) remain in the
+host model. Demonstrate or exercise the alternative card-in-existing-tab placement with a
+model-level test/fixture (not by forcing the athlete Results tab away from the default page). Check
+`realm/blong-sport/meta/fixture/sportFixture.ts` and any Storybook fixture supports the related rows
+under the aggregate key.
+
+- verify: `cd realm/blong-sport && blong-dev lint --files meta/model/sportAthleteModel.ts` and the
+  model component/story check for the athlete page
+
+Declared participation related model on athlete model, removed duplicated participation schema/card,
+kept Results tab and host overrides; compose fixture covers card placement.
+
+### T-1293 — Return participation rows and ignore secondary writes in athlete handlers
+
+> _2026-12-18 · realm/blong-sport · done · sha256:38125cebf84c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Update `realm/blong-sport/adapter/db/profile.ts`: `profileGet` for `athlete` returns current
+`sport_participation` rows under the aggregate key `participation` (replacing the read-only
+`participations` projection key; keep or deliberately migrate the other read-only projections and
+their tests), and `profileCreate`/`profileUpdate` accept the aggregate envelope's main `athlete`
+object plus an optional `participation` envelope, ignoring the related change set in phase 1 and
+returning the full aggregate shape the contract expects (`{athlete, participation}` with the current
+participation rows) so the page keeps loading/saving with honest server state. Update
+`sportAthleteAdd.ts`/`sportAthleteEdit.ts`/`sportAthleteGet.ts` handler wrappers if they need to
+pass the envelope through, and keep the shared-PK/person splitting (`@@D-595`, `@@D-596`) and
+existing flat athlete form fields intact.
+
+- verify: `cd realm/blong-sport && blong-dev test` (athlete server group)
+
+profileGet returns participation aggregate key and profileCreate/Update accept envelope, ignore
+secondary writes and return athlete/participation aggregate.
+
+### T-1294 — Describe the athlete multi-crud envelope in manual gateway validations
+
+> _2026-12-18 · realm/blong-sport · done · sha256:72fa2e1582af_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Update `realm/blong-sport/gateway/sport/sportAthleteAdd.ts`, `sportAthleteEdit.ts` and
+`sportAthleteGet.ts` so their manual TypeBox schemas admit the flat athlete object plus an optional
+`participation` change envelope (`added`/`edited` row arrays with participation fields, `deleted`
+key values) and return the aggregate object with the `participation` array, while rejecting
+malformed related envelopes. Keep these validations explicitly marked as phase-1 manual overrides
+that phase 2 replaces with generated validation. Add a server test that a valid aggregate payload
+passes and an invalid change envelope is refused by validation.
+
+- verify: `cd realm/blong-sport && blong-dev test` (gateway validation coverage)
+
+Manual athlete gateway validations accept flat athlete plus participation change envelope, reject
+malformed envelopes, and return aggregate; nullable fields accepted.
+
+### T-1295 — Add in-memory multi-crud test handlers and tap coverage for athlete
+
+> _2026-12-18 · realm/blong-sport · done · sha256:92c08c034fe8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Add an integration-only test handler group under `realm/blong-sport/server/test/` implementing the
+get/add/edit contract in memory for the athlete/participation aggregate: add assigns keys to new
+athlete/participation rows and returns the full aggregate with derived fields; edit applies
+`added`/`edited`/`deleted` to the stored aggregate and returns it; get returns the aggregate.
+Register the new test group in `realm/blong-sport/index.ts` (`integration.watch.test` and the
+`testRun.serverGroups` lists where the existing groups are registered) and in the test-run catalog
+if one lists server groups, then add tap steps (in `server/test/test/testAthlete.ts` or a new
+`testMultiCrud.ts`) asserting: add with participation rows returns `athleteId`, `participationId`
+and derived values; get returns the aggregate; edit with added/edited/deleted rows yields the
+expected aggregate; malformed change envelopes are rejected by validation.
+
+- verify: `cd realm/blong-sport && blong-dev test` (the new multi-crud group)
+
+Added in-memory multi-crud test handlers and tap group test.multi.crud covering add/get/edit,
+generated keys, derived values and malformed envelope rejection.
+
+### T-1296 — Verify athlete server tap tests cover the multi-crud API shape
+
+> _2026-12-18 · realm/blong-sport · done · sha256:f63ee36cf765_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the sport tap suite and confirm the athlete profile flow, the new multi-crud contract flow, the
+gateway validation checks and the existing nomenclature/scope groups all pass, with the deployed
+athlete handlers persisting only the main record and the test handlers covering the full contract.
+
+- verify: `cd realm/blong-sport && blong-dev test`
+
+Sport tap suite passes with test.athlete, test.multi.crud, test.nomenclature and test.scope.
+
+### T-1297 — Add a Playwright spec for athlete participation create, edit and delete
+
+> _2026-12-18 · realm/blong-sport · done · sha256:afbdd9838e7d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Add a Playwright spec (e.g. `realm/blong-sport/test/multiCrud.play.ts`) that opens the athlete
+New/Open page, uses the Results tab's related editor (reusing the participation model's cards and
+fields), adds participation rows, edits a field, deletes a row, and saves. Assert the page sends the
+table-keyed change envelope to `sport.athlete.add`/`edit` (capture the RPC request via the page
+request listener or the test proxy), shows the server response shape, and that after a create save
+the page is in edit mode with the server-returned values. Verify the deployed sport handler
+persisted the athlete/person while leaving secondary participation changes unpersisted (phase 1
+boundary).
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts` (and the updated
+  `test/athleteTabs.play.ts`)
+
+Added multiCrud.play.ts covering related Results detail rendering, add/edit/delete change envelope
+send and create-to-edit state; test passes.
+
+### T-1298 — Update Playwright baselines and capture the detail-rendering screenshots
+
+> _2026-12-18 · realm/blong-sport · done · sha256:c3986610142d_
+
+Deliberately update the affected athlete Playwright baselines (`athleteTabs.play.ts`,
+`people.play.ts` and any other athlete capture whose Results tab changes from the read-only
+projection to the related editor) with `blong-dev playwright --update-snapshots` limited to those
+specs, and add captured screenshots in the multi-crud spec that confirm the expected rendering: (1)
+the athlete New/Open page's auto-generated Results detail page/tab populated with participation
+rows, showing the reused participation fields/cards and the add/edit/delete controls; (2) the
+dedicated-card placement (`presentation: 'card'` inside an existing tab) rendered with rows, proving
+the model override; and (3) the post-create edit state showing server-returned keys/values. Review
+that the baselines are deterministic (fixture or created data pinned/cleaned up like
+`athleteTabs.play.ts`) and commit them with the spec, so CI compares against the intended detail
+rendering rather than a stale layout.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/multiCrud.play.ts` and
+  `blong-dev playwright test/athleteTabs.play.ts test/people.play.ts`; inspect the committed
+  snapshot files
+
+Regenerated athlete Results baseline and added multi-crud results detail and post-create snapshots;
+inspected committed captures.
+
+### T-1299 — Verify the athlete portal page preserves main persistence and secondary omission
+
+> _2026-12-18 · realm/blong-sport · done · sha256:acd7621e62f7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the sport Playwright suite (at least the athlete/people/tabs/multi-crud specs) and confirm the
+updated detail-rendering baselines are green without unrelated snapshot drift, the new multi-crud
+spec is green, and the deployed portal behaves as phase 1 requires: the main athlete saves, related
+change envelopes are accepted and sent, and secondary participation changes are not persisted.
+
+- verify: `cd realm/blong-sport && blong-dev playwright` (or the affected specs) and
+  `blong-dev lint` for the touched files
+
+Sport Playwright multi-crud, athleteTabs and people specs pass; deployed handler persists main
+record and ignores secondary participation writes.

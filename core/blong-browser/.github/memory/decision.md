@@ -150,15 +150,6 @@ panel) and its options render as `.p-dropdown-item` in a body portal, so query t
 on `.p-dropdown-label`, because the root element's text also contains the hidden input value (for
 example "EnglishEnglish").
 
-### D-039 — Master-detail models nest the child arrays inside the master object
-
-> _2026-08-18 · core/blong-browser · active · sha256:a5a3027e4b80_
-
-`IModelSpec.details` produces NESTED array properties on the master object schema
-(`{invoice: {..., line: [...]}}`), chosen over the kopi override's top-level-sibling shape
-`{invoice: {...}, lines: [...]}`. Nesting matches the existing dotted-path form payload and needs no
-manual override.
-
 ### D-040 — Playwright element waits time out after five seconds
 
 > _2026-08-18 · core/blong-browser · active · sha256:150dd3b323b1_
@@ -1998,6 +1989,20 @@ Superseded by D-1273: no compose field; card references use existing layout widg
 models are auto-discovered.
 
 Superseded by `D-1273`.
+
+### D-039 — Master-detail models nest the child arrays inside the master object
+
+> _2026-08-18 · core/blong-browser · superseded · sha256:30299441b0c1_
+
+`IModelSpec.details` produces NESTED array properties on the master object schema
+(`{invoice: {..., line: [...]}}`), chosen over the kopi override's top-level-sibling shape
+`{invoice: {...}, lines: [...]}`. Nesting matches the existing dotted-path form payload and needs no
+manual override.
+
+Superseded by `D-1319`.
+
+Related tables ride as sibling keys beside the main object in the aggregate payload, not nested
+under it (@@D-1319 @@D-1320).
 
 ## Retired
 
