@@ -141,15 +141,15 @@ generated markdown passes markdownlint
 
 ### T-1270 — Define the API docs inventory contract and reader
 
-> _2026-12-17 · core/blong-lib · done · sha256:2270c4bf808c_
+> _2026-12-17 · core/blong-lib · done · sha256:57d8c4f2a0f2_
 
 Add core/blong-lib/apiDocs.ts with the constant mount path /etc/blong/api-docs/api-docs.json, the
 per-namespace IApiDocEntry shape {docId, docName, docRealm?, docDeployment?, docVersion?, docUrl}
-(flattened one entry per namespace, per @@D-1313), and a parser/reader that validates the {docs:
-[...]} JSON shape and produces a readable error for malformed input. Export it as ./apiDocs in
-core/blong-lib/package.json and add @feasibleone/blong-lib to core/blong-realm's dependencies. Test
-valid, empty, missing and malformed files; the helper is shared by the generator (to build the same
-shape) and the realm (to read it).
+(flattened one entry per namespace, per @@D-1313), and a parser/reader that validates the
+`{docs: [...]}` JSON shape and produces a readable error for malformed input. Export it as ./apiDocs
+in core/blong-lib/package.json and add @feasibleone/blong-lib to core/blong-realm's dependencies.
+Test valid, empty, missing and malformed files; the helper is shared by the generator (to build the
+same shape) and the realm (to read it).
 
 core/blong-lib/apiDocs.ts exports API_DOCS_PATH, IApiDocEntry (per-namespace flattened),
 parseApiDocs, readApiDocs (ENOENT -> undefined), sortApiDocEntries and buildApiDocsDocument;

@@ -8,7 +8,6 @@ labels:
       app.kubernetes.io/part-of: blong-sport
 resources:
   - configmaps/assets-config.yaml
-  - configmaps/blong-api-docs.yaml
   - deployments/assets.yaml
   - deployments/blong-sport.yaml
   - services/access.yaml

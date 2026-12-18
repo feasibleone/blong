@@ -531,7 +531,7 @@ Object {
   "namespacesInBase": 0,
   "nodesInBase": 0,
   "nodesInLocal": 2,
-  "patches": 7,
+  "patches": 6,
   "placeholderInBase": true,
   "placeholdersInTemplate": true,
   "realVolumeInPatch": true,
@@ -543,7 +543,7 @@ Object {
   "versionInBase": false,
   "versionInOverlay": true,
   "versionInTransformer": false,
-  "versionsInBase": 10,
+  "versionsInBase": 9,
 }
 `
 

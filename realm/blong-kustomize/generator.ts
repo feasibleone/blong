@@ -4251,6 +4251,14 @@ const writeSplitTree = (
             suiteOwn.set(path, namespaceFree(resource));
             continue;
         }
+        // The API docs inventory carries each serving realm's package version, which changes with a
+        // release: a committed base that held it would drift on every release and have to be
+        // regenerated in one (`@@D-872`). The overlay is written by whoever deploys, from the
+        // artifact's own packages, so that half carries the inventory with the versions it ships.
+        if (path === `configmaps/${API_DOCS_CONFIG_MAP}.yaml`) {
+            suiteOwn.set(path, namespaceFree(resource));
+            continue;
+        }
         if (path.endsWith('/kustomization.yaml') || path === 'kustomization.yaml') {
             const folder = kustomizationFolder(path);
             if (!folder || isDerivedKustomization(tree, folder, resource)) continue;

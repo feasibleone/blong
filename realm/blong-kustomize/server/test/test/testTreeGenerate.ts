@@ -4360,6 +4360,36 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     );
                 }
 
+                // The inventory names realm package versions, so it belongs to the deploy half rather
+                // than the committed base: a release moves those versions, and a base carrying them
+                // would drift the moment one shipped (`@@D-872`). The split writes it into the overlay
+                // the deploying process generates from the artifact's own packages.
+                const splitDir = mkdtempSync(join(tmpdir(), 'kustomize-docs-split-'));
+                try {
+                    writeKustomizeTree(buildKustomizeTree(split, {layout: 'split'}), splitDir, {
+                        layout: 'split',
+                        plan: split,
+                    });
+                    assert.equal(
+                        existsSync(join(splitDir, `base/configmaps/${API_DOCS_CONFIG_MAP}.yaml`)),
+                        false,
+                        'the committed base carries no inventory whose versions change with a release',
+                    );
+                    const overlayConfig = parse(
+                        readFileSync(
+                            join(splitDir, `local/suite/configmaps/${API_DOCS_CONFIG_MAP}.yaml`),
+                            'utf8',
+                        ),
+                    ) as {data?: Record<string, string>};
+                    assert.deepEqual(
+                        parseApiDocs(overlayConfig.data?.[API_DOCS_FILE] ?? ''),
+                        docs,
+                        'while the overlay carries the inventory with its realm package versions',
+                    );
+                } finally {
+                    rmSync(splitDir, {recursive: true, force: true});
+                }
+
                 // A monolith answers every namespace in its one Deployment: each card names that
                 // Deployment, and the docs paths still point at the namespace's Service.
                 const monolith = buildKustomizeTree(
