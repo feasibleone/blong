@@ -440,6 +440,31 @@ process, and `rush deploy` ships dependencies rather than dev dependencies — s
 from `devDependencies` to `dependencies` in the suite that turns the channel on. The browser bundle
 is unaffected: vite bundles it either way.
 
+### D-1321 — The main model's standard get/add/edit actions carry the envelope
+
+> _2026-12-18 · realm/blong-sport · active · sha256:0db205553252_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+No separate `multiGet`/`multiAdd`/`multiEdit` methods are introduced. The model's existing
+`methods.get/add/edit` (and permissions, gateway routes and page factories) stay in place; phase 2
+specializes the handlers behind those names and generates their validation from the model, and phase
+3 backs them with the generated procedure. The model declaration is the single list of tables
+involved.
+
+### D-1326 — Phase 1 uses test handlers and manual gateway validation; sport ignores secondary writes
+
+> _2026-12-18 · realm/blong-sport · active · sha256:3589d016c0d0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+The deployed `sport.athlete.add/edit` handlers accept the aggregate envelope and continue to persist
+only the athlete/person; `sport.athlete.get` returns current participation rows under
+`participation` so the page loads them. Test-only handlers under `realm/blong-sport/server/test/`
+implement the full contract in memory, including generated keys and derived values, for tap
+coverage. The athlete gateway validations are manual in phase 1 and are replaced by model-generated
+validation in phase 2.
+
 ## Superseded
 
 ### D-735 — Sport's logo is a neutral torch mark, not the Olympic rings

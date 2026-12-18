@@ -445,6 +445,8 @@ words:
   - reranking
   - resequencer
   - restfs
+  - resultset
+  - resultsets
   - resumable
   - retagging
   - retags

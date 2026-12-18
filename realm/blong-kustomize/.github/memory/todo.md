@@ -408,21 +408,6 @@ another gap. Verify with the realm's existing kustomize test suite.
 
 - verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
 
-### T-1273 — Route `/documentation/<namespace>` ingress paths to namespace Services
-
-> _2026-12-17 · realm/blong-kustomize · open · sha256:66c82a625e2d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-In the portal ingress loop in `generator.ts`, add a `/documentation/<namespace>` prefix path beside
-each `/rpc/<namespace>` path, pointing at the same namespace Service on port 8080. Keep the existing
-`/documentation` path for the portal's own process. The existing `addPath` collision guard applies;
-a realm-contributed ingress that already claims a docs path must be refused rather than shadowed.
-Cover the monolith, multi-namespace Deployment, attached realm and non-portal Deployment cases in
-`testTreeGenerate.ts`.
-
-- verify: `cd realm/blong-kustomize && blong-dev test`
-
 ### T-1272 — Record deployment API docs in a generated ConfigMap
 
 > _2026-12-17 · realm/blong-kustomize · open · sha256:4a8b8fba0f8c_
@@ -443,6 +428,21 @@ ConfigMap updates reach a running pod; do not use a `subPath` file mount). Add a
 `testTreeGenerate.ts` for flattened namespace entries including a multi-namespace Deployment, each
 entry's realm package version distinct from the suite version, the mount, the monolith/split cases,
 and the operator exclusion.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+### T-1273 — Route `/documentation/<namespace>` ingress paths to namespace Services
+
+> _2026-12-17 · realm/blong-kustomize · open · sha256:66c82a625e2d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+In the portal ingress loop in `generator.ts`, add a `/documentation/<namespace>` prefix path beside
+each `/rpc/<namespace>` path, pointing at the same namespace Service on port 8080. Keep the existing
+`/documentation` path for the portal's own process. The existing `addPath` collision guard applies;
+a realm-contributed ingress that already claims a docs path must be refused rather than shadowed.
+Cover the monolith, multi-namespace Deployment, attached realm and non-portal Deployment cases in
+`testTreeGenerate.ts`.
 
 - verify: `cd realm/blong-kustomize && blong-dev test`
 

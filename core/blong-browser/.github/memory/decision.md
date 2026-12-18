@@ -1841,6 +1841,48 @@ selection; clicking a card selects the row and link cells render as anchors. Edi
 table view because a card has no row editor. This gives any model's list page a declarative card
 layout without a hand-written component; the API docs page is its first consumer.
 
+### D-1322 — A related model's schema and UI are reused, with host overrides winning
+
+> _2026-12-18 · core/blong-browser · active · sha256:fd910b1599d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Composition finds the related model among the loaded models and merges its schema properties, field
+widgets, table columns, cards and layouts under the related key. The host model's inline schema,
+cards, layouts and per-detail overrides replace the matching related pieces without dropping
+unrelated defaults. A model-referenced related entity whose model declares cards/layouts uses the
+related model's cards/layouts in its row editor; a related model with no cards falls back to the
+editable table editor; inline detail declarations keep the existing table-row behaviour. Existing
+details models (`accessRoleModel`, `accessUserModel`, `ticketTicketModel`, the kopi template) must
+keep their current pages and tests.
+
+### D-1323 — Details auto-generate a page by default, with card placement as a model override
+
+> _2026-12-18 · core/blong-browser · active · sha256:196a2bdb5fed_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Each detail auto-generates its own page/tab in the generated New/Open pages by default. A model may
+override the presentation with a detail option (`presentation: 'page' | 'card'`, plus the target
+tab/card when placing it) so the same related editor renders as a dedicated card inside an existing
+tab instead of a separate page. The host model's layouts/cards remain the composition mechanism: a
+card presentation emits the generated `details-<object>` card for an existing tab's widgets (or
+names that tab), while the related model's schema/UI is still reused rather than repeated. This
+covers the "sometimes the details can appear in a dedicated card in an existing tab" case without
+inventing a separate page-rendering mechanism; the athlete page uses the default page/tab for
+Results and a component/Playwright fixture proves the card override.
+
+### D-1324 — A related row without a primary key is new, a present key is existing
+
+> _2026-12-18 · core/blong-browser · active · sha256:e4cfa8e77e63_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Diffing treats missing, null or empty-string key values as added rows; rows with a key present in
+the baseline become `edited` when any non-synthetic field differs; baseline keys absent from the
+current rows become `deleted`. Synthetic row identity fields (`__key`) are not compared or sent.
+Composite keys and keyed-by-PK maps are outside phase 1.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection

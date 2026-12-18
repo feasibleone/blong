@@ -242,6 +242,57 @@ re-included in the package's `.npmignore`, whose allow-list publishes `dist/` an
 and nothing else. Without it the tarball ships a subpath that resolves to nothing, which is the
 failure `blong-dev publish check` exists for (@@F-488) and what it reported as `chat.ts`.
 
+### D-1318 — Related models extend the existing `details` declaration
+
+> _2026-12-18 · core/blong · active · sha256:df7bea46bcb6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+`IModelDetail` gains a related-model reference, FK/key defaults and schema/card/layout overrides
+instead of a second `related` field, because `details` already generates sibling arrays, cards,
+tabs, optional validation and the knex adapter's FK-detected detail persistence. A declaration whose
+`object` is a same-subject name or a qualified `realm.table` resolves the loaded model and reuses
+its schema/UI; legacy inline detail declarations keep working, with their inline properties
+overriding the related model where both exist. The FK column to the host is hidden in the embedded
+table/editor because the back end owns it.
+
+### D-1319 — Related tables ride as sibling keys beside the main object in the aggregate
+
+> _2026-12-18 · core/blong · active · sha256:d1c673d8e3c1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+The form value, get response and save response use the table/model object names as top-level keys —
+`{athlete: {...}, participation: [...]}` — matching the requested example and the current
+sibling-array implementation and validation (`@@D-056`). This supersedes the nested wording of
+`@@D-039`. The keyed-by-PK map alternative is deferred to a later phase; phase 1 fixes the array
+shape with a stable per-model key field.
+
+### D-1320 — Writes send a per-table change envelope and reads return the full aggregate
+
+> _2026-12-18 · core/blong · active · sha256:97cb2971bbe8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+A save request carries the main object and, for each related table that changed,
+`{added: Row[], edited: Row[], deleted: [pk]}`; an omitted related key means unchanged, `added` rows
+have no PK value, `edited` rows carry their PK and the complete row, and `deleted` lists primary-key
+values. Every get/add/edit response returns the full aggregate keyed by table, including generated
+PKs and server-derived values, so the client can reset its baseline and transition from create to
+edit. This envelope maps directly to the operation sequence phase 3's stored procedure will execute
+and to phase 2's generated validation.
+
+### D-1325 — The related declaration names its FK and key fields with convention defaults
+
+> _2026-12-18 · core/blong · active · sha256:65f834f5bc67_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+`foreignKey` defaults to `<hostObject>Id` (for athlete/participation, `athleteId`) and `keyField`
+defaults to the related model's key field; both can be overridden in the detail declaration. The
+browser uses them to hide the FK and key rows; phase 2 verifies the relation against the table
+schema constraints (`meta/type/schema.ts`), which remain authoritative for the single-FK scope.
+
 ## Superseded
 
 ### D-1006 — A perf run reports a distribution and attaches it through five separable pieces

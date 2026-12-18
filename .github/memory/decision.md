@@ -2282,6 +2282,17 @@ symbol-key support, and add a JSON `{"__proto__":{"polluted":true}}` regression 
 objects are rejected because callers serialize and merge plain objects and the guard belongs at the
 write sites.
 
+### D-1327 — The phase 2 and phase 3 handoff is a documented contract, not code here
+
+> _2026-12-18 · docs · active · sha256:65271d994de1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+A pattern page records the model declaration, the aggregate/change-envelope payloads, row identity
+and key rules, create-to-edit behaviour, error mapping and the phase 3 resultset expectations (two
+resultsets per involved table, metadata in the odd set naming the next resultset or details, a
+predefined error resultset name), so the next phase plans consume one contract.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

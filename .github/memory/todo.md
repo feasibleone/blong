@@ -1389,7 +1389,7 @@ same contract and the deferred host volume/git source path.
 
 ### T-1268 — Document watch-mode deployment with the fs realm
 
-> _2026-12-17 · docs · open · sha256:febc2eddd17a_
+> _2026-12-17 · docs · open · sha256:22101fdd32bf_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
 
@@ -1399,8 +1399,7 @@ expose `suite` and `gogo` roots, target the pod on the node whose volume is edit
 limit of image-layer `blong-gogo` edits, and why production leaves it disabled. Link the deferred
 host-volume and git-source work so the future path is discoverable.
 
-- verify:
-  `blong-dev lint --files ...`
+- verify: `blong-dev lint --files ...`
 
 ### T-1271 — Verify the gateway aliases and inventory contract
 
@@ -1413,18 +1412,6 @@ foundation tasks; confirm `/documentation/<namespace>` works for a process with 
 and that the parser rejects a file missing `docUrl` or `docNamespaces`.
 
 - verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
-
-### T-1280 — Verify the portal page and browser change
-
-> _2026-12-17 · cross-cutting · open · sha256:d51f6234ddde_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Run the blong-realm Playwright spec, the blong-browser unit tests, and lint the touched packages;
-verify the page works with the kustomize inventory mounted and with no inventory file (local
-fallback), and that no existing Observe page disappears from the merged menu.
-
-- verify: `cd core/blong-realm && blong-dev test && blong-dev lint`
 
 ### T-1276 — Verify the deployment inventory and realm read
 
@@ -1439,6 +1426,18 @@ realm and that realm's package version, and that `blong.doc.find` returns the sa
 monolith and split fixtures.
 
 - verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`
+
+### T-1280 — Verify the portal page and browser change
+
+> _2026-12-17 · cross-cutting · open · sha256:d51f6234ddde_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Run the blong-realm Playwright spec, the blong-browser unit tests, and lint the touched packages;
+verify the page works with the kustomize inventory mounted and with no inventory file (local
+fallback), and that no existing Observe page disappears from the merged menu.
+
+- verify: `cd core/blong-realm && blong-dev test && blong-dev lint`
 
 ### T-1281 — Document the API docs inventory and namespace paths
 
@@ -1457,6 +1456,40 @@ where needed.
 - verify: `cd core/blong-realm && blong-dev lint --files README.md`
 - verify: `cd realm/blong-kustomize && blong-dev lint --files README.md`
 - verify: `blong-dev lint --files docs/blong/docs/patterns/kustomize.md`
+
+### T-1300 — Document the multi-crud contract and the phase 2 and 3 handoff
+
+> _2026-12-18 · docs · open · sha256:b643a8088df7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Write `docs/blong/docs/patterns/multi-crud.md` covering the `details` model declaration (same realm,
+qualified `realm.table`, key/FK defaults and overrides, schema/card/layout reuse and override
+precedence), the default auto-generated page/tab per detail and the `presentation: 'card'` override
+placing a detail as a dedicated card in an existing tab, the aggregate get/save response shape, the
+per-table change envelope and row identity rules (missing PK = new, present key = edited, deleted
+keys), the create-to-edit transition with server-returned keys/derived values, the phase-1 manual
+gateway/test-handler boundary, and the phase 2/3 expectations (generated validation from the model;
+phase-3 chained knex operations/MySQL stored procedure with JSON_TABLE, resultset pairs per involved
+table with metadata in odd resultsets and a predefined error resultset name). Link it from
+`docs/blong/docs/concepts/blong-model.md` and `docs/blong/docs/patterns/blong-model.md`, mention the
+athlete/participation example, and reference the Playwright screenshots/spec that confirm the detail
+rendering. Keep each tier to its scope (concept vs pattern).
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md` and
+  `cd docs/blong && npm run build`
+
+### T-1302 — Verify documentation links, glossary and memory references resolve
+
+> _2026-12-18 · docs · open · sha256:a7e86fa080de_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+Run the docs lint/build and memory reference checks after the new page and decision reconciliation,
+confirming the new page links resolve and no dangling reference was introduced.
+
+- verify: `blong-dev memory refs --dangling`, `blong-dev memory check --refs`, and
+  `blong-dev docs check` (or `cd docs/blong && npm run build`)
 
 ## Done
 
