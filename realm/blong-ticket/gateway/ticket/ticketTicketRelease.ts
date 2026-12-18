@@ -21,6 +21,7 @@ export default validation(
                         ]),
                     ),
                     summary: type.Optional(type.String()),
+                    githubLogin: type.Optional(type.String()),
                 }),
                 result: type.Object({ticket: type.Unknown()}),
             };

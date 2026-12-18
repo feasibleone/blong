@@ -187,6 +187,10 @@ host (`@@D-1110`). The prompt a session starts with is deployment text (`ticket.
 `{ticketId}`, `{ticketTitle}` and `{ticketUrl}` filled in), because the sentences that name
 `blong-dev plan claim` belong to the harness, not to the realm (`@@D-1112`).
 
+The worker claim also writes the account's `githubLogin` as the ticket's external assignee, so a
+mirrored issue shows the worker working it; the release removes that same login, so the issue is
+unassigned when the work is finished (`@@D-1356`).
+
 ## Actors: a resource here, a name there
 
 The columns that name a person are `core.resource` ids — `authorResourceId`, `assigneeResourceId`,

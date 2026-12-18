@@ -21,6 +21,8 @@ export interface ITicketSettleParams {
     /** `review` hands it to a person, `done` closes it, `failed` closes it as a failure, `todo` returns it to the pool. */
     ticketStatus?: 'todo' | 'review' | 'done' | 'failed';
     summary?: string;
+    /** The GitHub login the finished worker added, removed from the external assignees. */
+    githubLogin?: string;
 }
 
 export default handler(
@@ -83,6 +85,11 @@ export default handler(
                     leaseExpiresAt: null,
                     updatedAt: nowSql,
                 });
+                const workerLogin = String(params.githubLogin ?? '').trim();
+                if (workerLogin)
+                    await trx('ticket_assignee')
+                        .where({ticketId: key, externalAssigneeId: workerLogin})
+                        .delete();
                 const actorResourceId = actorBuf($meta?.auth?.actorId as string | undefined);
                 await trx('ticket_event').insert({
                     eventId: idBuf(ulid()),

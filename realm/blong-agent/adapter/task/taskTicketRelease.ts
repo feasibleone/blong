@@ -15,6 +15,7 @@ export default handler(({handler: {ticketTicketRelease}}) => ({
             ticketStatus?: 'todo' | 'review' | 'done' | 'failed';
             workerId: string;
             summary?: string;
+            githubLogin?: string;
         },
         $meta: IMeta,
     ): Promise<{ticket?: unknown}> {
@@ -25,6 +26,7 @@ export default handler(({handler: {ticketTicketRelease}}) => ({
                     workerId: params.workerId,
                     ...(params.ticketStatus && {ticketStatus: params.ticketStatus}),
                     ...(params.summary !== undefined && {summary: params.summary}),
+                    ...(params.githubLogin !== undefined && {githubLogin: params.githubLogin}),
                 },
                 $meta,
             )) as {ticket?: unknown} | undefined;

@@ -1392,6 +1392,18 @@ newly stored answer for the worker's own suspended session was never resumed. Th
 keeps unrelated rows from starving the worker, and the tick still verifies the session's status and
 worker before resuming.
 
+### D-1356 — Worker githubLogin is mirrored as the GitHub issue assignee
+
+> _2026-12-18 · realm/blong-agent · active · sha256:94cae236cc12_
+
+When an agent worker claims a ticket, its configured account githubLogin is written to the ticket as
+an external assignee and pushed through the mirror, so the GitHub issue shows the worker that picked
+it up. Existing assignees are kept; the assignment is an add rather than a replacement. When the
+worker releases the ticket with an outcome, the release carries the same githubLogin and
+ticketTicketSettle removes that external assignee row in the same transaction, then the release push
+clears it on the issue. The clear is scoped to the finishing worker's login, so a human assignee on
+the issue is not erased and a lost lease cannot clear another worker's assignment.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

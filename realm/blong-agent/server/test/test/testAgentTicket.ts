@@ -438,6 +438,83 @@ export default handler(context => {
                     );
                 },
 
+                async function aWorkerAssigneeFollowsTheClaimAndRelease(assert: IAssert) {
+                    await ticketMirrorMerge(
+                        {
+                            mirror: [
+                                {
+                                    mirrorId: 'github',
+                                    mirrorKind: 'github',
+                                    mirrorName: 'GitHub',
+                                    mirrorScope: 'feasibleone/blong',
+                                    mirrorEnabled: true,
+                                    createdAt: '2026-12-03 00:00:00',
+                                    updatedAt: '2026-12-03 00:00:00',
+                                },
+                            ],
+                        },
+                        $meta,
+                    );
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Assign ${Date.now()}`,
+                                ticketDescription: 'The issue whose assignee the worker owns.',
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'todo',
+                                mirrorId: 'github',
+                            },
+                            tag: [{tagName: 'agent-test'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const issueNumber = Number(created.ticket.externalId);
+                    assert.ok(issueNumber, 'the ticket has its issue');
+                    const workerId = `host-assign-${randomUUID().slice(0, 8)}`;
+                    const claimed = (await agentTicketClaim(
+                        {ticketId, workerId, engineAccount: 'channelProof'},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.ok(claimed.session?.sessionId, 'the worker claimed the ticket');
+                    const holding = (await ticketTicketGet({ticketId}, $meta)) as {
+                        assignee?: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        (holding.assignee ?? []).some(
+                            row => String(row.externalAssigneeId ?? '') === 'blong-efate',
+                        ),
+                        'the worker login is the external assignee row',
+                    );
+                    const assignedIssue = fake.issues.find(item => item.number === issueNumber);
+                    assert.deepEqual(
+                        (assignedIssue?.assignees ?? []).map(item => item.login),
+                        ['blong-efate'],
+                        'and the claimed issue is assigned to the worker login on GitHub',
+                    );
+                    const released = (await agentTicketRelease(
+                        {ticketId, workerId, ticketStatus: 'review'},
+                        $meta,
+                    )) as {released?: boolean};
+                    assert.equal(released.released, true, 'the worker hands the ticket on');
+                    const finished = (await ticketTicketGet({ticketId}, $meta)) as {
+                        assignee?: Array<Record<string, unknown>>;
+                    };
+                    assert.ok(
+                        !(finished.assignee ?? []).some(
+                            row => String(row.externalAssigneeId ?? '') === 'blong-efate',
+                        ),
+                        'the finished worker no longer holds the local assignment',
+                    );
+                    const finishedIssue = fake.issues.find(item => item.number === issueNumber);
+                    assert.deepEqual(
+                        (finishedIssue?.assignees ?? []).map(item => item.login),
+                        [],
+                        'and the GitHub issue assignee is cleared',
+                    );
+                },
+
                 async function aReleaseMovesTheTicketOnce(assert: IAssert) {
                     const ticketId = await seedTicket(ticketTicketAdd, $meta, {
                         ticketTitle: 'Agent ticket to review',

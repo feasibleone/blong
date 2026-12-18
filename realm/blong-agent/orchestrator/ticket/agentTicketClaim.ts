@@ -58,6 +58,7 @@ export default handler(
             taskTicketClaim,
             taskTicketRelease,
             taskTicketEdit,
+            taskTicketAssign,
             workspaceRepoPrepare,
             workspaceRepoRollback,
             'db/agentSessionAdd': agentSessionAdd,
@@ -82,6 +83,19 @@ export default handler(
             const settings = agentSettings(port.config);
             const account = params.engineAccount ?? settings.engineAccount;
             const workerId = params.workerId?.trim() || account;
+            /** The GitHub login an account acts as, when its engine answers one. */
+            const githubLoginOf = async (engineAccount: unknown): Promise<string> => {
+                const name = String(engineAccount ?? '').trim();
+                if (!name) return '';
+                try {
+                    const checked = (await engineAccountCheck({account: name}, $meta)) as {
+                        githubLogin?: unknown;
+                    };
+                    return String(checked?.githubLogin ?? '').trim();
+                } catch {
+                    return '';
+                }
+            };
             // A worker with no identity cannot take a ticket: it would claim under an empty host tag,
             // which no pool filter matches and no claim can be recognised by (`@@D-1236`).
             if (workerId === '') throw errorAgentWorkerUnnamed({});
@@ -135,6 +149,7 @@ export default handler(
                 sessions?: Array<Record<string, unknown>>;
             };
             const previous = earlier.sessions?.[0];
+            const previousLogin = previous ? await githubLoginOf(previous.engineAccount) : '';
             let previousBaseCommit: string | undefined;
             if (previous) {
                 const previousId = String(previous.sessionId ?? '');
@@ -197,7 +212,15 @@ export default handler(
                             error: error instanceof Error ? error.message : String(error),
                         });
                         await Promise.resolve(
-                            taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta),
+                            taskTicketRelease(
+                                {
+                                    ticketId,
+                                    workerId,
+                                    ticketStatus: 'todo',
+                                    ...(previousLogin && {githubLogin: previousLogin}),
+                                },
+                                $meta,
+                            ),
                         ).catch(() => undefined);
                         return {};
                     }
@@ -228,7 +251,15 @@ export default handler(
                             ),
                         ).catch(() => undefined);
                         await Promise.resolve(
-                            taskTicketRelease({ticketId, workerId, ticketStatus: 'done'}, $meta),
+                            taskTicketRelease(
+                                {
+                                    ticketId,
+                                    workerId,
+                                    ticketStatus: 'done',
+                                    ...(previousLogin && {githubLogin: previousLogin}),
+                                },
+                                $meta,
+                            ),
                         ).catch(() => undefined);
                         return {};
                     }
@@ -266,7 +297,15 @@ export default handler(
             if (source && source !== prepared.workspacePath) {
                 // Hand it back before refusing: a ticket this host will not run has to be free for the
                 // host that can.
-                await taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta);
+                await taskTicketRelease(
+                    {
+                        ticketId,
+                        workerId,
+                        ticketStatus: 'todo',
+                        ...(checked?.githubLogin && {githubLogin: checked.githubLogin}),
+                    },
+                    $meta,
+                );
                 throw errorAgentWorkspaceMissing({workspacePath: source});
             }
             const sessionId = randomUUID();
@@ -304,23 +343,15 @@ export default handler(
              * alone: the move has to be one the row lists, and the same state is not a move.
              */
             /**
-             * Who the work is done as, on the ticket a person opens (`@@D-1113`).
+             * Who the work is done as, on the ticket and its GitHub issue (`@@D-1113` `@@D-1356`).
              *
-             * The account names a GitHub login, and the portal's assignee table is where a reader
-             * looks for "who is working this". The claim is the moment it becomes true, so it is
-             * written here rather than left to whoever asked. The row is a *local* assignment — a
-             * name and a kind, no external identity — because the mirror's rows belong to the pull:
-             * the issue's assignee follows from the plan tooling's own claim, not from this port.
+             * The account names a GitHub login, and the claim is the moment that login becomes the
+             * ticket's external assignee; the ticket realm pushes the assignment to the issue so
+             * the person watching the board and the person watching GitHub see the same worker.
              */
             if (checked?.githubLogin)
                 await Promise.resolve(
-                    taskTicketEdit(
-                        {
-                            ticketId,
-                            assignee: [{assigneeName: checked.githubLogin, assigneeKind: 'user'}],
-                        },
-                        $meta,
-                    ),
+                    taskTicketAssign({ticketId, githubLogin: checked.githubLogin}, $meta),
                 ).catch((error: unknown) => {
                     port.log?.warn?.({
                         agentTicketClaim: ticketId,
@@ -407,7 +438,15 @@ export default handler(
                         agentSessionEdit({sessionId, patch: {status: 'failed'}}, $meta),
                     ).catch(() => undefined);
                     await Promise.resolve(
-                        taskTicketRelease({ticketId, workerId, ticketStatus: 'todo'}, $meta),
+                        taskTicketRelease(
+                            {
+                                ticketId,
+                                workerId,
+                                ticketStatus: 'todo',
+                                ...(checked?.githubLogin && {githubLogin: checked.githubLogin}),
+                            },
+                            $meta,
+                        ),
                     ).catch(() => undefined);
                     return {};
                 }

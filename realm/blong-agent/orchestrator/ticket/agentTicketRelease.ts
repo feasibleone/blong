@@ -38,6 +38,7 @@ export default handler(
             taskTicketRelease,
             taskTicketEdit,
             ticketTicketGet,
+            engineAccountCheck,
         },
         errors: {errorAgentTicketNotClaimed},
     }) => ({
@@ -97,6 +98,20 @@ export default handler(
                     });
                 }
             }
+            /** The login the worker's account assigns the issue as, cleared on finish (`@@D-1356`). */
+            let githubLogin: string | undefined;
+            const engineAccount = String(session.engineAccount ?? '').trim();
+            if (engineAccount) {
+                try {
+                    const checked = (await engineAccountCheck({account: engineAccount}, $meta)) as {
+                        githubLogin?: unknown;
+                    };
+                    const login = String(checked?.githubLogin ?? '').trim();
+                    if (login) githubLogin = login;
+                } catch {
+                    // An account that cannot name its login still releases the ticket.
+                }
+            }
             let released: {ticket?: unknown} = {};
             try {
                 released = (await taskTicketRelease(
@@ -107,6 +122,7 @@ export default handler(
                         // The session's last word lands on the ticket's timeline as a comment, which is
                         // what a person reading it sees (`@@D-1067`).
                         ...(params.summary !== undefined && {summary: params.summary}),
+                        ...(githubLogin && {githubLogin}),
                     },
                     $meta,
                 )) as {ticket?: unknown};
