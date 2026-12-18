@@ -14,7 +14,7 @@ Object {
       "docName": "blong",
       "docRealm": "blong",
       "docUrl": "/documentation/blong",
-      "docVersion": "1.0.0",
+      "docVersion": "<realm version>",
     },
     Object {
       "docDeployment": "kustomize",
@@ -22,7 +22,7 @@ Object {
       "docName": "identity",
       "docRealm": "kustomize",
       "docUrl": "/documentation/identity",
-      "docVersion": "0.16.0",
+      "docVersion": "<realm version>",
     },
     Object {
       "docDeployment": "kustomize",
@@ -30,7 +30,7 @@ Object {
       "docName": "kustomize",
       "docRealm": "kustomize",
       "docUrl": "/documentation/kustomize",
-      "docVersion": "0.16.0",
+      "docVersion": "<realm version>",
     },
     Object {
       "docDeployment": "kustomize",
@@ -38,7 +38,7 @@ Object {
       "docName": "login",
       "docRealm": "kustomize",
       "docUrl": "/documentation/login",
-      "docVersion": "0.16.0",
+      "docVersion": "<realm version>",
     },
     Object {
       "docDeployment": "kustomize",
@@ -46,7 +46,7 @@ Object {
       "docName": "session",
       "docRealm": "kustomize",
       "docUrl": "/documentation/session",
-      "docVersion": "0.16.0",
+      "docVersion": "<realm version>",
     },
   ],
   "assets": Array [],
@@ -108,31 +108,31 @@ Object {
   "realmPkg": Object {
     "adapter": Object {
       "name": "adapter",
-      "version": "1.0.0",
+      "version": "<realm version>",
     },
     "blong": Object {
       "name": "@feasibleone/blong-realm",
-      "version": "1.0.0",
+      "version": "<realm version>",
     },
     "blong-kustomize": Object {
       "name": "@feasibleone/blong-kustomize",
-      "version": "0.16.0",
+      "version": "<realm version>",
     },
     "codec": Object {
       "name": "codec",
-      "version": "1.0.0",
+      "version": "<realm version>",
     },
     "kustomize": Object {
       "name": "@feasibleone/blong-kustomize",
-      "version": "0.16.0",
+      "version": "<realm version>",
     },
     "orchestrator": Object {
       "name": "orchestrator",
-      "version": "1.0.0",
+      "version": "<realm version>",
     },
     "srv": Object {
       "name": "@feasibleone/blong-server",
-      "version": "1.10.0",
+      "version": "<realm version>",
     },
   },
   "secrets": Array [],
@@ -830,7 +830,7 @@ Object {
               "docName": "blong",
               "docRealm": "blong",
               "docDeployment": "kustomize",
-              "docVersion": "1.0.0",
+              "docVersion": "<realm version>",
               "docUrl": "/documentation/blong"
             },
             {
@@ -838,7 +838,7 @@ Object {
               "docName": "identity",
               "docRealm": "kustomize",
               "docDeployment": "kustomize",
-              "docVersion": "0.16.0",
+              "docVersion": "<realm version>",
               "docUrl": "/documentation/identity"
             },
             {
@@ -846,7 +846,7 @@ Object {
               "docName": "kustomize",
               "docRealm": "kustomize",
               "docDeployment": "kustomize",
-              "docVersion": "0.16.0",
+              "docVersion": "<realm version>",
               "docUrl": "/documentation/kustomize"
             },
             {
@@ -854,7 +854,7 @@ Object {
               "docName": "login",
               "docRealm": "kustomize",
               "docDeployment": "kustomize",
-              "docVersion": "0.16.0",
+              "docVersion": "<realm version>",
               "docUrl": "/documentation/login"
             },
             {
@@ -862,7 +862,7 @@ Object {
               "docName": "session",
               "docRealm": "kustomize",
               "docDeployment": "kustomize",
-              "docVersion": "0.16.0",
+              "docVersion": "<realm version>",
               "docUrl": "/documentation/session"
             }
           ]
@@ -874,7 +874,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 157f5bed6333e1f0
+        blong.feasible.one/spec-hash: d3672b7ef60fb816
       name: blong-api-docs
       namespace: blong-suite
     

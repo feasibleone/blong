@@ -166,16 +166,37 @@ export default handler(({lib: {group}, handler: {kustomizePlanFind}}) => ({
                 // of `suite/blong-suite` would move this snapshot for a reason that has nothing to
                 // do with the plan's shape. The shape is pinned with the field held to a token, and
                 // the version is asserted as the fact it is, below.
+                //
+                // The same holds for each serving realm's package version: `realmPkg` and each
+                // `apiDocs[].docVersion` come from independently released realm manifests, so the
+                // snapshot pins their presence and keys with the version values held to a token;
+                // `theApiDocsInventoryNamesServingRealmVersions` asserts the real values.
                 assert.equal(
                     typeof first.suite.version,
                     'string',
                     "the plan carries the suite's own version",
                 );
-                if (typeof assert.snapshot === 'function')
-                    assert.snapshot(
-                        {...first, suite: {...first.suite, version: '<suite version>'}},
-                        'plan',
-                    );
+                const realmVersion = '<realm version>';
+                const masked: IDeploymentPlan = {
+                    ...first,
+                    suite: {...first.suite, version: '<suite version>'},
+                    ...(first.realmPkg && {
+                        realmPkg: Object.fromEntries(
+                            Object.entries(first.realmPkg).map(([name, pkg]) => [
+                                name,
+                                pkg.version === undefined ? pkg : {...pkg, version: realmVersion},
+                            ]),
+                        ),
+                    }),
+                    ...(first.apiDocs && {
+                        apiDocs: first.apiDocs.map(entry =>
+                            entry.docVersion === undefined
+                                ? entry
+                                : {...entry, docVersion: realmVersion},
+                        ),
+                    }),
+                };
+                if (typeof assert.snapshot === 'function') assert.snapshot(masked, 'plan');
             },
 
             async function aCrOverridesOnlyWhatItNames(assert: IAssert) {

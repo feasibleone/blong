@@ -13,7 +13,12 @@ import {tmpdir} from 'node:os';
 import {dirname, join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse, parseAllDocuments, stringify} from 'yaml';
-import {danglingReferences, isClusterResource, sweptResourceTypes} from '../../../apply.ts';
+import {
+    danglingReferences,
+    isClusterResource,
+    stampSpecHash,
+    sweptResourceTypes,
+} from '../../../apply.ts';
 import {FILL_MODULE} from '../../../artifact.ts';
 import {
     type KustomizeResource,
@@ -34,6 +39,7 @@ import {
 import {
     API_DOCS_FILE,
     API_DOCS_MOUNT_DIR,
+    buildApiDocsDocument,
     parseApiDocs,
 } from '@feasibleone/blong-lib/apiDocs';
 import {materializeGeneratedTree, materializeSplitTree} from '../../../materialize.ts';
@@ -3541,13 +3547,44 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     // cluster receives, and the snapshot is where that becomes visible.
                     // The other half of the assert API is exercised here too: `matchSnapshot`
                     // compares against a stored snapshot .
+                    //
+                    // The API docs ConfigMap carries each serving realm's package version, and
+                    // those packages release independently of the suite: the pin masks the values
+                    // to a token and re-stamps the object's fingerprint over the masked content,
+                    // so the inventory's shape and its fingerprint are still pinned without a
+                    // realm release moving the snapshot.
                     if (typeof assert.matchSnapshot === 'function') {
                         assert.matchSnapshot(files.length, 'generatedFileCount');
                     }
+                    const normalized = (file: string, text: string): string => {
+                        if (file !== `configmaps/${API_DOCS_CONFIG_MAP}.yaml`) return text;
+                        const document = parse(text) as Record<string, unknown>;
+                        const data = (document.data as Record<string, string> | undefined) ?? {};
+                        const entries = parseApiDocs(data[API_DOCS_FILE] ?? '').map(entry =>
+                            entry.docVersion === undefined
+                                ? entry
+                                : {...entry, docVersion: '<realm version>'},
+                        );
+                        const masked = {
+                            ...document,
+                            data: {
+                                ...data,
+                                [API_DOCS_FILE]: JSON.stringify(
+                                    buildApiDocsDocument(entries),
+                                    null,
+                                    2,
+                                ),
+                            },
+                        };
+                        const stamped = stampSpecHash(masked as never) as KustomizeResource;
+                        return (
+                            serializeKustomizeTree(new Map([[file, stamped]])).get(file) ?? text
+                        );
+                    };
                     pin(
                         assert,
                         'generatedTree',
-                        Object.fromEntries(files.map(file => [file, read(file)])),
+                        Object.fromEntries(files.map(file => [file, normalized(file, read(file))])),
                     );
                 } finally {
                     rmSync(dir, {recursive: true, force: true});
