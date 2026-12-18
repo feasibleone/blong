@@ -4,6 +4,7 @@ import {decide} from '@feasibleone/lukaot';
 
 import vocabulary from '../../lukaot/signal.ts';
 import {inPeakWindow} from '../peakWindow.ts';
+import {isWorkerReserved} from './workerPool.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {
     AGENT_ACTIVE_STATUSES,
@@ -158,6 +159,7 @@ export default handler(
             agentSessionResume,
             agentSessionRevive,
             agentTicketClaim,
+            agentChatQueuedRun,
             agentSessionRun,
             engineAccountCheck,
             engineAccountList,
@@ -242,50 +244,65 @@ export default handler(
              */
             const inboxPass = async (worker: IWorkerIdentity): Promise<number> => {
                 let resumed = 0;
-                const waiting = (await agentAnswerFind({consumed: false, limit: 10}, $meta)) as {
-                    answers: Array<Record<string, unknown>>;
-                };
-                for (const answer of waiting.answers ?? []) {
-                    const sessionId = answer.sessionId ? String(answer.sessionId) : undefined;
-                    if (!sessionId) continue;
-                    const found = (await agentSessionGet({sessionId}, $meta)) as {
-                        session?: Record<string, unknown>;
-                    };
-                    const session = found.session;
-                    if (!session) continue;
-                    if (String(session.status ?? '') !== 'suspended') continue;
-                    if (String(session.workerId ?? '') !== worker.workerId) continue;
-                    await agentAnswerConsume({answerId: String(answer.answerId)}, $meta);
-                    try {
-                        await agentSessionResume(
-                            {
-                                sessionId,
-                                answer: {
-                                    promptId: String(answer.promptId ?? ''),
-                                    answerText: String(answer.answerText ?? ''),
-                                    senderName: answer.senderName
-                                        ? String(answer.senderName)
-                                        : undefined,
+                // Answers are looked up through this worker's parked sessions rather than through
+                // the whole answer table: a stale answer left by a previous run for another session
+                // must not fill the batch and starve the answer this worker is waiting for
+                // (`@@D-1344`).
+                const waitingSessions = (await agentSessionFind(
+                    {workerId: worker.workerId, status: 'suspended', limit: 50},
+                    $meta,
+                )) as {sessions?: Array<Record<string, unknown>>};
+                for (const waitingSession of waitingSessions.sessions ?? []) {
+                    const waitingSessionId = String(waitingSession.sessionId ?? '');
+                    if (!waitingSessionId) continue;
+                    const waiting = (await agentAnswerFind(
+                        {sessionId: waitingSessionId, consumed: false, limit: 10},
+                        $meta,
+                    )) as {answers: Array<Record<string, unknown>>};
+                    for (const answer of waiting.answers ?? []) {
+                        const sessionId = answer.sessionId
+                            ? String(answer.sessionId)
+                            : waitingSessionId;
+                        if (!sessionId) continue;
+                        const found = (await agentSessionGet({sessionId}, $meta)) as {
+                            session?: Record<string, unknown>;
+                        };
+                        const session = found.session;
+                        if (!session) continue;
+                        if (String(session.status ?? '') !== 'suspended') continue;
+                        if (String(session.workerId ?? '') !== worker.workerId) continue;
+                        await agentAnswerConsume({answerId: String(answer.answerId)}, $meta);
+                        try {
+                            await agentSessionResume(
+                                {
+                                    sessionId,
+                                    answer: {
+                                        promptId: String(answer.promptId ?? ''),
+                                        answerText: String(answer.answerText ?? ''),
+                                        senderName: answer.senderName
+                                            ? String(answer.senderName)
+                                            : undefined,
+                                    },
                                 },
-                            },
-                            $meta,
-                        );
-                    } catch (err) {
-                        // A suspended session with no checkpoint cannot be replayed, and one such row must
-                        // not stop the tick from resuming the others: recovery purges it once it is stale.
-                        // The identifier a declared error carries is its `type` — `agentCheckpointMissing`
-                        // is the name in `lukaot/error.ts` — and reading `code` there matched nothing, so
-                        // this branch never ran and one session that could not be replayed failed the whole tick (`@@T-718`).
-                        const failure = err as {type?: string; code?: string};
-                        if ((failure.type ?? failure.code) !== 'agentCheckpointMissing') throw err;
-                        port.signal?.agentSessionUnrecoverable?.({sessionId: String(sessionId)});
-                        continue;
+                                $meta,
+                            );
+                        } catch (err) {
+                            // A suspended session with no checkpoint cannot be replayed, and one such row must
+                            // not stop the tick from resuming the others: recovery purges it once it is stale.
+                            // The identifier a declared error carries is its `type` — `agentCheckpointMissing`
+                            // is the name in `lukaot/error.ts` — and reading `code` there matched nothing, so
+                            // this branch never ran and one session that could not be replayed failed the whole tick (`@@T-718`).
+                            const failure = err as {type?: string; code?: string};
+                            if ((failure.type ?? failure.code) !== 'agentCheckpointMissing') throw err;
+                            port.signal?.agentSessionUnrecoverable?.({sessionId: String(sessionId)});
+                            continue;
+                        }
+                        resumed += 1;
+                        // The session is drawn from what its worker announced: the identifier says what
+                        // happened, the checkpoint says where in the flow it happened (`@@T-717`).
+                        port.signal?.agentSessionResumed?.({sessionId: String(sessionId)});
+                        lib.checkpoint?.('agent.session.resumed', {sessionId: String(sessionId)});
                     }
-                    resumed += 1;
-                    // The session is drawn from what its worker announced: the identifier says what
-                    // happened, the checkpoint says where in the flow it happened (`@@T-717`).
-                    port.signal?.agentSessionResumed?.({sessionId: String(sessionId)});
-                    lib.checkpoint?.('agent.session.resumed', {sessionId: String(sessionId)});
                 }
                 /**
                  * Extend the leases this host still holds for work it is not running right now.
@@ -421,19 +438,23 @@ export default handler(
                 // `running` would otherwise hold the host for ever, and recovery — not the tick — is
                 // what decides about a stale one (`@@F-812`).
                 const staleBefore = Date.now() - settings.busyTtlMs;
-                const busy = (running.sessions ?? []).some(session => {
+                const busySession = (running.sessions ?? []).some(session => {
                     if (!BUSY_STATUSES.has(String(session.status ?? ''))) return false;
                     const touched = session.updatedAt ?? session.lastActivityAt;
                     if (touched === undefined || touched === null) return true;
                     const at = new Date(String(touched)).getTime();
                     return Number.isNaN(at) ? true : at >= staleBefore;
                 });
+                const reserved = isWorkerReserved(account);
+                const busy = reserved || busySession;
                 const peak = inPeakWindow(accountInfo?.peakHours);
                 if (busy || peak) {
                     decideClaim();
-                    const reason = busy
+                    const reason = busySession
                         ? 'a session is already running on this host'
-                        : 'the account is inside a peak window';
+                        : reserved
+                          ? 'a chat turn is reserving this host'
+                          : 'the account is inside a peak window';
                     // The wait is recorded where the person who assigned the ticket reads it: this pass
                     // looks at the ticket it would have taken and marks it, rather than taking it and
                     // handing it back (`@@D-1116`).
@@ -444,6 +465,33 @@ export default handler(
                     );
                     port.signal?.agentWorkerIdle?.({workerId, reason});
                     return answer({claimed: false, reason});
+                }
+                // Chat turns waiting on the ticket-backed queue are answered before ordinary
+                // tickets, with the same one-session / peak rules already checked above (`@@D-1343`).
+                const queuedChat = (await agentChatQueuedRun(
+                    {workerId, engineAccount: account},
+                    $meta,
+                )) as {
+                    claimed?: boolean;
+                    ticketId?: string;
+                    sessionId?: string;
+                    status?: string;
+                    steps?: number;
+                };
+                if (queuedChat?.claimed) {
+                    const ticketId = String(queuedChat.ticketId ?? '');
+                    decideClaim();
+                    port.signal?.agentTicketClaimed?.({workerId, ticketId});
+                    lib.checkpoint?.('agent.ticket.claimed', {
+                        ticketId,
+                        ...(queuedChat.sessionId && {sessionId: queuedChat.sessionId}),
+                    });
+                    return answer({
+                        claimed: true,
+                        ...(queuedChat.sessionId && {sessionId: queuedChat.sessionId}),
+                        ...(queuedChat.status && {status: queuedChat.status}),
+                        ...(queuedChat.steps !== undefined && {steps: queuedChat.steps}),
+                    });
                 }
                 const claimed = (await agentTicketClaim(
                     {

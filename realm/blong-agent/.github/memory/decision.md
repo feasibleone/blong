@@ -1361,6 +1361,37 @@ turn through agent.session.steer; agent.session.stop and the Slack /stop command
 session is a new status rather than a suspended one because there is no pending question to answer
 and a prompt must continue it directly.
 
+### D-1343 — Chat sessions use a worker pool and a ticket-backed queue
+
+> _2026-12-18 · realm/blong-agent · active · sha256:76103d3297ad_
+
+A Slack chat turn that needs a new session selects a worker from the pool of `kind: copilot` engine
+accounts instead of using the configured default account. A persona's engineAccount is a hard pin
+and is never substituted; an existing session keeps its worker. A worker is busy while it has a
+fresh active session, so the pool runs one session per worker and queues the rest.
+
+The queue reuses the ticket table with a `chat` ticket type, `stateId: todo`, no mirror
+(`mirrorId: null`), and the prompt in the ticket description. A pinned worker is encoded with a
+`chat-host:<account>` tag, which the ticket pool's existing host-tag filter already understands; the
+rest keep the metadata in `externalJSON`. Queue tickets stay visible on the board where the user
+asked, but are never mirrored by default.
+
+Peak hours are respected for chat too: a chat turn queues while every eligible worker is inside its
+peak window or busy, and the worker tick claims it once one is free. The selector uses a
+process-local reservation to cover the gap before the session row exists; the ticket pool's
+conditional claim settles cross-process races.
+
+### D-1344 — Inbox answers are looked up through this worker's parked sessions
+
+> _2026-12-18 · realm/blong-agent · active · sha256:24f9a4c27114_
+
+The worker tick's inbox pass now lists this worker's suspended sessions first and asks for each
+session's unconsumed answers. The previous query read the oldest ten unconsumed answers across the
+whole table, so stale answers left by earlier runs for other or dead sessions filled the batch and a
+newly stored answer for the worker's own suspended session was never resumed. The per-session lookup
+keeps unrelated rows from starving the worker, and the tick still verifies the session's status and
+worker before resuming.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

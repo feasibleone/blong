@@ -35,7 +35,8 @@ export default handler(
             assignee: Array<Record<string, unknown>>;
         }> {
             const defaultMirror = (this.config as ITicketMirrorConfig | undefined)?.mirror?.default;
-            const mirrorId = params.ticket?.mirrorId ?? defaultMirror;
+            // An explicit `null` means local-only; only an omitted mirror falls back to the deployment default.
+            const mirrorId = params.ticket?.mirrorId !== undefined ? params.ticket.mirrorId : defaultMirror;
             const stored = (await ticketTicketStore(
                 mirrorId ? {...params, ticket: {...params.ticket, mirrorId}} : params,
                 $meta,

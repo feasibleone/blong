@@ -33,7 +33,8 @@ export interface ITicketStoreParams {
         accountAlias?: string;
         conversationId?: string;
         sprintId?: string;
-        mirrorId?: string;
+        /** `null` deliberately keeps the ticket local; omitting it lets the deployment default decide. */
+        mirrorId?: string | null;
         externalAuthorId?: string;
         externalAuthorName?: string;
         /** The external ticket's own properties, as JSON; the mirror and a claim may read them. */

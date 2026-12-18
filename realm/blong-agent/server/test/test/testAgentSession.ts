@@ -46,6 +46,7 @@ export default handler(context => {
         agentSessionStop,
         agentPersonaAdd,
         agentChatReceive,
+        agentChatEnqueue,
         engineSessionSteer,
         engineSessionStop,
         agentSessionAdd,
@@ -355,6 +356,90 @@ export default handler(context => {
                         await statusOf(sessionId),
                         'suspended',
                         'and the session is no longer suspended',
+                    );
+                },
+
+                async function aQueuedChatTurnIsAnsweredByTheWorkerTick(assert: IAssert) {
+                    await idle();
+                    const personaKey = `queued${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Queued chat',
+                            enabled: true,
+                            engineAccount: 'chat',
+                            workspaceMode: 'none',
+                            tools: '[]',
+                        },
+                        $meta,
+                    );
+                    const conversationId = `C${randomUUID().slice(0, 8)}`;
+                    const queued = (await agentChatEnqueue(
+                        {
+                            prompt: 'answer this from the queue',
+                            personaKey,
+                            channel: {
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId,
+                                channelName: 'queued-chat',
+                            },
+                            account: 'chat',
+                        },
+                        $meta,
+                    )) as {queued?: boolean; ticketId?: string};
+                    assert.equal(queued.queued, true, 'the chat turn is queued');
+                    assert.ok(queued.ticketId, 'as a ticket on the board');
+                    const waiting = (await ticketTicketGet(
+                        {ticketId: String(queued.ticketId)},
+                        $meta,
+                    )) as {
+                        ticket?: Record<string, unknown>;
+                        tag?: Array<{tagName?: string}>;
+                    };
+                    assert.equal(String(waiting.ticket?.ticketTypeId ?? ''), 'chat');
+                    assert.equal(String(waiting.ticket?.stateId ?? ''), 'todo');
+                    assert.equal(
+                        waiting.ticket?.mirrorId ?? null,
+                        null,
+                        'and stays local rather than mirroring to an issue',
+                    );
+                    assert.ok(
+                        (waiting.tag ?? []).some(tag => tag.tagName === 'chat-host:chat'),
+                        'the pinned worker account is a host tag',
+                    );
+                    const tick = (await agentWorkerTick(
+                        {workerId: thisHost(), engineAccount: 'chat'},
+                        $meta,
+                    )) as ITickResult;
+                    assert.equal(tick.claimed, true, 'the tick claims the queued chat ticket');
+                    const sessionId = String(tick.sessionId ?? '');
+                    assert.ok(sessionId, 'and opens a chat session');
+                    const session = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(String(session.session?.source ?? ''), 'chat');
+                    assert.equal(
+                        String(session.session?.channelKey ?? ''),
+                        `slack:demo:${conversationId}`,
+                    );
+                    const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                        checkpoint?: Record<string, unknown>;
+                    };
+                    assert.ok(
+                        JSON.stringify(last.checkpoint?.historyJSON ?? '').includes(
+                            'answer this from the queue',
+                        ),
+                        'the prompt is in the session transcript',
+                    );
+                    const done = (await ticketTicketGet(
+                        {ticketId: String(queued.ticketId)},
+                        $meta,
+                    )) as {ticket?: {stateId?: string}};
+                    assert.notEqual(
+                        String(done.ticket?.stateId ?? ''),
+                        'todo',
+                        'the queue ticket leaves the pool',
                     );
                 },
 

@@ -11,6 +11,7 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - the plan execution created a separate session, but the channel still talks to the planning one
 - fix plan init to set the digest
 - channels still talks to an old session
+- avoid the type.unknown in the api validation
 - F-306
 - F-308
 - F-303

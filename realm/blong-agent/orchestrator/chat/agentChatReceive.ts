@@ -5,6 +5,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
 import {sessionSettle} from '../session/sessionSettle.ts';
+import {releaseWorker, reserveWorker} from '../worker/workerPool.ts';
 import {
     agentSettings,
     sessionIsActive,
@@ -36,15 +37,18 @@ export interface IAgentChatReceiveResult {
     /**
      * `answered` when the run produced a reply, `steered` when the message was delivered into a run
      * already working, `asked` when a persona pick went out, `bound` when the channel got a persona
-     * and nothing was answered, `command` for a handled slash command.
+     * and nothing was answered, `command` for a handled slash command, `queued` when every
+     * eligible worker was busy or in peak hours and the turn was put on the ticket queue.
      */
-    status: 'answered' | 'steered' | 'asked' | 'bound' | 'command';
+    status: 'answered' | 'steered' | 'asked' | 'bound' | 'command' | 'queued';
     sessionId?: string;
     personaKey?: string;
     message?: string;
+    ticketId?: string;
+    reason?: string;
 }
 
-interface IPersona {
+export interface IPersona {
     personaId?: string;
     personaKey?: string;
     title?: string;
@@ -79,7 +83,7 @@ export const pickPromptId = (inbound: {
     `pickpersona${createHash('sha1').update(channelKeyOf(inbound)).digest('hex').slice(0, 24)}`;
 
 /** A persona's tool list, as the run wants it: names, with a broken JSON meaning none rather than all. */
-const personaTools = (tools: string): string[] => {
+export const personaTools = (tools: string): string[] => {
     try {
         const parsed = JSON.parse(tools) as unknown;
         return Array.isArray(parsed) ? parsed.map(String) : [];
@@ -115,7 +119,7 @@ export const sessionIsOpen = (status: string | undefined): boolean =>
  * The words themselves are the answer, and the run says them below the card; repeating a long answer
  * inside the question would say it twice and bury the transcript in it.
  */
-const ANSWERED_BELOW = '_Answered below._';
+export const ANSWERED_BELOW = '_Answered below._';
 
 /**
  * Whether a session's title is one the channel's name should replace (`@@D-1175`).
@@ -141,6 +145,8 @@ export default handler(
             'db/agentCheckpointAdd': agentCheckpointAdd,
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             'db/agentEventFind': agentEventFind,
+            agentWorkerSelect,
+            agentChatEnqueue,
             agentSessionRun,
             agentSessionSteer,
             agentSessionStop,
@@ -235,25 +241,21 @@ export default handler(
                 );
                 if (handled) return handled;
             }
-            const opened = await openOrCreateSession(
-                {
-                    port,
-                    settings,
-                    agentSessionAdd,
-                    agentSessionEdit,
-                    agentSessionFind,
-                    agentCheckpointAdd,
-                    agentCheckpointLastGet,
-                    workspaceRepoPrepare,
-                    engineAccountCheck,
-                },
-                inbound,
-                persona,
+            const existing = await findOpenChatSession(
+                {agentSessionFind, settings},
                 channelKey,
-                channel,
+                persona,
                 $meta,
             );
-            const sessionId = opened.sessionId;
+            const existingId = existing?.sessionId ? String(existing.sessionId) : undefined;
+            const beforeExisting = existingId
+                ? ((await agentCheckpointLastGet({sessionId: existingId}, $meta)) as {
+                      checkpoint?: Record<string, unknown>;
+                  })
+                : undefined;
+            const existingPending = beforeExisting?.checkpoint?.pendingPromptId
+                ? String(beforeExisting.checkpoint.pendingPromptId)
+                : '';
             /**
              * A message sent while a turn is working steers that turn instead of opening another.
              *
@@ -262,141 +264,253 @@ export default handler(
              * is waiting on a question is not steered — the message is that question's answer, which the
              * path below handles.
              */
-            const beforeTurn = (await agentCheckpointLastGet({sessionId}, $meta)) as {
-                checkpoint?: Record<string, unknown>;
-            };
-            const pendingQuestion = beforeTurn.checkpoint?.pendingPromptId
-                ? String(beforeTurn.checkpoint.pendingPromptId)
-                : '';
-            if (!opened.created && sessionIsActive(opened.status) && pendingQuestion === '') {
+            if (
+                existingId &&
+                sessionIsActive(String(existing?.status ?? '')) &&
+                existingPending === ''
+            ) {
                 const steered = (await agentSessionSteer(
-                    {sessionId, prompt: text, mode: 'immediate'},
+                    {sessionId: existingId, prompt: text, mode: 'immediate'},
                     $meta,
                 )) as {steered?: boolean};
                 if (steered?.steered) {
                     await agentSessionEdit(
-                        {sessionId, patch: {lastActivityAt: new Date().toISOString()}},
+                        {sessionId: existingId, patch: {lastActivityAt: new Date().toISOString()}},
                         $meta,
                     );
-                    return {status: 'steered', sessionId, personaKey: persona.personaKey};
+                    return {
+                        status: 'steered',
+                        sessionId: existingId,
+                        personaKey: persona.personaKey,
+                    };
                 }
             }
+            const pinnedAccount = existingId
+                ? String(existing?.engineAccount ?? existing?.workerId ?? '').trim() || undefined
+                : String(persona.engineAccount ?? '').trim() || undefined;
             /**
-             * A question the session was carrying is closed by the message that follows it (`@@T-1095`).
-             *
-             * The words are its answer, and the card must not keep waiting for one that has arrived:
-             * a person who types instead of tapping is answering, and a card left live is a second
-             * answer nobody reads. This is the one path that had no such rule, so a message during the
-             * half hour an ask holds its run started a second run on the same session instead — which is
-             * how two turns came to fight over one runtime session (`@@T-1096`).
+             * A message answering a question while that same run is active belongs to the run
+             * already spending this worker: it supersedes the card and settles the run below, so
+             * the busy check must not queue it as another session's work.
              */
-            const superseded = (await agentQuestionSupersede(
-                {sessionId, notice: ANSWERED_BELOW},
-                $meta,
-            )) as {promptId?: string};
-            /**
-             * Let the run that was waiting on that question finish letting go.
-             *
-             * Closing the card rejects the parked ask, the run parks within moments, and only then are
-             * the checkpoint below and this message's own run safe to write: a session has one run at a
-             * time, and the two checkpoint writes would otherwise race for the same sequence. A session
-             * this message opened is nobody else's — its row already says running because the insert
-             * wrote it that way, and waiting for it would be waiting for itself (`@@T-1096`).
-             */
-            if (!opened.created)
-                await sessionSettle(
-                    async (id, meta) =>
-                        (
-                            (await agentSessionGet({sessionId: id}, meta)) as {
-                                session?: Record<string, unknown>;
-                            }
-                        ).session,
-                    sessionId,
-                    {freshMs: settings.busyTtlMs},
-                    $meta,
-                );
-            // The transcript is extended before the run, because a run continues from the checkpoint it
-            // finds: an opening prompt only reaches a session that has none.
-            const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
-                checkpoint?: Record<string, unknown>;
-            };
-            if (last.checkpoint) {
-                const history = agentHistory(last.checkpoint.historyJSON);
-                history.push({role: 'user', text});
-                await agentCheckpointAdd(
+            const activeQuestionOfSameRun =
+                existingId !== undefined &&
+                sessionIsActive(String(existing?.status ?? '')) &&
+                existingPending !== '';
+            const activeAccount = pinnedAccount || settings.engineAccount;
+            const selected =
+                activeQuestionOfSameRun && activeAccount
+                    ? {selected: true, account: activeAccount, workerId: activeAccount}
+                    : ((await agentWorkerSelect(
+                          pinnedAccount ? {account: pinnedAccount} : {},
+                          $meta,
+                      )) as {
+                          selected?: boolean;
+                          account?: string;
+                          workerId?: string;
+                          reason?: string;
+                      });
+            if (!selected?.selected || !selected.account) {
+                const queueChannel = {
+                    platform: inbound.platform,
+                    ...(inbound.account && {account: inbound.account}),
+                    conversationId: inbound.conversationId,
+                    ...(channel?.conversationTitle && {channelName: channel.conversationTitle}),
+                    ...(channel?.bindingKind && {bindingKind: channel.bindingKind}),
+                    ...(channel?.bindingKey && {bindingKey: channel.bindingKey}),
+                    ...(channel?.bindingParams && {bindingParams: channel.bindingParams}),
+                };
+                const queued = (await agentChatEnqueue(
                     {
-                        checkpointId: randomUUID(),
+                        prompt: text,
+                        ...(persona.personaKey && {personaKey: String(persona.personaKey)}),
+                        ...(persona.personaId && {personaId: String(persona.personaId)}),
+                        ...(existingId && {sessionId: existingId}),
+                        ...(inbound.sender?.name && {senderName: inbound.sender.name}),
+                        channel: queueChannel,
+                        ...(pinnedAccount && {account: pinnedAccount}),
+                        ...(channel?.conversationTitle && {title: channel.conversationTitle}),
+                    },
+                    $meta,
+                )) as {queued?: boolean; ticketId?: string; reason?: string};
+                if (!queued?.queued) {
+                    const message = `Could not queue this message${
+                        queued?.reason ? `: ${queued.reason}` : '.'
+                    }`;
+                    await reply(port, settings, inbound, message, $meta);
+                    return {
+                        status: 'answered',
+                        ...(existingId && {sessionId: existingId}),
+                        personaKey: persona.personaKey,
+                        message,
+                        ...(queued?.reason && {reason: queued.reason}),
+                    };
+                }
+                const message = 'Queued — I will answer when a worker is free.';
+                await reply(port, settings, inbound, message, $meta);
+                return {
+                    status: 'queued',
+                    ...(existingId && {sessionId: existingId}),
+                    personaKey: persona.personaKey,
+                    message,
+                    ...(queued.ticketId && {ticketId: queued.ticketId}),
+                };
+            }
+            const account = selected.account;
+            reserveWorker(account);
+            try {
+                const opened = await openOrCreateSession(
+                    {
+                        port,
+                        settings,
+                        agentSessionAdd,
+                        agentSessionEdit,
+                        agentSessionFind,
+                        agentCheckpointAdd,
+                        agentCheckpointLastGet,
+                        workspaceRepoPrepare,
+                        engineAccountCheck,
+                    },
+                    inbound,
+                    persona,
+                    channelKey,
+                    channel,
+                    $meta,
+                    {engineAccount: account},
+                );
+                const sessionId = opened.sessionId;
+                const beforeTurn = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                    checkpoint?: Record<string, unknown>;
+                };
+                const pendingQuestion = beforeTurn.checkpoint?.pendingPromptId
+                    ? String(beforeTurn.checkpoint.pendingPromptId)
+                    : '';
+                /**
+                 * A question the session was carrying is closed by the message that follows it
+                 * (`@@T-1095`).
+                 *
+                 * The words are its answer, and the card must not keep waiting for one that has
+                 * arrived: a person who types instead of tapping is answering, and a card left live
+                 * is a second answer nobody reads. This is the one path that had no such rule, so a
+                 * message during the half hour an ask holds its run started a second run on the same
+                 * session instead — which is how two turns came to fight over one runtime session
+                 * (`@@T-1096`).
+                 */
+                const superseded = pendingQuestion
+                    ? ((await agentQuestionSupersede(
+                          {sessionId, notice: ANSWERED_BELOW},
+                          $meta,
+                      )) as {promptId?: string})
+                    : undefined;
+                /**
+                 * Let the run that was waiting on that question finish letting go.
+                 *
+                 * Closing the card rejects the parked ask, the run parks within moments, and only
+                 * then are the checkpoint below and this message's own run safe to write: a session
+                 * has one run at a time, and the two checkpoint writes would otherwise race for the
+                 * same sequence. A session this message opened is nobody else's — its row already
+                 * says running because the insert wrote it that way, and waiting for it would be
+                 * waiting for itself (`@@T-1096`).
+                 */
+                if (!opened.created)
+                    await sessionSettle(
+                        async (id, meta) =>
+                            (
+                                (await agentSessionGet({sessionId: id}, meta)) as {
+                                    session?: Record<string, unknown>;
+                                }
+                            ).session,
                         sessionId,
-                        sequence: Number(last.checkpoint.sequence ?? 0) + 1,
-                        historyJSON: JSON.stringify(history),
-                        stepCount: Number(last.checkpoint.stepCount ?? 0),
+                        {freshMs: settings.busyTtlMs},
+                        $meta,
+                    );
+                // The transcript is extended before the run, because a run continues from the
+                // checkpoint it finds: an opening prompt only reaches a session that has none.
+                const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
+                    checkpoint?: Record<string, unknown>;
+                };
+                if (last.checkpoint) {
+                    const history = agentHistory(last.checkpoint.historyJSON);
+                    history.push({role: 'user', text});
+                    await agentCheckpointAdd(
+                        {
+                            checkpointId: randomUUID(),
+                            sessionId,
+                            sequence: Number(last.checkpoint.sequence ?? 0) + 1,
+                            historyJSON: JSON.stringify(history),
+                            stepCount: Number(last.checkpoint.stepCount ?? 0),
+                        },
+                        $meta,
+                    );
+                }
+                const ran = (await agentSessionRun(
+                    {
+                        sessionId,
+                        // The worker is the engine account, which is the host a plan claim names;
+                        // a chat session with no account keeps the host as the last identity it has
+                        // (`@@D-1236`).
+                        workerId: account,
+                        prompt: text,
+                        // The session was settled above, so this run owns the row it is about to mark.
+                        claim: true,
+                        // The turn was written into a checkpoint above — a cold answer has to find
+                        // it — so the loop must not append the same words a second time (`@@D-1054`).
+                        promptRecorded: true,
+                        // The message is the answer to the question it closed, so the run continues
+                        // the transcript the question parked on rather than starting a turn beside it.
+                        ...(superseded?.promptId && {
+                            answer: {
+                                promptId: superseded.promptId,
+                                answerText: text,
+                                ...(inbound.sender?.name && {senderName: inbound.sender.name}),
+                            },
+                        }),
+                        // A workflow channel's instructions come from the workflow and its skills,
+                        // not from a persona: the persona answers, but a deployment's chat preset —
+                        // "You review code and say what to change" — read as the task itself, and a
+                        // plan session went looking for code the plan never mentioned (`@@D-1175`).
+                        // A persona channel keeps its own.
+                        ...(persona.instructions &&
+                            channel?.bindingKind !== 'workflow' && {
+                                instructions: persona.instructions,
+                            }),
+                        // A persona that lists no tool is offered none, so the model cannot park the
+                        // conversation on a question nobody is waiting to answer.
+                        ...(persona.tools !== undefined && {
+                            tools: personaTools(persona.tools),
+                        }),
+                        channel: {
+                            platform: inbound.platform,
+                            account: inbound.account,
+                            conversationId: inbound.conversationId,
+                            ...(channel?.conversationTitle && {
+                                channelName: channel.conversationTitle,
+                            }),
+                            ...(channel?.bindingKind && {bindingKind: channel.bindingKind}),
+                            ...(channel?.bindingKey && {bindingKey: channel.bindingKey}),
+                        },
+                    },
+                    $meta,
+                )) as {status?: string; summary?: string};
+                await agentSessionEdit(
+                    {
+                        sessionId,
+                        patch: {lastActivityAt: new Date().toISOString()},
                     },
                     $meta,
                 );
-            }
-            const ran = (await agentSessionRun(
-                {
+                if (ran.summary) {
+                    await reply(port, settings, inbound, ran.summary, $meta);
+                }
+                return {
+                    status: 'answered',
                     sessionId,
-                    // The worker is the engine account, which is the host a plan claim names; a chat
-                    // session with no account keeps the host as the last identity it has (`@@D-1236`).
-                    workerId: persona.engineAccount || settings.engineAccount || thisHost(),
-                    prompt: text,
-                    // The session was settled above, so this run owns the row it is about to mark.
-                    claim: true,
-                    // The turn was written into a checkpoint above — a cold answer has to find it —
-                    // so the loop must not append the same words a second time (`@@D-1054`).
-                    promptRecorded: true,
-                    // The message is the answer to the question it closed, so the run continues the
-                    // transcript the question parked on rather than starting a turn beside it.
-                    ...(superseded?.promptId && {
-                        answer: {
-                            promptId: superseded.promptId,
-                            answerText: text,
-                            ...(inbound.sender?.name && {senderName: inbound.sender.name}),
-                        },
-                    }),
-                    // A workflow channel's instructions come from the workflow and its skills, not from
-                    // a persona: the persona answers, but a deployment's chat preset — "You review code
-                    // and say what to change" — read as the task itself, and a plan session went looking
-                    // for code the plan never mentioned (`@@D-1175`). A persona channel keeps its own.
-                    ...(persona.instructions &&
-                        channel?.bindingKind !== 'workflow' && {
-                            instructions: persona.instructions,
-                        }),
-                    // A persona that lists no tool is offered none, so the model cannot park the
-                    // conversation on a question nobody is waiting to answer.
-                    ...(persona.tools !== undefined && {
-                        tools: personaTools(persona.tools),
-                    }),
-                    channel: {
-                        platform: inbound.platform,
-                        account: inbound.account,
-                        conversationId: inbound.conversationId,
-                        ...(channel?.conversationTitle && {
-                            channelName: channel.conversationTitle,
-                        }),
-                        ...(channel?.bindingKind && {bindingKind: channel.bindingKind}),
-                        ...(channel?.bindingKey && {bindingKey: channel.bindingKey}),
-                    },
-                },
-                $meta,
-            )) as {status?: string; summary?: string};
-            await agentSessionEdit(
-                {
-                    sessionId,
-                    patch: {lastActivityAt: new Date().toISOString()},
-                },
-                $meta,
-            );
-            if (ran.summary) {
-                await reply(port, settings, inbound, ran.summary, $meta);
+                    personaKey: persona.personaKey,
+                    message: ran.summary,
+                };
+            } finally {
+                releaseWorker(account);
             }
-            return {
-                status: 'answered',
-                sessionId,
-                personaKey: persona.personaKey,
-                message: ran.summary,
-            };
         },
     }),
 );
@@ -617,13 +731,39 @@ const bindPersona = async (
 };
 
 /**
+ * The open chat session a conversation is still continuing, if one is inside its
+ * continuation window (`@@D-1175`).
+ */
+export const findOpenChatSession = async (
+    ports: {
+        agentSessionFind: Port['findSession'];
+        settings: IAgentDispatchSettings;
+    },
+    channelKey: string,
+    persona: IPersona,
+    $meta: IMeta,
+): Promise<Record<string, unknown> | undefined> => {
+    const windowMinutes =
+        Number(persona.continuationMinutes) || ports.settings.continuationMinutes || 1440;
+    const found = (await ports.agentSessionFind(
+        {channelKey, source: 'chat', limit: 10},
+        $meta,
+    )) as {sessions?: Array<Record<string, unknown>>};
+    return (found.sessions ?? []).find(candidate => {
+        if (!sessionIsOpen(String(candidate.status ?? ''))) return false;
+        const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
+        return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
+    });
+};
+
+/**
  * The session this message continues, opening one when there is none to continue.
  *
  * A chat session is remembered by its conversation and not by a ticket, so a workspace persona gets one
  * prepared under the conversation's own key: the workspace adapter names the thing it prepares
  * `ticketId`, and a conversation is a thing it can prepare just as well.
  */
-const openOrCreateSession = async (
+export const openOrCreateSession = async (
     ports: {
         port: IAgentDispatchPort;
         settings: IAgentDispatchSettings;
@@ -640,18 +780,14 @@ const openOrCreateSession = async (
     channelKey: string,
     channel: IChatChannel | undefined,
     $meta: IMeta,
+    options: {engineAccount?: string; workerId?: string} = {},
 ): Promise<{sessionId: string; created: boolean; status?: string}> => {
-    const windowMinutes =
-        Number(persona.continuationMinutes) || ports.settings.continuationMinutes || 1440;
-    const found = (await ports.agentSessionFind(
-        {channelKey, source: 'chat', limit: 10},
+    const session = await findOpenChatSession(
+        {agentSessionFind: ports.agentSessionFind, settings: ports.settings},
+        channelKey,
+        persona,
         $meta,
-    )) as {sessions?: Array<Record<string, unknown>>};
-    const session = (found.sessions ?? []).find(candidate => {
-        if (!sessionIsOpen(String(candidate.status ?? ''))) return false;
-        const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
-        return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
-    });
+    );
     if (session?.sessionId) {
         const id = String(session.sessionId);
         // A conversation nobody had seen was forwarded without a channel row, so the session that
@@ -678,7 +814,7 @@ const openOrCreateSession = async (
         };
         workspacePath = prepared.workspacePath;
     }
-    const account = persona.engineAccount ?? ports.settings.engineAccount;
+    const account = options.engineAccount || persona.engineAccount || ports.settings.engineAccount;
     /**
      * The account decides who owns the loop, exactly as it does for a claim.
      *
@@ -724,7 +860,12 @@ const openOrCreateSession = async (
             ...(persona.modelName && {modelName: persona.modelName}),
             // The account is the worker (`@@D-1236`); the host is only what a session with no
             // account can put in a column that is not nullable.
-            workerId: persona.engineAccount || ports.settings.engineAccount || thisHost(),
+            workerId:
+                options.workerId ||
+                options.engineAccount ||
+                persona.engineAccount ||
+                ports.settings.engineAccount ||
+                thisHost(),
             workspacePath: workspacePath ?? '',
         },
         $meta,
@@ -965,7 +1106,7 @@ const ask = async (
 };
 
 /** Send a message to the conversation the inbound message came from. */
-const reply = async (
+export const reply = async (
     port: IAgentDispatchPort,
     settings: IAgentDispatchSettings,
     inbound: IChatInbound,

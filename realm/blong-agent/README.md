@@ -44,6 +44,12 @@ todo ──claim──► claimed ──run──► running ──┬──► 
   into the current turn; a step session appends it before the next model request. The portal's
   composer sends a steer while a run is active and has a Stop button beside it; Slack continues a
   working conversation in the same way, and exposes `/steer <prompt>` and `/stop`.
+- **Chat queue** picks an idle worker for a new Slack conversation from the `kind: copilot`
+  accounts, preferring the least recently used one. A persona's `engineAccount` is a hard pin, and
+  an existing session keeps its worker. A worker runs one session at a time and respects its peak
+  window; when every eligible worker is busy or in peak hours the turn waits as a `chat` ticket with
+  no mirror (pinned with a `chat-host:<account>` tag when its worker is fixed), and the worker
+  tick answers queued chat turns before ordinary tickets.
 
 **A worker is the engine account it runs.** The account alias (`nuc`, `minisforum`) is the identity
 a session's `workerId` carries, the value a pool claim filters on and the host a plan names as

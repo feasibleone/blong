@@ -1,4 +1,4 @@
-# The type dropdown, seeded as reference data: every deployment has these three, so they are
+# The type dropdown, seeded as reference data: every deployment has these types, so they are
 # production provisioning rather than a fixture. `sortOrder` is what the dropdown and the browse
 # filter order by; ids are what a ticket stores, so they never change (`@@T-859`).
 key: typeId
@@ -6,3 +6,4 @@ type:
   - {typeId: issue, typeName: Issue, sortOrder: 10}
   - {typeId: task, typeName: Task, sortOrder: 20}
   - {typeId: plan, typeName: Plan, sortOrder: 30}
+  - {typeId: chat, typeName: Chat, sortOrder: 40}
