@@ -1402,6 +1402,65 @@ file IO leaves the old digest in the meta line and makes `memory check` fail; ed
 memory module function that renders with `entryLines`/`signMeta` keeps the checksum valid and
 preserves the rest of the entry.
 
+### D-1384 — Memory counts ride the CI Summary table as one column per memory kind
+
+> _2026-12-19 · tools/blong-dev · active · sha256:223d5fffd8b6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+Each package row gets `Todo`, `Friction`, `Decision` and `FAQ` cells so a reader compares packages
+vertically, which a fenced list of files and status rows cannot do. A single opaque `Memory` cell
+would hide which kind changed; separate columns match the memory files. Columns appear only when
+memory data exists, the same rule the `Not run` and `Coverage` columns follow.
+
+### D-1385 — Memory cells read `open/total` with the actionable status as the numerator
+
+> _2026-12-19 · tools/blong-dev · active · sha256:170f1d794a46_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+For `Todo` the numerator is `open`, for `Friction` it is `open`, and for `Decision` it is `active`;
+`FAQ` shows its answered count. The total keeps the resolved/done/superseded half visible as
+`total - open` without a second column or a second table. Unparsed entries are counted and surfaced
+by `memory check`, not rendered as a fake status. The header labels the format so no legend table is
+needed.
+
+### D-1386 — Repository-level memory is a `(root)` row in the same table and is included in the totals
+
+> _2026-12-19 · tools/blong-dev · active · sha256:cbc3c64e8ae8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+`.github/memory/` is the largest scope (101 open todos, 84 open frictions and 146 active decisions
+today) and has no package row of its own. Showing it as a `(root)` row with `—` in the test columns
+keeps it visible; summing it into the totals keeps the totals true to `blong-dev memory summary`'s
+overall totals. Placing the row after the package rows keeps the package list alphabetically
+ordered.
+
+### D-1387 — The totals row sits at the top of the table and the prose keeps only values without a cell
+
+> _2026-12-19 · tools/blong-dev · active · sha256:abb14f8f35ab_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+A totals row directly under the header is where a reader looks for the run's numbers and it keeps
+each delta in the same cell as the value it changes (`@@D-170`). Removing the duplicated counts,
+test time and baseline comparison from the prose takes the second copy away rather than moving it;
+package count, build number, runner split, missing/silent package warnings, skipped/todo and failure
+attribution remain because the table has no column for them. `outside the tests` moves into the
+totals Duration cell beside the test time, matching the per-package cell format.
+
+### D-1388 — `ci-report` reads memory counts from the checkout, not from an artifact or the memory job
+
+> _2026-12-19 · tools/blong-dev · active · sha256:7a5836715ff8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+The report is rendered once from the repository tree and must also render locally; reading the
+memory files in `ciReport` keeps one renderer and no job-order dependency on the parallel `memory`
+job. Counts remain derived from entries and are never stored (`@@D-1298`). The memory job's only job
+becomes the `memory check --refs` gate.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not

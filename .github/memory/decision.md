@@ -2296,6 +2296,18 @@ blong-core. The handoff note is superseded because the contract now lives in the
 procedure builder, adapter routing, `docs/blong/docs/patterns/multi-crud.md` and the integration
 tests.
 
+### D-1389 — The release-please diff guard reports through a GitHub notice annotation
+
+> _2026-12-19 · ci · active · sha256:d6191259497d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+An annotation attaches to the classify step where the guard ran, rather than adding a section the
+reader has to scroll the summary to find. One compact `::notice` carries kind, direct-on- base and
+the reasons (joined, with `%` and newlines escaped for workflow commands), which stays inside
+GitHub's per-step annotation cap; the existing `::notice` lines in the previous-build step stay as
+they are.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

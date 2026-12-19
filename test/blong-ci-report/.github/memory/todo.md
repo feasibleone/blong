@@ -5,6 +5,21 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+### T-1374 — Extend the CI report fixture and tests for memory columns and the totals row
+
+> _2026-12-19 · test/blong-ci-report · open · sha256:c59033c178f7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+Add `.github/memory/` and a package memory file to `createFixtureWorkspace`, then update
+`test/blong-ci-report/index.test.ts` to assert the memory columns (`open/total`, `active/total`,
+FAQ, `—` for empty kinds), the `(root)` row, the bold totals row with deltas and outside-test time,
+the trimmed prose (no repeated counts, no `vs last merged main` line), and the absence of memory
+columns when a checkout has no memory files. Run `npm run report:local` to inspect the rendered
+table.
+
+- verify: `cd test/blong-ci-report && blong-dev test && npm run report:local`
+
 ## Done
 
 ### T-1212 — Escape the trace path correctly in the CI report test regex

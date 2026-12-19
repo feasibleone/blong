@@ -598,6 +598,50 @@ with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
 
 - verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
 
+### T-1371 — Expose per-scope memory status counts from the memory library
+
+> _2026-12-19 · tools/blong-dev · open · sha256:05af1537b816_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+Add a function in `tools/blong-dev/src/memory/memorySummary.ts` that walks `listMemoryFiles(root)`
+and returns counts keyed by scope (`root` or package folder) and kind, with status counts and an
+entry total. Keep `summaryLines`/`summaryRows` untouched for the CLI text view; make
+`memory summary --json` rows carry their `scope` so script consumers get the same attribution. Add
+unit tests in `tools/blong-dev/src/memory/memorySummary.test.ts` covering a root scope, a package
+scope, an empty file and an unparsed entry.
+
+- verify: `cd tools/blong-dev && blong-dev test`
+
+### T-1372 — Feed memory counts from the checkout into ci-report
+
+> _2026-12-19 · tools/blong-dev · open · sha256:81ae3415f121_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In `tools/blong-dev/src/commands/ciReport.ts`, call the new memory library function with `root` and
+pass the result as a `memory` option to `renderCiReport`. No workflow artifact, environment variable
+or job ordering is involved; a fixture checkout without memory files yields no memory columns.
+
+- verify: `cd test/blong-ci-report && npm run report:local`
+
+### T-1373 — Render memory columns, the root row and a totals row in the CI summary table
+
+> _2026-12-19 · tools/blong-dev · open · sha256:4f527b3376ad_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In `tools/blong-dev/src/report/renderReport.ts`, extend `IRenderOptions` with the memory counts, add
+the four memory columns when memory data exists, attach each package's counts to its row, add the
+`(root)` row after the package rows, and render the bold totals row directly under the header with
+summed test counts, test time and delta, aggregate coverage and delta mark, and memory totals. Move
+`outside the tests` into the totals Duration cell, remove the passed/failed/ flaky/total/test-time
+values from the bold prose line, and remove the `*vs last merged main*` line now carried by the
+totals row. Keep result icons, slowest-test marks, per-row deltas, silent-package warnings and
+failure attribution unchanged.
+
+- verify: `cd tools/blong-dev && blong-dev test`
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report
