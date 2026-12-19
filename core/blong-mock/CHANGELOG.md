@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.12.0...blong-mock-v1.13.0) (2026-12-19)
+
+
+### Features
+
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
 ## [1.12.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.11.0...blong-mock-v1.12.0) (2026-12-18)
 
 

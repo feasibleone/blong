@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.20.0...blong-sport-v0.21.0) (2026-12-19)
+
+
+### Features
+
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
 ## [0.20.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.19.0...blong-sport-v0.20.0) (2026-12-18)
 
 
