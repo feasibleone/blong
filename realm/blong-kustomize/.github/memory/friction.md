@@ -2003,6 +2003,22 @@ tree; restored with git checkout and reran the real split script once the cluste
 Started the dev k3d cluster and reran npm run sync-install-tree; operator tree regenerated with
 watch command.
 
+### F-997 — A missing gateway method shows JOSE Header missing
+
+> _2026-12-19 · realm/blong-kustomize · resolved · sha256:32d8b4329190_
+
+Clicking a deployment name on the operator opened `component/kustomize.deployment.open`, whose
+loadAction `kustomize.deployment.get` had no gateway validation. The gateway therefore had no route
+that requires auth for the method, refused the portal's encrypted params as `gateway.mleUndecoded`,
+and the page showed only `JOSE Header missing`, which names neither the missing method nor the
+validation. Naming the method in `gateway/kustomize/kustomize.deployment.get.ts` and adding the
+orchestrator handler resolved it; the open page still needs a live check because the missing call
+only appears after login.
+
+Added gateway/kustomize/kustomize.deployment.get.ts plus
+orchestrator/deployment/kustomizeDeploymentGet.ts; verified live that clicking a deployment opens
+its read-only details.
+
 ## Retired
 
 - F-405 — pruned 2026-10-13 — duplicate of F-404, same title and body

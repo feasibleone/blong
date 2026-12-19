@@ -36,6 +36,13 @@ export default fp<IConfig>(async function staticPlugin(fastify: FastifyInstance,
         fastify.log.warn({root}, 'no browser build to serve: /s is not mounted');
         return;
     }
+    // The bundle answers under `/s/`, so the bare host — the address a person types — has to send
+    // them there, as the deployed asset server does for a suite. Without a route of its own the
+    // gateway answers `/` as an unauthenticated call and a visitor sees a JSON-RPC 401 instead of
+    // the login page; `auth: false` is what lets the redirect happen before the bearer hook.
+    fastify.get('/', {config: {auth: false}}, async (_request, reply) =>
+        reply.redirect('/s/', 308),
+    );
     fastify.register(fastifyStatic, {
         root,
         prefix: '/s',

@@ -3251,6 +3251,29 @@ Models without the flag keep the existing generic path, including legacy sibling
 handling; `find`, `report`, `remove`, `scan`, `dropdown.list`, merge and bulk operations stay
 unchanged.
 
+### D-1357 — Static serving redirects the root path to /s/
+
+> _2026-12-19 · core/blong-gogo · active · sha256:09adb3458a16_
+
+The in-process static plugin registered the bundle under `/s` but left `/` to the gateway, which
+answered the bare host as an unauthenticated JSON-RPC call and showed a visitor a 401 instead of the
+login page. The deployed asset server already redirects a suite's root, so the plugin now registers
+`GET /` with `auth: false` and answers a 308 to `/s/` when the bundle root exists. The auth flag is
+what lets the redirect run before the gateway's bearer hook; a missing bundle root still only warns
+and serves nothing. Verified against the deployed operator on 2026-12-19: the root returns 308 with
+`location: /s/` and a browser lands on the login page.
+
+### D-1361 — The release intent enables the metrics rings
+
+> _2026-12-19 · core/blong-gogo · active · sha256:b7e32525444b_
+
+The private API server serves `/metrics/history`, but the release intent carried no `metrics.ring`
+config, so every deployed process answered with `rings: []` and the operator metrics page had
+nothing to chart. The release block now matches dev: capture every ten seconds, a minute ring of 60
+slots flushing every six captures, and an hour ring of 24 slots flushing every 360 captures. The
+operator entry also names the same rings so its own history works even on a framework image that
+predates this default.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

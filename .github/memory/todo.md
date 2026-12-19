@@ -8,13 +8,9 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - guard live databases against test intents
 - ensure prometheus collects metrics
 - D-1058 preserve the scroll
-- the plan execution created a separate session, but the channel still talks to the planning one
-- fix plan init to set the digest
-- channels still talks to an old session
 - avoid the type.unknown in the api validation
-- operator portal + monitoring dashboard
-- BYOK simulator
 - redis events
+- unexpected dependencies in .zip
 - F-306
 - F-308
 - F-303

@@ -287,18 +287,6 @@ deployed process carries no meta/fixture handler — the call crosses the gatewa
 adapter. The page was already in this state before the asset server; verify whether the mock belongs
 to the browser build only, or the release config has to turn it off.
 
-### T-639 — Regenerate the kustomize operator deployments baseline
-
-> _2026-11-12 · realm/blong-kustomize · open · sha256:ff808988298b_
-
-The operator Deployments page (`realm/blong-kustomize/test-cluster/deployments.play.ts`) keeps a
-browser baseline whose layout changed with the model-system navigator work: the page had the empty
-navigator panel removed, so `kustomize-deployment-browse-linux.png` no longer matches. It cannot be
-regenerated locally because the spec is skipped unless `BLONG_TEST_TOKEN` is set and needs a
-deployed operator to read the cluster's Deployments from. Regenerate it in an environment that has
-that token, with `blong-dev playwright --update-snapshots` from the package, and check that the new
-picture shows the table spanning the page.
-
 ### T-645 — A deployment still has no semantic-log service to read
 
 > _2026-11-13 · realm/blong-kustomize · open · sha256:217d76b35f1f_
@@ -392,6 +380,28 @@ and that the suite needs no new ingress declaration. Fix the generator only if t
 another gap. Verify with the realm's existing kustomize test suite.
 
 - verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
+
+### T-1339 — Metrics read one backend per Service
+
+> _2026-12-19 · realm/blong-kustomize · open · sha256:ff72d451f532_
+
+The metrics handler resolves the Deployment's Service and fetches `/metrics/history` through cluster
+DNS once per page refresh. A Service with more than one ready pod load-balances that request to one
+pod, so ring histories from the other replicas are missing. Covering every replica needs either
+reading EndpointSlices or pod IPs through a cluster grant for endpoints or pods, then merging the
+histories into `sources`; the page and answer already render multiple sources.
+
+### T-1341 — Cluster browse baseline still names dev namespaces
+
+> _2026-12-19 · realm/blong-kustomize · open · sha256:728edecc3d01_
+
+The cluster Playwright baseline (`test-cluster/deployments.play.ts`) is captured against a live
+operator, and the spec is skipped unless `BLONG_TEST_TOKEN` is set; `playwright.cluster.config.ts`
+is not part of the kustomize workflow. The refreshed baseline selects the blong-suite namespace so
+the table rows are the suite deployments the CI kustomize job creates, but the namespace navigator
+still lists whatever managed namespaces the developer's cluster holds, including blong-agent and
+blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
+relying on it as a CI comparison.
 
 ## Done
 
@@ -1107,6 +1117,21 @@ config carrying `__proto__` does not pollute `Object.prototype` and ordinary sec
 - verify: `cd realm/blong-kustomize && blong-dev test`
 
 Skipped dangerous keys in secrets walker; kustomize tests pass with regression coverage.
+
+### T-639 — Regenerate the kustomize operator deployments baseline
+
+> _2026-11-12 · realm/blong-kustomize · done · sha256:bfb5be42d2cc_
+
+The operator Deployments page (`realm/blong-kustomize/test-cluster/deployments.play.ts`) keeps a
+browser baseline whose layout changed with the model-system navigator work: the page had the empty
+navigator panel removed, so `kustomize-deployment-browse-linux.png` no longer matches. It cannot be
+regenerated locally because the spec is skipped unless `BLONG_TEST_TOKEN` is set and needs a
+deployed operator to read the cluster's Deployments from. Regenerate it in an environment that has
+that token, with `blong-dev playwright --update-snapshots` from the package, and check that the new
+picture shows the table spanning the page.
+
+Regenerated the operator Deployments baseline from the live operator on 2026-12-19; the new picture
+shows the Namespace column and the table spanning the page.
 
 ## Retired
 

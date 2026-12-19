@@ -76,6 +76,14 @@ export default handler(({lib: {group}, handler: {loginTokenCreate}}) => ({
                     Array.isArray(result?.permissions),
                     'and what the cluster says the identity may reconcile',
                 );
+                assert.ok(
+                    result?.permissions?.includes('kustomize.deployment.find'),
+                    'while the Deployments page permission the portal menu gates on is always reported',
+                );
+                assert.ok(
+                    result?.permissions?.includes('kustomize.instance.find'),
+                    'and the Instances page permission the portal menu gates on is always reported',
+                );
                 assert.match(
                     String(result?.profile?.username),
                     // The name comes from the TokenReview, not from the form: a token minted for

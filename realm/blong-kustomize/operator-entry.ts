@@ -92,6 +92,16 @@ export default server(() => ({
             // `blongLogin: false` (this process authenticates rather than identifies, and the issuer
             // it checks is the cluster's own) and the `gateway` port it must name (@@F-494).
             gateway: {port: 8080},
+            // The operator's own process metrics, in rings so the deployment page's metrics view can
+            // chart them (`kustomize.metrics.find`). The release intent carries the same rings by
+            // default; naming them here keeps the operator's history on an image that predates it.
+            metrics: {
+                capture: {intervalMs: 10000},
+                ring: {
+                    minute: {every: 6, points: 60},
+                    hour: {every: 360, points: 24},
+                },
+            },
             srv: {orchestrator: true, adapter: false},
             kustomize: {
                 deploy: {

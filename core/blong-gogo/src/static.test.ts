@@ -24,6 +24,9 @@ test('a browser build in place is served under /s', async t => {
         const answer = await server.inject({method: 'GET', url: '/s/index.html'});
         t.equal(answer.statusCode, 200, 'the bundle answers at the prefix the build uses');
         t.match(answer.body, /<title>ui<\/title>/, 'and it is the file that was there');
+        const rootAnswer = await server.inject({method: 'GET', url: '/'});
+        t.equal(rootAnswer.statusCode, 308, 'the bare host redirects to the bundle');
+        t.equal(rootAnswer.headers.location, '/s/', 'to the prefix the build uses');
     } finally {
         await server.close();
         rmSync(dir, {recursive: true, force: true});

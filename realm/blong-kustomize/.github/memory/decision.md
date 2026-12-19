@@ -2753,6 +2753,70 @@ read from the registry's per-realm package metadata, not the suite version) and 
 several cards, each showing its own serving realm's version. A missing inventory file means local
 development, not an error, so the realm falls back to `/documentation`.
 
+### D-1358 — Login reports the deployment browse permission
+
+> _2026-12-19 · realm/blong-kustomize · active · sha256:462d84f38859_
+
+The portal filters its menu by each page's permission, and the deployment browse page asks for
+`kustomize.deployment.find`. The login handler returned only `kustomize.reconcile` when the cluster
+SubjectAccessReview allowed reconcile, so every identity saw an empty menu. The answer now always
+includes `kustomize.deployment.find` and adds `kustomize.reconcile` only when the review allows it;
+the Reconcile action also names that permission in the model so it is gated by the menu rules rather
+than shown blindly.
+
+### D-1359 — The deployment list spans managed namespaces
+
+> _2026-12-19 · realm/blong-kustomize · active · sha256:eda869a0f4f9_
+
+Reading only the configured suite namespace listed the operator alone, while managed suite processes
+live in their own namespaces. `kustomize.deployment.find` now discovers BlongDeployment CRs
+cluster-wide, takes each CR's namespace and `spec.servicesNamespace`, adds the configured namespace,
+lists Deployments there, and skips namespaces the operator cannot read unless the caller named one
+explicitly. The browse model adds a Namespace column so equal Deployment names in different
+namespaces are distinct, and the selected row carries both name and namespace to the metrics page.
+
+### D-1360 — Deployment metrics come from the service rpc port
+
+> _2026-12-19 · realm/blong-kustomize · active · sha256:3d1b11b1bb65_
+
+The operator process reaches a deployment's metrics through the Service that fronts its pods, never
+through a browser-to-pod connection. `kustomize.metrics.find` reads the Deployment and the Services
+in the row's namespace through the cluster adapter, keeps Services whose selector is a subset of the
+pod template labels and whose port is named `rpc` or is 8091, prefers the Service named after the
+Deployment, and fetches that Service's cluster DNS address on 8091 at `/metrics/history`. A missing
+Service, unreadable namespace or failed fetch is returned as an error beside the deployment so one
+source cannot hide another. The page is the `kustomize.metrics` component opened by the Deployments
+toolbar button, which charts ring and metric selections per source; a deployment whose process has
+no ring buffers yet says so instead of drawing an empty chart.
+
+### D-1362 — Opening a deployment shows its read-only details by UID
+
+> _2026-12-19 · realm/blong-kustomize · active · sha256:7f1175ccb2ad_
+
+The Deployments name column opens the model's Open page, whose loadAction is
+`kustomize.deployment.get` with the row's `deploymentId`. The handler scans the configured namespace
+and the namespaces of the BlongDeployment CRs for that object UID and returns `{deployment: row}` in
+the same shape as `kustomize.deployment.find`; an explicit namespace and name narrow the read. The
+model marks all detail fields read-only and sets its edit page permission to
+`kustomize.deployment.find`, so the page loads without write access and Save stays disabled. The
+gateway validation for `kustomize.deployment.get` must accompany the handler: a method the gateway
+does not name has no route requiring authentication and its encrypted params are refused.
+
+### D-1364 — BlongDeployment declarations are the Instances page
+
+> _2026-12-19 · realm/blong-kustomize · active · sha256:7f6ffa9dc1cd_
+
+The Deployments page is the Kubernetes Deployment view; the declarations a reconcile pass converges
+are BlongDeployment CRs and are now a separate page called Instances so the two are not confused.
+Instances reads `kustomize.instance.find` and `kustomize.instance.get` from `clusterCustomFind`,
+shows name, namespace, phase, version and profile, and carries the Reconcile button that used to sit
+on Deployments. The Instances detail fields are read-only and its Open page uses the read
+permission. The Kubernetes Deployments page kept Metrics and gained a namespace navigator:
+`kustomize.namespace.find` lists only managed namespaces that hold a Deployment, the navigator
+selection sends `namespace` to `kustomize.deployment.find` through the table widget's `master` map,
+and the page shows the selected namespace's Deployments. The login answer reports both
+`kustomize.deployment.find` and `kustomize.instance.find` so both menu entries are visible.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

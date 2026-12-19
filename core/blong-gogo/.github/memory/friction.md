@@ -996,6 +996,16 @@ and without `reasoning_content`), and only that matrix should be trusted when re
 post-tool hook cannot edit the outbound request, so "a hook after a tool call" was the wrong lever
 and the rewind in `agentCopilot` is what does the work.
 
+### F-996 — Deployed processes answered /metrics/history with no rings
+
+> _2026-12-19 · core/blong-gogo · open · sha256:0964e65f12c8_
+
+The metrics page was built and tested locally where the dev intent configures ring buffers, so
+charts drew there; against the deployed operator the same handler returned histories with
+`rings: []` because the release intent configured no `metrics.ring`. Reproducing on the live
+operator and reading the release config block next to the dev block showed the omission; the release
+defaults now carry the rings and the operator entry names them too.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

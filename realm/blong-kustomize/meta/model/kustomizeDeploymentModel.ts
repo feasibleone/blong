@@ -1,8 +1,10 @@
 import {model} from '@feasibleone/blong';
 
 /**
- * meta/model/kustomizeDeploymentModel.ts — the Deployments page, read back through
- * `kustomize.deployment.find`; its one action is Reconcile, which confirms first and never prunes.
+ * meta/model/kustomizeDeploymentModel.ts — the Deployments page: the Kubernetes Deployments of
+ * every suite this operator serves, read back through `kustomize.deployment.find` and narrowed by
+ * the namespace navigator on the left. Reconcile belongs to the Instances page, which lists the
+ * BlongDeployment declarations a reconcile pass actually converges.
  */
 export default model(
     () =>
@@ -21,9 +23,21 @@ export default model(
                                 // deploymentId and createdAt come from the cluster row
                                 // (the object UID and its creation timestamp); the server
                                 // schema describes them, so they stay undeclared here.
-                                deploymentName: {title: 'Name', filter: true, sort: true},
+                                deploymentName: {
+                                    title: 'Name',
+                                    filter: true,
+                                    sort: true,
+                                    readOnly: true,
+                                },
+                                deploymentNamespace: {
+                                    title: 'Namespace',
+                                    filter: true,
+                                    sort: true,
+                                    readOnly: true,
+                                },
                                 deploymentStatus: {
                                     title: 'Status',
+                                    readOnly: true,
                                     widget: {
                                         options: [
                                             {value: 'ready', label: 'Ready'},
@@ -31,10 +45,26 @@ export default model(
                                         ],
                                     },
                                 },
-                                createdAt: {title: 'Created'},
+                                createdAt: {title: 'Created', readOnly: true},
                             },
                             widget: {
-                                columns: ['deploymentName', 'deploymentStatus', 'createdAt'],
+                                columns: [
+                                    'deploymentName',
+                                    'deploymentNamespace',
+                                    'deploymentStatus',
+                                    'createdAt',
+                                ],
+                                // The selected navigator namespace narrows `kustomize.deployment.find`;
+                                // the handler's own param is `namespace`, so the master maps that key
+                                // from the navigator row's `namespaceName`.
+                                master: {namespace: 'namespaceName'},
+                            },
+                        },
+                        navigator: {
+                            widget: {
+                                listAction: 'kustomize.namespace.find',
+                                keyField: 'namespaceName',
+                                labelField: 'namespaceName',
                             },
                         },
                     },
@@ -49,6 +79,7 @@ export default model(
                         label: 'Deployment Details',
                         widgets: [
                             'deployment.deploymentName',
+                            'deployment.deploymentNamespace',
                             'deployment.deploymentStatus',
                             'deployment.createdAt',
                         ],
@@ -58,23 +89,26 @@ export default model(
                 browser: {
                     title: 'Deployments',
                     icon: 'pi pi-cloud',
+                    // Opening a row shows the read-only details page; the page's own permission
+                    // therefore names the read the login reports, not an edit the cluster owns.
+                    permission: {
+                        browse: 'kustomize.deployment.find',
+                        add: 'kustomize.deployment.add',
+                        edit: 'kustomize.deployment.find',
+                        delete: 'kustomize.deployment.remove',
+                    },
                     toolbar: [
                         {
-                            label: 'Reconcile',
-                            icon: 'pi pi-refresh',
-                            confirm:
-                                'Run a reconcile pass now? Objects the plan wants and the cluster lacks are created, and changed ones are updated. Nothing is deleted.',
-                            method: 'kustomize.reconcile.run',
-                            // From the CR, which is the declaration a deployment page is about: the
-                            // objects this page lists were generated for the suite a CR declares, and
-                            // a pass from the registry origin reconciles the install this process *is*
-                            // instead — a plan built before its artifact is materialized, which names
-                            // no volume identity and waits on a fill Job that never exists (@@F-502).
-                            // The tenant is left to the handler: a suite's own portal is configured
-                            // with its namespace, and the operator's portal is answered about whatever
-                            // CRs it can see, with the answer naming which one it read .
-                            params: {apply: true, from: 'cr'},
-                            refresh: true,
+                            label: 'Metrics',
+                            icon: 'pi pi-chart-line',
+                            title: 'Show the metrics of the selected deployment',
+                            permission: 'kustomize.deployment.find',
+                            enabled: 'current',
+                            // A component route like the model's own page actions: `useAction`
+                            // resolves `component/<page>` and opens it in a tab, with the selected
+                            // row travelling as its params.
+                            method: 'component/kustomize.metrics',
+                            params: '${current}',
                         },
                     ],
                 },

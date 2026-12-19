@@ -834,6 +834,17 @@ export default async function loadRealm<T extends TSchema>(
                         log: {cluster: {enabled: false}, refs: false},
                         resolution: {impl: 'kubernetes'},
                         remote: {canSkipSocket: true},
+                        // A deployed process is what an operator's metrics page watches, so the
+                        // ring buffers are on by default there. The capture clock and ring sizes
+                        // match the `dev` block: a minute ring of ten-second captures and an hour
+                        // ring of minute slots.
+                        metrics: {
+                            capture: {intervalMs: 10000},
+                            ring: {
+                                minute: {every: 6, points: 60},
+                                hour: {every: 360, points: 24},
+                            },
+                        },
                     },
                     /**
                      * Brings an existing database up to date, then exits: a schema sync plus the

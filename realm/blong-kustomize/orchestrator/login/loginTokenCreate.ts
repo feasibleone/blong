@@ -111,8 +111,15 @@ export default handler(({errors, handler, lib: {sessionTokenMint}}) => {
                     $meta,
                 ),
                 // Reported, not enforced: the reconcile method itself runs as the process's service
-                // account, so this tells the page what the cluster would say if it asked.
-                permissions: verdict?.status?.allowed ? ['kustomize.reconcile'] : [],
+                // account, so this tells the page what the cluster would say if it asked. The
+                // deployment and instance lists carry their own browse permissions, and both are
+                // reported always: the portal filters its menu by these names, so an answer naming
+                // only `kustomize.reconcile` left the menu empty for every identity.
+                permissions: [
+                    'kustomize.deployment.find',
+                    'kustomize.instance.find',
+                    ...(verdict?.status?.allowed ? ['kustomize.reconcile'] : []),
+                ],
                 profile: {username, clusterUser},
             };
         },
