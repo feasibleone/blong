@@ -500,3 +500,25 @@ test('golden transcript covers resets, compaction, multiple models, in-flight an
     t.notMatch(markdown, /SECRET-LATE-COMMAND/);
     t.end();
 });
+
+test('short ids and native answer prompts handle long repeated markers', t => {
+    t.equal(copilotSessionShortId('---abc---'), 'abc', 'hyphens at both ends are trimmed');
+    t.equal(copilotSessionShortId('-'.repeat(3000)), 'unknown', 'only hyphens become unknown');
+    const longQuestion = `answered the question "a${'"a'.repeat(1500)}`;
+    const events: ICopilotEvent[] = [
+        event('tool.execution_start', '2026-12-14T10:00:01Z', {
+            toolCallId: 'ask-long',
+            toolName: 'askHuman',
+            arguments: {question: longQuestion},
+        }),
+        event('user.message', '2026-12-14T10:00:03Z', {
+            content:
+                `The person answered the question "${longQuestion}":\r\n` +
+                `${'\t'.repeat(2000)}yes\r\nContinue the ticket with that answer.`,
+        }),
+    ];
+    const markdown = copilotSessionMarkdown(events);
+    t.match(markdown, /> \*\*Answer:\*\* yes/, 'the long follow-up supplies the answer');
+    t.equal(copilotSessionStats(events).questions.answered, 1, 'one answered question');
+    t.end();
+});

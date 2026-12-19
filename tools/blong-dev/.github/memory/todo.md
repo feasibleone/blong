@@ -498,106 +498,6 @@ path, because the artifact download moved out of `commands/ci.ts`.
 - verify: `blong-dev test "src/ci/*.test.ts"`
 - verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
 
-### T-1192 — Make blong-dev memory regexes linear and fix HTML comment end tags
-
-> _2026-12-17 · tools/blong-dev · open · sha256:d679b1b1c3bd_
-
-Fix the 11 `js/polynomial-redos` and 2 `js/bad-tag-filter` findings in
-`tools/blong-dev/src/memory/`. Replace trailing-quantifier expressions in `memoryFormat.ts` (lines
-150, 173), `memoryFaq.ts` (`questionTitle`, line 530), `memoryIndex.ts` (`isSectionHeading`,
-line 118), `memoryMarkdown.ts` (lines 88, 92, 115), `memoryParse.ts` (`META`, `SECTION_HEADING`,
-`ENTRY_HEADING`, lines 29, 102, 107) and `memoryResolve.ts` (line 82) with `endsWith`/`trimEnd`
-loops, one-pass indent parsing and disjoint character classes. Accept both `-->` and `--!>` in
-`opensComment` (line 168) and the closer test (line 267). Keep formatted output identical on
-existing fixtures and add long-repeated punctuation/tab cases plus both comment endings to
-`memoryFormat.test.ts`, `memoryParse.test.ts`, `memoryMarkdown.test.ts`, `memoryFaq.test.ts` and
-`memoryResolve.test.ts`.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/memory/*.test.ts"`
-- verify: `blong-dev lint --files src/memory/memoryFormat.ts,src/memory/memoryFaq.ts`
-- verify: `blong-dev lint --files src/memory/memoryIndex.ts,src/memory/memoryMarkdown.ts`
-- verify: `blong-dev lint --files src/memory/memoryParse.ts,src/memory/memoryResolve.ts`
-
-### T-1193 — Make blong-dev command, glossary and report regexes linear
-
-> _2026-12-17 · tools/blong-dev · open · sha256:029253a53e47_
-
-Fix the 7 remaining `js/polynomial-redos` findings outside memory in `tools/blong-dev/src/`:
-`callRc.ts` `plainOf` (line 460), `commands/call.ts` (line 167), `commands/plan.ts` `issueNumberOf`
-(line 819) and `slugFromTitle` (line 1990), `glossary/glossaryDoc.ts` trailing newline trim
-(line 184) and link scan (line 251), and `report/provenance.ts` `SEPARATORS` (line 86). Replace
-suffix regexes with loops or `trimEnd`, and replace ambiguous link/slug scans with bounded linear
-parsing. Preserve the existing parsing contract and add long-input cases in `callRc.test.ts`,
-`commands/call.test.ts`, `commands/plan.test.ts`, `glossary/glossaryDoc.test.ts` and
-`report/provenance.test.ts`.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/*.test.ts"`
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/glossary/glossaryDoc.test.ts"`
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/report/provenance.test.ts"`
-
-### T-1203 — Guard the docs static server path with a relative containment check
-
-> _2026-12-17 · tools/blong-dev · open · sha256:3984b16f153b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix the 3 `js/path-injection` findings in `tools/blong-dev/src/docs/staticServer.ts` (isFile at line
-58 and createReadStream at line 110). Normalize `root` with `resolve(root)` once when `serveStatic`
-starts, build `candidate` from the decoded path, and reject when `relative(rootPath, candidate)` is
-`..`, starts with `..` + separator, or is absolute; verify the `index.html` and `.html` fallbacks
-remain under `rootPath`. Add `src/docs/staticServer.test.ts` that starts the server on port 0 and
-covers a valid file, extension fallback, percent-encoded traversal, absolute-path injection and a
-missing file (404).
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"` and
-  local CodeQL `javascript-code-scanning.qls` reports no `js/path-injection` at `staticServer.ts`
-
-### T-1204 — Make blong-dev proxy URL construction and error responses safe
-
-> _2026-12-17 · tools/blong-dev · open · sha256:c414907aa4c5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/request-forgery`, `js/stack-trace-exposure` and `js/polynomial-redos` in
-`tools/blong-dev/src/commands/proxy.ts` (lines 95, 96-114, 177-224). Validate the derived method
-against dotted identifier segments before building the request URL, encode each segment, and reject
-malformed methods with a 400 JSON-RPC error. In the catch block stop echoing raw
-`error.message`/`String(error)` to the HTTP client; log the error and its stack to stderr and answer
-a fixed JSON-RPC error message. Replace the trailing-slash regex with an `endsWith` loop. Extract
-the method/URL validation into a small helper and add `src/commands/proxy.test.ts` covering valid
-paths, invalid methods and that an error response contains no stack.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
-
-### T-1209 — Strip HTML tags completely in planLinks anchor generation
-
-> _2026-12-17 · tools/blong-dev · open · sha256:36dd901c0336_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/incomplete-multi-character-sanitization` and `js/polynomial-redos` at
-`tools/blong-dev/src/plan/planLinks.ts` lines 32-39. Replace the single-pass `<[^>]*>` strip with a
-linear scanner or loop that removes nested/unclosed tag text and then removes any stray `<`/`>`
-before the allowed-character filter; keep GitHub anchor output for normal headings. Add nested
-(`<scr<script>ipt>`), unclosed (`<script`) and long `<` cases to `src/plan/planLink.test.ts`.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/planLink.test.ts"`
-
-### T-1216 — Guard blong-dev payload path setting against prototype pollution
-
-> _2026-12-17 · tools/blong-dev · open · sha256:a41146f2b795_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix the 2 `js/prototype-polluting-assignment` findings at `tools/blong-dev/src/callRc.ts:314` and
-`:318`. In `setPath`, reject path steps named `__proto__`, `constructor` or `prototype` with a clear
-error before creating objects or assigning the leaf; keep normal dotted paths working. Add
-regression cases to `src/callRc.test.ts` asserting `Object.prototype` stays untouched and the error
-is raised.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`
-
 ### T-1320 — Re-sign plan entries after plan init rewrites provenance
 
 > _2026-12-18 · tools/blong-dev · open · sha256:39e7482fd830_
@@ -1227,6 +1127,122 @@ repository and two branches over one memory file.
 
 Added memory merge file mode and blong-dev git merge-driver install; end-to-end git merge test
 covers clean and conflict cases.
+
+### T-1192 — Make blong-dev memory regexes linear and fix HTML comment end tags
+
+> _2026-12-17 · tools/blong-dev · done · sha256:2790322d07ef_
+
+Fix the 11 `js/polynomial-redos` and 2 `js/bad-tag-filter` findings in
+`tools/blong-dev/src/memory/`. Replace trailing-quantifier expressions in `memoryFormat.ts` (lines
+150, 173), `memoryFaq.ts` (`questionTitle`, line 530), `memoryIndex.ts` (`isSectionHeading`,
+line 118), `memoryMarkdown.ts` (lines 88, 92, 115), `memoryParse.ts` (`META`, `SECTION_HEADING`,
+`ENTRY_HEADING`, lines 29, 102, 107) and `memoryResolve.ts` (line 82) with `endsWith`/`trimEnd`
+loops, one-pass indent parsing and disjoint character classes. Accept both `-->` and `--!>` in
+`opensComment` (line 168) and the closer test (line 267). Keep formatted output identical on
+existing fixtures and add long-repeated punctuation/tab cases plus both comment endings to
+`memoryFormat.test.ts`, `memoryParse.test.ts`, `memoryMarkdown.test.ts`, `memoryFaq.test.ts` and
+`memoryResolve.test.ts`.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/memory/*.test.ts"`
+- verify: `blong-dev lint --files src/memory/memoryFormat.ts,src/memory/memoryFaq.ts`
+- verify: `blong-dev lint --files src/memory/memoryIndex.ts,src/memory/memoryMarkdown.ts`
+- verify: `blong-dev lint --files src/memory/memoryParse.ts,src/memory/memoryResolve.ts`
+
+Replaced polynomial memory regexes with linear scanners, accepted --!> comment endings, and added
+long-input tests; src/memory tests pass.
+
+### T-1193 — Make blong-dev command, glossary and report regexes linear
+
+> _2026-12-17 · tools/blong-dev · done · sha256:3cbc5baeeaca_
+
+Fix the 7 remaining `js/polynomial-redos` findings outside memory in `tools/blong-dev/src/`:
+`callRc.ts` `plainOf` (line 460), `commands/call.ts` (line 167), `commands/plan.ts` `issueNumberOf`
+(line 819) and `slugFromTitle` (line 1990), `glossary/glossaryDoc.ts` trailing newline trim
+(line 184) and link scan (line 251), and `report/provenance.ts` `SEPARATORS` (line 86). Replace
+suffix regexes with loops or `trimEnd`, and replace ambiguous link/slug scans with bounded linear
+parsing. Preserve the existing parsing contract and add long-input cases in `callRc.test.ts`,
+`commands/call.test.ts`, `commands/plan.test.ts`, `glossary/glossaryDoc.test.ts` and
+`report/provenance.test.ts`.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/*.test.ts"`
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/glossary/glossaryDoc.test.ts"`
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/report/provenance.test.ts"`
+
+Replaced callRc/call/plan/glossary/provenance regexes with linear loops and scanners; targeted tests
+pass.
+
+### T-1203 — Guard the docs static server path with a relative containment check
+
+> _2026-12-17 · tools/blong-dev · done · sha256:3fdc3f9fb542_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix the 3 `js/path-injection` findings in `tools/blong-dev/src/docs/staticServer.ts` (isFile at line
+58 and createReadStream at line 110). Normalize `root` with `resolve(root)` once when `serveStatic`
+starts, build `candidate` from the decoded path, and reject when `relative(rootPath, candidate)` is
+`..`, starts with `..` + separator, or is absolute; verify the `index.html` and `.html` fallbacks
+remain under `rootPath`. Add `src/docs/staticServer.test.ts` that starts the server on port 0 and
+covers a valid file, extension fallback, percent-encoded traversal, absolute-path injection and a
+missing file (404).
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"` and
+  local CodeQL `javascript-code-scanning.qls` reports no `js/path-injection` at `staticServer.ts`
+
+Normalized root once and guarded candidate plus fallbacks with path.relative containment; new
+staticServer tests pass.
+
+### T-1204 — Make blong-dev proxy URL construction and error responses safe
+
+> _2026-12-17 · tools/blong-dev · done · sha256:ffbc31a29990_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/request-forgery`, `js/stack-trace-exposure` and `js/polynomial-redos` in
+`tools/blong-dev/src/commands/proxy.ts` (lines 95, 96-114, 177-224). Validate the derived method
+against dotted identifier segments before building the request URL, encode each segment, and reject
+malformed methods with a 400 JSON-RPC error. In the catch block stop echoing raw
+`error.message`/`String(error)` to the HTTP client; log the error and its stack to stderr and answer
+a fixed JSON-RPC error message. Replace the trailing-slash regex with an `endsWith` loop. Extract
+the method/URL validation into a small helper and add `src/commands/proxy.test.ts` covering valid
+paths, invalid methods and that an error response contains no stack.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
+
+Validated and encoded method segments, fixed error response and trailing slash loop; new proxy tests
+pass.
+
+### T-1209 — Strip HTML tags completely in planLinks anchor generation
+
+> _2026-12-17 · tools/blong-dev · done · sha256:82589c5d0837_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/incomplete-multi-character-sanitization` and `js/polynomial-redos` at
+`tools/blong-dev/src/plan/planLinks.ts` lines 32-39. Replace the single-pass `<[^>]*>` strip with a
+linear scanner or loop that removes nested/unclosed tag text and then removes any stray `<`/`>`
+before the allowed-character filter; keep GitHub anchor output for normal headings. Add nested
+(`<scr<script>ipt>`), unclosed (`<script`) and long `<` cases to `src/plan/planLink.test.ts`.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/planLink.test.ts"`
+
+Replaced single-pass tag strip with linear scanner; githubAnchor tests pass.
+
+### T-1216 — Guard blong-dev payload path setting against prototype pollution
+
+> _2026-12-17 · tools/blong-dev · done · sha256:bb198958fc17_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix the 2 `js/prototype-polluting-assignment` findings at `tools/blong-dev/src/callRc.ts:314` and
+`:318`. In `setPath`, reject path steps named `__proto__`, `constructor` or `prototype` with a clear
+error before creating objects or assigning the leaf; keep normal dotted paths working. Add
+regression cases to `src/callRc.test.ts` asserting `Object.prototype` stays untouched and the error
+is raised.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`
+
+Rejected __proto__/constructor/prototype in setPath with clear error; callRc tests pass.
 
 ## Retired
 

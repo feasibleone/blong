@@ -29,11 +29,25 @@ const RELATIVE_TARGET = /\]\((?<target>(?:\.{1,2}\/)+[^)\s]+)\)/g;
  * the spaces around it leave two hyphens behind, which is why a memory heading
  * `T-634 — Prove …` anchors as `t-634--prove-…`.
  */
+/** Strip HTML tag text once, linearly, dropping unclosed tags through the end. */
+function stripHtmlTags(text: string): string {
+    let output = '';
+    let index = 0;
+    while (index < text.length) {
+        if (text[index] === '<') {
+            const close = text.indexOf('>', index + 1);
+            if (close < 0) break;
+            index = close + 1;
+            continue;
+        }
+        output += text[index];
+        index += 1;
+    }
+    return output.replace(/[<>]/g, '');
+}
+
 export function githubAnchor(heading: string): string {
-    return heading
-        .trim()
-        .toLowerCase()
-        .replace(/<[^>]*>/g, '')
+    return stripHtmlTags(heading.trim().toLowerCase())
         .replace(/[^\p{L}\p{N}\s_-]/gu, '')
         .replace(/\s/g, '-');
 }

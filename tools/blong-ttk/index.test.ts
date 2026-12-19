@@ -1233,3 +1233,51 @@ test('emitCollection - deeply nested body triggers multi-line object', async t =
     t.ok(ts.includes('payer:'), 'payer property present');
     t.ok(ts.includes('partyIdInfo:'), 'nested partyIdInfo present');
 });
+
+test('emitCollection - script and assertion conversion handles tabs, nesting and long runs', async t => {
+    const longTabs = '\t'.repeat(3000);
+    const collection: ITtkCollection = {
+        name: 'Conversion Edge',
+        test_cases: [
+            {
+                id: 1,
+                name: 'Test',
+                requests: [
+                    {
+                        id: 1,
+                        description: 'Conversion',
+                        method: 'post',
+                        operationPath: '/convert',
+                        scripts: {
+                            preRequest: {
+                                exec: [
+                                    `pm.environment.set("nested", f(g(1)));`,
+                                    `pm.environment.set("tabs",${longTabs}1)`,
+                                    `pm.environment.set("unclosed", ${'('.repeat(2000)}`,
+                                ],
+                            },
+                        },
+                        tests: {
+                            assertions: [
+                                {
+                                    id: 1,
+                                    description: 'Nested',
+                                    exec: [
+                                        'expect(fn(x)).to.equal(g(y))',
+                                        `expect(response.status).to.equal(${longTabs}202)`,
+                                    ],
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        ],
+    };
+    const tsCode = emitCollection(collection);
+    t.ok(tsCode.includes('const nested = f(g(1));'), 'nested parentheses are preserved');
+    t.ok(tsCode.includes('const tabs = 1'), 'a long whitespace run after the comma is handled');
+    t.ok(tsCode.includes('assert.equal(fn(x), g(y))'), 'nested assertion arguments are preserved');
+    t.ok(tsCode.includes('assert.equal(response.status,'), 'a long assertion arg run is handled');
+    t.ok(tsCode.includes('202)'), 'the expected value keeps its digits');
+});

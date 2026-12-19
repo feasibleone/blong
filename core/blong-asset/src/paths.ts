@@ -76,7 +76,15 @@ export const resolveRelativePath = (base: string, url: string): IResolvedTarget 
     // one it would escape the root through `join`.
     if (segments[0] !== undefined && /^[a-zA-Z]:/.test(segments[0])) return undefined;
 
-    const relativePath = tail === '' ? '' : posix.normalize(tail).replace(/^\/+|\/+$/g, '');
+    let relativePath = '';
+    if (tail !== '') {
+        const normalized = posix.normalize(tail);
+        let start = 0;
+        while (start < normalized.length && normalized[start] === '/') start += 1;
+        let end = normalized.length;
+        while (end > start && normalized[end - 1] === '/') end -= 1;
+        relativePath = normalized.slice(start, end);
+    }
     if (relativePath === '..' || relativePath.startsWith('../')) return undefined;
 
     return {

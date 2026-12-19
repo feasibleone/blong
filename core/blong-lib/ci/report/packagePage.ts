@@ -315,6 +315,23 @@ function parseCounts(text: string): ITestCounts | undefined {
  * The JSON block first, and the heading for a page published before the block existed — the
  * report table and the run history reach back fifteen runs, most of which predate it.
  */
+/** Strip HTML tag text once, linearly, dropping unclosed tags through the end. */
+function stripHtmlTags(text: string): string {
+    let output = '';
+    let index = 0;
+    while (index < text.length) {
+        if (text[index] === '<') {
+            const close = text.indexOf('>', index + 1);
+            if (close < 0) break;
+            index = close + 1;
+            continue;
+        }
+        output += text[index];
+        index += 1;
+    }
+    return output.replace(/[<>]/g, '');
+}
+
 export function parsePackageSummary(html: string): IPackageSummary | undefined {
     const block = SUMMARY_BLOCK.exec(html)?.[1];
     if (block !== undefined) {
@@ -325,7 +342,7 @@ export function parsePackageSummary(html: string): IPackageSummary | undefined {
         }
     }
 
-    const heading = unescapeHtml((HEADLINE.exec(html)?.[1] ?? '').replace(/<[^>]*>/g, '')).trim();
+    const heading = unescapeHtml(stripHtmlTags(HEADLINE.exec(html)?.[1] ?? '')).trim();
     const head = /^(\S+)\s+(\S)\s+(.*)$/u.exec(heading);
     if (!head) return undefined;
     const counts = parseCounts(head[3]!);

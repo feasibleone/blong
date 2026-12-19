@@ -80,7 +80,7 @@ export const pickPromptId = (inbound: {
     account?: string;
     conversationId: string;
 }): string =>
-    `pickpersona${createHash('sha1').update(channelKeyOf(inbound)).digest('hex').slice(0, 24)}`;
+    `pickpersona${createHash('sha256').update(channelKeyOf(inbound)).digest('hex').slice(0, 24)}`;
 
 /** A persona's tool list, as the run wants it: names, with a broken JSON meaning none rather than all. */
 export const personaTools = (tools: string): string[] => {

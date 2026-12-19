@@ -280,6 +280,13 @@ export default handler(context => {
                     );
                 },
 
+                async function promptIdIsStableAndColonFree(assert: IAssert) {
+                    const id = pickPromptId(where);
+                    assert.equal(id, promptId, 'the prompt id is stable for a fixed channel key');
+                    assert.match(id, /^pickpersona[0-9a-f]{24}$/, 'it keeps the prefix and 24 hex chars');
+                    assert.equal(id.includes(':'), false, 'and contains no colon');
+                },
+
                 async function helpListsTheCommands(assert: IAssert) {
                     const listed = await send('/help');
                     assert.match(String(listed.message ?? ''), /\/new/, 'the commands are listed');

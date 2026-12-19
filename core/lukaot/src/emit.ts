@@ -67,7 +67,6 @@ export interface IEmitterOptions {
 }
 
 /** A `{name}` placeholder in a declared message. */
-const PLACEHOLDER = /\{([^}]*)\}/g;
 
 /** The values a call supplied, as a lookup, so a nested object cannot throw the record away. */
 function valuesOf(params: unknown): Record<string, unknown> {
@@ -83,9 +82,28 @@ function valuesOf(params: unknown): Record<string, unknown> {
  */
 export function render(message: string, params: unknown): string {
     const values = valuesOf(params);
-    return message.replace(PLACEHOLDER, (_, name: string) =>
-        values[name] === undefined || values[name] === null ? `?${name}?` : String(values[name]),
-    );
+    let rendered = '';
+    let cursor = 0;
+    let index = 0;
+    while (index < message.length) {
+        if (message[index] !== '{') {
+            index += 1;
+            continue;
+        }
+        let close = index + 1;
+        while (close < message.length && message[close] !== '}') close += 1;
+        if (close >= message.length) break;
+        const name = message.slice(index + 1, close);
+        rendered +=
+            message.slice(cursor, index) +
+            (values[name] === undefined || values[name] === null
+                ? `?${name}?`
+                : String(values[name]));
+        index = close + 1;
+        cursor = index;
+    }
+    rendered += message.slice(cursor);
+    return rendered;
 }
 
 /**

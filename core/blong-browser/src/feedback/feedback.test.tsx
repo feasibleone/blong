@@ -717,5 +717,14 @@ describe('the callout box and its line back to the element', () => {
     });
 });
 
+
+describe('nameOfLabel edge runs', () => {
+    test('trims long hyphen runs and trailing hyphen after slicing', () => {
+        expect(nameOfLabel('---Legal---Name---')).toBe('legal-name');
+        expect(nameOfLabel(`${'a'.repeat(47)}---b`)).toBe('a'.repeat(47));
+        expect(nameOfLabel('-'.repeat(3000))).toBeUndefined();
+    });
+});
+
 // Silence the unused-helper lint for the local resetter above.
 void resetStore;

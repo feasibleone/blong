@@ -174,7 +174,9 @@ export function createServiceWriter(options: ServiceTransportOptions): ServiceWr
     // `fetch(` is written out literally so the offline audit can see this module for what it is:
     // the second network caller on this side. Keep the call spelled out.
     const doFetch: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
-    const endpoint = `${options.url.replace(/\/+$/, '')}/events`;
+    let urlEnd = options.url.length;
+    while (urlEnd > 0 && options.url[urlEnd - 1] === '/') urlEnd -= 1;
+    const endpoint = `${options.url.slice(0, urlEnd)}/events`;
     const queue: Array<readonly IngestEvent[]> = [];
     let running = false;
     let idle: Promise<void> = Promise.resolve();

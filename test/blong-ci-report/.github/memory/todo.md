@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1212 — Escape the trace path correctly in the CI report test regex
 
-> _2026-12-17 · test/blong-ci-report · open · sha256:0e4188ff76e3_
+> _2026-12-17 · test/blong-ci-report · done · sha256:c56beb34c2e3_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
 
@@ -17,3 +19,5 @@ then regex metacharacters (or assert against escaped text without a dynamic rege
 published Playwright trace link expectation.
 
 - verify: `cd test/blong-ci-report && blong-dev test --jobs=1`
+
+Added local escapeRegExp escaping backslashes and metacharacters; ci-report tests pass.

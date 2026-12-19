@@ -21,7 +21,7 @@ import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/pl
 import {setChannelCallRunner, setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
-import {plan, setLinkCallRunner, setWorkspaceCallRunner} from './plan.ts';
+import {issueNumberOf, plan, setLinkCallRunner, setWorkspaceCallRunner, slugFromTitle} from './plan.ts';
 
 const PLAN = `# Demo plan
 
@@ -1893,5 +1893,12 @@ test('an issue published before the front-matter comment rebuilds from defaults'
     t.match(rebuilt, /^status: approved$/m, 'a plan with no recovered status is approved');
     t.match(rebuilt, /^slug: sport$/m, 'the slug is the one that was named');
     t.notMatch(rebuilt, /^conversationId:/m, 'and there is no channel to invent');
+    t.end();
+});
+
+test('issue numbers and title slugs handle long inputs linearly', async t => {
+    t.equal(issueNumberOf(`https://github.com/x/y/issues/${'0'.repeat(2000)}42/`), Number(`0${'0'.repeat(2000)}42`), 'trailing digits parse');
+    t.equal(issueNumberOf(`${'1'.repeat(2000)}/`), Number('1'.repeat(2000)), 'long numbers parse');
+    t.equal(slugFromTitle(`Plan${'\t'.repeat(2000)} — description`), 'plan', 'a long tab run before the dash is skipped');
     t.end();
 });

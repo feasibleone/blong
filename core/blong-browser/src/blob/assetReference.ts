@@ -42,7 +42,10 @@ export function assetReference(
     if (trimmed.startsWith(BLOB_URI_SCHEME)) {
         const parsed = blobUriParse(trimmed);
         if (!parsed) return null;
-        const base = (options.basePath ?? ASSET_PATH).replace(/\/+$/, '');
+        let base = options.basePath ?? ASSET_PATH;
+        let baseEnd = base.length;
+        while (baseEnd > 0 && base[baseEnd - 1] === '/') baseEnd -= 1;
+        base = base.slice(0, baseEnd);
         return {
             src: `${base}/${encodeURIComponent(parsed.namespace)}/${encodeURIComponent(parsed.key)}`,
             namespace: parsed.namespace,

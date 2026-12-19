@@ -359,37 +359,6 @@ the database layer as last. Until then `browser.config` is the rc file alone.
 - verify: a suite that names the method answers the served document's database half in
   `browser.config.get`, and one that does not names nothing and makes no call
 
-### T-1194 — Make blong-browser markdown parsing linear for fences and inline spans
-
-> _2026-12-17 · core/blong-browser · open · sha256:4732ea3962db_
-
-Fix the 8 `js/polynomial-redos` findings in `core/blong-browser/src/components/Markdown/`: `FENCE`
-in `markdownBlocks.ts` (lines 43, 55, reused 2 hits) and `HEADING`, `BULLET`, `NUMBERED` and the
-inline alternation in `markdownProse.ts` (lines 49, 100, 140, 141, 149, 150). Trim leading
-indentation once and match against `[  ]*` disjointly; replace the overlapping inline alternation
-with a single-pass tokenizer or disjoint scan. Preserve rendered block and inline spans. Add
-pathological tab/`$`/bracket/asterisk inputs to `markdownBlocks.test.ts` and
-`markdownProse.test.ts`.
-
-- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownBlocks.test.ts`
-- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownProse.test.ts`
-
-### T-1195 — Make blong-browser asset, explorer, feedback and latency regexes linear
-
-> _2026-12-17 · core/blong-browser · open · sha256:f24426522789_
-
-Fix the 4 `js/polynomial-redos` findings in `src/blob/assetReference.ts` (line 45, trailing
-slashes), `src/components/Explorer/Explorer.tsx` (line 183, template placeholder match),
-`src/feedback/ids.ts` (lines 64-69, slug hyphen handling) and `src/playwright/latency.ts` (line 212,
-trailing `#\d+`). Use suffix loops for slashes and hyphens and bounded scans for placeholders/leg
-labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.tsx`,
-`feedback.test.tsx` and `latency.test.ts`.
-
-- verify: `cd core/blong-browser && npm test -- src/blob/assetReference.test.ts`
-- verify: `cd core/blong-browser && npm test -- src/components/Explorer/Explorer.test.tsx`
-- verify: `cd core/blong-browser && npm test -- src/feedback/feedback.test.tsx`
-- verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1607,6 +1576,41 @@ card rendering, selection and search/pagination. The API docs model is the first
 Added IWidgetConfig.view, TableWidget grid cards via PrimeReact DataView with
 selection/search/pagination preserved, TableWidget.css, a Storybook story and widget tests; editable
 tables remain table view.
+
+### T-1194 — Make blong-browser markdown parsing linear for fences and inline spans
+
+> _2026-12-17 · core/blong-browser · done · sha256:0a35a68d7b3d_
+
+Fix the 8 `js/polynomial-redos` findings in `core/blong-browser/src/components/Markdown/`: `FENCE`
+in `markdownBlocks.ts` (lines 43, 55, reused 2 hits) and `HEADING`, `BULLET`, `NUMBERED` and the
+inline alternation in `markdownProse.ts` (lines 49, 100, 140, 141, 149, 150). Trim leading
+indentation once and match against `[  ]*` disjointly; replace the overlapping inline alternation
+with a single-pass tokenizer or disjoint scan. Preserve rendered block and inline spans. Add
+pathological tab/`$`/bracket/asterisk inputs to `markdownBlocks.test.ts` and
+`markdownProse.test.ts`.
+
+- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownBlocks.test.ts`
+- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownProse.test.ts`
+
+Replaced markdown fence/heading/list/inline regexes with linear scanners; markdown tests pass.
+
+### T-1195 — Make blong-browser asset, explorer, feedback and latency regexes linear
+
+> _2026-12-17 · core/blong-browser · done · sha256:231070e770e7_
+
+Fix the 4 `js/polynomial-redos` findings in `src/blob/assetReference.ts` (line 45, trailing
+slashes), `src/components/Explorer/Explorer.tsx` (line 183, template placeholder match),
+`src/feedback/ids.ts` (lines 64-69, slug hyphen handling) and `src/playwright/latency.ts` (line 212,
+trailing `#\d+`). Use suffix loops for slashes and hyphens and bounded scans for placeholders/leg
+labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.tsx`,
+`feedback.test.tsx` and `latency.test.ts`.
+
+- verify: `cd core/blong-browser && npm test -- src/blob/assetReference.test.ts`
+- verify: `cd core/blong-browser && npm test -- src/components/Explorer/Explorer.test.tsx`
+- verify: `cd core/blong-browser && npm test -- src/feedback/feedback.test.tsx`
+- verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
+
+Replaced asset/explorer/feedback/latency regexes with linear loops; browser tests pass.
 
 ## Retired
 

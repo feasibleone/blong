@@ -211,11 +211,11 @@ function convertParams(params: any, indent: string): string[] {
 /**
  * Format value for YAML
  */
-function formatValue(value: any): string {
+export function formatValue(value: any): string {
     if (typeof value === 'string') {
         // Escape special characters and wrap in quotes if needed
         if (value.includes(':') || value.includes('{') || value.includes('[')) {
-            return `"${value.replace(/"/g, '\\"')}"`;
+            return JSON.stringify(value);
         }
         return value;
     }

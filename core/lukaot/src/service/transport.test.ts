@@ -209,3 +209,15 @@ void t.test('a send limit below one is rejected rather than silently changed', t
     }
     t.end();
 });
+
+void t.test('a long trailing slash run on the sink URL is trimmed', async t => {
+    const {call, sent} = fetcher(ok);
+    const writer = createServiceWriter({
+        url: `http://svc:9455${'/'.repeat(2000)}`,
+        fetch: call,
+    });
+    writer.write('line', record());
+    await writer.flush();
+    t.equal(sent[0]?.url, 'http://svc:9455/events', 'the endpoint has one slash');
+    t.end();
+});

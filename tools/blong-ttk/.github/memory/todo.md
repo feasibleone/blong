@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1213 — Escape backslashes and convert regexes safely in blong-ttk emitter
 
-> _2026-12-17 · tools/blong-ttk · open · sha256:eda3ea091c57_
+> _2026-12-17 · tools/blong-ttk · done · sha256:a6ebaf75d293_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
 
@@ -20,9 +22,12 @@ and long-input cases to `tools/blong-ttk/migration.test.ts` and `index.test.ts`.
 
 - verify: `cd tools/blong-ttk && blong-dev test`
 
+Escaped backslashes before template substitution and rewrote script/assertion conversion as linear
+paren parsers; ttk tests pass.
+
 ### T-1214 — Escape quotes and backslashes in ttk rule converter values
 
-> _2026-12-17 · tools/blong-ttk · open · sha256:714989560379_
+> _2026-12-17 · tools/blong-ttk · done · sha256:aed73e13c56e_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
 
@@ -33,3 +38,5 @@ values containing backslashes round-trip. Add a converter test for a value with 
 and YAML-special characters.
 
 - verify: `cd tools/blong-ttk && blong-dev test`
+
+Used JSON.stringify for YAML-special rule values and added round-trip test; ttk tests pass.

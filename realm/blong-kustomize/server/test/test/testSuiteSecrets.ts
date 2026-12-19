@@ -231,6 +231,22 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                 return {done: true};
             },
 
+            async function dangerousKeysAreSkippedWhenMerging(assert: IAssert) {
+                const generated = JSON.parse(
+                    '{"__proto__":{"polluted":true},"constructor":{"x":1},"normal":{"secret":"value"}}',
+                ) as Record<string, unknown>;
+                const {config, added} = mergeSuiteSecrets('{}', generated);
+                assert.equal(
+                    ({} as {polluted?: boolean}).polluted,
+                    undefined,
+                    'Object.prototype is not polluted',
+                );
+                const document = JSON.parse(config) as Record<string, unknown>;
+                assert.deepEqual(document.normal, {secret: 'value'}, 'ordinary secrets still merge');
+                assert.ok(added.includes('normal.secret'), 'and the added path is reported');
+                return {done: true};
+            },
+
             async function theRealmCliAsksForTheKeys(assert: IAssert) {
                 const args = (positionals: string[], argv: Record<string, unknown> = {}) =>
                     // A handler call, not one of the CLI's local verbs: those name no method.

@@ -131,12 +131,15 @@ export const mergeSuiteSecrets = (
         }
     }
     const added: string[] = [];
+    const isSafeKey = (key: string): boolean =>
+        key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
     const walk = (
         target: Record<string, unknown>,
         source: Record<string, unknown>,
         path: string,
     ) => {
         for (const [key, value] of Object.entries(source)) {
+            if (!isSafeKey(key)) continue;
             const where = path ? `${path}.${key}` : key;
             const present = target[key];
             if (value && typeof value === 'object' && !Array.isArray(value)) {

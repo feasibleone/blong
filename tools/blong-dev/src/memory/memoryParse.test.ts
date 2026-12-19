@@ -86,3 +86,12 @@ test('renderMeta round-trips through parseMeta', async t => {
     t.same(parseMeta(renderMeta(meta)), meta, 'round trip');
     t.end();
 });
+
+test('parseMeta and headings survive long repeated tabs', async t => {
+    const area = `core/${'a'.repeat(2000)}`;
+    t.equal(parseMeta(`_2026-01-01 · ${area} · open_`)?.area, area, 'long area parses');
+    t.equal(parseMeta(`_${'\t'.repeat(3000)}`), null, 'tabs alone are rejected');
+    const structure = parseDoc([`##${'\t'.repeat(3000)}`, '']);
+    t.ok(Array.isArray(structure.sections), 'section parsing returns');
+    t.end();
+});

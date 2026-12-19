@@ -38,60 +38,6 @@ under `integration` (inactive), `{default: true}` under `release` (active) and
 
 - verify: `cd core/blong-lib && node --run test`
 
-### T-1196 — Make blong-lib session parsing and slug regexes linear
-
-> _2026-12-17 · core/blong-lib · open · sha256:91ca8d55cff8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/polynomial-redos` at `core/blong-lib/copilotSession.ts` lines 235-238
-(`copilotSessionShortId`: replace the two hyphen-trimming regexes with a linear scan) and lines
-309-311 (the answered-question match: use anchored linear parsing or disjoint delimiters). Add long
-repeated hyphen and question-marker cases to `core/blong-lib/copilotSession.test.ts`.
-
-- verify: `cd core/blong-lib && npm test`
-
-### T-1210 — Make the CI report heading parser strip tags completely
-
-> _2026-12-17 · core/blong-lib · open · sha256:a57d613945b0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/incomplete-multi-character-sanitization` at `core/blong-lib/ci/report/packagePage.ts:328` by
-replacing the single `<[^>]*>` strip with a loop or linear scanner that cannot leave tag text
-behind. Keep parsing old report headings unchanged on valid input; add nested and unclosed-tag
-headings plus a long `<` case to `ci/report/packagePage.test.ts`.
-
-- verify: `cd core/blong-lib && npm test`
-
-### T-1211 — Make the allure analytics test assert the script host precisely
-
-> _2026-12-17 · core/blong-lib · open · sha256:b854425c502b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/incomplete-url-substring-sanitization` at
-`core/blong-lib/ci/report/allureAnalytics.test.ts:72`: replace the raw
-`html.includes('googletagmanager.com')` assertion with a check that no `<script>` `src` resolves to
-the `googletagmanager.com` host (parse the script tags or match the URL), while keeping the
-`window.dataLayer` and report-script assertions meaningful.
-
-- verify: `cd core/blong-lib && npm test`
-
-### T-1217 — Guard blong-lib mergeWithSymbols against prototype pollution
-
-> _2026-12-17 · core/blong-lib · open · sha256:8d6481167619_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/prototype-pollution-utility` at `core/blong-lib/index.ts:58`. Skip (or define via safe
-assignment) string keys `__proto__`, `constructor` and `prototype` while keeping symbol keys and
-normal nested merges. Add a test in `core/blong-lib/index.test.ts` merging
-`JSON.parse('{"__proto__":{"polluted":true},"a":{"b":1}}')` and asserting
-`({} as {polluted?: boolean}).polluted` is undefined and `a.b` merges.
-
-- verify: `cd core/blong-lib && npm test`
-
 ## Done
 
 ### T-1157 — Render a Copilot session event stream as conversation markdown
@@ -154,3 +100,66 @@ same shape) and the realm (to read it).
 core/blong-lib/apiDocs.ts exports API_DOCS_PATH, IApiDocEntry (per-namespace flattened),
 parseApiDocs, readApiDocs (ENOENT -> undefined), sortApiDocEntries and buildApiDocsDocument;
 exported as ./apiDocs; blong-realm depends on blong-lib
+
+### T-1196 — Make blong-lib session parsing and slug regexes linear
+
+> _2026-12-17 · core/blong-lib · done · sha256:0121c6bac74f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/polynomial-redos` at `core/blong-lib/copilotSession.ts` lines 235-238
+(`copilotSessionShortId`: replace the two hyphen-trimming regexes with a linear scan) and lines
+309-311 (the answered-question match: use anchored linear parsing or disjoint delimiters). Add long
+repeated hyphen and question-marker cases to `core/blong-lib/copilotSession.test.ts`.
+
+- verify: `cd core/blong-lib && npm test`
+
+Replaced copilot session hyphen trim and native answer regexes with linear parsing; blong-lib tests
+pass.
+
+### T-1210 — Make the CI report heading parser strip tags completely
+
+> _2026-12-17 · core/blong-lib · done · sha256:8d44680b6345_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/incomplete-multi-character-sanitization` at `core/blong-lib/ci/report/packagePage.ts:328` by
+replacing the single `<[^>]*>` strip with a loop or linear scanner that cannot leave tag text
+behind. Keep parsing old report headings unchanged on valid input; add nested and unclosed-tag
+headings plus a long `<` case to `ci/report/packagePage.test.ts`.
+
+- verify: `cd core/blong-lib && npm test`
+
+Replaced package summary tag strip with linear scanner; packagePage tests pass.
+
+### T-1211 — Make the allure analytics test assert the script host precisely
+
+> _2026-12-17 · core/blong-lib · done · sha256:5eea9fc722f3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/incomplete-url-substring-sanitization` at
+`core/blong-lib/ci/report/allureAnalytics.test.ts:72`: replace the raw
+`html.includes('googletagmanager.com')` assertion with a check that no `<script>` `src` resolves to
+the `googletagmanager.com` host (parse the script tags or match the URL), while keeping the
+`window.dataLayer` and report-script assertions meaningful.
+
+- verify: `cd core/blong-lib && npm test`
+
+Asserted script src resolves to no googletagmanager host; allure analytics tests pass.
+
+### T-1217 — Guard blong-lib mergeWithSymbols against prototype pollution
+
+> _2026-12-17 · core/blong-lib · done · sha256:73040094d312_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/prototype-pollution-utility` at `core/blong-lib/index.ts:58`. Skip (or define via safe
+assignment) string keys `__proto__`, `constructor` and `prototype` while keeping symbol keys and
+normal nested merges. Add a test in `core/blong-lib/index.test.ts` merging
+`JSON.parse('{"__proto__":{"polluted":true},"a":{"b":1}}')` and asserting
+`({} as {polluted?: boolean}).polluted` is undefined and `a.b` merges.
+
+- verify: `cd core/blong-lib && npm test`
+
+Skipped dangerous string keys in mergeWithSymbols while preserving symbols; blong-lib tests pass.

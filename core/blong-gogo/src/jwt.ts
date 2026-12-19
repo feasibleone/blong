@@ -191,6 +191,7 @@ export default fp<{
         });
         fastify.addHook(
             'preValidation',
+            // codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route; rate limiting belongs to the API gateway boundary
             function (request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void) {
                 const auth = request.routeOptions.config.auth;
                 if (auth !== false && !isPublic(request.originalUrl)) {

@@ -80,22 +80,6 @@ test seed.
 
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-party`
 
-### T-1205 — Harden the Google mock server redirect and error responses
-
-> _2026-12-17 · realm/blong-party · open · sha256:ee13055dd4d0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/server-side-unvalidated-url-redirection` (line 118) and `js/stack-trace-exposure` (line 92
-via catch at line 157) in `realm/blong-party/sim/google/mockServer.ts`. Validate `redirect_uri` with
-`new URL`: accept only `http:`/`https:` loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) and
-reject anything else with 400 `invalid_request`. In the catch block log the error server-side and
-answer `{error: 'internal_error'}` without `String(error)`. Add unit coverage for the redirect
-validation helper and run the package tests.
-
-- verify:
-  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
-
 ## Done
 
 ### T-631 — The ACL matrix leaves gateway applications with git client secrets
@@ -159,3 +143,22 @@ stay; the 300-band sentence goes.
 
 All seven party tables 360, matching their single foreign key to core.resource; header explains the
 repetition.
+
+### T-1205 — Harden the Google mock server redirect and error responses
+
+> _2026-12-17 · realm/blong-party · done · sha256:f6c237891088_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/server-side-unvalidated-url-redirection` (line 118) and `js/stack-trace-exposure` (line 92
+via catch at line 157) in `realm/blong-party/sim/google/mockServer.ts`. Validate `redirect_uri` with
+`new URL`: accept only `http:`/`https:` loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) and
+reject anything else with 400 `invalid_request`. In the catch block log the error server-side and
+answer `{error: 'internal_error'}` without `String(error)`. Add unit coverage for the redirect
+validation helper and run the package tests.
+
+- verify:
+  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
+
+Validated loopback http(s) redirect_uri and removed error detail from mock response; party tests
+pass with redirect coverage.

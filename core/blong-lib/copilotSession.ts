@@ -232,10 +232,12 @@ const normalizeEvents = (
 
 /** The short id used in a title bar and a filename: lowercase, sanitised to `[a-z0-9-]`. */
 export function copilotSessionShortId(sessionId: string | undefined): string {
-    const cleaned = (sessionId ?? '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+    const slug = (sessionId ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    let start = 0;
+    while (start < slug.length && slug[start] === '-') start += 1;
+    let end = slug.length;
+    while (end > start && slug[end - 1] === '-') end -= 1;
+    const cleaned = slug.slice(start, end);
     if (cleaned === '') return 'unknown';
     return cleaned.slice(0, 8);
 }
@@ -306,13 +308,46 @@ const answerOfToolResult = (result: unknown): string | undefined => {
 const nativeAnswerOf = (
     content: string,
 ): {question?: string; answer: string} | undefined => {
-    const match = content.match(
-        /answered the question "([\s\S]*?)":\r?\n([\s\S]*?)(?:\r?\nContinue the ticket with that answer\.?)?\s*$/,
-    );
-    if (!match) return undefined;
-    const answer = match[2].trim();
+    const prefix = 'answered the question "';
+    const start = content.indexOf(prefix);
+    if (start < 0) return undefined;
+    const questionStart = start + prefix.length;
+    let close = content.indexOf('":', questionStart);
+    let question: string | undefined;
+    let answerStart = -1;
+    while (close >= 0) {
+        const after = close + 2;
+        if (content.startsWith('\r\n', after)) {
+            question = content.slice(questionStart, close);
+            answerStart = after + 2;
+            break;
+        }
+        if (content[after] === '\n') {
+            question = content.slice(questionStart, close);
+            answerStart = after + 1;
+            break;
+        }
+        close = content.indexOf('":', close + 1);
+    }
+    if (question === undefined || answerStart < 0) return undefined;
+    let contentEnd = content.length;
+    while (contentEnd > answerStart && /\s/.test(content[contentEnd - 1]!)) contentEnd -= 1;
+    const continueText = 'Continue the ticket with that answer';
+    const suffixWithPeriod = `${continueText}.`;
+    let answerEnd = contentEnd;
+    for (const suffix of [suffixWithPeriod, continueText]) {
+        if (contentEnd - answerStart < suffix.length) continue;
+        if (!content.slice(0, contentEnd).endsWith(suffix)) continue;
+        let suffixStart = contentEnd - suffix.length;
+        if (content[suffixStart - 1] !== '\n') continue;
+        suffixStart -= 1;
+        if (content[suffixStart - 1] === '\r') suffixStart -= 1;
+        answerEnd = suffixStart;
+        break;
+    }
+    const answer = content.slice(answerStart, answerEnd).trim();
     if (answer === '') return undefined;
-    return {question: match[1], answer};
+    return {question, answer};
 };
 
 const emptyToolStat = (name: string): ICopilotSessionToolStat => ({

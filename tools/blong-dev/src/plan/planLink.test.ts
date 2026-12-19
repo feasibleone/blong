@@ -109,3 +109,4 @@ test('a plan the parser refuses is still ticked where the line carries the id', 
     assert.equal(changed.length, 1, 'the fallback found the task');
     assert.match(readFileSync(file, 'utf8'), /- \[x\] \[@@T-401/);
 });
+

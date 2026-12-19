@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1199 — Make blong-asset path trimming linear
 
-> _2026-12-17 · core/blong-asset · open · sha256:7d3872efb675_
+> _2026-12-17 · core/blong-asset · done · sha256:55ca5656fa0e_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
 
@@ -16,3 +18,5 @@ with a linear leading/trailing slash strip. Extend `src/paths.test.ts` with long
 relative `..` paths.
 
 - verify: `cd core/blong-asset && blong-dev test`
+
+Replaced asset path slash trim regex with linear loop; blong-asset tests pass.

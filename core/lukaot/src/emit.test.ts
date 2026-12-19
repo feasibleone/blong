@@ -82,3 +82,10 @@ test('the emitted counter counts records, not calls', async t => {
     t.equal(registry.counters('agentChatty')?.emitted, 2);
     t.end();
 });
+
+test('render handles long repeated braces linearly', t => {
+    const message = '${{'.repeat(3000);
+    t.equal(render(message, {}), message, 'unclosed placeholders stay intact');
+    t.equal(render('hello {name}', {name: 'world'}), 'hello world', 'normal placeholders render');
+    t.end();
+});

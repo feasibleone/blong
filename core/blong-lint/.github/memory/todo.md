@@ -26,9 +26,11 @@ does not exist, and a run in which no tool read any named path, and it names eve
 given. What remains is the whole-package side — the hasTsConfig/hasEslintConfig gating above still
 skips a tool in silence — so this entry stays open for that half only.
 
+## Done
+
 ### T-1201 — Make blong-lint markdownlint line parser linear
 
-> _2026-12-17 · core/blong-lint · open · sha256:41c8959c2505_
+> _2026-12-17 · core/blong-lint · done · sha256:446805e4e687_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
 
@@ -37,3 +39,5 @@ ambiguous whitespace/field expression with split/linear field parsing, preservin
 file/line/rule/message columns. Add long tab-separated and malformed lines to the lint tests.
 
 - verify: `cd core/blong-lint && npm test`
+
+Replaced markdownlint line regex with linear field parser; blong-lint tests pass.

@@ -70,3 +70,15 @@ t.test('a link is only built for a conversation Slack has an id for', async t =>
         'an address with no scheme is read as the workspace',
     );
 });
+
+t.test('a workspace address with a long slash run stays linear', async t => {
+    t.equal(
+        chatChannelUrl({
+            platform: 'slack',
+            conversationId: 'C1',
+            workspaceUrl: `https://feasibleone.slack.com${'/'.repeat(3000)}`,
+        }),
+        'https://feasibleone.slack.com/app_redirect?channel=C1',
+        'the workspace is taken from the host before the slash run',
+    );
+});

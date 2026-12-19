@@ -71,3 +71,17 @@ test('the filesystem path stays under the root', async t => {
     );
     t.end();
 });
+
+test('long slash runs and relative parent paths resolve safely', async t => {
+    t.same(
+        resolveRelativePath('/s/', `/s/${'/'.repeat(2000)}index.html`),
+        {relativePath: 'index.html', directory: false},
+        'slashes collapse without backtracking',
+    );
+    t.equal(
+        resolveRelativePath('/s/', '/s/a/../../secret'),
+        undefined,
+        'a dot-dot segment is refused',
+    );
+    t.end();
+});

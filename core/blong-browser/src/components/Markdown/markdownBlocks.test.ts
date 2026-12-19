@@ -69,3 +69,11 @@ it('a message with no fences is one prose block', () => {
     expect(blocks[0]?.kind, 'and it is prose').toBe('markdown');
     expect(markdownPending('| a |'), 'with nothing pending').toBe(false);
 });
+
+it('pathological tab runs in fence lines stay linear', () => {
+    const fence = `${'\t'.repeat(2000)}\`\`\`ts\nconst x = 1;\n\`\`\``;
+    const blocks = markdownBlocksOf(fence);
+    expect(blocks.length, 'one fenced block').toBe(1);
+    expect(blocks[0]?.kind, 'recognised as code').toBe('code');
+    expect(markdownPending(`${'\t'.repeat(2000)}\`\`\`ts\nunclosed`), 'unclosed stays pending').toBe(true);
+});

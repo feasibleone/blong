@@ -66,10 +66,31 @@ function serverOf(args: string[], rc: ICallRc): IResolvedServer {
 }
 
 /** Derive the dotted method name from the request path (e.g. `/rpc/a/b/c` → `a.b.c`). */
-function methodFromPath(path: string, bodyMethod?: unknown): string {
+export function methodFromPath(path: string, bodyMethod?: unknown): string {
     if (typeof bodyMethod === 'string' && bodyMethod.includes('.')) return bodyMethod;
     const cleaned = path.replace(/^\/(rpc\/)?/, '').replace(/\/$/, '');
     return cleaned.split('/').filter(Boolean).join('.');
+}
+
+const METHOD_SEGMENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Validate a dotted method and encode its path segments, or `null` when malformed. */
+export function methodPathOf(method: string): string | null {
+    const segments = method.split('.');
+    if (segments.length === 0) return null;
+    for (const segment of segments) {
+        if (!METHOD_SEGMENT.test(segment)) return null;
+    }
+    return segments.map(encodeURIComponent).join('/');
+}
+
+/** The response body for a proxy failure: never carries the error message or stack. */
+export function proxyErrorResponse(jsonrpc: unknown, id: unknown): object {
+    return {
+        jsonrpc: typeof jsonrpc === 'string' ? jsonrpc : '2.0',
+        error: {code: -32000, message: 'Internal proxy error'},
+        id: id ?? null,
+    };
 }
 
 /** Login methods are pre-auth (handshake keys, no bearer). */
@@ -92,8 +113,12 @@ async function sendPlain(
     params: unknown,
     token: string | undefined,
 ): Promise<unknown> {
-    const url = target.replace(/\/+$/, '');
-    const response = await fetch(`${url}/rpc/${method.replace(/\./g, '/')}`, {
+    const methodPath = methodPathOf(method);
+    if (methodPath === null) throw new Error('Invalid method');
+    let urlEnd = target.length;
+    while (urlEnd > 0 && target[urlEnd - 1] === '/') urlEnd -= 1;
+    const url = target.slice(0, urlEnd);
+    const response = await fetch(`${url}/rpc/${methodPath}`, {
         method: 'POST',
         headers: {
             'content-type': 'application/json',
@@ -175,6 +200,14 @@ export async function proxy(args: string[]): Promise<void> {
             return;
         }
         const method = methodFromPath(req.url ?? '', body.method);
+        if (methodPathOf(method) === null) {
+            sendJson(res, 400, {
+                jsonrpc: body.jsonrpc ?? '2.0',
+                error: {code: -32602, message: 'Invalid method'},
+                id: body.id ?? null,
+            });
+            return;
+        }
         try {
             // A route the gateway serves without auth is not MLE-decoded, so a
             // body encrypted for it would reach the handler as an opaque string
@@ -215,12 +248,9 @@ export async function proxy(args: string[]): Promise<void> {
                 id: body.id ?? null,
             });
         } catch (error) {
-            const message = (error as Error)?.message ?? String(error);
-            sendJson(res, 200, {
-                jsonrpc: body.jsonrpc ?? '2.0',
-                error: {code: -32000, message},
-                id: body.id ?? null,
-            });
+            const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+            process.stderr.write(`[blong-dev proxy] ${method} failed: ${detail}\n`);
+            sendJson(res, 200, proxyErrorResponse(body.jsonrpc, body.id));
         }
     });
 

@@ -747,20 +747,6 @@ image. This is deferred from the release-pipeline optimization plan because the 
 image and digest promotion already avoid the stale-version trap; revisit when the release-PR image
 build is the remaining cost.
 
-### T-1206 — Annotate gateway auth and MLE hooks as non-route handlers for CodeQL
-
-> _2026-12-17 · core/blong-gogo · open · sha256:d078d1b4d2fa_
-
-Fix the 2 `js/missing-rate-limiting` findings at `core/blong-gogo/src/jwt.ts` (lines 194-204) and
-`core/blong-gogo/src/mle.ts` (lines 101-176) with inline
-`// codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route` comments on the
-flagged hook callbacks (state that rate limiting belongs to the API gateway boundary). Do not add a
-rate-limit plugin to the hooks. Record the deferred in-process limiter as a memory todo for
-`core/blong-gogo` during this task.
-
-- verify: `cd core/blong-gogo && blong-dev test`
-- verify: local CodeQL reports no `js/missing-rate-limiting` alerts in `jwt.ts`/`mle.ts`
-
 ### T-1322 — Compile chained knex statements into a MySQL procedure body
 
 > _2026-12-18 · core/blong-gogo · open · sha256:2811d1f5a68b_
@@ -873,6 +859,15 @@ inside a caller transaction. Add unit tests using a fake query builder/CALL resu
 normalization, pair assembly and error mapping, plus a regression assertion for the non-opted path.
 
 - verify: `cd core/blong-gogo && blong-dev test "src/adapter/server/knex*.test.ts"`
+
+### T-1338 — Rate-limit the Blong gateway routes at the ingress boundary
+
+> _2026-12-19 · core/blong-gogo · open · sha256:dd6a1e2875d8_
+
+The CodeQL missing-rate-limiting findings on the fastify preValidation auth and MLE hooks were
+suppressed because rate limiting stays an API gateway and ingress contract (D-1293). An in-process
+limiter such as @fastify/rate-limit was deferred so it does not change auth and decrypt ordering;
+revisit only if the edge contract changes.
 
 ## Done
 
@@ -2611,6 +2606,23 @@ IRegistryDescription.realmPkg and IRegistry.setRealmPackages added; load.ts reco
 mod.pkg by name separate from the suite pkg; Registry.describe exposes realmPkg; kustomize
 IDescribeCapable/IRegistryView expose realmPkg; tests cover distinct realm/suite versions and
 missing manifest
+
+### T-1206 — Annotate gateway auth and MLE hooks as non-route handlers for CodeQL
+
+> _2026-12-17 · core/blong-gogo · done · sha256:077a8ffbf937_
+
+Fix the 2 `js/missing-rate-limiting` findings at `core/blong-gogo/src/jwt.ts` (lines 194-204) and
+`core/blong-gogo/src/mle.ts` (lines 101-176) with inline
+`// codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route` comments on the
+flagged hook callbacks (state that rate limiting belongs to the API gateway boundary). Do not add a
+rate-limit plugin to the hooks. Record the deferred in-process limiter as a memory todo for
+`core/blong-gogo` during this task.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: local CodeQL reports no `js/missing-rate-limiting` alerts in `jwt.ts`/`mle.ts`
+
+Annotated fastify preValidation hooks with codeql suppression and recorded deferred rate limiter
+todo T-1338; blong-gogo tests pass.
 
 ## Retired
 

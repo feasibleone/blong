@@ -79,10 +79,14 @@ export interface IIdResolution {
 export function parseId(text: string): IParsedId {
     const at = text.lastIndexOf('@');
     if (at <= 0) return {id: text.trim().toUpperCase(), scope: null};
-    const scope = text
-        .slice(at + 1)
-        .trim()
-        .replace(/\/+$/, '');
+    let end = text.length;
+    while (end > at + 1 && /\s/.test(text[end - 1]!)) end -= 1;
+    let start = at + 1;
+    while (start < end && /\s/.test(text[start]!)) start += 1;
+    const scoped = text.slice(start, end);
+    let slashEnd = scoped.length;
+    while (slashEnd > 0 && scoped[slashEnd - 1] === '/') slashEnd -= 1;
+    const scope = scoped.slice(0, slashEnd);
     return {id: text.slice(0, at).trim().toUpperCase(), scope: scope === '' ? null : scope};
 }
 

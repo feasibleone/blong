@@ -387,3 +387,22 @@ test('an envelope sealed with another key names both fingerprints', async t => {
         'and the path of the credential leads the message',
     );
 });
+
+test('plainOf trims long dot runs and setPath rejects dangerous keys', async t => {
+    const plainRc: ICallRc = {...rc, plain: [`chat.${'.'.repeat(3000)}`]};
+    t.equal(plainOf(plainRc, 'chat.prompt.ask'), true, 'a long dotted prefix still matches');
+
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+        const payload: Record<string, unknown> = {};
+        t.throws(
+            () => setPath(payload, `safe.${key}.polluted`, true),
+            /refusing dangerous payload key/,
+            `${key} is refused`,
+        );
+    }
+    const payload: Record<string, unknown> = {};
+    setPath(payload, 'a.b', 1);
+    t.same(payload, {a: {b: 1}}, 'ordinary paths still work');
+    t.equal(({} as {polluted?: boolean}).polluted, undefined, 'Object.prototype stays clean');
+    t.end();
+});

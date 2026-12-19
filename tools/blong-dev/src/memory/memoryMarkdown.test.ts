@@ -63,3 +63,10 @@ test('an indented block after a list reads as the item it continues', t => {
     t.notOk(found.includes('MD031'), 'the item and its block are one thing');
     t.end();
 });
+
+test('pathological whitespace and tag runs are scanned linearly', async t => {
+    t.ok(rules([`text${'\t'.repeat(3000)}`]).includes('MD009'), 'trailing tabs are MD009');
+    t.ok(rules([`${'<A'.repeat(2000)}>`]).includes('MD033'), 'long tag run is MD033');
+    t.ok(rules([`*${'\t'.repeat(2000)}*`]).includes('MD037'), 'spaced emphasis is MD037');
+    t.end();
+});

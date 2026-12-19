@@ -304,17 +304,27 @@ export function mergePayload(
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
+const isDangerousKey = (key: string): boolean =>
+    key === '__proto__' || key === 'constructor' || key === 'prototype';
+
 /** Set a value at a dotted path, creating what is missing; `a.b.c=1` reaches `{a:{b:{c:1}}}`. */
 export function setPath(target: Record<string, unknown>, path: string, value: unknown): void {
     const steps = path.split('.').filter(Boolean);
     if (!steps.length) throw new Error('a payload key is required (`--payload.key=value`)');
+    for (const step of steps) {
+        if (isDangerousKey(step)) {
+            throw new Error(`refusing dangerous payload key "${step}"`);
+        }
+    }
     let node = target;
     for (const step of steps.slice(0, -1)) {
+        if (isDangerousKey(step)) throw new Error(`refusing dangerous payload key "${step}"`);
         const next = node[step];
         if (!isPlainObject(next)) node[step] = {};
         node = node[step] as Record<string, unknown>;
     }
     const last = steps[steps.length - 1] as string;
+    if (isDangerousKey(last)) throw new Error(`refusing dangerous payload key "${last}"`);
     node[last] = value;
 }
 
@@ -457,7 +467,9 @@ export function plainOf(rc: ICallRc, method: string): boolean {
     if (rc.plain === true) return true;
     if (!Array.isArray(rc.plain)) return false;
     return rc.plain.some(entry => {
-        const trimmed = entry.replace(/\.+$/, '');
+        let end = entry.length;
+        while (end > 0 && entry[end - 1] === '.') end -= 1;
+        const trimmed = entry.slice(0, end);
         return Boolean(trimmed) && (method === trimmed || method.startsWith(`${trimmed}.`));
     });
 }

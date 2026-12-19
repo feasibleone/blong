@@ -527,12 +527,16 @@ export function questionSimilarity(left: string, right: string): number {
 
 /** A search text turned into an entry title: one line, a question, within the title budget. */
 export function questionTitle(query: string): string {
-    const clean = query
-        .replace(/\s+/g, ' ')
-        .trim()
-        .replace(/^["'`]+|["'`]+$/g, '')
-        .replace(/[.?!]+$/, '')
-        .trim();
+    const collapsed = query.replace(/\s+/g, ' ').trim();
+    let left = 0;
+    let right = collapsed.length;
+    const quote = (char: string): boolean => char === '"' || char === "'" || char === '`';
+    while (left < right && quote(collapsed[left]!)) left += 1;
+    while (right > left && quote(collapsed[right - 1]!)) right -= 1;
+    const unquoted = collapsed.slice(left, right);
+    let cleanEnd = unquoted.length;
+    while (cleanEnd > 0 && '.?!'.includes(unquoted[cleanEnd - 1]!)) cleanEnd -= 1;
+    const clean = unquoted.slice(0, cleanEnd).trim();
     if (clean === '') return 'Unnamed question?';
     const title = `${clean[0]!.toUpperCase()}${clean.slice(1)}?`;
     if (title.length <= MAX_TITLE_LENGTH) return title;

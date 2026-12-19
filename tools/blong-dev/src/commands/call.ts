@@ -152,6 +152,13 @@ async function callEncrypted(
     return session.call(plan.method, plan.payload, {public: plan.public});
 }
 
+/** Trim trailing slashes from a base URL without a backtracking expression. */
+export function callPlainUrl(url: string): string {
+    let end = url.length;
+    while (end > 0 && url[end - 1] === '/') end -= 1;
+    return url.slice(0, end);
+}
+
 /**
  * Send the call as plain JSON, for a route the gateway serves without auth.
  *
@@ -164,7 +171,7 @@ async function callPlain(
     plan: ICallPlan,
     credentials: {username?: string; password?: string},
 ): Promise<unknown> {
-    const url = plan.url.replace(/\/+$/, '');
+    const url = callPlainUrl(plan.url);
     const session = await createMleSession({
         url,
         ...credentials,

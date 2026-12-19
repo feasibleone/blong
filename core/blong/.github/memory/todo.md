@@ -45,19 +45,6 @@ rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
 
 - verify: `cd core/blong && node --run ci-lint`
 
-### T-1198 — Make blong chat workspace URL parsing linear
-
-> _2026-12-17 · core/blong · open · sha256:b43b1adb81b6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/polynomial-redos` at `core/blong/chat.ts` lines 409-412 by parsing the workspace URL without
-the `\/.*$` expression (strip scheme then take up to the first slash with `indexOf` or `new URL`).
-Keep the output for `https://host/...`, bare hosts and empty input; add a long slash input to
-`core/blong/chatLink.test.ts`.
-
-- verify: `cd core/blong && blong-dev test`
-
 ### T-1326 — Add the stored-procedure opt-in to the model spec
 
 > _2026-12-18 · core/blong · open · sha256:9699580d19f2_
@@ -215,3 +202,18 @@ sibling-array/optional-validation behaviour (`@@D-056`).
 
 Extended IModelDetail with related-model reference/presentation/override fields, added resolved
 detail and aggregate/change-envelope types, and filled detail defaults in withDefaults with tests.
+
+### T-1198 — Make blong chat workspace URL parsing linear
+
+> _2026-12-17 · core/blong · done · sha256:fad8faed9d5f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/polynomial-redos` at `core/blong/chat.ts` lines 409-412 by parsing the workspace URL without
+the `\/.*$` expression (strip scheme then take up to the first slash with `indexOf` or `new URL`).
+Keep the output for `https://host/...`, bare hosts and empty input; add a long slash input to
+`core/blong/chatLink.test.ts`.
+
+- verify: `cd core/blong && blong-dev test`
+
+Replaced workspace URL slash regex with indexOf slice; blong tests pass after building package dist.

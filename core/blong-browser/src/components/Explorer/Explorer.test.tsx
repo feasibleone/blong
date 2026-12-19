@@ -1,7 +1,7 @@
 import {act, fireEvent, waitFor} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 import {render} from '../../test/render.js';
-import {Explorer} from './Explorer.js';
+import {Explorer, resolveTemplate} from './Explorer.js';
 
 const schema = {
     properties: {
@@ -365,5 +365,17 @@ describe('Explorer', () => {
         expect(explorerRoot.children[1]).toBe(toolbar);
         // Splitter must NOT contain the toolbar
         expect(splitter.contains(toolbar)).toBe(false);
+    });
+});
+
+describe('resolveTemplate', () => {
+    it('handles long unterminated template runs linearly', () => {
+        const longRun = '${{'.repeat(3000);
+        expect(resolveTemplate(longRun, {})).toEqual({value: longRun});
+        const nested = resolveTemplate('value ${a.b} and ${c}', {
+            a: {b: 2},
+            c: 'three',
+        });
+        expect(nested).toEqual({value: 'value 2 and three'});
     });
 });

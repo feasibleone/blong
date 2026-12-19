@@ -228,3 +228,14 @@ test('withProgress', t => {
 
     t.end();
 });
+
+test('mergeWithSymbols ignores dangerous keys and keeps symbols', t => {
+    const source = JSON.parse('{"__proto__":{"polluted":true},"a":{"b":1},"constructor":{"x":1}}') as Record<string, unknown>;
+    const marker = Symbol('marker');
+    (source as Record<symbol, unknown>)[marker] = 'kept';
+    const result = mergeWithSymbols({}, source) as Record<string | symbol, unknown>;
+    t.equal(({} as {polluted?: boolean}).polluted, undefined, 'Object.prototype stays clean');
+    t.equal((result.a as {b: number}).b, 1, 'normal nested keys merge');
+    t.equal(result[marker], 'kept', 'symbol keys are kept');
+    t.end();
+});

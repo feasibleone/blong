@@ -69,7 +69,17 @@ test('removes the analytics entirely when asked', async t => {
 
     t.same(result, {changed: true, removed: true});
     const html = readFileSync(file, 'utf8');
-    t.equal(html.includes('googletagmanager.com'), false, 'no analytics script is loaded');
+    const scriptSources = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(
+        match => match[1] ?? '',
+    );
+    const loadsTagManager = scriptSources.some(source => {
+        try {
+            return new URL(source, 'https://example.test/').hostname === 'googletagmanager.com';
+        } catch {
+            return false;
+        }
+    });
+    t.equal(loadsTagManager, false, 'no analytics script is loaded');
     t.equal(html.includes('window.dataLayer'), false, 'and no gtag setup is left behind');
     t.ok(html.includes('window.allureReportOptions'), 'the report scripts stay');
     t.ok(html.includes('window.allureReportDataReady'), 'including the report data');

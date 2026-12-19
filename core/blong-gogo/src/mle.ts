@@ -98,6 +98,7 @@ export default fp<IConfig>(async function mlePlugin(fastify: FastifyInstance, co
     });
     fastify.addHook(
         'preValidation',
+        // codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route; rate limiting belongs to the API gateway boundary
         async (request: FastifyRequest<{Body: {jsonrpc?: string; method?: string}}>, reply) => {
             if (isPublic(request.originalUrl)) return;
             if (request.headers['content-type'] !== 'application/json') return;

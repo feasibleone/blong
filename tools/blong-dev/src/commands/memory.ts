@@ -162,13 +162,13 @@ import {
 } from '../memory/memoryReference.ts';
 import {parseId, resolveId, scopeForCwd, type IIdHit} from '../memory/memoryResolve.ts';
 import {
-    ENTRY_HEADING,
     ID_PREFIXES,
     ID_REFERENCE,
     KIND_PREFIX,
     KIND_STATUSES,
     LEDGER_LINE,
     MAX_TITLE_LENGTH,
+    parseEntryHeading,
     SECTION_FOR_STATUS,
     type IMemoryDoc,
     type IMemoryEntry,
@@ -3161,7 +3161,7 @@ function memoryIdTrouble(
                 return;
             }
             if (fenced) return;
-            if (ENTRY_HEADING.test(line) || LEDGER_LINE.test(trimmed)) return;
+            if (parseEntryHeading(line) !== null || LEDGER_LINE.test(trimmed)) return;
             const prose = line.replace(/`[^`]*`/g, match => ' '.repeat(match.length));
             for (const match of prose.matchAll(ID_REFERENCE)) {
                 if (!known.has(match[0]))

@@ -9,11 +9,11 @@
 import {readFileSync} from 'node:fs';
 
 import {
-    ENTRY_HEADING,
     ID_REFERENCE,
     INDEX_END,
     INDEX_START,
-    SECTION_HEADING,
+    parseEntryHeading,
+    parseSectionHeading,
     type IMemoryDoc,
     type IMemoryEntry,
     type IMemoryMeta,
@@ -22,18 +22,25 @@ import {
     type MemoryKind,
 } from './memoryTypes.ts';
 
-const META =
-    /^>?\s*_(?<date>\d{4}-\d{2}-\d{2})\s*·\s*(?<area>[^·]+?)\s*·\s*(?<status>[a-z]+)(?:\s*·\s*(?<digest>sha256:[0-9a-f]+))?_$/;
-
 /** Parse a `date · area · status` line, or `null` when it is not one. */
 export function parseMeta(line: string): IMemoryMeta | null {
-    const match = META.exec(line.trim());
-    if (!match?.groups) return null;
-    const {date, area, status, digest} = match.groups as Record<string, string | undefined>;
+    let text = line.trim();
+    if (text.startsWith('>')) text = text.slice(1).trimStart();
+    if (text.length < 2 || !text.startsWith('_') || !text.endsWith('_')) return null;
+    const parts = text
+        .slice(1, -1)
+        .split('·')
+        .map(part => part.trim());
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    const [date, area, status, digest] = parts;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    if (!area) return null;
+    if (!status || !/^[a-z]+$/.test(status)) return null;
+    if (digest !== undefined && !/^sha256:[0-9a-f]+$/.test(digest)) return null;
     return {
-        date: date ?? '',
-        area: area ?? '',
-        status: status ?? '',
+        date,
+        area,
+        status,
         ...(digest ? {digest} : {}),
     };
 }
@@ -106,19 +113,16 @@ export function parseDoc(lines: readonly string[]): IMemoryStructure {
     }> = [];
     lines.forEach((line, index) => {
         if (!structural(index)) return;
-        const section = SECTION_HEADING.exec(line);
-        if (section?.groups) {
-            boundaries.push({index, section: (section.groups['heading'] ?? '').trim()});
+        const heading = parseSectionHeading(line);
+        if (heading !== null) {
+            boundaries.push({index, section: heading.trim()});
             return;
         }
-        const entry = ENTRY_HEADING.exec(line);
-        if (entry?.groups) {
+        const entry = parseEntryHeading(line);
+        if (entry) {
             boundaries.push({
                 index,
-                entry: {
-                    id: entry.groups['id'] ?? '',
-                    title: (entry.groups['title'] ?? '').trim(),
-                },
+                entry: {id: entry.id, title: entry.title.trim()},
             });
         }
     });

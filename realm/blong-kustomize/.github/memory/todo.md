@@ -374,21 +374,6 @@ the operator's role in one pass — and then confirm with `provision verify`, wh
 `serviceaccount blong` in every namespace it grants. The local folders under `system/provision/`
 were already regenerated with the narrowed rules but nothing was applied.
 
-### T-1218 — Guard kustomize secrets merge against prototype pollution
-
-> _2026-12-17 · realm/blong-kustomize · open · sha256:a7cadcd66b41_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/prototype-pollution-utility` at
-`realm/blong-kustomize/orchestrator/controller/kustomizeSecretsEnsure.ts:152`. In `walk`, skip
-dangerous keys (`__proto__`, `constructor`, `prototype`) when descending and assigning, preserving
-the existing JSON merge and `added` path reporting for normal keys. Add a suite test in
-`server/test/test/testSuiteSecrets.ts` (or the closest existing suite) that an existing/generated
-config carrying `__proto__` does not pollute `Object.prototype` and ordinary secrets still merge.
-
-- verify: `cd realm/blong-kustomize && blong-dev test`
-
 ### T-1259 — Prove kustomize exposes the fs namespace and grants the pod proxy
 
 > _2026-12-17 · realm/blong-kustomize · open · sha256:b3742683dd5e_
@@ -1105,6 +1090,23 @@ generator portal ingress loop adds `/documentation/<namespace>` prefix beside ea
 `/rpc/<namespace>` path to the same namespace Service on port 8080; addPath refuses a contributed
 docs path collision; monolith, split, attached-realm and collision tests updated/added in
 testTreeGenerate
+
+### T-1218 — Guard kustomize secrets merge against prototype pollution
+
+> _2026-12-17 · realm/blong-kustomize · done · sha256:905d60895968_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/prototype-pollution-utility` at
+`realm/blong-kustomize/orchestrator/controller/kustomizeSecretsEnsure.ts:152`. In `walk`, skip
+dangerous keys (`__proto__`, `constructor`, `prototype`) when descending and assigning, preserving
+the existing JSON merge and `added` path reporting for normal keys. Add a suite test in
+`server/test/test/testSuiteSecrets.ts` (or the closest existing suite) that an existing/generated
+config carrying `__proto__` does not pollute `Object.prototype` and ordinary secrets still merge.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+Skipped dangerous keys in secrets walker; kustomize tests pass with regression coverage.
 
 ## Retired
 

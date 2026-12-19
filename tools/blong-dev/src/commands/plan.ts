@@ -814,10 +814,14 @@ function repoOf(root: string, options: Map<string, string>): string {
 }
 
 /** Parse `123` or an issue URL into a number. */
-function issueNumberOf(value: string | undefined): number | undefined {
+export function issueNumberOf(value: string | undefined): number | undefined {
     if (!value) return undefined;
-    const match = /(?<number>\d+)\/?$/.exec(value.trim());
-    return match ? Number(match.groups?.['number']) : undefined;
+    const trimmed = value.trim();
+    let end = trimmed.length;
+    if (end > 0 && trimmed[end - 1] === '/') end -= 1;
+    let start = end;
+    while (start > 0 && trimmed[start - 1]! >= '0' && trimmed[start - 1]! <= '9') start -= 1;
+    return start === end ? undefined : Number(trimmed.slice(start, end));
 }
 
 /** Publish the plan to its issue, creating it when there is none. */
@@ -1987,7 +1991,26 @@ async function claimFromTicket(
  * is the guess; `--slug` is there for the titles the guess gets wrong.
  */
 export function slugFromTitle(title: string): string {
-    const head = title.split(/\s+[—–-]\s+|:\s+/)[0] ?? title;
+    let head = title;
+    for (let index = 0; index < title.length; index += 1) {
+        const char = title[index]!;
+        if (char === ':' && index + 1 < title.length && /\s/.test(title[index + 1]!)) {
+            head = title.slice(0, index);
+            break;
+        }
+        if (
+            (char === '—' || char === '–' || char === '-') &&
+            index > 0 &&
+            index + 1 < title.length &&
+            /\s/.test(title[index - 1]!) &&
+            /\s/.test(title[index + 1]!)
+        ) {
+            let start = index - 1;
+            while (start > 0 && /\s/.test(title[start - 1]!)) start -= 1;
+            head = title.slice(0, start);
+            break;
+        }
+    }
     const slug = head
         .trim()
         .toLowerCase()

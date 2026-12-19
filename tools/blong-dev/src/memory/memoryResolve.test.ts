@@ -137,3 +137,12 @@ t.test('resolveId', async t => {
     t.equal(twice.how, 'ambiguous', 'an id written twice is ambiguous even in one scope');
     t.equal(twice.hits.length, 2, 'with both of its places listed');
 });
+
+t.test('parseId strips long trailing slash runs from a scope', async t => {
+    t.same(
+        parseId(`T-001@core/blong-gogo${'/'.repeat(3000)}`),
+        {id: 'T-001', scope: 'core/blong-gogo'},
+        'the slash run is collapsed',
+    );
+    t.end();
+});

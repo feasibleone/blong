@@ -65,11 +65,14 @@ export function nameOfLabel(text: string | undefined): string | undefined {
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 48)
-        .replace(/-+$/g, '');
-    return slug || undefined;
+        .replace(/[^a-z0-9]+/g, '-');
+    let start = 0;
+    while (start < slug.length && slug[start] === '-') start += 1;
+    let end = slug.length;
+    while (end > start && slug[end - 1] === '-') end -= 1;
+    let trimmed = slug.slice(start, end).slice(0, 48);
+    while (trimmed.endsWith('-')) trimmed = trimmed.slice(0, -1);
+    return trimmed || undefined;
 }
 
 /** One step of the path: the kind, and the model's name for the thing when it has one. */

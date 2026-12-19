@@ -21,7 +21,37 @@ export type MarkdownBlock =
 /** Languages rendered as a diagram rather than as code. */
 const DIAGRAMS = new Set(['mermaid']);
 
-const FENCE = /^(\s*)(`{3,}|~{3,})\s*([^\s`~]*)\s*$/;
+interface IFenceLine {
+    marker: string;
+    language: string;
+}
+
+/** Parse a fence line without a backtracking expression. */
+function parseFence(line: string): IFenceLine | null {
+    const isWhitespace = (char: string): boolean => /\s/.test(char);
+    let index = 0;
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    const fenceChar = line[index];
+    if (fenceChar !== '`' && fenceChar !== '~') return null;
+    const markerStart = index;
+    while (index < line.length && line[index] === fenceChar) index += 1;
+    if (index - markerStart < 3) return null;
+    const marker = line.slice(markerStart, index);
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    const languageStart = index;
+    while (
+        index < line.length &&
+        !isWhitespace(line[index]!) &&
+        line[index] !== '`' &&
+        line[index] !== '~'
+    ) {
+        index += 1;
+    }
+    const language = line.slice(languageStart, index);
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    if (index !== line.length) return null;
+    return {marker, language};
+}
 
 /**
  * Split a message at its top-level fences.
@@ -40,22 +70,22 @@ export const markdownBlocksOf = (source: string): MarkdownBlock[] => {
     };
 
     for (let index = 0; index < lines.length; index++) {
-        const open = FENCE.exec(lines[index] ?? '');
+        const open = parseFence(lines[index] ?? '');
         if (!open) {
             prose.push(lines[index] ?? '');
             continue;
         }
-        const marker = open[2] ?? '```';
-        const language = (open[3] ?? '').toLowerCase();
+        const marker = open.marker || '```';
+        const language = open.language.toLowerCase();
         const body: string[] = [];
         let closed = false;
         let cursor = index + 1;
         for (; cursor < lines.length; cursor++) {
             const line = lines[cursor] ?? '';
-            const close = FENCE.exec(line);
+            const close = parseFence(line);
             // The closing marker is the same character, at least as long: ``` closing ~~~ would be a
             // fence that never ends, and a page that waited for it would hold the whole tail.
-            if (close && close[2]?.startsWith(marker[0] ?? '`') && close[3] === '') {
+            if (close && close.marker.startsWith(marker[0] ?? '`') && close.language === '') {
                 closed = true;
                 break;
             }

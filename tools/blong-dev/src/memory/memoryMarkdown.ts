@@ -41,15 +41,49 @@ const TABLE = /^\s*\|/;
  * was MD012 to markdownlint: no ending satisfied both (F-709).
  */
 const CONTINUATION = /^\s{2,}\S/;
-const HTML = /<\/?[a-zA-Z][^>]*>/;
+/** Whether a line contains an HTML-looking tag, scanned without quadratic backtracking. */
+function hasHtmlTag(line: string): boolean {
+    const lastClose = line.lastIndexOf('>');
+    if (lastClose < 0) return false;
+    for (let i = 0; i < lastClose; i += 1) {
+        if (line[i] !== '<') continue;
+        let next = i + 1;
+        if (line[next] === '/') next += 1;
+        const first = line[next];
+        if (
+            first !== undefined &&
+            ((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z'))
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const EMPHASIS_ONLY = /^\s*(?:\*\*[^*]+\*\*|_[^_]+_|\*[^*]+\*)\s*$/;
 const CODE_SPAN = /`[^`]*`/g;
 /** `#fff` at the start of a line is a heading with no space after the hash. */
 const ATX_NO_SPACE = /^#{1,6}[^#\s]/;
 /** A real asterisk emphasis span (at most a phrase), not `**bold**` and not a glob. */
 const ASTERISK_EMPHASIS = /(?<![\w*])\*[^\s*_]+(?:\s+[^\s*_]+){0,5}\*(?![\w*])/;
-/** `* spaced *` — markdownlint's MD037 shape. */
-const SPACED_EMPHASIS = /(?:^|\s)[*_]\s+[^*_\n]*\s+[*_](?:$|\s)/;
+/** `* spaced *` — markdownlint's MD037 shape, scanned linearly. */
+function hasSpacedEmphasis(line: string): boolean {
+    for (let i = 0; i < line.length; i += 1) {
+        const char = line[i]!;
+        if (char !== '*' && char !== '_') continue;
+        if (i > 0 && !/\s/.test(line[i - 1]!)) continue;
+        let j = i + 1;
+        while (j < line.length && /\s/.test(line[j]!)) j += 1;
+        if (j === i + 1) continue;
+        if (j - (i + 1) < 2) continue;
+        while (j < line.length && line[j] !== '*' && line[j] !== '_') j += 1;
+        if (j >= line.length) continue;
+        if (!/\s/.test(line[j - 1]!)) continue;
+        if (j + 1 < line.length && !/\s/.test(line[j + 1]!)) continue;
+        return true;
+    }
+    return false;
+}
 
 /**
  * Check the markdown shape of a document's lines.
@@ -85,11 +119,11 @@ export function checkMarkdown(
         const owned = exemptAt(index);
 
         if (!owned) {
-            if (line !== line.replace(/\s+$/, '')) report(index, 'MD009', 'trailing whitespace');
+            if (line !== line.trimEnd()) report(index, 'MD009', 'trailing whitespace');
             if (/^\t/.test(line)) report(index, 'MD010', 'hard tab used for indentation');
         }
         if (!fenced && !owned) {
-            if (HTML.test(line) && !line.includes('`')) {
+            if (hasHtmlTag(line) && !line.includes('`')) {
                 report(index, 'MD033', 'inline HTML reads as an element; wrap it in backticks');
             }
             if (EMPHASIS_ONLY.test(line))
@@ -112,7 +146,7 @@ export function checkMarkdown(
             const bare = line.replace(CODE_SPAN, '');
             if (ASTERISK_EMPHASIS.test(bare))
                 report(index, 'MD049', 'emphasis style: use underscores, not asterisks');
-            if (SPACED_EMPHASIS.test(line))
+            if (hasSpacedEmphasis(line))
                 report(index, 'MD037', 'spaces inside emphasis markers');
 
             const heading = HEADING.exec(line);

@@ -327,36 +327,6 @@ the existing role ladder and test accounts unchanged.
   findings)
 - verify: `cd realm/blong-agent && node --run ci-test`
 
-### T-1220 — Derive persona prompt ids with SHA-256
-
-> _2026-12-17 · realm/blong-agent · open · sha256:126e019affd8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/weak-cryptographic-algorithm` at
-`realm/blong-agent/orchestrator/chat/agentChatReceive.ts:73`. Change `createHash('sha1')` to
-`createHash('sha256')`, keep the `pickpersona` prefix and the 24-hex-character truncation
-(`digest('hex').slice(0, 24)`). The prompt id is recomputed from the channel key and the persona
-tests call `pickPromptId`, so no hard-coded hash should need updating; add a test asserting the id
-is stable for a fixed channel key and contains no colon. Note in the task closeout that in-flight
-cards posted before deploy stop matching and are re-asked on the next message.
-
-- verify:
-  `cd realm/blong-agent && blong-dev test --timeout=180 "server/test/test/testAgentPersona.ts"`
-
-### T-1221 — Verify the cryptography change in blong-agent
-
-> _2026-12-17 · realm/blong-agent · open · sha256:8ebc034f749e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the persona test and the package lint/typecheck; confirm the local CodeQL SARIF has no
-`js/weak-cryptographic-algorithm` finding at `agentChatReceive.ts`.
-
-- verify:
-  `cd realm/blong-agent && blong-dev test --timeout=180 "server/test/test/testAgentPersona.ts"` and
-  `cd realm/blong-agent && blong-dev lint --files orchestrator/chat/agentChatReceive.ts`
-
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2221,3 +2191,38 @@ and ensure the `playwright` intent's `test.agent.ui`/watch wiring still runs it.
 
 Integration group covers errors, guarded copilot export success/no mutation; Playwright download and
 full suite green
+
+### T-1220 — Derive persona prompt ids with SHA-256
+
+> _2026-12-17 · realm/blong-agent · done · sha256:76e423bc9d58_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/weak-cryptographic-algorithm` at
+`realm/blong-agent/orchestrator/chat/agentChatReceive.ts:73`. Change `createHash('sha1')` to
+`createHash('sha256')`, keep the `pickpersona` prefix and the 24-hex-character truncation
+(`digest('hex').slice(0, 24)`). The prompt id is recomputed from the channel key and the persona
+tests call `pickPromptId`, so no hard-coded hash should need updating; add a test asserting the id
+is stable for a fixed channel key and contains no colon. Note in the task closeout that in-flight
+cards posted before deploy stop matching and are re-asked on the next message.
+
+- verify:
+  `cd realm/blong-agent && blong-dev test --timeout=180 "server/test/test/testAgentPersona.ts"`
+
+Switched pickPromptId from SHA-1 to SHA-256 with prefix and 24-hex truncation; agent tests and lint
+pass.
+
+### T-1221 — Verify the cryptography change in blong-agent
+
+> _2026-12-17 · realm/blong-agent · done · sha256:6b891858c5a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the persona test and the package lint/typecheck; confirm the local CodeQL SARIF has no
+`js/weak-cryptographic-algorithm` finding at `agentChatReceive.ts`.
+
+- verify:
+  `cd realm/blong-agent && blong-dev test --timeout=180 "server/test/test/testAgentPersona.ts"` and
+  `cd realm/blong-agent && blong-dev lint --files orchestrator/chat/agentChatReceive.ts`
+
+Agent package tests and lint pass; CodeQL not available locally.

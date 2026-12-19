@@ -165,7 +165,7 @@ function getPath(obj: unknown, path: string): unknown {
  * Objects are recursively processed — template strings in object values are
  * resolved as if they were standalone.
  */
-function resolveTemplate(
+export function resolveTemplate(
     params: Record<string, unknown> | string | undefined,
     context: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
@@ -180,14 +180,32 @@ function resolveTemplate(
             return {value: val};
         }
         // General case: multiple template expressions embedded in a string
-        const resolved = params.replace(/\$\{([^}]+)\}/g, (_, expr) => {
-            const v = getPath(context, expr.trim());
-            return v === undefined || v === null
-                ? ''
-                : typeof v === 'object'
-                  ? JSON.stringify(v)
-                  : String(v);
-        });
+        let resolved = '';
+        let cursor = 0;
+        let index = 0;
+        while (index < params.length) {
+            if (params[index] === '$' && params[index + 1] === '{') {
+                let close = index + 2;
+                while (close < params.length && params[close] !== '}') close += 1;
+                if (close >= params.length) break;
+                if (close > index + 2) {
+                    const expr = params.slice(index + 2, close);
+                    const v = getPath(context, expr.trim());
+                    resolved +=
+                        params.slice(cursor, index) +
+                        (v === undefined || v === null
+                            ? ''
+                            : typeof v === 'object'
+                              ? JSON.stringify(v)
+                              : String(v));
+                    index = close + 1;
+                    cursor = index;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+        resolved += params.slice(cursor);
         return {value: resolved};
     }
 

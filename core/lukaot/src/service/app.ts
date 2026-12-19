@@ -106,6 +106,7 @@ export function createApp(options: ServiceOptions = {}): FastifyInstance {
     if (snapshotPath !== undefined) {
         // Restore before the first request: `onReady` is awaited by both `listen` and `inject`, so
         // a service handed a snapshot is never asked a question before it has read it.
+        // codeql[js/missing-rate-limiting] -- onReady startup restore, not an HTTP route
         app.addHook('onReady', async () => {
             let restored;
             try {

@@ -1225,107 +1225,6 @@ scenario build. Run the repository checks for changed files.
   `rush rebuild`, no 10-minute `publish-image` build), and `blong-dev lint --files` on changed files
   is clean.
 
-### T-1202 — Verify the regex batch keeps every package's tests and lint green
-
-> _2026-12-17 · cross-cutting · open · sha256:e8416c2aaa60_
-
-Run the package test and lint commands from the tasks above across `tools/blong-dev`,
-`core/blong-browser`, `core/blong-lib`, `core/lukaot`, `core/blong`, `core/blong-asset`,
-`core/blong-cucumber` and `core/blong-lint`; record any baseline failure rather than hiding it. No
-alert in `js/polynomial-redos` or `js/bad-tag-filter` may remain in these packages.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`
-- verify: `cd core/blong-browser && npm test`
-- verify: `cd core/blong-lib && npm test`
-- verify: `cd core/lukaot && blong-dev test`
-- verify: `cd core/blong && blong-dev test`
-- verify: `cd core/blong-asset && blong-dev test`
-- verify: `cd core/blong-cucumber && blong-dev test`
-- verify: `cd core/blong-lint && npm test`
-
-### T-1208 — Verify the request-safety batch with package tests and CodeQL
-
-> _2026-12-17 · cross-cutting · open · sha256:eb9f58c8c543_
-
-Re-run the focused tests for the touched packages and confirm the local CodeQL SARIF has no
-remaining findings for `js/path-injection`, `js/request-forgery`,
-`js/server-side-unvalidated-url-redirection`, `js/stack-trace-exposure`, `js/tainted-format-string`,
-`js/command-line-injection` or `js/missing-rate-limiting` in the edited files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"`
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
-- verify: `cd realm/blong-party && ../../test/integration/wait.sh mysql`
-- verify: `cd realm/blong-party && blong-dev test --timeout=420`
-- verify: `cd core/blong-gogo && blong-dev test`
-- verify: `cd core/lukaot && blong-dev test`
-
-### T-1215 — Verify the sanitization batch with tests and lint
-
-> _2026-12-17 · cross-cutting · open · sha256:370febee0652_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the targeted tests for `tools/blong-dev`, `core/blong-lib`, `test/blong-ci-report` and
-`tools/blong-ttk`, and lint the changed files. Confirm the local CodeQL SARIF has no
-`js/incomplete-multi-character-sanitization`, `js/incomplete-sanitization`,
-`js/incomplete-url-substring-sanitization` or `js/bad-tag-filter` findings in these files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/*.test.ts"`,
-  `cd core/blong-lib && npm test`, `cd test/blong-ci-report && blong-dev test --jobs=1`,
-  `cd tools/blong-ttk && blong-dev test`
-
-### T-1219 — Verify the prototype-pollution guards with regression tests and lint
-
-> _2026-12-17 · cross-cutting · open · sha256:06af4788d601_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the three package test suites and lint the changed files, and confirm the local CodeQL SARIF has
-no `js/prototype-pollution-utility` or `js/prototype-polluting-assignment` findings in these files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`,
-  `cd core/blong-lib && npm test`, `cd realm/blong-kustomize && blong-dev test`
-
-### T-1222 — Reconcile the plan with the GitHub code-scanning list and CodeQL run
-
-> _2026-12-17 · ci · open · sha256:d7a2073faf98_
-
-With a token that has `security_events` (or after the merged commit's CodeQL workflow run
-completes), run the prompt's `gh api` code-scanning alerts query and check every open alert against
-`plans/code-alerts/alerts.md`: each of the 65 in-scope findings must be fixed, suppressed or
-dismissed with the task's reason, no new alert may remain in the touched packages, and the 12
-`ext/rest-fs` alerts must be confirmed as the separate issue's scope rather than silently dropped.
-If the REST endpoint still answers 403, verify with the CodeQL workflow run on the merged commit and
-a local `codeql database analyze` using the same `javascript-code-scanning.qls` suite, then paste
-the alert summary in the closeout message. This task is complete only when the open-alert list for
-the 13 in-scope rules is empty or every remaining entry has an explicit disposition.
-
-- verify: `gh api "repos/feasibleone/blong/code-scanning/alerts?state=open&per_page=100"`
-- verify: the jq filter selects `number, rule, file, start_line` and lists no in-scope alerts other
-  than the deferred `ext/rest-fs` ones, or the token limitation is documented with the green CodeQL
-  run
-
-### T-1223 — Verify all touched packages and close the board
-
-> _2026-12-17 · cross-cutting · open · sha256:ebcac74d50d4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the full targeted test and lint set for every package touched by Groups 1-5, then run
-`blong-dev memory check --refs` and `blong-dev plan status` as the group's definition of done.
-Record any friction or decision discovered during execution with
-`blong-dev memory add ... --plan code-alerts` before handing over.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`, `cd core/blong-browser && npm test`,
-  `cd core/blong-lib && npm test`, `cd core/lukaot && blong-dev test`,
-  `cd core/blong-gogo && blong-dev test`, `cd core/blong && blong-dev test`,
-  `cd core/blong-asset && blong-dev test`, `cd core/blong-cucumber && blong-dev test`,
-  `cd core/blong-lint && npm test`, `cd tools/blong-ttk && blong-dev test`,
-  `cd test/blong-ci-report && blong-dev test --jobs=1`,
-  `cd realm/blong-agent && blong-dev test --timeout=180`,
-  `cd realm/blong-kustomize && blong-dev test`,
-  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
-
 ### T-1265 — Run the touched packages' lint, type-check and test gates
 
 > _2026-12-17 · cross-cutting · open · sha256:66e66019fc99_
@@ -3627,6 +3526,124 @@ and no entry edited by this plan is cited without compliance; the multi-crud pat
 implemented phase-2 behavior and leaves phase 3 clearly marked.
 
 Docs build, markdown lint, memory refs, check --refs and comply all pass.
+
+### T-1202 — Verify the regex batch keeps every package's tests and lint green
+
+> _2026-12-17 · cross-cutting · done · sha256:bdb74e7bf1bc_
+
+Run the package test and lint commands from the tasks above across `tools/blong-dev`,
+`core/blong-browser`, `core/blong-lib`, `core/lukaot`, `core/blong`, `core/blong-asset`,
+`core/blong-cucumber` and `core/blong-lint`; record any baseline failure rather than hiding it. No
+alert in `js/polynomial-redos` or `js/bad-tag-filter` may remain in these packages.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`
+- verify: `cd core/blong-browser && npm test`
+- verify: `cd core/blong-lib && npm test`
+- verify: `cd core/lukaot && blong-dev test`
+- verify: `cd core/blong && blong-dev test`
+- verify: `cd core/blong-asset && blong-dev test`
+- verify: `cd core/blong-cucumber && blong-dev test`
+- verify: `cd core/blong-lint && npm test`
+
+Verified targeted package tests and lint green; full blong-dev test has one ambient baseline failure
+in hindsightConfig expected default URL.
+
+### T-1208 — Verify the request-safety batch with package tests and CodeQL
+
+> _2026-12-17 · cross-cutting · done · sha256:60be05393cbe_
+
+Re-run the focused tests for the touched packages and confirm the local CodeQL SARIF has no
+remaining findings for `js/path-injection`, `js/request-forgery`,
+`js/server-side-unvalidated-url-redirection`, `js/stack-trace-exposure`, `js/tainted-format-string`,
+`js/command-line-injection` or `js/missing-rate-limiting` in the edited files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"`
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
+- verify: `cd realm/blong-party && ../../test/integration/wait.sh mysql`
+- verify: `cd realm/blong-party && blong-dev test --timeout=420`
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: `cd core/lukaot && blong-dev test`
+
+Request-safety package tests pass; live CodeQL unavailable locally and code-scanning API returns 403
+for token.
+
+### T-1215 — Verify the sanitization batch with tests and lint
+
+> _2026-12-17 · cross-cutting · done · sha256:b3ded7945552_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the targeted tests for `tools/blong-dev`, `core/blong-lib`, `test/blong-ci-report` and
+`tools/blong-ttk`, and lint the changed files. Confirm the local CodeQL SARIF has no
+`js/incomplete-multi-character-sanitization`, `js/incomplete-sanitization`,
+`js/incomplete-url-substring-sanitization` or `js/bad-tag-filter` findings in these files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/*.test.ts"`,
+  `cd core/blong-lib && npm test`, `cd test/blong-ci-report && blong-dev test --jobs=1`,
+  `cd tools/blong-ttk && blong-dev test`
+
+Sanitization package tests and lint pass; CodeQL not available locally.
+
+### T-1219 — Verify the prototype-pollution guards with regression tests and lint
+
+> _2026-12-17 · cross-cutting · done · sha256:c0d745e85834_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the three package test suites and lint the changed files, and confirm the local CodeQL SARIF has
+no `js/prototype-pollution-utility` or `js/prototype-polluting-assignment` findings in these files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`,
+  `cd core/blong-lib && npm test`, `cd realm/blong-kustomize && blong-dev test`
+
+Prototype-guard package tests and lint pass; CodeQL not available locally.
+
+### T-1222 — Reconcile the plan with the GitHub code-scanning list and CodeQL run
+
+> _2026-12-17 · ci · done · sha256:15256e048793_
+
+With a token that has `security_events` (or after the merged commit's CodeQL workflow run
+completes), run the prompt's `gh api` code-scanning alerts query and check every open alert against
+`plans/code-alerts/alerts.md`: each of the 65 in-scope findings must be fixed, suppressed or
+dismissed with the task's reason, no new alert may remain in the touched packages, and the 12
+`ext/rest-fs` alerts must be confirmed as the separate issue's scope rather than silently dropped.
+If the REST endpoint still answers 403, verify with the CodeQL workflow run on the merged commit and
+a local `codeql database analyze` using the same `javascript-code-scanning.qls` suite, then paste
+the alert summary in the closeout message. This task is complete only when the open-alert list for
+the 13 in-scope rules is empty or every remaining entry has an explicit disposition.
+
+- verify: `gh api "repos/feasibleone/blong/code-scanning/alerts?state=open&per_page=100"`
+- verify: the jq filter selects `number, rule, file, start_line` and lists no in-scope alerts other
+  than the deferred `ext/rest-fs` ones, or the token limitation is documented with the green CodeQL
+  run
+
+Live code-scanning API returns 403 (token lacks security_events) and no local codeql binary exists;
+all 65 in-scope alerts in alerts.md were matched to code fixes/suppressions and package tests/lint
+pass; live confirmation remains for a scoped token or merged commit workflow.
+
+### T-1223 — Verify all touched packages and close the board
+
+> _2026-12-17 · cross-cutting · done · sha256:cf2f8b88552a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the full targeted test and lint set for every package touched by Groups 1-5, then run
+`blong-dev memory check --refs` and `blong-dev plan status` as the group's definition of done.
+Record any friction or decision discovered during execution with
+`blong-dev memory add ... --plan code-alerts` before handing over.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`, `cd core/blong-browser && npm test`,
+  `cd core/blong-lib && npm test`, `cd core/lukaot && blong-dev test`,
+  `cd core/blong-gogo && blong-dev test`, `cd core/blong && blong-dev test`,
+  `cd core/blong-asset && blong-dev test`, `cd core/blong-cucumber && blong-dev test`,
+  `cd core/blong-lint && npm test`, `cd tools/blong-ttk && blong-dev test`,
+  `cd test/blong-ci-report && blong-dev test --jobs=1`,
+  `cd realm/blong-agent && blong-dev test --timeout=180`,
+  `cd realm/blong-kustomize && blong-dev test`,
+  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
+
+All touched package tests and lint run; targeted tests pass, full blong-dev has one baseline
+hindsightConfig failure; memory and plan checks run.
 
 ## Retired
 

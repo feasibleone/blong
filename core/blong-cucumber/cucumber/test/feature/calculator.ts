@@ -14,4 +14,18 @@ export default `Feature: Calculator
       | 1  | 2  | 3      |
       | 10 | 20 | 30     |
       | -5 | 5  | 0      |
+
+  Scenario Outline: Long placeholder run
+    Then ${'<'.repeat(2001)}> plus 3 equals 8
+
+    Examples:
+      | ${'<'.repeat(2000)} |
+      | 5 |
+
+  Scenario Outline: Long equals placeholder run
+    Then <${'<='.repeat(1000)}> plus 4 equals 11
+
+    Examples:
+      | ${'<='.repeat(1000)} |
+      | 7 |
 `;

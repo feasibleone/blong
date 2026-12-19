@@ -47,6 +47,7 @@ export function mergeWithSymbols<T extends object, U extends object>(
     const dest = (target || {}) as Record<string | symbol, unknown>;
 
     for (const key of Reflect.ownKeys(source)) {
+        if (typeof key === 'string' && !isSafeKey(key)) continue;
         const sourceValue = (source as Record<string | symbol, unknown>)[key];
         const targetValue = dest[key];
 

@@ -1,5 +1,7 @@
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
 
+import {allowedRedirectUri} from '../../../sim/google/mockServer.ts';
+
 /** A `find` result is a plain array through the adapter — tolerate the wrapped shape too. */
 function rowsOf(result: unknown): Array<Record<string, unknown>> {
     if (Array.isArray(result)) return result as Array<Record<string, unknown>>;
@@ -48,6 +50,32 @@ export default handler(
                     const actorId = actorOf(result.access_token);
                     assert.ok(actorId, 'the fixture account signs in');
                     return {actorId};
+                },
+
+                async function redirectUri(assert: IAssert) {
+                    assert.equal(
+                        allowedRedirectUri('http://localhost:3000/cb'),
+                        'http://localhost:3000/cb',
+                        'a loopback localhost redirect is accepted',
+                    );
+                    assert.equal(
+                        allowedRedirectUri('https://127.0.0.1:4443/cb'),
+                        'https://127.0.0.1:4443/cb',
+                        'loopback https is accepted',
+                    );
+                    assert.equal(
+                        allowedRedirectUri('http://[::1]:3000/cb'),
+                        'http://[::1]:3000/cb',
+                        'IPv6 loopback is accepted',
+                    );
+                    assert.equal(
+                        allowedRedirectUri('https://evil.example/cb'),
+                        null,
+                        'a non-loopback host is refused',
+                    );
+                    assert.equal(allowedRedirectUri('javascript:alert(1)'), null, 'javascript is refused');
+                    assert.equal(allowedRedirectUri('not a url'), null, 'malformed is refused');
+                    return {done: true};
                 },
 
                 async function keys(assert: IAssert, {$meta}: {$meta: IMeta}) {

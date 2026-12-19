@@ -25,9 +25,37 @@ export type ProseBlock =
     | {kind: 'quote'; spans: InlineSpan[]}
     | {kind: 'rule'};
 
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const BULLET = /^\s*[-*+]\s+(.*)$/;
-const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const isWhitespace = (char: string | undefined): boolean =>
+    char !== undefined && /\s/.test(char);
+
+function parseHeading(line: string): {level: number; text: string} | null {
+    let index = 0;
+    while (index < line.length && line[index] === '#') index += 1;
+    const count = index;
+    if (count === 0 || count > 6) return null;
+    if (!isWhitespace(line[index])) return null;
+    while (index < line.length && isWhitespace(line[index])) index += 1;
+    return {level: count, text: line.slice(index)};
+}
+
+function parseListMarker(line: string): {ordered: boolean; text: string} | null {
+    let index = 0;
+    while (index < line.length && isWhitespace(line[index])) index += 1;
+    let ordered = false;
+    if (line[index] === '-' || line[index] === '*' || line[index] === '+') {
+        index += 1;
+    } else {
+        const digitsStart = index;
+        while (index < line.length && line[index]! >= '0' && line[index]! <= '9') index += 1;
+        if (index === digitsStart) return null;
+        if (line[index] !== '.' && line[index] !== ')') return null;
+        index += 1;
+        ordered = true;
+    }
+    if (!isWhitespace(line[index])) return null;
+    while (index < line.length && isWhitespace(line[index])) index += 1;
+    return {ordered, text: line.slice(index)};
+}
 const QUOTE = /^\s*>\s?(.*)$/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const TABLE_ROW = /^\s*\|(.+)\|\s*$/;
@@ -44,12 +72,10 @@ const SAFE_LINK = /^(?:https?:\/\/|#)/i;
  */
 export const inlineSpansOf = (text: string): InlineSpan[] => {
     const spans: InlineSpan[] = [];
-    const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(_[^_]+_)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))/g;
     let cursor = 0;
-    for (const match of text.matchAll(pattern)) {
-        const at = match.index ?? 0;
+    let index = 0;
+    const pushToken = (token: string, at: number): void => {
         if (at > cursor) spans.push({kind: 'text', text: text.slice(cursor, at)});
-        const token = match[0];
         if (token.startsWith('`')) {
             spans.push({kind: 'code', text: token.slice(1, -1)});
         } else if (token.startsWith('**')) {
@@ -59,17 +85,71 @@ export const inlineSpansOf = (text: string): InlineSpan[] => {
         } else if (token.startsWith('*')) {
             spans.push({kind: 'em', text: token.slice(1, -1)});
         } else {
-            const label = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
-            const href = label?.[2] ?? '';
-            if (label && SAFE_LINK.test(href)) {
-                spans.push({kind: 'link', text: label[1] ?? '', href});
+            const labelEnd = token.indexOf('](');
+            const label = labelEnd >= 0 ? token.slice(1, labelEnd) : undefined;
+            const href = labelEnd >= 0 ? token.slice(labelEnd + 2, -1) : '';
+            if (label !== undefined && SAFE_LINK.test(href)) {
+                spans.push({kind: 'link', text: label, href});
             } else {
                 // An unsafe target keeps its label and loses the link: a reader sees what was
                 // written, and nothing offers to navigate anywhere the page has not agreed to.
-                spans.push({kind: 'text', text: label?.[1] ?? token});
+                spans.push({kind: 'text', text: label ?? token});
             }
         }
         cursor = at + token.length;
+    };
+
+    while (index < text.length) {
+        const char = text[index]!;
+        if (char === '`') {
+            const close = text.indexOf('`', index + 1);
+            if (close > index + 1) {
+                pushToken(text.slice(index, close + 1), index);
+                index = cursor;
+                continue;
+            }
+        } else if (char === '*') {
+            if (text[index + 1] === '*') {
+                let close = index + 2;
+                while (close < text.length && text[close] !== '*') close += 1;
+                if (close > index + 2 && text[close] === '*' && text[close + 1] === '*') {
+                    pushToken(text.slice(index, close + 2), index);
+                    index = cursor;
+                    continue;
+                }
+            }
+            let close = index + 1;
+            while (close < text.length && text[close] !== '*') close += 1;
+            if (close > index + 1 && text[close] === '*') {
+                pushToken(text.slice(index, close + 1), index);
+                index = cursor;
+                continue;
+            }
+        } else if (char === '_') {
+            const close = text.indexOf('_', index + 1);
+            if (close > index + 1) {
+                pushToken(text.slice(index, close + 1), index);
+                index = cursor;
+                continue;
+            }
+        } else if (char === '[') {
+            let labelEnd = index + 1;
+            while (labelEnd < text.length && text[labelEnd] !== ']') labelEnd += 1;
+            if (
+                labelEnd > index + 1 &&
+                text[labelEnd] === ']' &&
+                text[labelEnd + 1] === '('
+            ) {
+                let hrefEnd = labelEnd + 2;
+                while (hrefEnd < text.length && text[hrefEnd] !== ')') hrefEnd += 1;
+                if (hrefEnd > labelEnd + 2 && text[hrefEnd] === ')') {
+                    pushToken(text.slice(index, hrefEnd + 1), index);
+                    index = cursor;
+                    continue;
+                }
+            }
+        }
+        index += 1;
     }
     if (cursor < text.length) spans.push({kind: 'text', text: text.slice(cursor)});
     return spans.length > 0 ? spans : [{kind: 'text', text}];
@@ -97,13 +177,13 @@ export const proseBlocksOf = (source: string): ProseBlock[] => {
             flush();
             continue;
         }
-        const heading = HEADING.exec(line);
+        const heading = parseHeading(line);
         if (heading) {
             flush();
             blocks.push({
                 kind: 'heading',
-                level: (heading[1] ?? '#').length,
-                spans: inlineSpansOf(heading[2] ?? ''),
+                level: heading.level,
+                spans: inlineSpansOf(heading.text),
             });
             continue;
         }
@@ -137,19 +217,16 @@ export const proseBlocksOf = (source: string): ProseBlock[] => {
             blocks.push({kind: 'table', header, rows});
             continue;
         }
-        const bullet = BULLET.exec(line);
-        const numbered = NUMBERED.exec(line);
-        if (bullet || numbered) {
+        const marker = parseListMarker(line);
+        if (marker) {
             flush();
-            const ordered = numbered !== null;
+            const ordered = marker.ordered;
             const items: InlineSpan[][] = [];
             let cursor = index;
             for (; cursor < lines.length; cursor++) {
-                const item = ordered
-                    ? NUMBERED.exec(lines[cursor] ?? '')
-                    : BULLET.exec(lines[cursor] ?? '');
-                if (!item) break;
-                items.push(inlineSpansOf(item[1] ?? ''));
+                const item = parseListMarker(lines[cursor] ?? '');
+                if (!item || item.ordered !== ordered) break;
+                items.push(inlineSpansOf(item.text));
             }
             blocks.push({kind: 'list', ordered, items});
             index = cursor - 1;

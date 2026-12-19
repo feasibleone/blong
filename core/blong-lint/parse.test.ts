@@ -65,3 +65,20 @@ t.test('repairableCount names only what a formatter can repair without a decisio
     t.equal(markdownRuleId(undefined), '', 'a diagnostic without a rule is not fixable');
     t.end();
 });
+
+t.test('parseMarkdownlint handles long whitespace runs and malformed lines', t => {
+    const parsed = parseMarkdownlint(
+        `docs/a.md:12${'\t'.repeat(3000)}error${'\t'.repeat(3000)}MD001${'\t'.repeat(3000)}message`,
+    );
+    t.equal(parsed.length, 1, 'one diagnostic');
+    t.equal(parsed[0]?.file, 'docs/a.md');
+    t.equal(parsed[0]?.line, 12);
+    t.equal(parsed[0]?.rule, 'MD001');
+    t.equal(parsed[0]?.message, 'message');
+    t.same(
+        parseMarkdownlint(`!:0${'\t'.repeat(3000)}`),
+        [],
+        'a malformed line yields no diagnostic',
+    );
+    t.end();
+});

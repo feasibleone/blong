@@ -127,6 +127,24 @@ export function wrapText(
     return lines;
 }
 
+/** True for a `> _date · area · status · digest_` meta line. */
+function isMetaLine(line: string): boolean {
+    let text = line.trim();
+    if (text.startsWith('>')) text = text.slice(1).trimStart();
+    if (text.length < 2 || !text.startsWith('_') || !text.endsWith('_')) return false;
+    const inner = text.slice(1, -1);
+    if (inner.includes('_')) return false;
+    let first = -1;
+    let second = -1;
+    for (let i = 0; i < inner.length; i++) {
+        if (inner[i] !== '·') continue;
+        if (first < 0) first = i;
+        else if (second < 0) second = i;
+        else return false;
+    }
+    return first >= 0 && second > first;
+}
+
 /** A single wrapper with a per-line mode. */
 type LineMode = 'verbatim' | 'text';
 
@@ -140,7 +158,7 @@ function modeOf(line: string, inFence: boolean, inComment: boolean): LineMode {
     if (/^\s*<!--/.test(line)) return 'verbatim';
     if (/^\s{4,}\S/.test(line)) return 'verbatim';
     if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) return 'verbatim';
-    if (/^>?\s*_[^_]*·[^_]*·[^_]*_$/.test(line.trim())) return 'verbatim';
+    if (isMetaLine(line)) return 'verbatim';
     return 'text';
 }
 
@@ -156,17 +174,38 @@ function togglesFence(line: string): boolean {
  */
 const MANUAL_HEADING = /^##\s+Manual\s*$/;
 
+/** True when a line ends an HTML comment, either `-->` or `--!>`. */
+function hasCommentEnd(line: string): boolean {
+    return line.includes('-->') || line.includes('--!>');
+}
+
 /** True when a line opens an HTML comment that is not closed on the same line. */
 function opensComment(line: string): boolean {
-    return /<!--/.test(line) && !/-->/.test(line);
+    return line.includes('<!--') && !hasCommentEnd(line);
 }
 
 /** Split a list item into its marker prefix, its text and its hanging indent. */
 function splitListItem(line: string): {prefix: string; text: string; indent: string} | null {
-    const match = /^(?<indent>\s*)(?<marker>[-*+]|\d+\.)\s+(?<text>.*)$/.exec(line);
-    if (!match?.groups) return null;
-    const {indent, marker, text} = match.groups as Record<string, string>;
-    return {prefix: `${indent}${marker} `, text: text ?? '', indent: `${indent}  `};
+    let index = 0;
+    while (index < line.length && /\s/.test(line[index]!)) index += 1;
+    const indent = line.slice(0, index);
+    let marker = '';
+    if (line[index] === '-' || line[index] === '*' || line[index] === '+') {
+        marker = line[index]!;
+        index += 1;
+    } else {
+        let digitsEnd = index;
+        while (digitsEnd < line.length && line[digitsEnd]! >= '0' && line[digitsEnd]! <= '9') {
+            digitsEnd += 1;
+        }
+        if (digitsEnd === index || line[digitsEnd] !== '.') return null;
+        marker = line.slice(index, digitsEnd + 1);
+        index = digitsEnd + 1;
+    }
+    const whitespaceStart = index;
+    while (index < line.length && /\s/.test(line[index]!)) index += 1;
+    if (index === whitespaceStart) return null;
+    return {prefix: `${indent}${marker} `, text: line.slice(index), indent: `${indent}  `};
 }
 
 /**
@@ -257,7 +296,7 @@ export function formatLines(lines: readonly string[], width = MAX_LINE_LENGTH): 
         if (modeOf(line, inFence, inComment) === 'verbatim') {
             out.push(line);
             if (togglesFence(line)) inFence = !inFence;
-            if (inComment && /-->/.test(line)) inComment = false;
+            if (inComment && hasCommentEnd(line)) inComment = false;
             else if (!inComment && opensComment(line)) inComment = true;
             continue;
         }

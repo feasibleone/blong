@@ -86,6 +86,31 @@ export function parseGherkin(source: string): IGherkinFeature {
     };
 }
 
+function substitutePlaceholders(text: string, substitutions: Record<string, string>): string {
+    let output = '';
+    let cursor = 0;
+    let index = 0;
+    while (index < text.length) {
+        if (text[index] !== '<') {
+            index += 1;
+            continue;
+        }
+        let close = index + 1;
+        while (close < text.length && text[close] !== '>') close += 1;
+        if (close >= text.length) break;
+        if (close > index + 1) {
+            const key = text.slice(index + 1, close);
+            output += text.slice(cursor, index) + (substitutions[key] ?? `<${key}>`);
+            index = close + 1;
+            cursor = index;
+            continue;
+        }
+        index += 1;
+    }
+    output += text.slice(cursor);
+    return output;
+}
+
 export function expandOutline(scenario: IGherkinScenario): IGherkinScenario[] {
     if (!scenario.isOutline || scenario.examples.length === 0) return [scenario];
     const expanded: IGherkinScenario[] = [];
@@ -105,7 +130,7 @@ export function expandOutline(scenario: IGherkinScenario): IGherkinScenario[] {
                 name,
                 steps: scenario.steps.map(step => ({
                     ...step,
-                    text: step.text.replace(/<([^>]+)>/g, (_, key) => substitutions[key] ?? `<${key}>`),
+                    text: substitutePlaceholders(step.text, substitutions),
                 })),
                 examples: [],
                 isOutline: false,

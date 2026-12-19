@@ -43,6 +43,10 @@ import {test} from 'tap';
 
 import {createFixtureWorkspace, TRACE_FILE} from './fixtureWorkspace.ts';
 
+const REGEX_SPECIAL = new Set(['\\', '^', '$', '.', '|', '?', '*', '+', '(', ')', '[', ']', '{', '}']);
+const escapeRegExp = (value: string): string =>
+    [...value].map(char => (REGEX_SPECIAL.has(char) ? `\\${char}` : char)).join('');
+
 const fixtures = join(import.meta.dirname, 'fixtures');
 
 function readFixture<T>(name: string): T {
@@ -677,7 +681,7 @@ test('renderCiReport merges metrics, coverage, deltas and links into one table',
                 `\\| fake-fail \\| fake-fail\\.playwright\\.test \\| logs in as the seeded user \\| ` +
                     `🔴 failed \\| recurring \\| \`[^\`]*\` \\| \\[trace\\]\\(https://trace\\.playwright\\.dev/` +
                     `\\?trace=https%3A%2F%2Fexample\\.test%2Fblong-ci%2Ffake-fail%2FBuild%2F551%2Ftraces%2F` +
-                    `${TRACE_FILE.replace(/\./g, '\\.')}\\) \\|`,
+                    `${escapeRegExp(TRACE_FILE)}\\) \\|`,
             ),
             'a published playwright failure links its trace to the viewer',
         );

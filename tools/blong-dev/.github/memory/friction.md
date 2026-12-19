@@ -810,6 +810,16 @@ line, so the only repair was a hand edit of the memory file — the thing the to
 The ledger entry is written from `--reason`, which the retire path does not escape for markdown, so
 a reason with angle brackets fails the gate later either way.
 
+### F-995 — Plan claim from a ticket guesses a slug that differs from the existing plan folder
+
+> _2026-12-19 · tools/blong-dev · open · sha256:8a2ea11b2c80_
+
+Claiming the plan from its ticket with blong-dev plan claim rebuilt the plan under
+plans/code-scanning-alerts because the title-derived slug differed from the existing
+plans/code-alerts folder; the correct plan had to be claimed by path and the duplicate folder
+removed. Check for an existing plans folder whose front matter carries the ticketId before
+rebuilding from the title.
+
 ## Resolved
 
 ### F-080 — `blong-dev` CLI not built

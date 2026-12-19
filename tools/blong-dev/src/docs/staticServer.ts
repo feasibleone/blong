@@ -16,7 +16,7 @@
 
 import {createReadStream, existsSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
-import {extname, join, resolve, sep} from 'node:path';
+import {extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 
 /** Content types the build actually contains. Anything else is served as a download. */
 const CONTENT_TYPES: Record<string, string> = {
@@ -58,6 +58,16 @@ function isFile(path: string): boolean {
     return existsSync(path) && statSync(path).isFile();
 }
 
+/** Whether a resolved candidate stays inside the server's root. */
+function isContained(rootPath: string, candidate: string): boolean {
+    const relativePath = relative(rootPath, candidate);
+    return (
+        relativePath !== '..' &&
+        !relativePath.startsWith(`..${sep}`) &&
+        !isAbsolute(relativePath)
+    );
+}
+
 /**
  * Resolve a request path to a file inside `root`, or undefined.
  *
@@ -65,7 +75,7 @@ function isFile(path: string): boolean {
  * extension-less request falls back to `<path>.html` — that fallback is the whole
  * reason this is not just `path.join`.
  */
-function resolveFile(root: string, pathname: string): string | undefined {
+function resolveFile(rootPath: string, pathname: string): string | undefined {
     // Decode first: a route with a space arrives percent-encoded, and joining the
     // encoded form would look for a file whose name contains the escapes.
     let decoded: string;
@@ -74,13 +84,15 @@ function resolveFile(root: string, pathname: string): string | undefined {
     } catch {
         return undefined;
     }
-    const candidate = resolve(root, `.${decoded}`);
+    const candidate = resolve(rootPath, `.${decoded}`);
     // Contain the request to `root`: `..` segments in a path must not escape it.
-    if (candidate !== root && !candidate.startsWith(root + sep)) return undefined;
+    if (!isContained(rootPath, candidate)) return undefined;
 
     if (isFile(candidate)) return candidate;
-    if (isFile(join(candidate, 'index.html'))) return join(candidate, 'index.html');
-    if (isFile(`${candidate}.html`)) return `${candidate}.html`;
+    const indexFile = join(candidate, 'index.html');
+    if (isContained(rootPath, indexFile) && isFile(indexFile)) return indexFile;
+    const htmlFile = `${candidate}.html`;
+    if (isContained(rootPath, htmlFile) && isFile(htmlFile)) return htmlFile;
     return undefined;
 }
 
@@ -93,10 +105,11 @@ function resolveFile(root: string, pathname: string): string | undefined {
  * able to type the address.
  */
 export async function serveStatic(root: string, port = 0): Promise<IStaticServer> {
-    const notFound = join(root, '404.html');
+    const rootPath = resolve(root);
+    const notFound = join(rootPath, '404.html');
     const server = createServer((request, response) => {
         const pathname = (request.url ?? '/').split(/[?#]/)[0];
-        const file = resolveFile(root, pathname);
+        const file = resolveFile(rootPath, pathname);
         if (file === undefined) {
             response.writeHead(404, {'content-type': 'text/html; charset=utf-8'});
             if (isFile(notFound)) createReadStream(notFound).pipe(response);

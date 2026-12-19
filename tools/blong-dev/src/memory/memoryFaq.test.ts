@@ -346,3 +346,10 @@ test('recording a search writes the question, and a repeat reuses the entry', as
     t.match(again, /@@F-316/, 'while the earlier evidence stays');
     t.end();
 });
+
+test('questionTitle strips long quote and punctuation runs', async t => {
+    t.equal(questionTitle('"'.repeat(4000)), 'Unnamed question?', 'all quotes are removed');
+    t.equal(questionTitle('?'.repeat(4000)), 'Unnamed question?', 'all punctuation is removed');
+    t.equal(questionTitle('"Hello?"'), 'Hello?', 'normal text keeps its question mark');
+    t.end();
+});

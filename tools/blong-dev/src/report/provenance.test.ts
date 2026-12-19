@@ -258,3 +258,16 @@ test('a record without a package tag or usable results is ignored', t => {
     t.equal(index.lookup('pkg-a', 'tagged')?.kind, 'new', 'and does not disturb the rest');
     t.end();
 });
+
+test('suffixes split long whitespace runs around separators linearly', t => {
+    const longName = `${'a'.repeat(2000)}${'\t'.repeat(2000)}›${'b'.repeat(2000)}`;
+    const index = indexProvenance([
+        record('pkg-a', 1, [{name: longName, fullName: longName, status: 'passed'}]),
+    ]);
+    t.equal(
+        index.lookup('pkg-a', `${'a'.repeat(2000)}${'\t'.repeat(2000)}›${'b'.repeat(2000)}`)?.kind,
+        'new',
+        'the long name resolves',
+    );
+    t.end();
+});

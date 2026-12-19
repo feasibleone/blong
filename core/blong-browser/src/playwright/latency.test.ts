@@ -106,3 +106,11 @@ describe('reportLatency', () => {
         expect(table).toContain('dev #1');
     });
 });
+
+describe('latencySummary long labels', () => {
+    it('strips a long whitespace run before the run number', () => {
+        expect(latencySummary([sample(`dev${'\t'.repeat(2000)} #3`, {totalMs: 10})])).toBe(
+            'median total (ms): dev 10',
+        );
+    });
+});

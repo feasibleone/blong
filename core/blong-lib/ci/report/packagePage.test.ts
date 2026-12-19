@@ -220,3 +220,19 @@ test('writePackagePage writes nothing for a package with no report', async t => 
     rmSync(cwd, {recursive: true, force: true});
     t.end();
 });
+
+test('parsePackageSummary strips nested and unclosed tags completely', t => {
+    const nested = parsePackageSummary(
+        '<h1>pkg-a ✅ 1 passed, 0 failed (1 total) · 10ms of tests <scr<script>ipt></h1>',
+    );
+    t.equal(nested?.package, 'pkg-a', 'the heading still parses');
+    t.equal(nested?.testsMs, 10, 'and the duration is still read');
+    const unclosed = parsePackageSummary(
+        '<h1>pkg-a ✅ 1 passed, 0 failed (1 total) · 10ms of tests <script</h1>',
+    );
+    t.equal(unclosed?.package, 'pkg-a', 'an unclosed trailing tag drops its own text');
+    t.equal(unclosed?.testsMs, 10, 'without disturbing the counts');
+    const long = parsePackageSummary(`<h1>${'<'.repeat(3000)}</h1>`);
+    t.equal(long, undefined, 'a long tag run returns without matching');
+    t.end();
+});

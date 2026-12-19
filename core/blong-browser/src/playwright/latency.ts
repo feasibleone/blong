@@ -209,7 +209,17 @@ function median(values: readonly number[]): number {
 export function latencySummary(samples: readonly IBootSample[]): string {
     const legs = new Map<string, number[]>();
     for (const sample of samples) {
-        const leg = sample.label.replace(/\s*#\d+$/, '');
+        const end = sample.label.length;
+        let digitsStart = end;
+        while (digitsStart > 0 && sample.label[digitsStart - 1]! >= '0' && sample.label[digitsStart - 1]! <= '9') {
+            digitsStart -= 1;
+        }
+        let leg = sample.label;
+        if (digitsStart < end && sample.label[digitsStart - 1] === '#') {
+            let cut = digitsStart - 1;
+            while (cut > 0 && /\s/.test(sample.label[cut - 1]!)) cut -= 1;
+            leg = sample.label.slice(0, cut);
+        }
         legs.set(leg, [...(legs.get(leg) ?? []), sample.totalMs]);
     }
     const parts = [...legs].map(([leg, totals]) => `${leg} ${median(totals)}`);

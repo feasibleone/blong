@@ -51,3 +51,9 @@ describe('assetReference', () => {
         expect(assetSrc('blob://party/k1', {basePath: ''})).toBe('/party/k1');
     });
 });
+
+it('trims long trailing slash runs from a mounted base', () => {
+    expect(assetSrc('blob://party/k1', {basePath: `/assets${'/'.repeat(2000)}`})).toBe(
+        '/assets/party/k1',
+    );
+});

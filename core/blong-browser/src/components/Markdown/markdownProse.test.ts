@@ -77,3 +77,21 @@ it('a quote is its own block', () => {
         'joined into one line',
     ).toEqual(['the build is red on main']);
 });
+
+it('pathological tabs and brackets in prose stay linear', () => {
+    const heading = proseBlocksOf(`##${'\t'.repeat(2000)}Title`);
+    expect(heading[0]?.kind, 'a heading after tabs').toBe('heading');
+    expect((heading[0] as {spans: Array<{text: string}>}).spans[0]?.text, 'text').toBe('Title');
+    const list = proseBlocksOf(`-${'\t'.repeat(2000)}item`);
+    expect(list[0]?.kind, 'a list item after tabs').toBe('list');
+    expect(
+        (list[0] as {items: Array<Array<{text: string}>>}).items[0]?.[0]?.text,
+        'item text',
+    ).toBe('item');
+    expect(inlineSpansOf(`${'['.repeat(2000)}`), 'bracket-only text').toEqual([
+        {kind: 'text', text: '['.repeat(2000)},
+    ]);
+    expect(inlineSpansOf(`${'['.repeat(2000)}](https://example.test)`), 'long link scan').toEqual([
+        {kind: 'link', text: '['.repeat(1999), href: 'https://example.test'},
+    ]);
+});

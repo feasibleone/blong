@@ -345,24 +345,76 @@ interface MarkdownlintIssue {
  * expected exactly two dropped the whole diagnostic — leaving the run printing a
  * green tick with a non-zero exit code behind it.
  */
-const MARKDOWNLINT_LINE =
-    /^(?<file>\S+?):(?<line>\d+)(?::(?<column>\d+))?\s+(?<severity>error|warning)\s+(?<rule>\S+)\s+(?<message>.+)$/;
+const isWhitespace = (char: string | undefined): boolean =>
+    char !== undefined && /\s/.test(char);
+const allDigits = (value: string): boolean => {
+    if (value === '') return false;
+    for (const char of value) if (char < '0' || char > '9') return false;
+    return true;
+};
+
+/** Parse a `file:line[:column]` prefix and the rest of a markdownlint diagnostic line. */
+function parseMarkdownlintLine(line: string): MarkdownlintIssue | null {
+    let fieldEnd = 0;
+    while (fieldEnd < line.length && !isWhitespace(line[fieldEnd])) fieldEnd += 1;
+    if (fieldEnd === 0 || fieldEnd >= line.length) return null;
+    const location = line.slice(0, fieldEnd);
+    let fieldIndex = fieldEnd;
+    while (fieldIndex < line.length && isWhitespace(line[fieldIndex])) fieldIndex += 1;
+    let severity: 'error' | 'warning' | undefined;
+    if (line.startsWith('error', fieldIndex) && isWhitespace(line[fieldIndex + 5])) {
+        severity = 'error';
+        fieldIndex += 5;
+    } else if (line.startsWith('warning', fieldIndex) && isWhitespace(line[fieldIndex + 7])) {
+        severity = 'warning';
+        fieldIndex += 7;
+    } else {
+        return null;
+    }
+    const whitespaceStart = fieldIndex;
+    while (fieldIndex < line.length && isWhitespace(line[fieldIndex])) fieldIndex += 1;
+    if (fieldIndex === whitespaceStart || fieldIndex >= line.length) return null;
+    const ruleStart = fieldIndex;
+    while (fieldIndex < line.length && !isWhitespace(line[fieldIndex])) fieldIndex += 1;
+    const rule = line.slice(ruleStart, fieldIndex);
+    const ruleWhitespaceStart = fieldIndex;
+    while (fieldIndex < line.length && isWhitespace(line[fieldIndex])) fieldIndex += 1;
+    if (fieldIndex === ruleWhitespaceStart || fieldIndex >= line.length) return null;
+    const message = line.slice(fieldIndex);
+
+    const lastColon = location.lastIndexOf(':');
+    if (lastColon <= 0) return null;
+    const lastPart = location.slice(lastColon + 1);
+    if (!allDigits(lastPart)) return null;
+    const previousColon = location.lastIndexOf(':', lastColon - 1);
+    if (previousColon > 0) {
+        const middle = location.slice(previousColon + 1, lastColon);
+        if (allDigits(middle)) {
+            return {
+                file: location.slice(0, previousColon),
+                line: Number(middle),
+                column: Number(lastPart),
+                severity,
+                rule,
+                message,
+            };
+        }
+    }
+    return {
+        file: location.slice(0, lastColon),
+        line: Number(lastPart),
+        severity,
+        rule,
+        message,
+    };
+}
 
 /** Parse markdownlint-cli2 output. Exported so its own rules are unit-tested. */
 export function parseMarkdownlint(text: string): Diagnostic[] {
     const diagnostics: Diagnostic[] = [];
     for (const raw of text.split('\n')) {
-        const match = MARKDOWNLINT_LINE.exec(raw.trim());
-        if (!match?.groups) continue;
-        const issue: MarkdownlintIssue = {
-            file: match.groups['file'] ?? '',
-            line: Number(match.groups['line'] ?? 0),
-            column:
-                match.groups['column'] === undefined ? undefined : Number(match.groups['column']),
-            severity: (match.groups['severity'] as 'error' | 'warning') ?? 'error',
-            rule: match.groups['rule'] ?? '',
-            message: match.groups['message'] ?? '',
-        };
+        const issue = parseMarkdownlintLine(raw.trim());
+        if (!issue) continue;
         diagnostics.push({
             tool: 'markdown',
             file: issue.file,

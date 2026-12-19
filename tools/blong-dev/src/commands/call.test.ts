@@ -9,7 +9,7 @@
 import {test} from 'tap';
 
 import type {ICallRc} from '../callRc.ts';
-import {guardBooleans, planCall} from './call.ts';
+import {callPlainUrl, guardBooleans, planCall} from './call.ts';
 
 const rc: ICallRc = {
     server: {local: {url: 'http://localhost:8080'}, chat: {url: 'https://chat.example'}},
@@ -117,4 +117,9 @@ test('a boolean flag does not eat the argument after it', async t => {
         'hi',
         'and the call keeps its payload',
     );
+});
+
+test('callPlainUrl removes long trailing slash runs', async t => {
+    t.equal(callPlainUrl(`http://localhost:8080${'/'.repeat(3000)}`), 'http://localhost:8080');
+    t.end();
 });

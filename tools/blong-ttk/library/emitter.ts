@@ -140,11 +140,11 @@ function valueToTs(value: unknown, indent: string): string {
 
         // String containing embedded variable refs → template literal
         if (/\{\$(?:environment|prev|request|response)\./.test(value)) {
-            const template = value
+            const escapedValue = value.replace(/\\/g, '\\\\').replace(/`/g, '\\`');
+            const template = escapedValue
                 .replace(/\{\$environment\.(\w+)\}/g, (_, v: string) => '${inputs.' + v + '}')
                 .replace(/\{\$(?:prev|request|response)\.[^}]+\}/g, '${undefined}');
-            const escapedTemplate = template.replace(/`/g, '\\`');
-            return '`' + escapedTemplate + '`';
+            return '`' + template + '`';
         }
 
         const escaped = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -167,14 +167,81 @@ function valueToTs(value: unknown, indent: string): string {
     return String(value);
 }
 
+/** Index of the `)` matching the `(` at `openIndex`, honouring nested pairs and quotes. */
+function matchingParen(line: string, openIndex: number): number {
+    let depth = 0;
+    let quote: string | null = null;
+    for (let index = openIndex; index < line.length; index += 1) {
+        const char = line[index]!;
+        if (quote !== null) {
+            if (char === '\\') {
+                index += 1;
+            } else if (char === quote) {
+                quote = null;
+            }
+            continue;
+        }
+        if (char === "'" || char === '"' || char === '`') {
+            quote = char;
+        } else if (char === '(') {
+            depth += 1;
+        } else if (char === ')') {
+            depth -= 1;
+            if (depth === 0) return index;
+        }
+    }
+    return -1;
+}
+
+const isWordChar = (char: string | undefined): boolean =>
+    char !== undefined && /[A-Za-z0-9_]/.test(char);
+
+function convertEnvironmentSet(line: string): string {
+    const needle = 'pm.environment.set(';
+    let output = '';
+    let cursor = 0;
+    let search = 0;
+    while (search < line.length) {
+        const start = line.indexOf(needle, search);
+        if (start < 0) break;
+        let index = start + needle.length;
+        const quote = line[index];
+        if (quote !== "'" && quote !== '"') {
+            search = start + needle.length;
+            continue;
+        }
+        index += 1;
+        const nameStart = index;
+        while (isWordChar(line[index])) index += 1;
+        const name = line.slice(nameStart, index);
+        if (name === '' || line[index] !== quote || line[index + 1] !== ',') {
+            search = start + needle.length;
+            continue;
+        }
+        index += 2;
+        while (index < line.length && /\s/.test(line[index]!)) index += 1;
+        const valueStart = index;
+        const openIndex = needle.length - 1 + start;
+        const closeIndex = matchingParen(line, openIndex);
+        if (closeIndex < 0 || closeIndex === valueStart) {
+            search = start + needle.length;
+            continue;
+        }
+        const value = line.slice(valueStart, closeIndex);
+        output += line.slice(cursor, start) + `const ${name} = ${value}`;
+        cursor = closeIndex + 1;
+        search = cursor;
+    }
+    return output + line.slice(cursor);
+}
+
 /**
  * Convert JavaScript script lines to TypeScript
  */
 function convertScript(lines: string[], indent: string): string[] {
     return lines.map(line => {
         // Convert pm.environment.set to variable assignment
-        line = line.replace(/pm\.environment\.set\(['"](\w+)['"],\s*(.+)\)/g,
-            'const $1 = $2');
+        line = convertEnvironmentSet(line);
 
         // Convert pm.environment.get to variable reference
         line = line.replace(/pm\.environment\.get\(['"](\w+)['"]\)/g, '$1');
@@ -183,22 +250,61 @@ function convertScript(lines: string[], indent: string): string[] {
     });
 }
 
+function convertExpect(line: string): string {
+    const needle = 'expect(';
+    let output = '';
+    let cursor = 0;
+    let search = 0;
+    while (search < line.length) {
+        const start = line.indexOf(needle, search);
+        if (start < 0) break;
+        const openIndex = start + needle.length - 1;
+        const closeIndex = matchingParen(line, openIndex);
+        if (closeIndex < 0) {
+            search = start + needle.length;
+            continue;
+        }
+        const argument = line.slice(openIndex + 1, closeIndex);
+        if (argument === '') {
+            search = start + needle.length;
+            continue;
+        }
+        let after = closeIndex + 1;
+        let replacement: string | null = null;
+        if (line.startsWith('.to.equal(', after)) {
+            const expectedOpen = after + '.to.equal'.length;
+            const expectedClose = matchingParen(line, expectedOpen);
+            if (expectedClose >= 0) {
+                const expected = line.slice(expectedOpen + 1, expectedClose);
+                if (expected !== '') {
+                    replacement = `assert.equal(${argument}, ${expected})`;
+                    after = expectedClose + 1;
+                }
+            }
+        } else if (line.startsWith('.to.not.be.empty', after)) {
+            replacement = `assert.ok(${argument})`;
+            after += '.to.not.be.empty'.length;
+        } else if (line.startsWith('.to.be.empty', after)) {
+            replacement = `assert.equal(${argument}.length, 0)`;
+            after += '.to.be.empty'.length;
+        }
+        if (replacement === null) {
+            search = start + needle.length;
+            continue;
+        }
+        output += line.slice(cursor, start) + replacement;
+        cursor = after;
+        search = after;
+    }
+    return output + line.slice(cursor);
+}
+
 /**
  * Convert assertion lines to assert statements
  */
 function convertAssertion(lines: string[], indent: string): string[] {
     return lines.map(line => {
-        // Convert Chai expect(x).to.equal(y) → assert.equal(x, y)
-        line = line.replace(/expect\(([^)]+)\)\.to\.equal\(([^)]+)\)/g,
-            'assert.equal($1, $2)');
-
-        // Convert expect(x).to.not.be.empty → assert.ok(x)
-        line = line.replace(/expect\(([^)]+)\)\.to\.not\.be\.empty/g,
-            'assert.ok($1)');
-
-        // Convert expect(x).to.be.empty → assert.equal(x.length, 0)
-        line = line.replace(/expect\(([^)]+)\)\.to\.be\.empty/g,
-            'assert.equal($1.length, 0)');
+        line = convertExpect(line);
 
         // Leave unrecognised Chai assertions as a comment for manual review
         if (line.includes('expect(') && line.includes('.to.')) {

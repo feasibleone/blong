@@ -46,8 +46,6 @@ const ENTRY = /^\*\*(?<term>[^*]+)\*\* — (?<definition>.+)$/;
 /** A term an `add` accepts: words of letters and digits, joined by single spaces or hyphens. */
 const TERM = /^[a-z][a-z0-9]*(?:[ -][a-z0-9]+)*$/i;
 
-/** A markdown link target, with an optional title. */
-const LINK = /\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 /** A URL scheme (`http:`, `https:`, `mailto:`), which marks a link as external. */
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -181,7 +179,10 @@ export function renderGlossary(doc: IGlossaryDoc): string {
         ...dropLeadingBlank(doc.suffix),
     ];
     // A single trailing newline, the way every markdown file in the repository ends.
-    return `${lines.join('\n').replace(/\n+$/, '')}\n`;
+    const text = lines.join('\n');
+    let end = text.length;
+    while (end > 0 && text[end - 1] === '\n') end -= 1;
+    return `${text.slice(0, end)}\n`;
 }
 
 /** Write the glossary, returning whether the file's bytes changed. */
@@ -246,10 +247,35 @@ export function outOfOrder(doc: IGlossaryDoc): {value: string; before: string} |
 /** Every markdown link target in a definition, in order. */
 export function linkTargets(definition: string): string[] {
     const targets: string[] = [];
-    let match: RegExpExecArray | null;
-    LINK.lastIndex = 0;
-    while ((match = LINK.exec(definition)) !== null) {
-        if (match[1] !== undefined) targets.push(match[1]);
+    let cursor = 0;
+    while (cursor < definition.length) {
+        const open = definition.indexOf('](', cursor);
+        if (open < 0) break;
+        let targetEnd = open + 2;
+        while (
+            targetEnd < definition.length &&
+            definition[targetEnd] !== ')' &&
+            !/\s/.test(definition[targetEnd]!)
+        ) {
+            targetEnd += 1;
+        }
+        if (targetEnd === open + 2) {
+            cursor = open + 2;
+            continue;
+        }
+        let after = targetEnd;
+        let spaceEnd = after;
+        while (spaceEnd < definition.length && /\s/.test(definition[spaceEnd]!)) spaceEnd += 1;
+        if (spaceEnd > after && definition[spaceEnd] === '"') {
+            const quoteEnd = definition.indexOf('"', spaceEnd + 1);
+            if (quoteEnd >= 0) after = quoteEnd + 1;
+        }
+        if (definition[after] === ')') {
+            targets.push(definition.slice(open + 2, targetEnd));
+            cursor = after + 1;
+        } else {
+            cursor = open + 2;
+        }
     }
     return targets;
 }

@@ -224,3 +224,25 @@ test('checkGlossary accepts a well-formed document and flags a missing region', 
     );
     t.end();
 });
+
+test('linkTargets and renderGlossary handle long repeated delimiters', async t => {
+    t.same(
+        linkTargets(']('.repeat(3000)),
+        [],
+        'a long run of unclosed delimiters yields nothing',
+    );
+    t.same(
+        linkTargets(`${'text '.repeat(2000)}[a](https://example.test/a)`),
+        ['https://example.test/a'],
+        'the real link after a long filler is found',
+    );
+    const rendered = renderGlossary({
+        prefix: ['# Glossary'],
+        entries: [{term: 'adapter', definition: 'A boundary.'}],
+        suffix: [],
+        malformed: [],
+        marked: true,
+    });
+    t.ok(rendered.endsWith('\n') && !rendered.endsWith('\n\n'), 'one trailing newline');
+    t.end();
+});

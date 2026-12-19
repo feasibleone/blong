@@ -179,11 +179,43 @@ export const MAX_TITLE_LENGTH = 100;
 export const INDEX_START = '<!-- memory:index -->';
 export const INDEX_END = '<!-- /memory:index -->';
 
-/** `### F-014 — realm add is not idempotent`. */
-export const ENTRY_HEADING = /^###\s+(?<id>[A-Z]-\d{3,})\s*(?:—|-)?\s*(?<title>.*)$/;
+/** Parse an entry heading: `### F-014 — realm add is not idempotent`, or `null`. */
+export function parseEntryHeading(line: string): {id: string; title: string} | null {
+    if (!line.startsWith('###')) return null;
+    let index = 3;
+    const whitespaceStart = index;
+    const isWhitespace = (char: string): boolean => /\s/.test(char);
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    if (index === whitespaceStart || index >= line.length) return null;
+    const letter = line[index]!;
+    if (letter < 'A' || letter > 'Z') return null;
+    if (line[index + 1] !== '-') return null;
+    const letterIndex = index;
+    index += 2;
+    const digitsStart = index;
+    while (index < line.length && line[index]! >= '0' && line[index]! <= '9') index += 1;
+    if (index - digitsStart < 3) return null;
+    const id = line.slice(letterIndex, index);
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    if (line[index] === '—' || line[index] === '-') index += 1;
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    return {id, title: line.slice(index)};
+}
 
-/** Section heading: `## Open`. */
-export const SECTION_HEADING = /^##\s+(?<heading>.+?)\s*$/;
+/** Parse a section heading: `## Open` into `Open`, or `null`. */
+export function parseSectionHeading(line: string): string | null {
+    if (!line.startsWith('##')) return null;
+    const isWhitespace = (char: string): boolean => /\s/.test(char);
+    let index = 2;
+    const whitespaceStart = index;
+    while (index < line.length && isWhitespace(line[index]!)) index += 1;
+    const whitespaceCount = index - whitespaceStart;
+    if (whitespaceCount === 0) return null;
+    if (index >= line.length) return whitespaceCount >= 2 ? '' : null;
+    let end = line.length;
+    while (end > index && isWhitespace(line[end - 1]!)) end -= 1;
+    return line.slice(index, end);
+}
 
 /** Id prefix → kind, for ids found in prose. */
 export const KIND_BY_PREFIX: Record<string, MemoryKind> = {

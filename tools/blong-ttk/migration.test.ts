@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import {test} from 'tap';
 import {emitCollection} from './library/emitter.js';
 import {parseCollection} from './library/parser.js';
+import {formatValue} from './migrate/orchestrator/migrate/migrateMigrateRuleConvert.ts';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ITtkCollection } from './types.js';
 
@@ -640,4 +641,37 @@ test('migration - migrateMigrateHelperExtract finds shared operations', async t 
     } finally {
         await rm(tempDir, {recursive: true, force: true});
     }
+});
+
+test('migration - emitter escapes backslashes and backticks before placeholders', async t => {
+    const collection: ITtkCollection = {
+        name: 'Escape Test',
+        test_cases: [
+            {
+                id: 1,
+                name: 'Test',
+                requests: [
+                    {
+                        id: 1,
+                        description: 'Escape',
+                        method: 'post',
+                        operationPath: '/escape',
+                        body: {note: 'C:\\tmp\\`{$environment.NAME}'},
+                    },
+                ],
+            },
+        ],
+    };
+    const tsCode = emitCollection(collection);
+    t.ok(tsCode.includes('${inputs.NAME}'), 'the generated placeholder stays intact');
+    t.ok(tsCode.includes('C:\\\\tmp\\\\'), 'backslashes are escaped');
+    t.ok(tsCode.includes('\\`'), 'backticks are escaped');
+});
+
+test('migration - rule converter escapes YAML-special values round-trip', t => {
+    const value = 'C:\\path\\"quoted"{x}[y]';
+    const formatted = formatValue(value);
+    t.equal(JSON.parse(formatted), value, 'the formatted value parses back to the original');
+    t.equal(formatValue('plain'), 'plain', 'ordinary strings stay unquoted');
+    t.end();
 });

@@ -406,10 +406,12 @@ export const chatChannelUrl = (input: {
         .trim()
         .replace(/[^A-Za-z0-9]/g, '');
     if (team !== '') return `https://slack.com/app_redirect?${channel}&team=${team}`;
-    const workspace = String(input.workspaceUrl ?? '')
+    let workspace = String(input.workspaceUrl ?? '')
         .trim()
-        .replace(/^https?:\/\//i, '')
-        .replace(/\/.*$/, '')
+        .replace(/^https?:\/\//i, '');
+    const slash = workspace.indexOf('/');
+    if (slash >= 0) workspace = workspace.slice(0, slash);
+    workspace = workspace
         .replace(/\.slack\.com$/i, '')
         .replace(/[^A-Za-z0-9-]/g, '');
     if (workspace !== '') return `https://${workspace}.slack.com/app_redirect?${channel}`;

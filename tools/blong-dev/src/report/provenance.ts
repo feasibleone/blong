@@ -31,9 +31,6 @@ const HISTORY_TAG = 'package';
 /** How many recent base-branch runs count as "recent". */
 export const PROVENANCE_RUNS = 5;
 
-/** Both separators the producers use, in one pattern. */
-const SEPARATORS = /\s*›\s*|\./;
-
 /** How a normalised segment list is joined, so two conventions share one key space. */
 const KEY_SEPARATOR = '\u0000';
 
@@ -84,7 +81,7 @@ function isFailure(status: string): boolean {
  */
 function suffixes(name: string): string[] {
     const segments = name
-        .split(SEPARATORS)
+        .split(/[›.]/)
         .map(segment => segment.trim())
         .filter(segment => segment !== '');
     const out: string[] = [];

@@ -170,3 +170,22 @@ test('a table row is never joined to its neighbour', async t => {
     t.same(formatLines(table), table, 'rows are verbatim lines');
     t.end();
 });
+
+test('an HTML comment closes with --!> as well as -->', async t => {
+    const out = formatLines([
+        '<!-- open',
+        'inside --!>',
+        'word '.repeat(30).trim(),
+    ]);
+    t.equal(out[1], 'inside --!>', 'the closing form stays');
+    t.ok(out.length > 3, 'prose after the comment is wrapped again');
+    t.end();
+});
+
+test('repeated punctuation and tabs stay linear', async t => {
+    const metaLike = `_${'·'.repeat(4000)}`;
+    t.same(formatLines([metaLike]), [metaLike], 'a meta-shaped line is kept verbatim');
+    const item = `*${'\t'.repeat(4000)}`;
+    t.ok(Array.isArray(formatLines([item])), 'a pathological list marker returns');
+    t.end();
+});

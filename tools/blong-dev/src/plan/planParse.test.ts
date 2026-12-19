@@ -509,3 +509,14 @@ test('a plan rebuilt from a ticket is a file the parser reads back', async t => 
     t.match(bodyWithoutFrontMatter(doc), /The body the ticket holds\./, 'the body is the ticket’s');
     t.end();
 });
+
+test('githubAnchor strips nested and unclosed tags completely', async t => {
+    t.equal(
+        githubAnchor('Title <scr<script>ipt> end'),
+        'title-ipt-end',
+        'nested tag text is stripped once and stray brackets removed',
+    );
+    t.equal(githubAnchor('Title <script unclosed'), 'title-', 'unclosed tag text is dropped');
+    t.ok(githubAnchor('<'.repeat(3000)).length >= 0, 'a long tag run completes');
+    t.end();
+});

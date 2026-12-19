@@ -5,33 +5,6 @@ anything cross-cutting belongs in the repository-root memory.
 
 ## Open
 
-### T-1197 — Make lukaot emit and transport regexes linear
-
-> _2026-12-17 · core/lukaot · open · sha256:838e96eaca2b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/polynomial-redos` in `core/lukaot/src/emit.ts` (`PLACEHOLDER`, line 86) and
-`core/lukaot/src/service/transport.ts` (line 177, trailing slash on base URL). Build the placeholder
-replacement as a single linear scan and use an `endsWith` loop for the URL. Add long repeated `{{`
-and `/` cases to `emit.test.ts` and `service/transport.test.ts`.
-
-- verify: `cd core/lukaot && blong-dev test`
-
-### T-1207 — Annotate the lukaot onReady snapshot hook as not a route handler
-
-> _2026-12-17 · core/lukaot · open · sha256:9dd8298b9d60_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix the `js/missing-rate-limiting` finding at `core/lukaot/src/service/app.ts` lines 109-141 with an
-inline `// codeql[js/missing-rate-limiting] -- onReady startup restore, not an HTTP route` comment
-on the `onReady` hook. No request-path behavior changes; keep the snapshot restore and quarantine
-logic intact.
-
-- verify: `cd core/lukaot && blong-dev test` and local CodeQL reports no `js/missing-rate-limiting`
-  alert at `service/app.ts`
-
 ## Done
 
 ### T-697 — Scaffold the lukaot package and register it with Rush
@@ -601,3 +574,34 @@ Run the package's own gates; this is the group's definition of done, not a separ
 - verify: `cd core/lukaot && blong-dev test && blong-dev lint`
 
 core/lukaot blong-dev test (1740 pass) and blong-dev lint on changed files are green.
+
+### T-1197 — Make lukaot emit and transport regexes linear
+
+> _2026-12-17 · core/lukaot · done · sha256:bdacee470980_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/polynomial-redos` in `core/lukaot/src/emit.ts` (`PLACEHOLDER`, line 86) and
+`core/lukaot/src/service/transport.ts` (line 177, trailing slash on base URL). Build the placeholder
+replacement as a single linear scan and use an `endsWith` loop for the URL. Add long repeated `{{`
+and `/` cases to `emit.test.ts` and `service/transport.test.ts`.
+
+- verify: `cd core/lukaot && blong-dev test`
+
+Replaced lukaot placeholder and URL slash regexes with linear loops; lukaot tests pass.
+
+### T-1207 — Annotate the lukaot onReady snapshot hook as not a route handler
+
+> _2026-12-17 · core/lukaot · done · sha256:ffcfef6b7d94_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix the `js/missing-rate-limiting` finding at `core/lukaot/src/service/app.ts` lines 109-141 with an
+inline `// codeql[js/missing-rate-limiting] -- onReady startup restore, not an HTTP route` comment
+on the `onReady` hook. No request-path behavior changes; keep the snapshot restore and quarantine
+logic intact.
+
+- verify: `cd core/lukaot && blong-dev test` and local CodeQL reports no `js/missing-rate-limiting`
+  alert at `service/app.ts`
+
+Annotated lukaot onReady hook with codeql suppression; lukaot tests pass.

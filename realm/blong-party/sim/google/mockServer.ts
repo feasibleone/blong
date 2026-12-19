@@ -92,6 +92,23 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
     res.end(JSON.stringify(body));
 }
 
+/** Accept only http(s) redirects to a loopback host. */
+export function allowedRedirectUri(redirectUri: string | null): string | null {
+    if (!redirectUri) return null;
+    let parsed: URL;
+    try {
+        parsed = new URL(redirectUri);
+    } catch {
+        return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]' && host !== '::1') {
+        return null;
+    }
+    return redirectUri;
+}
+
 function startMockGoogleServer(port: number): void {
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -111,7 +128,7 @@ function startMockGoogleServer(port: number): void {
             }
 
             if (req.method === 'GET' && url.pathname === '/authorize') {
-                const redirectUri = url.searchParams.get('redirect_uri');
+                const redirectUri = allowedRedirectUri(url.searchParams.get('redirect_uri'));
                 const state = url.searchParams.get('state') ?? '';
                 if (!redirectUri) return sendJson(res, 400, {error: 'invalid_request'});
                 const location = `${redirectUri}?code=mock-google-code&state=${encodeURIComponent(state)}`;
@@ -154,7 +171,8 @@ function startMockGoogleServer(port: number): void {
 
             return sendJson(res, 404, {error: 'not_found'});
         } catch (error) {
-            return sendJson(res, 500, {error: 'internal_error', message: String(error)});
+            console.error('[mock-google] request failed:', error);
+            return sendJson(res, 500, {error: 'internal_error'});
         }
     });
 
