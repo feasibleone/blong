@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.1](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.0...blong-suite-v1.24.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* system ([320e158](https://github.com/feasibleone/blong/commit/320e158c756cfc6b4bb2548294c8b004cd0aab9f))
+
 ## [1.24.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.23.0...blong-suite-v1.24.0) (2026-12-18)
 
 

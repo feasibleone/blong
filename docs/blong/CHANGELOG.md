@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.62.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.61.0...blong-docs-v1.62.0) (2026-12-19)
+
+
+### Features
+
+* add ci e2e diagnosis for Kustomize E2E runs ([8a7227f](https://github.com/feasibleone/blong/commit/8a7227ffe7176ef40f2ab15017ef4be6eec89243))
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
 ## [1.61.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.60.0...blong-docs-v1.61.0) (2026-12-18)
 
 

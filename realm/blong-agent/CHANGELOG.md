@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.16.0...blong-agent-v0.16.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+* revive pass ([d578fb6](https://github.com/feasibleone/blong/commit/d578fb662922dbe6c6eeebd4ed31d5ffefa524a7))
+* system ([320e158](https://github.com/feasibleone/blong/commit/320e158c756cfc6b4bb2548294c8b004cd0aab9f))
+
 ## [0.16.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.15.1...blong-agent-v0.16.0) (2026-12-18)
 
 

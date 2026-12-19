@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/feasibleone/blong/compare/blong-ttk-v1.5.0...blong-ttk-v1.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+
 ## [1.5.0](https://github.com/feasibleone/blong/compare/blong-ttk-v1.4.0...blong-ttk-v1.5.0) (2026-12-17)
 
 
