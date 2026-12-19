@@ -89,6 +89,8 @@ async function api<T = unknown>(
 interface IStoredAggregate {
     athlete: Record<string, unknown> & {athleteId: string};
     participation: Array<Record<string, unknown>>;
+    campaign?: Array<Record<string, unknown>>;
+    qualification?: Array<Record<string, unknown>>;
 }
 
 /** Open an athlete's Results tab from the browse page. */
@@ -153,6 +155,51 @@ async function purgeCreatedAthletes(page: import('@playwright/test').Page): Prom
     for (const row of rows) {
         await api(page, 'sport.athlete.remove', {athleteId: row.athleteId, cascade: true});
     }
+}
+
+/** Open one athlete editor tab by its panelmenu label. */
+async function openAthleteTab(
+    portal: import('@feasibleone/blong-browser/playwright').Portal,
+    search: string,
+    label: string,
+): Promise<void> {
+    await portal.tabsCloseAll();
+    await openAthleteResults(portal, search);
+    const {page} = portal;
+    await page
+        .locator('.p-panelmenu-header-content:visible, .p-panelmenu-header:visible')
+        .filter({hasText: label})
+        .first()
+        .click();
+    await page.waitForTimeout(300);
+}
+
+/** Clear the athlete's campaign and qualification rows through the procedure-backed handler. */
+async function resetOlympicFixtures(
+    page: import('@playwright/test').Page,
+    search: string,
+): Promise<{athleteId: string; cycleName: string; sportName: string}> {
+    const [athlete] = await api<Array<{athleteId: string}>>(page, 'sport.athlete.find', {
+        filterBy: {personName: search},
+    });
+    if (!athlete) throw new Error(`athlete ${search} is missing`);
+    const stored = await api<IStoredAggregate>(page, 'sport.athlete.get', {
+        athleteId: athlete.athleteId,
+    });
+    await api(page, 'sport.athlete.edit', {
+        athlete: stored.athlete,
+        campaign: {
+            deleted: (stored.campaign ?? []).map(row => row.campaignId),
+        },
+        qualification: {
+            deleted: (stored.qualification ?? []).map(row => row.qualificationId),
+        },
+    });
+    return {
+        athleteId: athlete.athleteId,
+        cycleName: 'Paris 2024',
+        sportName: 'Athletics',
+    };
 }
 
 test.describe('Athlete multi-crud', () => {
@@ -421,4 +468,125 @@ test.describe('Athlete multi-crud', () => {
         await expect(persistedRows).toHaveCount(1);
         await expect(persistedRows.first()).toContainText('ENT-PLAY-MC Edition');
     });
-});
+
+    test('renders and persists campaign and qualification details through the generated UI', async ({
+        portal,
+    }) => {
+        const {page} = portal;
+        const {athleteId} = await resetOlympicFixtures(page, athleteName);
+        await captureActions(page);
+
+        await openAthleteTab(portal, athleteName, 'Olympic Status');
+        await expect(page.getByTestId('campaign-addButton')).toBeVisible();
+        await page.getByTestId('campaign-addButton').click();
+        let dialog = page.getByTestId('campaign-rowDialog');
+        await dialog.waitFor({state: 'visible'});
+        await fillFields(page, {
+            'campaign.cycleId': {widget: 'dropdown', value: 'Paris 2024'},
+            'campaign.olympicStatus': {widget: 'select', value: 'Candidate'},
+            'campaign.ratingOrganisationName': 'ENT-PLAY-MC rating body',
+        });
+        await page.getByTestId('campaign-rowDialogSave').click();
+        await dialog.waitFor({state: 'hidden'});
+
+        await page
+            .locator('.p-panelmenu-header-content:visible, .p-panelmenu-header:visible')
+            .filter({hasText: 'Qualification'})
+            .first()
+            .click();
+        await page.waitForTimeout(300);
+        await expect(page.getByTestId('qualification-addButton')).toBeVisible();
+        await page.getByTestId('qualification-addButton').click();
+        dialog = page.getByTestId('qualification-rowDialog');
+        await dialog.waitFor({state: 'visible'});
+        await fillFields(page, {
+            'qualification.cycleId': {widget: 'dropdown', value: 'Paris 2024'},
+            'qualification.sportId': {widget: 'dropdown', value: 'Athletics'},
+            'qualification.qualificationKind': {widget: 'select', value: 'Quota'},
+            'qualification.qualificationStatus': {widget: 'select', value: 'Pending'},
+            'qualification.basisNote': 'ENT-PLAY-MC qualification basis',
+        });
+        await page.getByTestId('qualification-rowDialogSave').click();
+        await dialog.waitFor({state: 'hidden'});
+
+        await portal.save();
+        const addEvents = await captured(page);
+        const addAction = addEvents.actions.find(action => action.method === 'sport.athlete.edit');
+        expect(addAction).toBeTruthy();
+        const addCampaign = addAction!.params.campaign as {added?: Array<Record<string, unknown>>};
+        const addQualification = addAction!.params.qualification as {
+            added?: Array<Record<string, unknown>>;
+        };
+        expect(addCampaign.added?.length).toBe(1);
+        expect(addQualification.added?.length).toBe(1);
+        const created = await api<IStoredAggregate>(page, 'sport.athlete.get', {athleteId});
+        expect(created.campaign?.length).toBe(1);
+        expect(created.qualification?.length).toBe(1);
+        expect(created.campaign?.[0].campaignId).toBeTruthy();
+        expect(created.qualification?.[0].qualificationId).toBeTruthy();
+
+        await captureActions(page);
+        await openAthleteTab(portal, athleteName, 'Olympic Status');
+        const campaignRows = page.locator('.p-datatable-tbody tr:visible');
+        await expect(campaignRows.first()).toContainText('Paris 2024');
+        await campaignRows.first().locator('.p-selection-column .p-checkbox').click();
+        await page.getByTestId('campaign-editButton').click();
+        dialog = page.getByTestId('campaign-rowDialog');
+        await dialog.waitFor({state: 'visible'});
+        await fillFields(page, {
+            'campaign.olympicStatus': {widget: 'select', value: 'Qualified'},
+            'campaign.ratingOrganisationName': 'ENT-PLAY-MC rating edited',
+        });
+        await page.getByTestId('campaign-rowDialogSave').click();
+        await dialog.waitFor({state: 'hidden'});
+
+        await page
+            .locator('.p-panelmenu-header-content:visible, .p-panelmenu-header:visible')
+            .filter({hasText: 'Qualification'})
+            .first()
+            .click();
+        await page.waitForTimeout(300);
+        const qualificationRows = page.locator('.p-datatable-tbody tr:visible');
+        await expect(qualificationRows.first()).toContainText('Quota');
+        await qualificationRows.first().locator('.p-selection-column .p-checkbox').click();
+        await page.getByTestId('qualification-deleteButton').click();
+
+        await portal.save();
+        const editEvents = await captured(page);
+        const editAction = editEvents.actions.find(action => action.method === 'sport.athlete.edit');
+        expect(editAction).toBeTruthy();
+        const editCampaign = editAction!.params.campaign as {
+            added?: unknown[];
+            edited?: Array<Record<string, unknown>>;
+            deleted?: unknown[];
+        };
+        const editQualification = editAction!.params.qualification as {
+            added?: unknown[];
+            edited?: Array<Record<string, unknown>>;
+            deleted?: unknown[];
+        };
+        expect(editCampaign.edited?.some(row => row.olympicStatus === 'qualified')).toBe(true);
+        expect(editQualification.deleted?.length).toBe(1);
+
+        const afterEdit = await api<IStoredAggregate>(page, 'sport.athlete.get', {athleteId});
+        expect(afterEdit.campaign?.length).toBe(1);
+        expect(afterEdit.campaign?.[0].olympicStatus).toBe('qualified');
+        expect(afterEdit.campaign?.[0].ratingOrganisationName).toBe('ENT-PLAY-MC rating edited');
+        expect(afterEdit.qualification?.length).toBe(0);
+
+        // A fresh page load shows the persisted campaign row and the deleted qualification row is gone.
+        await openAthleteTab(portal, athleteName, 'Olympic Status');
+        await expect(page.locator('.p-datatable-tbody tr:visible').first()).toContainText(
+            'Qualified',
+        );
+        await page
+            .locator('.p-panelmenu-header-content:visible, .p-panelmenu-header:visible')
+            .filter({hasText: 'Qualification'})
+            .first()
+            .click();
+        await page.waitForTimeout(300);
+        await expect(
+            page.locator('.p-datatable-tbody tr:not(.p-datatable-emptymessage):visible'),
+        ).toHaveCount(0);
+    });
+})

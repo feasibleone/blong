@@ -149,11 +149,11 @@ queryBuilder produced by the shared `srv.db` adapter — see
 A table's `order` is local to the realm that declares it, and the number states the table's
 dependency shape rather than a slot in a global sequence:
 
-| Foreign keys in `constraints.foreign` | Band        | Example                                       |
-| ------------------------------------- | ----------- | --------------------------------------------- |
-| none                                  | `350`–`359` | a lookup, such as `core.type` (350)           |
-| one                                   | `360`–`369` | a profile keyed to `core.resource` (360)      |
-| more than one                         | `370`–`379` | a row joining several lookups (370)           |
+| Foreign keys in `constraints.foreign` | Band        | Example                                  |
+| ------------------------------------- | ----------- | ---------------------------------------- |
+| none                                  | `350`–`359` | a lookup, such as `core.type` (350)      |
+| one                                   | `360`–`369` | a profile keyed to `core.resource` (360) |
+| more than one                         | `370`–`379` | a row joining several lookups (370)      |
 
 A number may repeat between tables that do not relate — `party.person`, `party.organization` and
 `party.unit` all take 360 — and a table still has to be created after every target of its foreign
@@ -341,6 +341,21 @@ procedure when the body differs — so repeated restarts with an unchanged schem
 
 Name a procedure `_my_helper` to mark it as a **private DB helper**. It will be synced to the
 database but **not** exposed as a synthetic handler on the API surface.
+
+### Generated model procedures
+
+A model with `storedProcedure: true` gets a generated private procedure
+`_<subject>_<object>MultiCrud` handling `get`/`add`/`edit` for its main table and declared
+`details`. Schema sync generates the procedure from the resolved table definitions after tables and
+constraints, writes its deterministic `.sql` artifact beside the model
+(`meta/model/_<subject>_<object>MultiCrud.sql`, only when content differs) and syncs it alongside
+the folder procedures. The generated `.sql` carries a deterministic header naming the source model
+and no timestamps; deployed source trees that are not writable still sync the in-memory SQL. Core's
+private `_core_*` helper procedures (`typeEnsure`, `resourceEnsure`, `resourceRename`, `tripleSync`)
+are synced before generated model procedures because resource-backed and edge-bearing models call
+them. Outside schema sync (release/microservice) the adapter verifies each generated procedure
+exists in `information_schema.ROUTINES`, warns and falls back to the inline CRUD path when it is
+missing.
 
 ---
 

@@ -727,6 +727,19 @@ validation fails.
       `createAndEditModel` (`@feasibleone/blong-browser/playwright/model`) to switch to each detail
       tab, add/fill rows and capture `*-tab-<detail>-{empty,filled,open}.png` screenshots.
 
+- **Procedure-backed persistence (`storedProcedure: true`)** — an opted-in model persists
+  `get`/`add`/`edit` through the generated MySQL procedure `_<subject>_<object>MultiCrud` instead of
+  the inline generic path. The aggregate response still carries sibling detail arrays and writes
+  still send per-table `{added, edited, deleted}` envelopes; the server generates keys, stamps the
+  host FK, filters columns, encodes binary/date values and enforces host scope in SQL. Migration
+  generates the procedure from `meta/type/schema.ts` and writes the tracked
+  `meta/model/_<subject>_<object>MultiCrud.sql` beside the model; kukum's model template sets
+  `storedProcedure: true`, while the `blong-kopi` realm scaffold leaves it off. The athlete is the
+  reference: `sport.athlete` declares `participation`, `campaign` (`presentation: 'card'`,
+  `tab: 'olympic'`) and `qualification`, and its profile handler calls the generated procedure for
+  the athlete table plus all three envelopes while the party person call stays outside. Legacy
+  inline details and non-opted models keep the inline path.
+
 - **Browse `orderBy` shape** — the browse widget sends `orderBy` as an array of `{field, dir}`; the
   `find` handler must tolerate array-of-`{field, dir}` OR a plain `order` string.
 - **`type.uuid()` vs `type.uidNotNull()`** — `type.uuid()` (default literal `'uuid'`) lets the

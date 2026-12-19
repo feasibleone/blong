@@ -32,6 +32,7 @@ words:
   - APTRA
   - archify
   - arqc
+  - ARRAYAGG
   - arya
   - ARYZ
   - asyncdata
@@ -121,6 +122,8 @@ words:
   - datetime
   - datetimes
   - dbaeumer
+  - dbpass
+  - dbuser
   - decipheriv
   - dedent
   - dedented
@@ -324,6 +327,7 @@ words:
   - mxbai
   - myapp
   - mydas
+  - mydb
   - myrealm
   - mysqladmin
   - mysqlbinlog
@@ -503,6 +507,7 @@ words:
   - SQLEXCEPTION
   - sqlitemadd
   - sqlitemlistactive
+  - SQLSTATE
   - staghorn
   - statefulset
   - statefulsets

@@ -10,6 +10,7 @@
 import {test} from 'tap';
 
 import {
+    type IProcedureKnex,
     isDeadlock,
     isRetryableConnectionError,
     parseJsonResult,
@@ -439,3 +440,39 @@ function makeFlakyBuilder(failures: number, error: unknown): any {
     });
     return make();
 }
+
+test('wrapKnex exposes the procedure builder and ad-hoc execution helper', async t => {
+    const calls: string[] = [];
+    const fakeKnex = Object.assign((_table: string) => undefined, {
+        raw: async (sql: string): Promise<unknown> => {
+            calls.push(sql);
+            if (/^CALL/.test(sql)) {
+                return [
+                    [
+                        [{resultSetName: 'item', details: {}}],
+                        [{itemId: 'a'}],
+                    ],
+                    [],
+                ];
+            }
+            return [undefined, []];
+        },
+    });
+    const wrapped = wrapKnex(fakeKnex) as unknown as IProcedureKnex;
+    const builder = wrapped.procedure('_demo');
+    t.ok(builder instanceof (await import('./procedure.ts')).ProcedureBuilder, 'procedure builder exposed');
+
+    const result = await wrapped.adhocProcedure(
+        procedure => {
+            procedure.chain(async qb => {
+                await qb('demo').where('id', 1).del();
+            });
+        },
+        [],
+        {name: '_adhoc_wrap'},
+    );
+    t.equal(result.resultSets.length, 1);
+    t.match(calls[0], /^CREATE PROCEDURE `_adhoc_wrap`/);
+    t.match(calls.at(-1) ?? '', /^DROP PROCEDURE IF EXISTS `_adhoc_wrap`/);
+    t.end();
+});

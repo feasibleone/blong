@@ -14,6 +14,8 @@ interface IParticipationRow {
 interface IAggregate {
     athlete: {athleteId: string; personName?: string; [key: string]: unknown};
     participation: IParticipationRow[];
+    campaign?: Array<Record<string, any>>;
+    qualification?: Array<Record<string, any>>;
 }
 
 const rowsOf = (result: unknown): Array<Record<string, any>> => {
@@ -39,6 +41,7 @@ export default handler(
             sportAthleteRemove,
             sportCompetitionAdd,
             sportCompetitionRemove,
+            sportCycleFind,
             sportEditionAdd,
             sportEditionRemove,
             sportParticipationRemove,
@@ -244,6 +247,130 @@ export default handler(
                         'fresh get sees the edit',
                     );
                     return {edited, original, addedRow: addedRow!};
+                },
+
+                async function olympicDetails(
+                    assert: IAssert,
+                    {
+                        $meta,
+                        getAggregate: loaded,
+                        fixtures: fx,
+                    }: {
+                        $meta: IMeta;
+                        getAggregate: Promise<{created: IAggregate; got: IAggregate}>;
+                        fixtures: Promise<{sportId: string; editionId: string}>;
+                    },
+                ) {
+                    const {created} = await loaded;
+                    const {sportId} = await fx;
+                    const athleteId = created.athlete.athleteId;
+                    const [cycle] = rowsOf(
+                        await sportCycleFind(
+                            {
+                                paging: {pageNumber: 1, pageSize: 1},
+                                filterBy: {cycleName: 'Paris 2024'},
+                            },
+                            $meta,
+                        ),
+                    );
+                    assert.ok(cycle?.cycleId, 'the Paris 2024 seed cycle exists');
+                    const added = await sportAthleteEdit<IAggregate>(
+                        {
+                            athlete: {athleteId},
+                            campaign: {
+                                added: [
+                                    {
+                                        cycleId: cycle.cycleId,
+                                        olympicStatus: 'candidate',
+                                        ratingOrganisationName: 'Tap rating body',
+                                    },
+                                ],
+                            },
+                            qualification: {
+                                added: [
+                                    {
+                                        cycleId: cycle.cycleId,
+                                        sportId,
+                                        qualificationKind: 'quota',
+                                        qualificationStatus: 'pending',
+                                        basisNote: 'Tap qualification basis',
+                                    },
+                                ],
+                            },
+                        },
+                        $meta,
+                    );
+                    assert.equal(added.campaign?.length, 1, 'campaign detail added');
+                    assert.equal(added.qualification?.length, 1, 'qualification detail added');
+                    const campaign = added.campaign![0];
+                    const qualification = added.qualification![0];
+                    assert.ok(campaign?.campaignId, 'campaign received a generated key');
+                    assert.ok(qualification?.qualificationId, 'qualification received a generated key');
+                    assert.equal(campaign.athleteId, athleteId, 'campaign carries the host id');
+                    assert.equal(
+                        qualification.athleteId,
+                        athleteId,
+                        'qualification carries the host id',
+                    );
+                    const edited = await sportAthleteEdit<IAggregate>(
+                        {
+                            athlete: {athleteId},
+                            campaign: {
+                                edited: [
+                                    {
+                                        campaignId: campaign.campaignId,
+                                        olympicStatus: 'qualified',
+                                        ratingOrganisationName: 'Tap rating edited',
+                                    },
+                                ],
+                            },
+                            qualification: {
+                                edited: [
+                                    {
+                                        qualificationId: qualification.qualificationId,
+                                        qualificationStatus: 'confirmed',
+                                        basisNote: 'Tap basis edited',
+                                    },
+                                ],
+                                deleted: [qualification.qualificationId],
+                            },
+                        },
+                        $meta,
+                    );
+                    assert.equal(
+                        edited.campaign?.find(row => row.campaignId === campaign.campaignId)
+                            ?.olympicStatus,
+                        'qualified',
+                        'campaign detail edited through the procedure',
+                    );
+                    assert.equal(
+                        edited.qualification?.some(
+                            row => row.qualificationId === qualification.qualificationId,
+                        ),
+                        false,
+                        'qualification detail deleted through the procedure',
+                    );
+                    const fresh = await sportAthleteGet<IAggregate>({athleteId}, $meta);
+                    assert.equal(fresh.campaign?.length, 1, 'fresh get returns the campaign detail');
+                    assert.equal(
+                        fresh.campaign![0].ratingOrganisationName,
+                        'Tap rating edited',
+                        'fresh get sees the campaign edit',
+                    );
+                    assert.equal(fresh.qualification?.length, 0, 'fresh get sees the deletion');
+                    assert.equal(
+                        (fresh as unknown as Record<string, unknown>).campaigns,
+                        undefined,
+                        'the read-only campaigns projection is retired',
+                    );
+                    await sportAthleteEdit(
+                        {
+                            athlete: {athleteId},
+                            campaign: {deleted: [campaign.campaignId]},
+                        },
+                        $meta,
+                    );
+                    return {cycleId: cycle.cycleId as string};
                 },
 
                 async function scope(

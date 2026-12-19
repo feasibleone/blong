@@ -1,16 +1,19 @@
 import {ulid, withProgress} from '@feasibleone/blong-lib';
 import {
     adapter,
+    sourceOf,
     type Adapter,
     type Errors,
     type IErrorMap,
     type IHandlerProxy,
     type IMeta,
+    type IModelSpec,
     type IObjectSchema,
     type Knex,
 } from '@feasibleone/blong/types';
 import KnexLib from 'knex';
 import crypto from 'node:crypto';
+import {basename} from 'node:path';
 import {type TFunction, type TObject} from 'typebox';
 import {v4} from 'uuid';
 import yaml from 'yaml';
@@ -44,6 +47,16 @@ import {
     type DateColumnMap,
 } from '../schema/knex/datetime.ts';
 import {wrapKnex} from '../schema/knex/json.ts';
+import {
+    generateMultiCrudProcedure,
+    writeProcedureArtifact,
+    type IModelProcedureEntry,
+    type TTableLookup,
+} from '../schema/knex/multiCrud.ts';
+import {
+    assembleMultiCrudResponse,
+    executeMultiCrudProcedure,
+} from '../schema/knex/multiCrudExec.ts';
 import {normalizeOrderBy, orderableTerms} from '../schema/knex/order.ts';
 import {
     cascadeDelete,
@@ -129,6 +142,111 @@ function setRelations(ctx: object, index: IRelationIndex): void {
     (ctx as Record<string, unknown>).relations = index;
 }
 
+/** A model spec collected from the adapter's `createHandlers` model path (`@@D-1351`). */
+export interface ICollectedModel {
+    spec: IModelSpec;
+    /** Absolute source file path of the loaded model module, when the loader knew it. */
+    source?: string;
+}
+
+/** The model specs collected on the adapter context, keyed by `subject.object`. */
+export function getModelSpecs(ctx: object): Map<string, ICollectedModel> | undefined {
+    return (ctx as Record<string, unknown>).modelSpecs as
+        | Map<string, ICollectedModel>
+        | undefined;
+}
+
+export function setModelSpecs(ctx: object, map: Map<string, ICollectedModel>): void {
+    (ctx as Record<string, unknown>).modelSpecs = map;
+}
+
+/** The generated multi-crud procedures available to generic CRUD, keyed by model. */
+export function getModelProcedures(
+    ctx: object,
+): Map<string, IModelProcedureEntry> | undefined {
+    return (ctx as Record<string, unknown>).modelProcedures as
+        | Map<string, IModelProcedureEntry>
+        | undefined;
+}
+
+export function setModelProcedures(
+    ctx: object,
+    map: Map<string, IModelProcedureEntry>,
+): void {
+    (ctx as Record<string, unknown>).modelProcedures = map;
+}
+
+/** Resolve the schema lookup the multi-crud generator consults. */
+function schemaTableLookup(
+    objectSchema: IObjectSchema,
+    config: {schema?: {tables?: Record<string, number | ISchemaTable | TObject>}},
+): TTableLookup {
+    return (key: string) => {
+        const [subject, object] = key.split('.');
+        if (!subject || !object) return undefined;
+        const tableConfig = config.schema?.tables?.[key];
+        if (tableConfig === undefined) {
+            const definition = objectSchema[subject]?.[object];
+            return definition ? {definition} : undefined;
+        }
+        const resolved = resolveTableSpec(objectSchema, tableConfig, subject, object);
+        if (!resolved.definition) return undefined;
+        return {
+            definition: resolved.definition,
+            spec: {
+                definition: resolved.definition,
+                resource: resolved.resource
+                    ? resolved.nameColumn
+                        ? {nameColumn: resolved.nameColumn}
+                        : true
+                    : undefined,
+                edges: resolved.edges,
+                acl: resolved.acl,
+            },
+        };
+    };
+}
+
+/**
+ * Generate the procedures of every opted-in model collected on the adapter
+ * context. A misconfigured model throws during schema sync; outside sync it is
+ * warned about and skipped.
+ */
+export async function collectModelProcedures(
+    config: IConfig,
+    objectSchema: IObjectSchema,
+    log: {warn?: (data: object, msg: string) => void} | undefined,
+    strict: boolean,
+): Promise<Map<string, IModelProcedureEntry>> {
+    const result = new Map<string, IModelProcedureEntry>();
+    const specs = getModelSpecs(config.context);
+    if (!specs?.size) return result;
+    const lookup = schemaTableLookup(objectSchema, config);
+    for (const [key, entry] of specs) {
+        if (entry.spec.storedProcedure !== true) continue;
+        try {
+            const generated = await generateMultiCrudProcedure({
+                model: entry.spec,
+                lookup,
+                sourceName: entry.source ? basename(entry.source) : undefined,
+            });
+            result.set(key, {
+                name: generated.name,
+                sql: generated.sql,
+                layout: generated.layout,
+                source: entry.source,
+            });
+        } catch (error) {
+            if (strict) throw error;
+            log?.warn?.(
+                {model: key, error: error instanceof Error ? error.message : String(error)},
+                'multi-crud model procedure generation failed; falling back to inline CRUD',
+            );
+        }
+    }
+    return result;
+}
+
 /** Whether a `core_resource` row exists for `id` — a shared PK may be one. */
 async function existingResource(qb: Knex, id: Buffer): Promise<unknown> {
     const row = (await qb('core_resource').where('resourceId', id).first('resourceId')) as
@@ -182,6 +300,44 @@ function ensurePathRefresh(config: {
 
 export type {IConfig, ISchemaTable} from '../schema/knex/types.ts';
 
+/**
+ * Verify that each generated model procedure exists in the database (the
+ * release/microservice path where schema is not synced). Missing procedures
+ * are warned about and removed from the map so generic CRUD falls back to its
+ * inline path (`@@D-1351`).
+ */
+export async function verifyModelProcedures(
+    knex: Knex,
+    procedures: Map<string, IModelProcedureEntry>,
+    log: {warn?: (data: object, msg: string) => void} | undefined,
+): Promise<string[]> {
+    const database =
+        (knex as unknown as {client?: {config?: {connection?: {database?: string}}}})?.client
+            ?.config?.connection?.database;
+    const missing: string[] = [];
+    for (const [key, procedure] of procedures) {
+        let exists = true;
+        if (database) {
+            const rows = (await knex
+                .select('ROUTINE_NAME')
+                .from('information_schema.ROUTINES')
+                .where('ROUTINE_SCHEMA', database)
+                .where('ROUTINE_NAME', procedure.name)
+                .where('ROUTINE_TYPE', 'PROCEDURE')) as unknown[];
+            exists = rows.length > 0;
+        }
+        if (!exists) {
+            log?.warn?.(
+                {model: key, procedure: procedure.name},
+                'generated multi-crud procedure missing; falling back to inline CRUD',
+            );
+            missing.push(key);
+            procedures.delete(key);
+        }
+    }
+    return missing;
+}
+
 export const errorMap: IErrorMap = {
     // The method and the verb are in the *message*, not only in the log: this is the
     // one refusal a reader cannot attribute from the error name, and a caller who saw
@@ -193,6 +349,7 @@ export const errorMap: IErrorMap = {
     'knex.exists': 'Knex Exists',
     'knex.unique': 'Knex Unique',
     'knex.missingKey': 'Missing key value for {key}',
+    'knex.procedure': 'Database procedure failed: {errorMessage}',
     // A delete that a foreign key refuses: the caller needs to know what still
     // points at the record, not the constraint name MySQL reported (`@@D-784`).
     'knex.referenced': 'Cannot delete this {object}: {references} still refer to it',
@@ -432,6 +589,26 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
             // see the `k8s` block in `core/blong-server/adapter/db.ts`.
             const connecting = this.config.connect !== false;
             const self = this as unknown as Record<string, unknown>;
+            const collectedModels =
+                knex && connecting
+                    ? await collectModelProcedures(
+                          this.config,
+                          objectSchema,
+                          this.log,
+                          schema?.sync === true,
+                      )
+                    : new Map<string, IModelProcedureEntry>();
+            if (knex && connecting) {
+                for (const [key, procedure] of collectedModels) {
+                    const written = writeProcedureArtifact(
+                        procedure.source,
+                        procedure.name,
+                        procedure.sql,
+                    );
+                    if (written)
+                        this.log?.debug?.({model: key, file: written}, 'wrote generated model procedure');
+                }
+            }
 
             if (schema?.sync && knex && connecting) {
                 // Order by the declaring realm's position in the adapter's attach order and then
@@ -514,12 +691,21 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     },
                 );
 
-                // Collect procedure definitions: scanned folders first, then inline.
-                const procedureDefs: Array<{name: string; sql: string}> = [];
+                // Collect procedure definitions: core helpers first, then scanned
+                // folders/inline, then generated model procedures (`@@D-1348`
+                // `@@D-1351`).
+                const declaredDefs: Array<{name: string; sql: string}> = [];
                 for (const folder of schema.procedurePaths ?? [])
-                    procedureDefs.push(...readSqlFiles(folder));
+                    declaredDefs.push(...readSqlFiles(folder));
                 for (const [name, sql] of Object.entries(schema.procedures ?? {}))
-                    procedureDefs.push({name, sql});
+                    declaredDefs.push({name, sql});
+                const coreHelperDefs = declaredDefs.filter(def => def.name.startsWith('_core_'));
+                const otherDefs = declaredDefs.filter(def => !def.name.startsWith('_core_'));
+                const modelDefs = [...collectedModels.values()].map(procedure => ({
+                    name: procedure.name,
+                    sql: procedure.sql,
+                }));
+                const procedureDefs = [...coreHelperDefs, ...otherDefs, ...modelDefs];
                 if (procedureDefs.length > 0)
                     await withProgress(
                         this.log,
@@ -527,6 +713,13 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         schemaProcedureSyncImpl(knex, procedureDefs),
                     );
             }
+            if (knex && connecting && !schema?.sync) {
+                // Release/microservice runs do not sync schema: verify each
+                // generated procedure exists and fall back to the inline path
+                // when the database lacks it (`@@D-1351`).
+                await verifyModelProcedures(knex, collectedModels, this.log);
+            }
+            if (knex && connecting) setModelProcedures(this.config.context, collectedModels);
 
             if (schema && knex && connecting) {
                 // Bind all DB procedures as synthetic handlers (skips `_`-prefixed).
@@ -700,6 +893,39 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 };
             }
             const table = `${subject}_${object}`;
+            // An opted-in model routes get/add/edit through its generated
+            // procedure (`@@D-1352`). The CALL runs on the top-level query
+            // builder — never inside an outer transaction — and falls back to
+            // the inline path when the procedure was not available.
+            const modelProcedure = getModelProcedures(this.config.context)?.get(
+                `${subject}.${object}`,
+            );
+            if (
+                modelProcedure &&
+                (operation === 'get' || operation === 'add' || operation === 'edit')
+            ) {
+                const qb = this.config.context.queryBuilder!;
+                const call = await executeMultiCrudProcedure(
+                    qb,
+                    modelProcedure,
+                    operation,
+                    params as Record<string, unknown>,
+                    {dateCols: getDateCols(this.config.context)},
+                );
+                if (call.error) {
+                    throw this.error(
+                        _errors['knex.procedure']({
+                            params: {errorMessage: call.error.errorMessage},
+                        }),
+                        $meta,
+                    );
+                }
+                return assembleMultiCrudResponse(
+                    modelProcedure.layout,
+                    call.resultSets,
+                    getBinaryCols(this.config.context),
+                );
+            }
             // ── Record-level (ACL) gates ──────────────────────────────────────
             // A table opts into record-level authorization with
             // `acl: {mode, scopes, addScope}`; everything below is a no-op for a
@@ -2017,11 +2243,32 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
             handlers,
             layerApi,
             kind,
+            source,
         }: {
             handlers: object;
             layerApi: IHandlerProxy<unknown>;
             kind: string;
+            source?: string;
         }) {
+            if (kind === 'model' && this.config?.context) {
+                const ctx = this.config.context;
+                let collected = getModelSpecs(ctx);
+                if (!collected) {
+                    collected = new Map();
+                    setModelSpecs(ctx, collected);
+                }
+                for (const handler of Object.values(handlers)) {
+                    if (typeof handler !== 'function') continue;
+                    const spec = (await (handler as () => Promise<IModelSpec>)()) as
+                        | IModelSpec
+                        | undefined;
+                    if (!spec?.subject || !spec.object) continue;
+                    collected.set(`${spec.subject}.${spec.object}`, {
+                        spec,
+                        source: sourceOf(handler) ?? source,
+                    });
+                }
+            }
             if (this.config?.mock && kind === 'model') {
                 const {mock} = await import('@feasibleone/blong-mock');
                 const models = await Promise.all(

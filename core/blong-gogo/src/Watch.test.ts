@@ -1,6 +1,6 @@
 import {test} from 'tap';
 
-import type {ConfigDiff} from '@feasibleone/blong/types';
+import {sourceOf, withSource, type ConfigDiff} from '@feasibleone/blong/types';
 
 import {
     affectedNamespaces,
@@ -243,5 +243,19 @@ test('applyConfigReload — a failing port does not stop the ones behind it', as
     t.equal(reloaded, 2, 'both ports were reached');
     t.equal(healthy.calls.join(','), 'configChanged', 'the second port still reloaded');
     t.equal(errors.length, 1, 'the failure was reported');
+    t.end();
+});
+
+test('withSource carries a loaded module source path without leaking into JSON', async t => {
+    const factory = () => async function demoModel() {
+        return {subject: 'demo', object: 'item'};
+    };
+    withSource(factory, '/tmp/demo/meta/model/demoItemModel.ts');
+    t.equal(sourceOf(factory), '/tmp/demo/meta/model/demoItemModel.ts');
+    t.notOk(Object.keys(factory).includes('blong:source'), 'symbol is not an own key');
+    t.equal(JSON.stringify(factory), undefined, 'JSON output is unchanged');
+    const inner = (await factory()) as unknown;
+    withSource(inner, '/tmp/demo/meta/model/demoItemModel.ts');
+    t.equal(sourceOf(inner), '/tmp/demo/meta/model/demoItemModel.ts');
     t.end();
 });

@@ -684,6 +684,36 @@ END
 
 Private procedures are synced to the database but **not** bound as synthetic API handlers.
 
+### Generated model procedures (`storedProcedure: true`)
+
+A model with `storedProcedure: true` gets one private procedure `_<subject>_<object>MultiCrud`
+handling `get`/`add`/`edit` for its main table and declared `details`. Schema sync generates it
+after tables and constraints from the resolved table schemas, writes the deterministic `.sql` file
+beside the model (`meta/model/_<subject>_<object>MultiCrud.sql`, only when content differs) and
+syncs it through the normal procedure sync. The generated procedure consumes the normalized
+aggregate/envelope JSON payload through `JSON_TABLE`, owns a transaction with an `SQLEXCEPTION`
+rollback/error handler, and emits odd metadata / even data resultset pairs per involved table with
+the reserved `__error` pair on failure (`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and
+`procedure.ts`). The `upgrade` intent loads model handlers so migration can generate them;
+release/microservice runs verify the procedure exists and warn/fall back to inline CRUD when
+missing.
+
+Core-schema bookkeeping is delegated to private helper procedures in
+`realm/blong-core/meta/db/schema/` — `_core_typeEnsure`, `_core_resourceEnsure`,
+`_core_resourceRename`, `_core_tripleSync` — synced before generated procedures. Resource-backed
+main tables call ensure before insert and rename on edit; edge-bearing models call
+`_core_tripleSync` to reconcile `core_triple` and bump the path generation counter. Detail tables
+carry no core bookkeeping.
+
+### Ad-hoc/custom procedure chains
+
+`procedure.ts` also exposes a knex chain builder for custom sequences: wrapped knex provides
+`procedure(name)` to record awaited query builders, `JSON_TABLE` sources and resultset pairs
+(compiled through `toSQL()` with safe literal inlining), `callProcedure(name, params)` to read the
+metadata/data pairs, and `adhocProcedure(build, params, {name})` to create a random-named procedure,
+call it and drop it in `finally`. Procedure DDL implicitly commits, so call ad-hoc sequences on the
+top-level query builder, never inside an existing transaction.
+
 ### Auto-bound synthetic handlers
 
 After `ready()`, every non-private procedure is callable as a synthetic handler via both its
@@ -913,8 +943,8 @@ over these helpers.
 ### Adding a new table to an existing realm
 
 1. Add the TypeBox definition to `meta/type/schema.ts`
-2. Add the table entry to `meta/db/db.ts` with the band its foreign keys name (350 no key,
-   360 one, 370 more), above any target it points at
+2. Add the table entry to `meta/db/db.ts` with the band its foreign keys name (350 no key, 360 one,
+   370 more), above any target it points at
 3. Create seed YAML in `meta/db/` (if production data needed)
 4. Create test seed YAML in `meta/dbTest/` (if test data needed)
 5. Add any stored procedures in `meta/db/schema/`

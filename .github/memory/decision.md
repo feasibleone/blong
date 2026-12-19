@@ -2282,16 +2282,19 @@ symbol-key support, and add a JSON `{"__proto__":{"polluted":true}}` regression 
 objects are rejected because callers serialize and merge plain objects and the guard belongs at the
 write sites.
 
-### D-1327 — The phase 2 and phase 3 handoff is a documented contract, not code here
+### D-1363 — Generated procedures supersede the phase-2 handoff contract
 
-> _2026-12-18 · docs · active · sha256:65271d994de1_
+> _2026-12-19 · docs · active · sha256:225c4fa186ed_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-A pattern page records the model declaration, the aggregate/change-envelope payloads, row identity
-and key rules, create-to-edit behaviour, error mapping and the phase 3 resultset expectations (two
-resultsets per involved table, metadata in the odd set naming the next resultset or details, a
-predefined error resultset name), so the next phase plans consume one contract.
+Phase 3 implements the stored-procedure contract the phase-2 handoff documented: an opted-in model
+with `storedProcedure: true` gets one private `_<subject>_<object>MultiCrud` procedure generated
+from its table schemas, synced with a tracked `.sql` artifact beside the model, and called by
+generic get/add/edit and the athlete profile helper. The odd metadata and even data resultset pairs
+name the next resultset and carry table/operation details, the reserved `__error` pair maps to a
+typed knex error, and core-schema bookkeeping is delegated to private `_core_*` helper procedures in
+blong-core. The handoff note is superseded because the contract now lives in the generator,
+procedure builder, adapter routing, `docs/blong/docs/patterns/multi-crud.md` and the integration
+tests.
 
 ## Superseded
 
@@ -2502,6 +2505,22 @@ Superseded by `D-1289`.
 
 Superseded: a release-please PR is rebased onto main and includes the release's other changes, so
 metadata diff alone cannot skip tests; only a verified previous Build reuse is allowed (D-1289).
+
+### D-1327 — The phase 2 and phase 3 handoff is a documented contract, not code here
+
+> _2026-12-18 · docs · superseded · sha256:8b26c7d96bf4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+A pattern page records the model declaration, the aggregate/change-envelope payloads, row identity
+and key rules, create-to-edit behaviour, error mapping and the phase 3 resultset expectations (two
+resultsets per involved table, metadata in the odd set naming the next resultset or details, a
+predefined error resultset name), so the next phase plans consume one contract.
+
+Superseded by `D-1363`.
+
+Superseded by D-1363: the phase-3 generator, adapter routing and tracked .sql artifact implement the
+contract.
 
 ## Retired
 

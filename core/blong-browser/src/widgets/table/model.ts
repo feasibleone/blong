@@ -221,6 +221,14 @@ export function newRow(
         } else if (schema?.type === 'boolean' || schema?.widget?.type === 'boolean') {
             row[field] = false;
         } else if (
+            ['date', 'dateTime', 'datetime'].includes(schema?.widget?.type ?? '') ||
+            (schema as Record<string, unknown> | undefined)?.format === 'date' ||
+            (schema as Record<string, unknown> | undefined)?.format === 'date-time'
+        ) {
+            // An empty date input is "no date" (null); an empty string fails the
+            // nullable date validation the table rows share with the form.
+            row[field] = null;
+        } else if (
             schema?.type === 'number' ||
             schema?.type === 'integer' ||
             ['number', 'integer', 'currency', 'percent'].includes(schema?.widget?.type ?? '')

@@ -284,20 +284,6 @@ so a new unseeded gateway method or public model fails the package's build.
 
 - verify: `cd core/blong-kukum && node --run ci-test`
 
-### T-1334 — Enable the procedure opt-in in kukum model templates only
-
-> _2026-12-18 · core/blong-kukum · open · sha256:037b47eb1304_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add `storedProcedure: true` (with a brief comment) to the model template in
-`core/blong-kukum/primitives/model.ts`, and leave
-`core/blong-kopi/meta/model/$subject$ObjectModel.ts` without it so scaffolding a new realm defaults
-the opt-in off. Update/extend the kukum primitive/engine/scaffold tests to assert the kukum model
-template carries the flag and a kopi-scaffolded model does not.
-
-- verify: `cd core/blong-kukum && blong-dev test "engine.test.ts" "scaffold.test.ts"`
-
 ## Done
 
 ### T-944 — The kukum schedule template emits the new shape
@@ -314,3 +300,20 @@ assert a file per kind, not its text.
 - verify: `cd core/blong-kukum && node --run test`
 
 kukum schedule template emits state methods and empty job block
+
+### T-1334 — Enable the procedure opt-in in kukum model templates only
+
+> _2026-12-18 · core/blong-kukum · done · sha256:cb6332f67158_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `storedProcedure: true` (with a brief comment) to the model template in
+`core/blong-kukum/primitives/model.ts`, and leave
+`core/blong-kopi/meta/model/$subject$ObjectModel.ts` without it so scaffolding a new realm defaults
+the opt-in off. Update/extend the kukum primitive/engine/scaffold tests to assert the kukum model
+template carries the flag and a kopi-scaffolded model does not.
+
+- verify: `cd core/blong-kukum && blong-dev test "engine.test.ts" "scaffold.test.ts"`
+
+Kukum model template enables storedProcedure: true while the kopi scaffold leaves it off; kukum
+engine/scaffold tests passed 507 tests pinning both.

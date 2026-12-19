@@ -210,41 +210,6 @@ profile transaction after the party call succeeds can leave an orphan `party_per
 row. Close the gap when the party handlers accept the caller's transaction (or the profile helper
 compensates by removing the party row), and cite the decision that records the chosen boundary.
 
-### T-1333 — Turn on generated procedures for the athlete with participation, campaign and qualification
-
-> _2026-12-18 · realm/blong-sport · open · sha256:7f7b7a011dbd_
-
-Extend `meta/model/sportAthleteDetails.ts` to declare `participation`, `campaign`
-(`keyField: 'campaignId'`, `foreignKey: 'athleteId'`, `presentation: 'card'`, `tab: 'olympic'`) and
-`qualification` (`keyField: 'qualificationId'`, `foreignKey: 'athleteId'`, default page/tab). Retire
-the read-only `campaigns` inline property, the `profileGet` `campaigns` projection and the read-only
-`olympicCard` so the Olympic tab renders the generated `details-campaign` card; leave `conferrals`
-and `attachments` projections untouched. Set `storedProcedure: true` on `sportAthleteModel` and
-commit the migration-generated `meta/model/_sport_athleteMultiCrud.sql` (athlete + three detail
-tables). Update `adapter/db/profile.ts` (and its add/edit/get entry handlers as needed) so the
-athlete table plus all three detail change envelopes use the generated procedure for
-`get`/`add`/`edit`, while the party person call remains outside and the flat person+profile payload,
-derived `personName`, generated keys and remaining read-only projections keep the phase-2 response
-shape. Keep the phase-2 scoping and validation behavior and add/adjust tap assertions proving the
-athlete path runs through the procedure for all three details.
-
-- verify: `cd realm/blong-sport && blong-dev test "server/test/test/testMultiCrud.ts"`
-
-### T-1335 — Verify the athlete portal round trip and existing suites stay green
-
-> _2026-12-18 · realm/blong-sport · open · sha256:375878d07f0f_
-
-Extend `test/multiCrud.play.ts` to add/edit/delete campaign and qualification rows through the
-generated detail UI and prove they persist across a fresh `get`/reload, alongside participation; run
-the athlete tab/people/photo/olympic specs to confirm the procedure-backed profile persistence, the
-replaced campaign detail UI and the new qualification tab render as expected. Update screenshots
-only where the campaign/qualification UI change makes them stale, after inspecting them. Run the
-touched packages' typecheck/lint/test commands and record any generated-file or screenshot change
-after inspecting it.
-
-- verify: `cd realm/blong-sport && blong-dev lint && blong-dev test`
-- verify: `cd realm/blong-sport && blong-dev playwright "test/multiCrud.play.ts"`
-
 ## Done
 
 ### T-374 — Scaffold realm/blong-sport and boot it
@@ -1277,3 +1242,46 @@ transaction work as a todo rather than leaving it implicit.
 - verify: `blong-dev memory refs --dangling && blong-dev memory comply`
 
 Superseded D-1326 with D-1338, retargeted docs, added deferred transaction todo.
+
+### T-1333 — Turn on generated procedures for the athlete with participation, campaign and qualification
+
+> _2026-12-18 · realm/blong-sport · done · sha256:f083c8c0ed52_
+
+Extend `meta/model/sportAthleteDetails.ts` to declare `participation`, `campaign`
+(`keyField: 'campaignId'`, `foreignKey: 'athleteId'`, `presentation: 'card'`, `tab: 'olympic'`) and
+`qualification` (`keyField: 'qualificationId'`, `foreignKey: 'athleteId'`, default page/tab). Retire
+the read-only `campaigns` inline property, the `profileGet` `campaigns` projection and the read-only
+`olympicCard` so the Olympic tab renders the generated `details-campaign` card; leave `conferrals`
+and `attachments` projections untouched. Set `storedProcedure: true` on `sportAthleteModel` and
+commit the migration-generated `meta/model/_sport_athleteMultiCrud.sql` (athlete + three detail
+tables). Update `adapter/db/profile.ts` (and its add/edit/get entry handlers as needed) so the
+athlete table plus all three detail change envelopes use the generated procedure for
+`get`/`add`/`edit`, while the party person call remains outside and the flat person+profile payload,
+derived `personName`, generated keys and remaining read-only projections keep the phase-2 response
+shape. Keep the phase-2 scoping and validation behavior and add/adjust tap assertions proving the
+athlete path runs through the procedure for all three details.
+
+- verify: `cd realm/blong-sport && blong-dev test "server/test/test/testMultiCrud.ts"`
+
+Athlete details declare participation, campaign and qualification, retire the campaigns
+projection/card, opt in with storedProcedure, track _sport_athleteMultiCrud.sql and route the
+profile helper through the procedure; sport tap suite passed 26 tests.
+
+### T-1335 — Verify the athlete portal round trip and existing suites stay green
+
+> _2026-12-18 · realm/blong-sport · done · sha256:31175ccab907_
+
+Extend `test/multiCrud.play.ts` to add/edit/delete campaign and qualification rows through the
+generated detail UI and prove they persist across a fresh `get`/reload, alongside participation; run
+the athlete tab/people/photo/olympic specs to confirm the procedure-backed profile persistence, the
+replaced campaign detail UI and the new qualification tab render as expected. Update screenshots
+only where the campaign/qualification UI change makes them stale, after inspecting them. Run the
+touched packages' typecheck/lint/test commands and record any generated-file or screenshot change
+after inspecting it.
+
+- verify: `cd realm/blong-sport && blong-dev lint && blong-dev test`
+- verify: `cd realm/blong-sport && blong-dev playwright "test/multiCrud.play.ts"`
+
+Extended multiCrud.play.ts with campaign/qualification UI round trip and fixed empty date rows;
+multiCrud.play.ts passed 12 tests, athleteTabs 16 (snapshot updated) and people/photo/olympic
+passed.

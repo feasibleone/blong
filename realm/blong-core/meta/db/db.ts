@@ -1,4 +1,8 @@
 import { handler } from '@feasibleone/blong';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+
+const _schemaDir = join(dirname(fileURLToPath(import.meta.url)), 'schema');
 
 /**
  * `meta/db/db.ts` — the `core` schema configuration.
@@ -29,6 +33,8 @@ export default handler(() => ({
                 'core.translation': 370,
                 'core.path': 370,
             },
+            // Private helper procedures called by generated model procedures (`@@D-1348`).
+            procedurePaths: [_schemaDir],
         },
     },
 }));

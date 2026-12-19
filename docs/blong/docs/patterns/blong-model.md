@@ -267,8 +267,7 @@ A `link` cell renders an absolute `http`/`https`/`mailto` URL or a root-relative
 plain text render as text. A table widget can show its rows as cards instead of a DataTable with
 `view: 'grid'` on a read-only or `listAction` table — the card grid keeps toolbar, search,
 pagination and selection and renders each declared column as a label/value pair through the same
-cell renderer, including `link`. Editing tables stay in table view because a card has no row
-editor.
+cell renderer, including `link`. Editing tables stay in table view because a card has no row editor.
 
 ---
 
@@ -370,3 +369,26 @@ it is reached from — a Run Report toolbar button, a params card, and a Results
 The rows in the picture are the demo database as the suite's own regression specs left it, which is
 also the honest illustration of one limitation: the params card is not editable, so a generated
 report cannot be narrowed from its own filter fields yet.
+
+---
+
+## Related details and stored-procedure persistence
+
+A public model can declare related detail entities in `IModelSpec.details`
+(`{object, keyField?, foreignKey?, presentation?, tab?}`). The aggregate response carries each
+detail as a sibling array beside the main object, and writes send a per-table
+`{added, edited, deleted}` envelope; the related table's FK points at the master PK and is
+server-owned. A detail can render as its own generated tab/page or as a `presentation: 'card'`
+inside an existing tab (`{object: 'campaign', presentation: 'card', tab: 'olympic'}`).
+
+Set `storedProcedure: true` on the model to persist `get`/`add`/`edit` through the generated MySQL
+stored procedure `_<subject>_<object>MultiCrud` instead of the generic inline path. Schema sync
+generates the procedure from the model's table and detail schemas after tables and constraints,
+writes the deterministic `.sql` artifact beside the model
+(`meta/model/_<subject>_<object>MultiCrud.sql`) and syncs it; release/microservice runs verify it
+exists and fall back to inline CRUD when missing. The procedure consumes the normalized
+aggregate/envelope payload through `JSON_TABLE`, enforces keys/FK scope in SQL, emits metadata/data
+resultset pairs (reserved `__error` on failure) and delegates resource/edge bookkeeping to core's
+`_core_*` helper procedures. The athlete model is the reference: participation, campaign and
+qualification details ride on `sport.athlete`'s procedure. See [Multi-crud](./multi-crud.md) for the
+full contract.

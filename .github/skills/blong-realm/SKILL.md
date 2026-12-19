@@ -82,6 +82,16 @@ Canonical framework rules + layer table: `.github/skills/_shared/conventions.md`
 `[CRITICAL_GUARDRAILS]`, `[LAYER_DEFAULTS_TABLE]`, `[CONFIG_EXAMPLE]`. Siblings: **blong-layer**,
 **blong-suite**.
 
+## Generated model procedure opt-in
+
+The `blong-kopi` realm scaffold leaves `storedProcedure` unset (off) on its
+`meta/model/$subject$ObjectModel.ts` template so a new realm starts on the inline generic CRUD path.
+The kukum `model` primitive template enables `storedProcedure: true` and explains it, so a model
+scaffolded through kukum gets the generated MySQL procedure artifact
+(`meta/model/_<subject>_<object>MultiCrud.sql`) and procedure-backed `get`/`add`/`edit`; its schema
+must declare the table and single-FK detail definitions, or migration reports a clear error. See
+`blong-schema` for the generated procedure protocol and `blong-adapter` for the knex chain helper.
+
 ## File Structure (canonical — what blong-kopi scaffolds)
 
 Do not reproduce this tree by hand, and do not treat it as a checklist to type out: it is exactly
@@ -297,7 +307,8 @@ children: [
   `adapter/db/*` handlers, grants seeded from `meta/db/accessAuthorizationMerge.yaml`, and a browser
   half that is one page handler plus one portal-config provider (`browser/orchestrator/component/`
   and `browser/orchestrator/portal/`). The page chrome lives in `blong-browser` and names these
-  methods through config — see the [feedback pattern](../../../docs/blong/docs/patterns/feedback.md).
+  methods through config — see the
+  [feedback pattern](../../../docs/blong/docs/patterns/feedback.md).
 
 ## Standalone Realm Entry Points
 

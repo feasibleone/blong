@@ -1928,6 +1928,29 @@ export interface SolutionFactory<T extends TSchema = TNever> {
 const Kind: symbol = Symbol.for('blong:kind');
 export type Kind = typeof Kind;
 
+/** Metadata symbol carrying a loaded handler/model module's source file path (`@@D-1350`). */
+export const Source: symbol = Symbol.for('blong:source');
+export type Source = typeof Source;
+
+/** Attach the source file path to a loaded module definition without making it enumerable. */
+export function withSource<T>(what: T, source: string): T {
+    if (what && (typeof what === 'object' || typeof what === 'function')) {
+        Object.defineProperty(what, Source, {
+            value: source,
+            configurable: true,
+            enumerable: false,
+        });
+    }
+    return what;
+}
+
+/** Read the source file path recorded on a loaded handler/model definition. */
+export function sourceOf(what: unknown): string | undefined {
+    if (!what || (typeof what !== 'object' && typeof what !== 'function')) return undefined;
+    const value = (what as Record<symbol, unknown>)[Source];
+    return typeof value === 'string' ? value : undefined;
+}
+
 export abstract class Internal {
     #log?: ILog | undefined;
     #vocabulary?: VocabularyProxy;

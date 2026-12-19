@@ -747,119 +747,6 @@ image. This is deferred from the release-pipeline optimization plan because the 
 image and digest promotion already avoid the stale-version trap; revisit when the release-PR image
 build is the remaining cost.
 
-### T-1322 — Compile chained knex statements into a MySQL procedure body
-
-> _2026-12-18 · core/blong-gogo · open · sha256:2811d1f5a68b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add `src/adapter/schema/knex/procedure.ts` with the recording query builder and deterministic MySQL
-serializer. The builder accepts `IN` parameter declarations, `JSON_TABLE` derived sources (alias,
-JSON path, typed columns and presence columns), chained statement operations compiled through
-`toSQL()` with safe literal handling, and a procedure wrapper emitting `CREATE PROCEDURE`, a
-`START TRANSACTION`, `COMMIT`, and the `DECLARE EXIT HANDLER FOR SQLEXCEPTION` rollback path. Reuse
-`binary.ts`/`datetime.ts`/`utils.ts` codecs rather than duplicating value mapping. Keep all output
-deterministic (no timestamps, stable ordering).
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
-
-### T-1323 — Emit metadata and data resultset pairs with a reserved error pair
-
-> _2026-12-18 · core/blong-gogo · open · sha256:a9b63f90af22_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add the resultset declaration and reader in `procedure.ts` (and export the reserved error name
-constant). The compiler emits for each named resultset an odd single-row metadata resultset naming
-the next resultset plus details JSON, followed by the even data resultset; an error rollback pair
-uses the reserved `__error` name and `{errorName, errorMessage, errorDetails}` columns. The reader
-normalizes the mysql2/knex `CALL` result shape into `{metadata, data}[]`, detects the reserved error
-pair, discards partial pairs and surfaces the error row for typed mapping. Add unit fixtures for one
-pair, empty data rows, several pairs, and an error pair after partial metadata.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
-
-### T-1324 — Expose procedure building and ad-hoc execution on wrapped knex
-
-> _2026-12-18 · core/blong-gogo · open · sha256:6ecf59fc74de_
-
-Expose the procedure chain builder through `wrapKnex`/the knex schema module so adapter code and
-custom callers can build and run a sequence without importing knex directly. Add the ad-hoc helper
-that generates a unique safe random procedure name, creates it, calls it, reads the resultset pairs
-and drops it in `finally` (success and error paths). Document that DDL implicitly commits so ad-hoc
-procedures cannot wrap an existing caller transaction. Extend `json.test.ts`/new tests to prove
-existing query/transaction wrapping is unchanged.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/*.test.ts"`
-
-### T-1327 — Generate multi-crud procedure SQL from a model and table schemas
-
-> _2026-12-18 · core/blong-gogo · open · sha256:c928bd171d6b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add `src/adapter/schema/knex/multiCrud.ts`. Given a model (`subject`, `object`, `keyField`, verified
-`details`) and the resolved table schema map, build the `_<subject>_<object>MultiCrud` procedure for
-`get`/`add`/`edit` using the chain builder: main row plus each detail's `added`/`edited`/`deleted`
-`JSON_TABLE` sources, host key/FK scoping on writes, column filtering, presence-aware edits, schema
-defaults on inserts, binary/date handling, read-back selects and metadata/data pairs in
-main-then-details order. For resource-backed main tables, `nameColumn` models and models declaring
-`edges`, emit calls to the `_core_*` helper procedures instead of inlining `core_*` writes; detail
-tables carry no core bookkeeping. Reuse phase-2 detail verification rules and throw a clear
-migration error when an opted-in model's table or FK does not match. Add golden unit tests for an
-athlete-like model with participation, campaign and qualification details, multiple details,
-resource-backed/edge-bearing models calling the helpers, binary/date columns, empty envelopes and
-misconfigured details.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
-
-### T-1328 — Record loaded handler source paths for generated procedure files
-
-> _2026-12-18 · core/blong-gogo · open · sha256:adc0ab0a15af_
-
-Record the source file path of each loaded model/handler module in the server loader (`Watch.ts` ->
-`layerProxy.ts` -> adapter `createHandlers`) through a shared metadata symbol, and pass it with the
-model factory into the knex adapter's model collection. The procedure generator needs the model
-file's directory to place `<procedureName>.sql` beside the model; the path must survive hot
-reload/replaceHandlers without polluting handler names or JSON output. Add a loader/registry unit
-test asserting a loaded model factory carries its source path and the adapter can read it.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/Watch*.test.ts"`
-
-### T-1330 — Generate, write and sync model procedures during schema sync
-
-> _2026-12-18 · core/blong-gogo · open · sha256:e6200bff2acb_
-
-In `src/adapter/server/knex.ts`, collect opt-in models from the adapter's `createHandlers`
-`kind: 'model'` path (storing their specs and source paths on the adapter context, updating on
-reload), then in `ready()` schema sync after tables and constraints generate their procedures from
-the resolved table definitions and pass them to `schemaProcedureSyncImpl` alongside folder/inline
-procedures, keeping core helper procedures (`_core_*`) ahead of generated model procedures in the
-sync list. Write the deterministic `.sql` beside the model when the source path is known and
-writable and content differs; skip writing (but still sync generated SQL) where the source is not
-writable. Outside schema sync (release/microservice), build the same model-to-procedure map and
-verify procedures exist, warning and falling back if missing. Cover
-generation/file-write/idempotency and missing-procedure fallback in tests.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/server/knex*.test.ts"`
-
-### T-1331 — Route generic multi-crud through an opted-in model's procedure
-
-> _2026-12-18 · core/blong-gogo · open · sha256:8ef18aca38c3_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-In the knex adapter's generic `exec`, add the procedure path for `get`/`add`/`edit` when the target
-model opted in and its procedure is available: prepare the same server-owned payload (key
-generation, FK stamping, schema column filtering, binary/date encoding), `CALL` the procedure on the
-top-level query builder outside any outer transaction, parse the resultset pairs into the aggregate
-`{main, detail…}` response, and map the reserved error pair to typed knex errors. Leave non-opted-in
-models and existing legacy detail/transaction paths unchanged, and never invoke the procedure from
-inside a caller transaction. Add unit tests using a fake query builder/CALL result for payload
-normalization, pair assembly and error mapping, plus a regression assertion for the non-opted path.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/server/knex*.test.ts"`
-
 ### T-1338 — Rate-limit the Blong gateway routes at the ingress boundary
 
 > _2026-12-19 · core/blong-gogo · open · sha256:dd6a1e2875d8_
@@ -868,6 +755,16 @@ The CodeQL missing-rate-limiting findings on the fastify preValidation auth and 
 suppressed because rate limiting stays an API gateway and ingress contract (D-1293). An in-process
 limiter such as @fastify/rate-limit was deferred so it does not change auth and decrypt ordering;
 revisit only if the edge contract changes.
+
+### T-1340 — Extend generated procedures to remove, find, report and cross-realm writes
+
+> _2026-12-19 · core/blong-gogo · open · sha256:e78eebe9dda3_
+
+Generated multi-crud procedures currently implement get, add and edit for single-FK related details.
+Extend the generator and adapter routing to remove, find, report, scan, dropdown.list, merge and
+bulk operations, and to compose cross-realm or party writes such as the athlete person half inside
+the procedure transaction when the party realm is available in the same database. Keep the resultset
+pair contract and _core_* helper delegation.
 
 ## Done
 
@@ -2623,6 +2520,143 @@ rate-limit plugin to the hooks. Record the deferred in-process limiter as a memo
 
 Annotated fastify preValidation hooks with codeql suppression and recorded deferred rate limiter
 todo T-1338; blong-gogo tests pass.
+
+### T-1322 — Compile chained knex statements into a MySQL procedure body
+
+> _2026-12-18 · core/blong-gogo · done · sha256:32fe3c2b09f7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `src/adapter/schema/knex/procedure.ts` with the recording query builder and deterministic MySQL
+serializer. The builder accepts `IN` parameter declarations, `JSON_TABLE` derived sources (alias,
+JSON path, typed columns and presence columns), chained statement operations compiled through
+`toSQL()` with safe literal handling, and a procedure wrapper emitting `CREATE PROCEDURE`, a
+`START TRANSACTION`, `COMMIT`, and the `DECLARE EXIT HANDLER FOR SQLEXCEPTION` rollback path. Reuse
+`binary.ts`/`datetime.ts`/`utils.ts` codecs rather than duplicating value mapping. Keep all output
+deterministic (no timestamps, stable ordering).
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
+
+Added ProcedureBuilder and deterministic MySQL serializer in adapter/schema/knex/procedure.ts;
+procedure.test.ts covers literals, bindings, chaining and compilation (54 pass).
+
+### T-1323 — Emit metadata and data resultset pairs with a reserved error pair
+
+> _2026-12-18 · core/blong-gogo · done · sha256:d92ec3b7f894_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add the resultset declaration and reader in `procedure.ts` (and export the reserved error name
+constant). The compiler emits for each named resultset an odd single-row metadata resultset naming
+the next resultset plus details JSON, followed by the even data resultset; an error rollback pair
+uses the reserved `__error` name and `{errorName, errorMessage, errorDetails}` columns. The reader
+normalizes the mysql2/knex `CALL` result shape into `{metadata, data}[]`, detects the reserved error
+pair, discards partial pairs and surfaces the error row for typed mapping. Add unit fixtures for one
+pair, empty data rows, several pairs, and an error pair after partial metadata.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
+
+Added metadata/data resultset pairs, reserved __error pair and collect/read/assert helpers;
+procedure.test.ts covers normalization, error discard and trailing-null fields.
+
+### T-1324 — Expose procedure building and ad-hoc execution on wrapped knex
+
+> _2026-12-18 · core/blong-gogo · done · sha256:835fe73a88db_
+
+Expose the procedure chain builder through `wrapKnex`/the knex schema module so adapter code and
+custom callers can build and run a sequence without importing knex directly. Add the ad-hoc helper
+that generates a unique safe random procedure name, creates it, calls it, reads the resultset pairs
+and drops it in `finally` (success and error paths). Document that DDL implicitly commits so ad-hoc
+procedures cannot wrap an existing caller transaction. Extend `json.test.ts`/new tests to prove
+existing query/transaction wrapping is unchanged.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/*.test.ts"`
+
+wrapKnex now exposes procedure, callProcedure and adhocProcedure; json.test.ts verifies wrapped
+access and procedure.test.ts verifies ad-hoc create/call/drop cleanup.
+
+### T-1327 — Generate multi-crud procedure SQL from a model and table schemas
+
+> _2026-12-18 · core/blong-gogo · done · sha256:0fdd77fa451d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `src/adapter/schema/knex/multiCrud.ts`. Given a model (`subject`, `object`, `keyField`, verified
+`details`) and the resolved table schema map, build the `_<subject>_<object>MultiCrud` procedure for
+`get`/`add`/`edit` using the chain builder: main row plus each detail's `added`/`edited`/`deleted`
+`JSON_TABLE` sources, host key/FK scoping on writes, column filtering, presence-aware edits, schema
+defaults on inserts, binary/date handling, read-back selects and metadata/data pairs in
+main-then-details order. For resource-backed main tables, `nameColumn` models and models declaring
+`edges`, emit calls to the `_core_*` helper procedures instead of inlining `core_*` writes; detail
+tables carry no core bookkeeping. Reuse phase-2 detail verification rules and throw a clear
+migration error when an opted-in model's table or FK does not match. Add golden unit tests for an
+athlete-like model with participation, campaign and qualification details, multiple details,
+resource-backed/edge-bearing models calling the helpers, binary/date columns, empty envelopes and
+misconfigured details.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
+
+Added model-driven multiCrud.ts generator resolving main/detail tables and building JSON_TABLE
+get/add/edit procedure; multiCrud.test.ts covers golden SQL, determinism, core helpers and
+misconfiguration errors.
+
+### T-1328 — Record loaded handler source paths for generated procedure files
+
+> _2026-12-18 · core/blong-gogo · done · sha256:255e78cadd47_
+
+Record the source file path of each loaded model/handler module in the server loader (`Watch.ts` ->
+`layerProxy.ts` -> adapter `createHandlers`) through a shared metadata symbol, and pass it with the
+model factory into the knex adapter's model collection. The procedure generator needs the model
+file's directory to place `<procedureName>.sql` beside the model; the path must survive hot
+reload/replaceHandlers without polluting handler names or JSON output. Add a loader/registry unit
+test asserting a loaded model factory carries its source path and the adapter can read it.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/Watch*.test.ts"`
+
+Watch attaches withSource metadata and layerProxy preserves source into createHandlers;
+Watch.test.ts covers source propagation.
+
+### T-1330 — Generate, write and sync model procedures during schema sync
+
+> _2026-12-18 · core/blong-gogo · done · sha256:ef1a829f6da7_
+
+In `src/adapter/server/knex.ts`, collect opt-in models from the adapter's `createHandlers`
+`kind: 'model'` path (storing their specs and source paths on the adapter context, updating on
+reload), then in `ready()` schema sync after tables and constraints generate their procedures from
+the resolved table definitions and pass them to `schemaProcedureSyncImpl` alongside folder/inline
+procedures, keeping core helper procedures (`_core_*`) ahead of generated model procedures in the
+sync list. Write the deterministic `.sql` beside the model when the source path is known and
+writable and content differs; skip writing (but still sync generated SQL) where the source is not
+writable. Outside schema sync (release/microservice), build the same model-to-procedure map and
+verify procedures exist, warning and falling back if missing. Cover
+generation/file-write/idempotency and missing-procedure fallback in tests.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/server/knex*.test.ts"`
+
+knex.ts schema sync orders core helpers before generated model procedures, writes deterministic
+tracked .sql artifacts and syncs procedures, with release fallback verification; knex-models.test.ts
+covers collection/artifact/fallback.
+
+### T-1331 — Route generic multi-crud through an opted-in model's procedure
+
+> _2026-12-18 · core/blong-gogo · done · sha256:30044350ab61_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+In the knex adapter's generic `exec`, add the procedure path for `get`/`add`/`edit` when the target
+model opted in and its procedure is available: prepare the same server-owned payload (key
+generation, FK stamping, schema column filtering, binary/date encoding), `CALL` the procedure on the
+top-level query builder outside any outer transaction, parse the resultset pairs into the aggregate
+`{main, detail…}` response, and map the reserved error pair to typed knex errors. Leave non-opted-in
+models and existing legacy detail/transaction paths unchanged, and never invoke the procedure from
+inside a caller transaction. Add unit tests using a fake query builder/CALL result for payload
+normalization, pair assembly and error mapping, plus a regression assertion for the non-opted path.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/server/knex*.test.ts"`
+
+Generic get/add/edit routes opted-in models through the generated procedure via multiCrudExec
+payload preparation, CALL execution and response/error assembly; multiCrudExec.test.ts covers
+payloads, CALLs and error mapping.
 
 ## Retired
 

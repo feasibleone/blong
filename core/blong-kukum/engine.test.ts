@@ -488,3 +488,12 @@ t.test('the template files are the descriptor output, token for token', t => {
     }
     t.end();
 });
+
+t.test('model template enables the stored-procedure opt-in and kopi keeps it off', t => {
+    const template = fileOf('model', 'model', 'meta/model/testItemModel.ts');
+    t.match(template, /storedProcedure: true/, 'kukum model template opts in');
+    t.match(template, /generated multi-crud stored procedure/, 'the opt-in is explained');
+    const kopi = readFileSync(join(REALM_TEMPLATE_ROOT, 'meta/model/$subject$ObjectModel.ts'), 'utf8');
+    t.notMatch(kopi, /storedProcedure/, 'realm scaffolding defaults the opt-in off');
+    t.end();
+});

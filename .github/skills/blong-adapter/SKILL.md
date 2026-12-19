@@ -57,7 +57,7 @@ For higher-level protocols:
 
 ## File Structure
 
-```
+```text
 adapter/
 ├── db.ts                    # Database adapter definition
 ├── http.ts                  # HTTP adapter definition
@@ -236,6 +236,25 @@ deciding where to declare defaults:
 Additionally, an imported `.db` handler group's own `config` export (e.g. `meta/db/db.ts` returning
 `config: {schema, ...}`) is merged into the adapter config, which is how the schema declaration
 reaches the `srv.db` adapter.
+
+#### Knex procedure chains and generated multi-crud
+
+`core/blong-gogo/src/adapter/schema/knex/procedure.ts` exposes the procedure chain builder through
+`wrapKnex`: `knex.procedure(name)` records awaited query builders like a transaction callback plus
+`JSON_TABLE` sources and named metadata/data resultset pairs, compiles deterministic MySQL
+`CREATE PROCEDURE` SQL with safe literal inlining, a transaction and an `SQLEXCEPTION` rollback
+handler. `knex.callProcedure(name, params)` CALLs a procedure and normalizes the mysql2/knex result
+into `{metadata, data}[]`, detecting the reserved `__error` pair and discarding partial pairs;
+`knex.adhocProcedure(build, params, {name})` creates a random-named procedure, calls it and drops it
+in `finally`. Procedure DDL implicitly commits, so call ad-hoc sequences and generated model
+procedures on the top-level query builder, not inside an existing transaction.
+
+An opted-in model (`IModelSpec.storedProcedure: true`) has its generic `get`/`add`/`edit` routed
+through the generated `_<subject>_<object>MultiCrud` procedure: the adapter prepares the normalized
+aggregate/envelope payload (server-owned keys, host FK, schema column filtering, binary/date
+encoding), CALLs the procedure, maps an error pair to `knex.procedure`, and assembles the
+`{main, detail…}` response. Non-opted models and legacy inline details keep the existing inline
+path.
 
 ### 4. Webhook Adapter
 
@@ -426,13 +445,13 @@ credentials, the transport, the timeouts and the error mapping the deployment co
 
 ### Stream-Based Flow
 
-```
+```text
 send → encode → TCP Stream → decode → receive → dispatch → loop back
 ```
 
 ### API-Based Flow
 
-```
+```text
 send → execute → receive → dispatch → loop back
 ```
 

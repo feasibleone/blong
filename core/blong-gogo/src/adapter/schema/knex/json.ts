@@ -17,6 +17,13 @@
  * `access_credential.credentialParamsJSON`.
  */
 
+import {
+    ProcedureBuilder,
+    callProcedure,
+    runAdHocProcedure,
+    type IProcedureCallResult,
+    type IProcedureParameter,
+} from './procedure.ts';
 import {type IKnexRetryOptions} from './types.ts';
 
 /** Column names ending in `JSON` are treated as JSON documents. */
@@ -287,14 +294,57 @@ function attachQueryHook(thenable: any, options: WrapKnexOptions, rerun: () => a
  * the `Knex` re-exported by `@feasibleone/blong` are structurally different, so
  * callers cast the result with `as unknown as Knex`.
  */
+export interface IProcedureKnex {
+    /** Build a chained stored-procedure definition (`@@D-1349`). */
+    procedure(name: string, options?: {transaction?: boolean}): ProcedureBuilder;
+    /** CALL a named procedure and read its resultset pairs. */
+    callProcedure(
+        name: string,
+        params?: Record<string, unknown> | unknown[],
+        parameters?: readonly IProcedureParameter[],
+    ): Promise<IProcedureCallResult>;
+    /** Create, call, read and drop a random-named ad-hoc procedure. */
+    adhocProcedure(
+        build: (builder: ProcedureBuilder) => Promise<void> | void,
+        params?: Record<string, unknown> | unknown[],
+        options?: {name?: string; prefix?: string},
+    ): Promise<IProcedureCallResult>;
+}
+
 export function wrapKnex<T>(knex: T, options: WrapKnexOptions = {}): T {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return new Proxy(knex as any, {
+    const wrapped = new Proxy(knex as unknown as object, {
         apply(target, thisArg, args) {
-            return wrapJsonBuilder(Reflect.apply(target, thisArg, args), options);
+            return wrapJsonBuilder(
+                Reflect.apply(target as (...values: unknown[]) => unknown, thisArg, args),
+                options,
+            );
         },
         get(target, prop, receiver) {
             if (typeof prop !== 'string') return Reflect.get(target, prop, receiver);
+            if (prop === 'procedure') {
+                return (name: string, procedureOptions?: {transaction?: boolean}) =>
+                    new ProcedureBuilder(name, procedureOptions);
+            }
+            if (prop === 'callProcedure') {
+                return (
+                    name: string,
+                    params: Record<string, unknown> | unknown[] = {},
+                    parameters: readonly IProcedureParameter[] = [],
+                ) => callProcedure(wrapped as never, name, params, parameters);
+            }
+            if (prop === 'adhocProcedure') {
+                return (
+                    build: (builder: ProcedureBuilder) => Promise<void> | void,
+                    params: Record<string, unknown> | unknown[] = {},
+                    adhocOptions: {name?: string; prefix?: string} = {},
+                ) =>
+                    runAdHocProcedure(
+                        wrapped as never,
+                        build,
+                        params,
+                        adhocOptions,
+                    ) as Promise<IProcedureCallResult>;
+            }
             if (prop === 'raw') {
                 const original = Reflect.get(target, prop, target);
                 if (typeof original !== 'function') return original;
@@ -314,8 +364,9 @@ export function wrapKnex<T>(knex: T, options: WrapKnexOptions = {}): T {
                         nextArgs[cbIndex] = (trx: unknown) => cb(wrapKnex(trx, options));
                         return bound(...nextArgs);
                     }
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const result = bound(...args) as any;
+                    const result = bound(...args) as {
+                        then?: (callback: (trx: unknown) => unknown) => unknown;
+                    } | null;
                     return typeof result?.then === 'function'
                         ? result.then((trx: unknown) => wrapKnex(trx, options))
                         : result;
@@ -323,5 +374,6 @@ export function wrapKnex<T>(knex: T, options: WrapKnexOptions = {}): T {
             }
             return Reflect.get(target, prop, receiver);
         },
-    });
+    }) as unknown as T;
+    return wrapped;
 }

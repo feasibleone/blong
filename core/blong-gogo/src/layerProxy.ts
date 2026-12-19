@@ -9,6 +9,8 @@ import {
     type IMeta,
     type IModuleConfig,
     type IObjectSchema,
+    sourceOf,
+    withSource,
 } from '@feasibleone/blong/types';
 import merge from 'ut-function.merge';
 
@@ -214,19 +216,22 @@ function createHandlerClosure(
                 case 'function:handler':
                 case 'function:validation':
                 case 'function:model':
-                case 'function:fixture':
+                case 'function:fixture': {
+                    const itemSource = sourceOf(what);
                     configRuntime?.enterConfig();
                     try {
                         what = await what(layerApi);
                     } finally {
                         configRuntime?.exitConfig();
                     }
+                    if (itemSource) withSource(what, itemSource);
                     const created = await (
                         port as unknown as {createHandlers?: (opts: unknown) => Promise<unknown>}
                     )?.createHandlers?.({
                         handlers: typeof what === 'function' ? [what] : what,
                         layerApi,
                         kind: kindOfWhat,
+                        source: itemSource,
                     });
                     // Each handler is stored under TWO keys, mirroring `attachHandlers`
                     // in `adapter/schema/knex/schemaTable.ts`. The normalised one
@@ -252,6 +257,8 @@ function createHandlerClosure(
                         merge(local, methodId(what));
                     }
                     Object.assign(local, methodId(created));
+                    break;
+                }
             }
         }
     };

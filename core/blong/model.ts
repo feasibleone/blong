@@ -444,6 +444,13 @@ export interface IModelSpec {
      * one editable table/page per detail (or a card with `presentation: 'card'`).
      */
     details?: IModelDetail[];
+    /**
+     * Persist this model's `get`/`add`/`edit` through its generated MySQL stored
+     * procedure `_<subject>_<object>MultiCrud` instead of the generic inline
+     * path. Migration writes the deterministic `.sql` artifact beside the model
+     * (`@@D-1350` `@@D-1352`).
+     */
+    storedProcedure?: boolean;
     /** Named card layout definitions */
     cards?: Record<string, ICardConfig>;
     /** Browse page configuration */

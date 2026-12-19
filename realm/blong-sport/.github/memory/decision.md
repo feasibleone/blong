@@ -465,20 +465,6 @@ detail's subject/object and the injected `schema` context, keeping the model dec
 list of tables (`@@D-1321`). A runtime model lookup is rejected because it adds a cross-namespace
 call per save when the declaration is static source metadata.
 
-### D-1338 — The athlete handler applies related changes in one transaction beside the profile write
-
-> _2026-12-18 · realm/blong-sport · active · sha256:1e56235623e8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-`profileCreate`/`profileUpdate` wrap the profile row write and all related inserts/updates/deletes
-in one knex transaction so a failed related write cannot leave the profile half-applied. The party
-half stays the existing `partyPersonAdd`/`partyPersonEdit` handler-proxy call with its own
-transaction (the party realm owns the resource and validation); the remaining cross-realm gap (an
-orphan party row if the profile transaction then fails) is an accepted, documented constraint of
-this phase, not a reason to duplicate party logic. Generic stored-procedure transactions are phase 3
-(`@@D-1327`).
-
 ### D-1339 — The server owns the foreign key, row scope and missing keys for related rows
 
 > _2026-12-18 · realm/blong-sport · active · sha256:31916a96edee_
@@ -492,19 +478,6 @@ require their key and update only rows matching key AND host FK, rejecting a key
 host and never moving the FK; `deleted` keys delete only rows matching key AND host FK. This keeps
 the hidden FK server-owned and prevents one host's save from mutating another host's child rows; a
 client cannot forge ownership or cross-host deletes.
-
-### D-1340 — Phase 2 stays specialized to the athlete profile
-
-> _2026-12-18 · realm/blong-sport · active · sha256:5dcff0c4e780_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
-
-The persistence work lives in the sport profile handler and is proven with
-`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
-or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
-`specialist`, `club`, `federation`) stay as they are because those models declare no related
-details; the generated validation capability is general, the persistence specialization is the
-phase-2 scope. `@@D-1327` remains the phase-3 handoff.
 
 ### D-1341 — Real integration tests replace the in-memory multi-crud contract double
 
@@ -560,6 +533,33 @@ representations of the same rows. The `campaign` detail uses `presentation: 'car
 `olympic` tab; `qualification` gets the default generated detail page/tab. The `conferrals` and
 `attachments` projections stay read-only because their FK columns target a resource id rather than
 the athlete key and are out of this phase's single-FK detail contract.
+
+### D-1338 — The athlete handler applies related changes in one transaction beside the profile write
+
+> _2026-12-18 · realm/blong-sport · active · sha256:48cfe28d348a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+`profileCreate`/`profileUpdate` wrap the profile row write and all related inserts/updates/deletes
+in one knex transaction so a failed related write cannot leave the profile half-applied. The party
+half stays the existing `partyPersonAdd`/`partyPersonEdit` handler-proxy call with its own
+transaction (the party realm owns the resource and validation); the remaining cross-realm gap (an
+orphan party row if the profile transaction then fails) is an accepted, documented constraint of
+this phase, not a reason to duplicate party logic. Generic stored-procedure transactions are phase 3
+(`@@D-1363`).
+
+### D-1340 — Phase 2 stays specialized to the athlete profile
+
+> _2026-12-18 · realm/blong-sport · active · sha256:4a9bb4a5b29b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/554).
+
+The persistence work lives in the sport profile handler and is proven with
+`sport.athlete`/`sport.participation`; it does not extend `adapter.knex` generic CRUD to envelopes
+or emit MySQL stored procedures. Other shared-PK profile manual gateway overrides (`coach`,
+`specialist`, `club`, `federation`) stay as they are because those models declare no related
+details; the generated validation capability is general, the persistence specialization is the
+phase-2 scope. Phase 3 implements this handoff (`@@D-1363`).
 
 ## Superseded
 

@@ -273,6 +273,21 @@ basic CRUD — only for custom logic (e.g. access's authorization merge).
 
 ---
 
+### Generated multi-crud helper procedures (`_core_*`)
+
+`realm/blong-core/meta/db/schema/` ships four private helper procedures wired through core's
+`procedurePaths` (`@@D-1348`): `_core_typeEnsure(pTypeAlias, OUT pTypeId)` get-or-creates a
+`core_type` row; `_core_resourceEnsure(pResourceId, pTypeAlias, pResourceName)` idempotently ensures
+the type and `core_resource` row for a resource-backed model; `_core_resourceRename` updates only
+`core_resource.resourceName`; and `_core_tripleSync(pSubjectId, pPredicateName, pObjectIdsJSON)`
+reconciles the subject/predicate `core_triple` edges from a JSON array of base64 object ids and
+bumps `core_counter['access_pathRefresh.generation']` inside the caller's transaction so the durable
+path rebuild covers the change. Generated model procedures call these helpers instead of inlining
+core-schema writes: resource-backed main tables ensure before insert and rename on edit,
+edge-bearing models call `_core_tripleSync`, and detail tables carry no core bookkeeping. Core
+helpers are synced before generated model procedures so a fresh database never calls a missing
+helper.
+
 ## Party realm (`blong-party`)
 
 ### What it provides

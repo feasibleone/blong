@@ -20,6 +20,9 @@ export default model(
                 object: 'athlete',
                 objectTitle: 'Athlete',
                 public: true,
+                // Persist get/add/edit through the generated sport procedure
+                // `_sport_athleteMultiCrud` and its tracked `.sql` artifact.
+                storedProcedure: true,
                 // Deletion: a delete asks first, naming the records that go with it.
                 deletion: {mode: 'prompt'},
                 // The registry pages sit in their own group: the realm's own holds
@@ -120,35 +123,6 @@ export default model(
                                     'primarySportId',
                                     'currentFederationId',
                                 ],
-                            },
-                        },
-                        /** Olympic status — the athlete's cycle campaigns. */
-                        campaigns: {
-                            title: 'Olympic Status',
-                            items: {
-                                properties: {
-                                    cycleId: {
-                                        title: 'Cycle',
-                                        widget: {dropdown: 'sport.cycle'},
-                                    },
-                                    olympicStatus: {
-                                        title: 'Status',
-                                        widget: {
-                                            options: [
-                                                {value: 'candidate', label: 'Candidate'},
-                                                {value: 'qualified', label: 'Qualified'},
-                                                {value: 'participant', label: 'Participant'},
-                                            ],
-                                        },
-                                    },
-                                    ratingOrganisationName: {title: 'Rating Body'},
-                                    campaignNote: {title: 'Notes'},
-                                },
-                            },
-                            widget: {
-                                type: 'table',
-                                columns: ['cycleId', 'olympicStatus', 'ratingOrganisationName'],
-                                actions: {allowAdd: false, allowEdit: false, allowDelete: false},
                             },
                         },
                         /** Awards — the conferrals on this athlete. */
@@ -258,12 +232,6 @@ export default model(
                             'athlete.athleteNote',
                         ],
                     },
-                    olympicCard: {
-                        label: 'Olympic Status',
-                        className: 'col-12',
-                        readOnly: true,
-                        widgets: ['campaigns'],
-                    },
                     awardsCard: {
                         label: 'Awards and Recognition',
                         className: 'col-12',
@@ -324,7 +292,7 @@ export default model(
                                 id: 'olympic',
                                 label: 'Olympic Status',
                                 icon: 'pi pi-star',
-                                widgets: ['olympicCard'],
+                                widgets: ['details-campaign'],
                             },
                             {
                                 id: 'awards',

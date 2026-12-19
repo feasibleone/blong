@@ -49,7 +49,13 @@ for it, which in the `dev` intent means on every startup:
    on the `type.Object()` options. The sync is idempotent — already-present constraints are skipped.
 3. **Creates stored procedures** from `.sql` source files discovered in configured folders (or from
    inline SQL strings for backward compatibility). Procedures are only re-created when their body
-   differs from what is already in the database, so repeated runs are cheap.
+   differs from what is already in the database, so repeated runs are cheap. For every model
+   declaring `storedProcedure: true`, schema sync also generates its private
+   `_<subject>_<object>MultiCrud` procedure from the table schemas, writes the deterministic
+   `<procedure>.sql` artifact beside the model (`meta/model/`) when content differs and syncs the
+   generated definition; core `_core_*` helper procedures are synced first. `upgrade` loads model
+   handlers so migration can generate procedures, while release/microservice runs verify they exist
+   and fall back to the inline CRUD path when one is missing.
 
 A table's `order` is local to the realm that declares it, and the suite's `children` decide the
 order between realms — see [Order across realms](../patterns/schema-sync.md#order-across-realms).

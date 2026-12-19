@@ -301,3 +301,18 @@ test('withDefaults', t => {
 
     t.end();
 });
+
+test('withDefaults resolves the stored-procedure opt-in', t => {
+    const off = withDefaults({subject: 'catalog', object: 'item'});
+    t.equal(off.storedProcedure, false, 'unspecified model resolves false');
+    const on = withDefaults({subject: 'catalog', object: 'item', storedProcedure: true});
+    t.equal(on.storedProcedure, true, 'opted-in model resolves true');
+    const merged = withDefaults({
+        subject: 'catalog',
+        object: 'item',
+        details: [{object: 'line'}],
+        storedProcedure: true,
+    });
+    t.equal(merged.storedProcedure, true, 'the flag survives the model merge');
+    t.end();
+});

@@ -27,7 +27,7 @@ export default adapter<{
             // `/\.db$/` attaches the core realm's schema config so the
             // `core_resource` / `core_type` / `core_triple` tables sync, letting
             // the adapter tests exercise the resource-backed + graph-edge CRUD.
-            imports: [/\.sql$/, /\.db$/],
+            imports: [/\.sql$/, /\.db$/, /\.model$/],
             schema: {
                 sync: true,
                 seed: true,
@@ -73,6 +73,33 @@ export default adapter<{
                     'sql.uuid': {
                         definition: schema.mysql.uuidItem,
                         order: 14,
+                    },
+                    // Stored-procedure multi-crud integration models.
+                    'sql.crud': {
+                        definition: schema.mysql.crud,
+                        order: 15,
+                    },
+                    'sql.crudLine': {
+                        definition: schema.mysql.crudLine,
+                        order: 16,
+                    },
+                    'sql.doc': {
+                        definition: schema.mysql.doc,
+                        order: 17,
+                        resource: {nameColumn: 'docName'},
+                    },
+                    'sql.assign': {
+                        definition: schema.mysql.assign,
+                        order: 18,
+                        resource: true,
+                        edges: [
+                            {
+                                predicate: 'hasTarget',
+                                table: 'sql_doc',
+                                object: 'target',
+                                objectKey: 'docId',
+                            },
+                        ],
                     },
                 },
                 // The generic graph-edge sync calls `access_pathRefresh()`; a

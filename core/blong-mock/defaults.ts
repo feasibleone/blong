@@ -221,6 +221,7 @@ export function withDefaults(spec: IModelSpec): IResolvedModelSpec {
             openLayout,
             parent,
             public: false,
+            storedProcedure: spec.storedProcedure ?? false,
             pages: spec.pages ?? 'all',
             details,
             schema: {

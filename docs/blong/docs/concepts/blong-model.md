@@ -110,6 +110,11 @@ in the overlay receive server-schema defaults.
 - **`report`** — report page title and permission key.
 - **`methods`** — override the inferred API method names (`${subject}.${object}.find`, `.get`,
   `.add`, `.edit`, `.remove`, `.report`).
+- **`details`** — related entities rendered as editable sibling tables/cards and persisted with the
+  main record through the aggregate/envelope contract.
+- **`storedProcedure`** — opt in to persisting this model's `get`/`add`/`edit` through its generated
+  MySQL stored procedure `_<subject>_<object>MultiCrud` and migration-bound `.sql` artifact; it is a
+  server-only flag resolving to `false` by default.
 
 ### 4. Deletion
 

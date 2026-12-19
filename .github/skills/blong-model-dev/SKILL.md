@@ -76,6 +76,9 @@ interface IModelSpec {
     editor?: IEditorConfig;
     methods?: IMethodsConfig;
     report?: IReportConfig;
+    details?: IModelDetail[];
+    /** Server-only: persist get/add/edit through the generated `_<subject>_<object>MultiCrud` procedure. */
+    storedProcedure?: boolean;
 }
 
 /** Fully resolved spec after withDefaults() — all fields guaranteed present */
@@ -104,23 +107,28 @@ interface IDropdownOption {
 
 Fills in standard values for every optional field. Key defaults:
 
-| Field                  | Default value                                |
-| ---------------------- | -------------------------------------------- |
-| `subjectTitle`         | `capital(subject)` unless the spec names one |
-| `classifier`           | `false`                                      |
-| `menu`                 | `{}` — a flat group titled `subjectTitle`    |
-| `objectTitle`          | `capital(object)` — `'coral'` → `'Coral'`    |
-| `keyField`             | `'${object}Id'`                              |
-| `nameField`            | `'${object}.${object}Name'`                  |
-| `methods.find`         | `'${subject}.${object}.find'`                |
-| `methods.get`          | `'${subject}.${object}.get'`                 |
-| `methods.add`          | `'${subject}.${object}.add'`                 |
-| `methods.edit`         | `'${subject}.${object}.edit'`                |
-| `methods.remove`       | `'${subject}.${object}.remove'`              |
-| `methods.report`       | `'${subject}.${object}.report'`              |
-| `browser.title`        | `'${objectTitle} List'`                      |
-| `browser.icon`         | `'pi pi-list'`                               |
-| `browser.permission.*` | `find`/`add`/`edit`/`remove` of the entity   |
+| Field                  | Default value                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `subjectTitle`         | `capital(subject)` unless the spec names one                                                                                             |
+| `classifier`           | `false`                                                                                                                                  |
+| `menu`                 | `{}` — a flat group titled `subjectTitle`                                                                                                |
+| `objectTitle`          | `capital(object)` — `'coral'` → `'Coral'`                                                                                                |
+| `keyField`             | `'${object}Id'`                                                                                                                          |
+| `nameField`            | `'${object}.${object}Name'`                                                                                                              |
+| `methods.find`         | `'${subject}.${object}.find'`                                                                                                            |
+| `methods.get`          | `'${subject}.${object}.get'`                                                                                                             |
+| `methods.add`          | `'${subject}.${object}.add'`                                                                                                             |
+| `methods.edit`         | `'${subject}.${object}.edit'`                                                                                                            |
+| `methods.remove`       | `'${subject}.${object}.remove'`                                                                                                          |
+| `methods.report`       | `'${subject}.${object}.report'`                                                                                                          |
+| `storedProcedure`      | `false` — server-only opt-in; the flag survives the model merge and is read by the knex adapter and generator, never by the browser page |
+| `browser.title`        | `'${objectTitle} List'`                                                                                                                  |
+| `browser.icon`         | `'pi pi-list'`                                                                                                                           |
+| `browser.permission.*` | `find`/`add`/`edit`/`remove` of the entity                                                                                               |
+
+`storedProcedure` is a server-only flag (`@@D-1350`): `withDefaults()` resolves an unspecified model
+to `false` and preserves `true`, while browser pages ignore it. The knex adapter collects opted-in
+models from the loader source path and generates their procedures during schema sync.
 
 ### The derivation rules
 

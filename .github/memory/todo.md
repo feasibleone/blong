@@ -1269,45 +1269,6 @@ host-volume and git-source work so the future path is discoverable.
 
 - verify: `blong-dev lint --files ...`
 
-### T-1336 — Document generated stored-procedure multi-crud and supersede the phase-3 handoff
-
-> _2026-12-18 · docs · open · sha256:4a83af775b91_
-
-Update `docs/blong/docs/patterns/multi-crud.md` from "remaining for phase 3" to phase-3 behavior:
-`storedProcedure: true` opt-in, `_<subject>_<object>MultiCrud` naming, migration-time generation and
-tracked `meta/model/<procedure>.sql` artifact, `JSON_TABLE` normalized payload, transaction/error
-handler, odd metadata/even data resultset pairs and reserved `__error` name, adapter assembly/error
-mapping, ad-hoc/custom knex chain extension, athlete usage (participation, campaign and
-qualification details, with the campaign read-only projection retired) and what stays unchanged.
-Update `docs/blong/docs/concepts/schema-sync.md` and `docs/blong/docs/patterns/schema-sync.md` for
-generated model procedures and `.sql` beside the model; update the model docs/skills for the new
-model flag. Update the affected skills: `blong-schema` (generated model procedures, naming/file
-artifact, resultset protocol, `JSON_TABLE`, core helper procedures, ad-hoc/custom chain builder),
-`blong-model` (related `details`, aggregate/envelope and procedure-backed generic persistence,
-`storedProcedure` opt-in) and `blong-model-dev` (`withDefaults` default and server-only nature of
-the flag), `blong-core` (the `_core_*` helper procedures and when procedures call them),
-`blong-adapter` (knex procedure chain/ad-hoc helper and how generated procedures are called), and
-`blong-realm` (scaffolded realm template keeps the opt-in off, kukum model template turns it on).
-Supersede `@@D-1327` with a phase-3 decision and retarget citations in the multi-crud doc and sport
-memory. Keep the page in the pattern tier and retain live links to athlete/participation and tests.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md`
-- verify: `blong-dev lint --files .github/skills/*/SKILL.md && cd docs/blong && npm run build`
-
-### T-1337 — Verify docs, links and memory references for phase 3
-
-> _2026-12-18 · docs · open · sha256:ee9d7723059a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Run the memory reference checks after the docs and decision changes, confirm no dangling or
-non-compliant citations remain, and verify the generated docs build. Record any phase-3 deferred
-items as memory todos (for example procedure operations beyond `get`/`add`/`edit` or
-cross-realm/party procedure composition).
-
-- verify:
-  `blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply`
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -3644,6 +3605,53 @@ Record any friction or decision discovered during execution with
 
 All touched package tests and lint run; targeted tests pass, full blong-dev has one baseline
 hindsightConfig failure; memory and plan checks run.
+
+### T-1336 — Document generated stored-procedure multi-crud and supersede the phase-3 handoff
+
+> _2026-12-18 · docs · done · sha256:3b8a01516538_
+
+Update `docs/blong/docs/patterns/multi-crud.md` from "remaining for phase 3" to phase-3 behavior:
+`storedProcedure: true` opt-in, `_<subject>_<object>MultiCrud` naming, migration-time generation and
+tracked `meta/model/<procedure>.sql` artifact, `JSON_TABLE` normalized payload, transaction/error
+handler, odd metadata/even data resultset pairs and reserved `__error` name, adapter assembly/error
+mapping, ad-hoc/custom knex chain extension, athlete usage (participation, campaign and
+qualification details, with the campaign read-only projection retired) and what stays unchanged.
+Update `docs/blong/docs/concepts/schema-sync.md` and `docs/blong/docs/patterns/schema-sync.md` for
+generated model procedures and `.sql` beside the model; update the model docs/skills for the new
+model flag. Update the affected skills: `blong-schema` (generated model procedures, naming/file
+artifact, resultset protocol, `JSON_TABLE`, core helper procedures, ad-hoc/custom chain builder),
+`blong-model` (related `details`, aggregate/envelope and procedure-backed generic persistence,
+`storedProcedure` opt-in) and `blong-model-dev` (`withDefaults` default and server-only nature of
+the flag), `blong-core` (the `_core_*` helper procedures and when procedures call them),
+`blong-adapter` (knex procedure chain/ad-hoc helper and how generated procedures are called), and
+`blong-realm` (scaffolded realm template keeps the opt-in off, kukum model template turns it on).
+Supersede `@@D-1327` with a phase-3 decision and retarget citations in the multi-crud doc and sport
+memory. Keep the page in the pattern tier and retain live links to athlete/participation and tests.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/multi-crud.md`
+- verify: `blong-dev lint --files .github/skills/*/SKILL.md && cd docs/blong && npm run build`
+
+Documented phase-3 protocol/artifact/opt-in/helpers/athlete in multi-crud, schema-sync and model
+docs plus six skills; recorded D-1363 superseding D-1327, retargeted citations and fixed touched-doc
+lint; docs build passed.
+
+### T-1337 — Verify docs, links and memory references for phase 3
+
+> _2026-12-18 · docs · done · sha256:6489262a1395_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Run the memory reference checks after the docs and decision changes, confirm no dangling or
+non-compliant citations remain, and verify the generated docs build. Record any phase-3 deferred
+items as memory todos (for example procedure operations beyond `get`/`add`/`edit` or
+cross-realm/party procedure composition).
+
+- verify:
+  `blong-dev memory refs --dangling && blong-dev memory check --refs && blong-dev memory comply`
+
+Ran memory refs/check/comply and plan check; no dangling references or errors remain (one previous
+D-579 superseded warning). Documented deferred follow-up in T-1340; docs build and touched-file
+lints pass.
 
 ## Retired
 

@@ -2,14 +2,16 @@
 
 Edit one main record together with rows of related tables through the model pages. The model
 declares the related tables through `details`, the aggregate response carries them as sibling keys,
-and writes send a per-table `{added, edited, deleted}` envelope. Phase 2 persists the related
-envelopes for the athlete profile and generates gateway validation from the model declaration and
-the table schemas; phase 3 generalises the persistence into a generated MySQL stored procedure.
+and writes send a per-table `{added, edited, deleted}` envelope. Phase 2 generates gateway
+validation and specialized athlete persistence from the model declaration and table schemas; phase 3
+generalises the persistence into one generated MySQL stored procedure per opted-in model.
 
-The worked example is `sport.athlete` with `sport.participation` rows in
-`realm/blong-sport/meta/model/sportAthleteModel.ts`; the declaration lives in
-`realm/blong-sport/meta/model/sportAthleteDetails.ts` and is shared by the model and the db
-handlers.
+The worked example is `sport.athlete` with `sport.participation`, `sport.campaign` and
+`sport.qualification` rows in `realm/blong-sport/meta/model/sportAthleteModel.ts`; the declaration
+lives in `realm/blong-sport/meta/model/sportAthleteDetails.ts` and is shared by the model and the db
+handlers. `campaign` is a card in the Olympic tab and `qualification` gets a generated detail tab;
+the retired read-only `campaigns` projection/card leaves `conferrals` and `attachments` as the
+remaining read-only projections.
 
 ---
 
@@ -21,6 +23,8 @@ model in another realm uses the qualified `realm.table` reference.
 ```typescript
 details: [
     {object: 'participation', foreignKey: 'athleteId'},
+    {object: 'campaign', foreignKey: 'athleteId', presentation: 'card', tab: 'olympic'},
+    {object: 'qualification', foreignKey: 'athleteId'},
     // A future separate document realm:
     // {object: 'document.attachment'},
 ],
@@ -158,10 +162,11 @@ The server owns keys, the foreign key and row scope:
 - A `deleted` key removes only the matching row whose foreign key is the host; a key owned by
   another host leaves its row untouched.
 
-`sport.athlete.get` returns `{athlete, participation}` from the real tables while keeping the
-existing read-only `campaigns`, `conferrals` and `attachments` projections.
-`sport.athlete.add`/`edit` persist the aggregate and return the full `{athlete, participation}`
-aggregate after commit, including generated keys and the derived `personName`.
+`sport.athlete.get` returns `{athlete, participation, campaign, qualification}` from the real tables
+while keeping the read-only `conferrals` and `attachments` projections (the campaigns projection is
+retired in phase 3). `sport.athlete.add`/`edit` persist the aggregate and return the full aggregate
+after commit, including generated keys and the derived `personName`. In phase 3 those reads and
+writes are routed through the generated `_sport_athleteMultiCrud` procedure.
 
 ### Generated gateway validation
 
@@ -198,29 +203,96 @@ the change envelope.
   refuses malformed envelopes and invalid rows.
 - The in-memory contract double `realm/blong-sport/server/test/test/store.ts`,
   `testAthlete{Add,Edit,Get}.ts` and the manual gateway test validations
-  `realm/blong-sport/gateway/test/testAthlete*.ts` are gone. `test.multi.crud` runs against the
-  real `sport.athlete.*` handlers and the real database with its own fixtures and cleanup.
+  `realm/blong-sport/gateway/test/testAthlete*.ts` are gone. `test.multi.crud` runs against the real
+  `sport.athlete.*` handlers and the real database with its own fixtures and cleanup.
 - `realm/blong-sport/test/multiCrud.play.ts` proves the round trip through the portal: saved
   participation changes survive a fresh `sport.athlete.get`/reload, and create-to-edit uses the
   server-returned keys.
 
-## Remaining for phase 3
+## Phase 3: generated stored-procedure persistence
 
-Phase 3 generalises this specialized persistence into the generic knex multi-crud path and a
-generated MySQL stored procedure:
+A model opts in with `storedProcedure: true` on its `IModelSpec`. The generator lives in
+`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and resolves the main table and every
+declared detail from the collected `meta/type/schema.ts` definitions; a missing table, key property
+or single-FK relation (`foreignKey` pointing at `<subject>.<object>.<keyField>`) throws a clear
+migration error.
 
-- chained knex operations wrapped in one stored procedure;
-- `JSON_TABLE` parameter processing for added rows, edited rows and deleted keys;
-- two resultsets per involved table — metadata in the odd resultset naming the next resultset or
-  details, data in the even one — which the adapter assembles into the aggregate response shape
-  above;
-- a predefined error resultset name for validation/persistence failures.
+### Generated procedure and artifact
 
-Other shared-PK profile models (`coach`, `specialist`, `club`, `federation`) declare no related
-details and keep their existing manual gateway overrides. The deferred party/profile cross-realm
-transaction gap is recorded as a todo rather than left implicit.
+One private procedure per opted-in model is named `_<subject>_<object>MultiCrud` (for the athlete,
+`_sport_athleteMultiCrud`) and takes `IN pOperation VARCHAR(16)` (`get`|`add`|`edit`) and
+`IN pPayload JSON`. Schema sync generates it after tables and constraints, writes the deterministic
+`.sql` file beside the model (`meta/model/_sport_athleteMultiCrud.sql`, no timestamps or machine
+paths), rewrites it only when the content differs, and syncs it through the existing procedure sync
+(`information_schema.ROUTINES` comparison skips unchanged bodies). Writing is best effort when the
+deployed source tree is read-only; procedure sync still uses the generated SQL. The `upgrade` intent
+loads model handlers so migration can generate the procedures; release/microservice runs verify the
+procedure exists and fall back to the inline path with a warning when it is missing.
+
+### Payload and SQL
+
+The normalized aggregate/envelope payload is processed through `JSON_TABLE` sources generated from
+each table schema: the main row from `$.<object>`, added/edited/deleted rows from
+`$.<detail>.added[*]`, `$.<detail>.edited[*]` and `$.<detail>.deleted[*]`. Binary `binary(16)`
+columns use `FROM_BASE64`, date strings are normalized to the column day, presence flags keep
+omitted edit columns unchanged, and static schema defaults apply on insert. The adapter generates
+main and added-row keys from the column `ulid`/`uuid` markers, ignores a client-supplied key or FK
+on added rows, and stamps the host FK; edits require their key and update only rows matching both
+key and host FK (refusing an edited key owned by another host, while a wrong-host deleted key
+silently deletes nothing, preserving phase-2 scope rules). Every operation runs inside the
+procedure's transaction with `DECLARE EXIT HANDLER FOR SQLEXCEPTION` rolling back and emitting the
+reserved error pair.
+
+`core/blong-gogo/src/adapter/schema/knex/procedure.ts` provides the knex chain builder: it records
+query builders like a `knex.transaction` callback, compiles them with `toSQL()`, inlines bindings as
+safe MySQL literals and emits `CREATE PROCEDURE` with a `START TRANSACTION`/`COMMIT` wrapper and the
+error handler. The same builder powers ad-hoc custom sequences through
+`runAdHocProcedure`/wrapped-knex `adhocProcedure`: a safe random name is created, called, its
+resultsets read, and the procedure dropped in `finally` on success and failure. MySQL procedure DDL
+implicitly commits, so ad-hoc sequences cannot nest inside a caller transaction and generated
+procedures are called on the top-level query builder.
+
+### Resultset pair protocol
+
+Every CALL returns, per involved table in main-then-details declaration order, an odd metadata
+resultset naming the data resultset (`resultSetName`) and carrying `details` (`{table, operation}`),
+followed by an even data resultset with the table's rows. On failure the procedure rolls back and
+returns only the reserved pair: metadata names `__error` and the data row carries
+`{errorName, errorMessage, errorDetails}` with `sqlState` and `mysqlErrno`. The adapter reads all
+resultsets, discards partial pairs on an error, maps the error row to a typed `knex.procedure` error
+and otherwise assembles `{main, detail…}` with binary values converted back to base64.
+
+### Core helper procedures
+
+Core-schema bookkeeping is delegated to private helper procedures in
+`realm/blong-core/meta/db/schema/` (`_core_typeEnsure`, `_core_resourceEnsure`,
+`_core_resourceRename`, `_core_tripleSync`), wired through core's `procedurePaths` and synced before
+generated model procedures. A resource-backed main table calls `_core_resourceEnsure` before its
+insert and `_core_resourceRename` on an edit that changes its display name; a model declaring
+`edges` calls `_core_tripleSync` to reconcile `core_triple` and bump the
+`access_pathRefresh.generation` counter in the caller's transaction. Detail tables carry no core
+bookkeeping.
+
+### Athlete usage and what stays unchanged
+
+`sportAthleteModel` sets `storedProcedure: true`, `sportAthleteDetails` declares participation,
+campaign (card in the `olympic` tab) and qualification, and
+`realm/blong-sport/adapter/db/profile.ts` uses `_sport_athleteMultiCrud` for the athlete table and
+all three detail envelopes on `get`/`add`/`edit`; the party person call stays outside the procedure
+and outside its transaction. The flat person+profile response, derived `personName`, generated keys
+and the `conferrals`/`attachments` read-only projections keep the phase-2 shape. Kukum's model
+template enables `storedProcedure: true` while the `blong-kopi` realm scaffold leaves it off.
+
+`remove`, `find`, `report`, `scan`, `dropdown.list`, merge/bulk operations and cross-realm party
+composition stay on the existing generic path in this phase; non-MySQL clients and legacy inline
+details are unchanged. The real-MySQL round trip is covered by
+`test/blong-int-adapter/mysql/test/test/testMysqlMultiCrud.ts`; the athlete tap and portal round
+trips live in `realm/blong-sport/server/test/test/testMultiCrud.ts` and
+`realm/blong-sport/test/multiCrud.play.ts`.
 
 The aggregate key names, row identity rules and envelope semantics above are the contract both
 phases consume rather than re-derive. See `@@D-1318`, `@@D-1319`, `@@D-1320`, `@@D-1321`,
-`@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`, `@@D-1327`, `@@D-1333`, `@@D-1334`, `@@D-1335`,
-`@@D-1336`, `@@D-1337`, `@@D-1338`, `@@D-1339`, `@@D-1340`, `@@D-1341`.
+`@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`, `@@D-1333`, `@@D-1334`, `@@D-1335`, `@@D-1336`,
+`@@D-1337`, `@@D-1338`, `@@D-1339`, `@@D-1340`, `@@D-1341`, `@@D-1345`, `@@D-1346`, `@@D-1347`,
+`@@D-1348`, `@@D-1349`, `@@D-1350`, `@@D-1351`, `@@D-1352`, `@@D-1353`, `@@D-1354`, `@@D-1355`,
+`@@D-1363`.

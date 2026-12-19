@@ -73,6 +73,8 @@ export interface IProfileSpec {
     partyObject: string;
     /** Columns the profile owns (everything except the key). */
     columns: string[];
+    /** Generated multi-crud procedure name when the profile opts in (`@@D-1352`). */
+    procedureName?: string;
 }
 
 const PERSON_COLUMNS = [
@@ -117,6 +119,7 @@ const SPECS: Record<string, IProfileSpec> = {
             'currentClubId',
             'athleteNote',
         ],
+        procedureName: '_sport_athleteMultiCrud',
     },
     coach: {
         object: 'coach',
@@ -341,6 +344,136 @@ function requireArray(value: unknown, label: string): unknown[] {
     if (value === undefined) return [];
     if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
     return value;
+}
+
+/** Convert Buffers in a normalized row to the base64 strings the procedure JSON consumes. */
+function buffersToJson(row: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(row)) {
+        if (value === undefined) continue;
+        out[key] = Buffer.isBuffer(value) ? value.toString('base64') : value;
+    }
+    return out;
+}
+
+/** A binary key in the base64 spelling the procedure's FROM_BASE64 expects. */
+function procedureKey(value: unknown): unknown {
+    const binary = asBinary(value);
+    return Buffer.isBuffer(binary) ? binary.toString('base64') : value;
+}
+
+/**
+ * Normalize the related change envelopes into the JSON aggregate the generated
+ * procedure consumes: server-generated keys for added rows, host FK and base64
+ * binary/date encodings (`@@D-1346` `@@D-1352`).
+ */
+function procedureEnvelopes(
+    tables: IRelatedTable[],
+    hostKey: unknown,
+    params: Record<string, unknown>,
+    keys: IKeyLib,
+): Record<string, unknown> {
+    const payload: Record<string, unknown> = {};
+    for (const table of tables) {
+        const raw = params[table.object];
+        if (raw === undefined) continue;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            throw new Error(`${table.object} change envelope must be an object`);
+        }
+        const envelope = raw as Record<string, unknown>;
+        for (const key of Object.keys(envelope)) {
+            if (!['added', 'edited', 'deleted'].includes(key)) {
+                throw new Error(`unknown change envelope key: ${key}`);
+            }
+        }
+        const added = requireArray(envelope.added, `${table.object}.added`) as Array<
+            Record<string, unknown>
+        >;
+        const edited = requireArray(envelope.edited, `${table.object}.edited`) as Array<
+            Record<string, unknown>
+        >;
+        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`);
+        const out: Record<string, unknown> = {};
+        out.added = added.map(item => {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                throw new Error(`an added ${table.object} row must be an object`);
+            }
+            const row = toDbRow(table.properties, item);
+            delete row[table.keyField];
+            delete row[table.foreignKey];
+            row[table.keyField] = generateKey(table.properties, table.keyField, keys).toString(
+                'base64',
+            );
+            row[table.foreignKey] = hostKey;
+            return buffersToJson(row);
+        });
+        out.edited = edited.map(item => {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+                throw new Error(`an edited ${table.object} row must be an object`);
+            }
+            const keyValue = item[table.keyField];
+            if (keyValue === undefined || keyValue === null || keyValue === '') {
+                throw new Error(`an edited ${table.object} row needs ${table.keyField}`);
+            }
+            const row = toDbRow(table.properties, item);
+            delete row[table.foreignKey];
+            if (row[table.keyField] === undefined) row[table.keyField] = keyValue;
+            return buffersToJson(row);
+        });
+        out.deleted = deleted
+            .filter(keyValue => keyValue !== undefined && keyValue !== null && keyValue !== '')
+            .map(keyValue => procedureKey(keyValue));
+        payload[table.object] = out;
+    }
+    return payload;
+}
+
+/** CALL the profile's selected procedure and normalize its metadata/data pairs. */
+async function callProfileProcedure(
+    qb: KnexQb,
+    spec: IProfileSpec,
+    operation: 'get' | 'add' | 'edit',
+    payload: Record<string, unknown>,
+): Promise<{
+    main?: Record<string, unknown>;
+    details: Record<string, Array<Record<string, unknown>>>;
+}> {
+    if (typeof qb?.callProcedure !== 'function') {
+        throw new Error(`procedure ${spec.procedureName} is not available on this query builder`);
+    }
+    const result = (await qb.callProcedure(spec.procedureName, [
+        operation,
+        JSON.stringify(payload),
+    ])) as {
+        resultSets?: Array<{
+            metadata?: {resultSetName?: unknown};
+            data?: Array<Record<string, unknown>>;
+        }>;
+        error?: {errorMessage?: string};
+    };
+    if (result?.error) throw new Error(result.error.errorMessage ?? 'procedure failed');
+    let main: Record<string, unknown> | undefined;
+    const details: Record<string, Array<Record<string, unknown>>> = {};
+    for (const set of result?.resultSets ?? []) {
+        const name = String(set.metadata?.resultSetName ?? '');
+        const rows = (set.data ?? []).map(row => wireRow(row));
+        if (name === spec.object) main = rows[0];
+        else if (name) details[name] = rows;
+    }
+    return {main, details};
+}
+
+function attachProcedureDetails(
+    spec: IProfileSpec,
+    tables: IRelatedTable[],
+    details: Record<string, Array<Record<string, unknown>>>,
+    result: Record<string, unknown>,
+): Record<string, unknown> {
+    for (const table of tables) result[table.object] = details[table.object] ?? [];
+    for (const [name, rows] of Object.entries(details)) {
+        if (!(name in result) && name !== spec.object) result[name] = rows;
+    }
+    return result;
 }
 
 /**
@@ -568,12 +701,27 @@ async function profileGet(
 ): Promise<Record<string, unknown> | undefined> {
     const spec = profileSpec(object);
     const id = params[spec.key];
-    const row = await profileQuery(qb, spec)
-        .where(`${spec.table}.${spec.key}`, asBinary(id))
-        .first();
-    if (!row) return undefined;
-    const result: Record<string, unknown> = {[spec.object]: wireRow(row)};
-    Object.assign(result, await readRelated(qb, relatedTables(spec, related), id));
+    const tables = relatedTables(spec, related);
+    let result: Record<string, unknown>;
+    if (spec.procedureName) {
+        const {main, details} = await callProfileProcedure(qb, spec, 'get', {
+            [spec.object]: {[spec.key]: procedureKey(id)},
+        });
+        if (!main) return undefined;
+        const party = await qb(spec.partyTable)
+            .where(spec.partyKey, asBinary(id))
+            .select(spec.partyColumns)
+            .first();
+        result = {[spec.object]: {...(party ? wireRow(party) : {}), ...main}};
+        attachProcedureDetails(spec, tables, details, result);
+    } else {
+        const row = await profileQuery(qb, spec)
+            .where(`${spec.table}.${spec.key}`, asBinary(id))
+            .first();
+        if (!row) return undefined;
+        result = {[spec.object]: wireRow(row)};
+        Object.assign(result, await readRelated(qb, tables, id));
+    }
 
     // Read-only projections that stay until their own related-model declarations land.
     if (object === 'athlete') {
@@ -582,7 +730,6 @@ async function profileGet(
             ((await qb(table).where(column, key).limit(50)) as Array<Record<string, unknown>>).map(
                 wireRow,
             );
-        result.campaigns = await projection('sport_campaign', 'athleteId');
         result.conferrals = await projection('sport_conferral', 'recipientResourceId');
         result.attachments = await projection('sport_attachment', 'targetResourceId');
     }
@@ -670,15 +817,28 @@ async function profileCreate(
     const id = partyRow?.[spec.partyKey] ?? partyRow?.[spec.key];
     if (!id) throw new Error(`party create returned no ${spec.partyKey}`);
 
-    const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
-    await qb.transaction(async (trx: KnexQb) => {
-        await trx(spec.table).insert(record);
-        await applyRelated(trx, spec, id, tables, params, keys!);
-    });
+    let details: Record<string, Array<Record<string, unknown>>> | undefined;
+    if (spec.procedureName) {
+        const hostKey = procedureKey(id);
+        const payload = {
+            [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
+            ...procedureEnvelopes(tables, hostKey, params, keys!),
+        };
+        details = (
+            await callProfileProcedure(qb, spec, 'add', payload as Record<string, unknown>)
+        ).details;
+    } else {
+        const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
+        await qb.transaction(async (trx: KnexQb) => {
+            await trx(spec.table).insert(record);
+            await applyRelated(trx, spec, id, tables, params, keys!);
+        });
+    }
 
     const main = {...party, ...own, [spec.key]: id};
     const result: Record<string, unknown> = {[spec.object]: main};
-    Object.assign(result, await readRelated(qb, tables, id));
+    if (details) attachProcedureDetails(spec, tables, details, result);
+    else Object.assign(result, await readRelated(qb, tables, id));
     return result;
 }
 
@@ -717,18 +877,31 @@ async function profileUpdate(
         await partyEdit({[spec.partyObject]: {...party, [spec.partyKey]: id}}, $meta);
     }
 
-    await qb.transaction(async (trx: KnexQb) => {
-        if (Object.keys(own).length) {
-            await trx(spec.table)
-                .where(spec.key, asBinary(id))
-                .update(toBinaryRecord(own));
-        }
-        await applyRelated(trx, spec, id, tables, params, keys!);
-    });
+    let details: Record<string, Array<Record<string, unknown>>> | undefined;
+    if (spec.procedureName) {
+        const hostKey = procedureKey(id);
+        const payload = {
+            [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
+            ...procedureEnvelopes(tables, hostKey, params, keys!),
+        };
+        details = (
+            await callProfileProcedure(qb, spec, 'edit', payload as Record<string, unknown>)
+        ).details;
+    } else {
+        await qb.transaction(async (trx: KnexQb) => {
+            if (Object.keys(own).length) {
+                await trx(spec.table)
+                    .where(spec.key, asBinary(id))
+                    .update(toBinaryRecord(own));
+            }
+            await applyRelated(trx, spec, id, tables, params, keys!);
+        });
+    }
 
     const main = {...party, ...own, [spec.key]: id};
     const result: Record<string, unknown> = {[spec.object]: main};
-    Object.assign(result, await readRelated(qb, tables, id));
+    if (details) attachProcedureDetails(spec, tables, details, result);
+    else Object.assign(result, await readRelated(qb, tables, id));
     return result;
 }
 

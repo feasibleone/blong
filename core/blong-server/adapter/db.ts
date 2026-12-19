@@ -125,6 +125,10 @@ export default adapter<{
             },
         },
         upgrade: {
+            // Migration generates and syncs the opted-in models' procedures, so
+            // the upgrade intent must load the model handlers beside the db ones
+            // (`@@D-1351`).
+            imports: [/\.db$/, /\.model$/],
             schema: {
                 sync: true,
                 seed: true,

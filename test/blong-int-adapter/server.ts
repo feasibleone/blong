@@ -41,6 +41,7 @@ export default server(blong => ({
                     'test.mysql.schema',
                     'test.mysql.objectSchema',
                     'test.mysql.list',
+                    'test.mysql.multiCrud',
                 ],
             },
         },

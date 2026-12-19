@@ -17,6 +17,7 @@ import {
     type IRegistry,
     type IRemote,
     type IWatcher,
+    withSource,
 } from '@feasibleone/blong/types';
 import type {Dirent} from 'node:fs';
 import merge from 'ut-function.merge';
@@ -491,6 +492,7 @@ export default class Watch extends Internal implements IWatch {
                 this.signal?.frameworkSourceEmpty?.({file: filename});
                 continue;
             }
+            withSource(item, filename);
             const expectedName = this.#platform.basename(
                 filename,
                 this.#platform.extname(filename),
@@ -590,6 +592,7 @@ export default class Watch extends Internal implements IWatch {
                 // the group's handlers (e.g. `account.ts`, `accessModel.ts`), not
                 // a handler — the loader ignores it.
                 if (!item) return (api: T) => api;
+                withSource(item, filename);
                 const expectedName = this.#platform
                     .basename(filename, this.#platform.extname(filename))
                     .match(prefixRE)?.[1];

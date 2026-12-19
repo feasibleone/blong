@@ -49,4 +49,54 @@ export default schema(async ({lib: {type}}) => ({
         uuidId: type.uuid(),
         itemName: type.stringNotNull(),
     }),
+    // Stored-procedure multi-crud test model: binary ULID key, date/boolean
+    // columns and a single-FK related detail table.
+    crud: type.Object({
+        crudId: type.ulid(),
+        crudName: type.stringNotNull({maxLength: 100}),
+        crudNote: type.stringNull({maxLength: 200}),
+        dueDate: type.dateNull(),
+        active: type.booleanNull(),
+    }),
+    crudLine: type.Object(
+        {
+            crudLineId: type.ulid(),
+            crudId: type.uidNotNull(),
+            lineName: type.stringNotNull({maxLength: 100}),
+            lineQty: type.integerNull(),
+        },
+        {
+            constraints: {
+                foreign: {crudId: 'sql.crud.crudId'},
+                index: {crudId: {}},
+            },
+        },
+    ),
+    // Resource-backed procedure model (custom name column) and an edge-bearing
+    // procedure model whose `target` edges point at `sql.doc`.
+    doc: type.Object(
+        {
+            docId: type.uidNotNull(),
+            docName: type.stringNotNull({maxLength: 100}),
+            docNote: type.stringNull({maxLength: 200}),
+        },
+        {
+            constraints: {
+                primaryKey: 'docId',
+                foreign: {docId: 'core.resource.resourceId'},
+            },
+        },
+    ),
+    assign: type.Object(
+        {
+            assignId: type.uidNotNull(),
+            assignName: type.stringNotNull({maxLength: 100}),
+        },
+        {
+            constraints: {
+                primaryKey: 'assignId',
+                foreign: {assignId: 'core.resource.resourceId'},
+            },
+        },
+    ),
 }));

@@ -32,26 +32,6 @@ rebuilt in bulk — record that exception in the decision entry rather than the 
 
 - verify: `cd realm/blong-core && node --run test`
 
-### T-1325 — Add core-schema helper procedures for generated multi-crud bookkeeping
-
-> _2026-12-18 · realm/blong-core · open · sha256:61696a2d4480_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add private helper procedures under `realm/blong-core/meta/db/schema/` (`_core_typeEnsure.sql`,
-`_core_resourceEnsure.sql`, `_core_resourceRename.sql`, `_core_tripleSync.sql`) and declare
-`procedurePaths` for that folder in `realm/blong-core/meta/db/db.ts`. `_core_typeEnsure` gets or
-creates `core_type` by `typeAlias` and returns the id via an OUT parameter; `_core_resourceEnsure`
-is idempotent and no-ops when the resource id or `(type, name)` already exists;
-`_core_resourceRename` updates only `core_resource.resourceName`; `_core_tripleSync` reconciles
-subject/predicate edges from a JSON array of object ids and bumps the
-`access_pathRefresh.generation` counter in `core_counter` inside the caller's transaction so the
-durable rebuild covers them. Keep the procedures private (`_` prefix) and deterministic, and make
-their sync order precede generated model procedures. Add tap/integration coverage proving idempotent
-ensure, rename, empty/full edge reconciliation and the generation bump.
-
-- verify: `cd test/blong-int-adapter && blong-dev test "mysql.test.ts"`
-
 ## Done
 
 ### T-416 — Add core.label table and extend core.translation
@@ -457,3 +437,26 @@ continues, because the mark is in the table.
 
 test.counter.allocation group added and wired under integration.watch.test; concurrent allocations
 and fresh-transaction continuation pass.
+
+### T-1325 — Add core-schema helper procedures for generated multi-crud bookkeeping
+
+> _2026-12-18 · realm/blong-core · done · sha256:d8d0a260f395_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add private helper procedures under `realm/blong-core/meta/db/schema/` (`_core_typeEnsure.sql`,
+`_core_resourceEnsure.sql`, `_core_resourceRename.sql`, `_core_tripleSync.sql`) and declare
+`procedurePaths` for that folder in `realm/blong-core/meta/db/db.ts`. `_core_typeEnsure` gets or
+creates `core_type` by `typeAlias` and returns the id via an OUT parameter; `_core_resourceEnsure`
+is idempotent and no-ops when the resource id or `(type, name)` already exists;
+`_core_resourceRename` updates only `core_resource.resourceName`; `_core_tripleSync` reconciles
+subject/predicate edges from a JSON array of object ids and bumps the
+`access_pathRefresh.generation` counter in `core_counter` inside the caller's transaction so the
+durable rebuild covers them. Keep the procedures private (`_` prefix) and deterministic, and make
+their sync order precede generated model procedures. Add tap/integration coverage proving idempotent
+ensure, rename, empty/full edge reconciliation and the generation bump.
+
+- verify: `cd test/blong-int-adapter && blong-dev test "mysql.test.ts"`
+
+Added _core_typeEnsure, _core_resourceEnsure, _core_resourceRename and _core_tripleSync in
+realm/blong-core/meta/db/schema/ and wired procedurePaths; real-MySQL probe covers helper behavior.

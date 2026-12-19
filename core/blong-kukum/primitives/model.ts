@@ -110,6 +110,8 @@ export default model(
                 object: '${ctx.object}',
                 objectTitle: '${Entity}',
                 public: true,
+                // Persist get/add/edit through the generated multi-crud stored procedure.
+                storedProcedure: true,
                 nameField: '${ctx.object}.${ctx.object}Name',
                 schema: {
                     properties: {
