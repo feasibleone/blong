@@ -730,6 +730,7 @@ function summary(root: string, options: Options, flags: Set<string>): void {
     const perFile: Array<{
         path: string;
         kind: IMemoryDoc['kind'];
+        scope: string;
         entries: IMemoryEntry[];
         manualCount: number;
     }> = [];
@@ -739,6 +740,7 @@ function summary(root: string, options: Options, flags: Set<string>): void {
         perFile.push({
             path: relative(root, doc.path),
             kind: doc.kind,
+            scope: doc.scope,
             entries: structure.entries,
             manualCount: manualCountOf(manual),
         });
@@ -750,6 +752,7 @@ function summary(root: string, options: Options, flags: Set<string>): void {
                 perFile.map(file => ({
                     path: file.path,
                     kind: file.kind,
+                    scope: file.scope,
                     rows: summaryOfStructure(
                         {
                             title: null,

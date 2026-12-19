@@ -456,10 +456,12 @@ blong-dev lint --fix --files <a.md>     # the repair for markdown outside the me
 
 `check` is the gate: `common/git-hooks/pre-commit` runs `blong-dev lint-staged`, which detects the
 staged files under `.github/memory/` and checks them, and the CI memory job runs
-`blong-dev memory check --refs` and publishes `memory summary` in the run summary, so a malformed
-entry fails a commit and a review rather than reaching main. It also reports the markdown a
-hand-written body would break — a section heading in the middle of a body, a line over 100 columns,
-`<placeholder>` HTML, emphasis on a line of its own, a list or fence without a blank line around it.
+`blong-dev memory check --refs`, so a malformed entry fails a commit and a review rather than
+reaching main. The CI Summary table carries per-package memory counts and totals (including the
+`(root)` row for `.github/memory/`), not a separate `Memory summary` block. It also reports the
+markdown a hand-written body would break — a section heading in the middle of a body, a line over
+100 columns, `<placeholder>` HTML, emphasis on a line of its own, a list or fence without a blank
+line around it.
 `memory format` is what repairs it, and it is the only fixer in the memory tree: a memory file is a
 format — per-entry digests, ids allocated across files, a `## Manual` section that is the user's own
 — so a general formatter must not touch it. Every other markdown file is repaired by

@@ -86,16 +86,19 @@ jobs:
           # The tree of the merge ref, which is what the release will actually commit.
           echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
           echo "version=v$(jq -r '.version' core/blong-gogo/package.json)" >> "$GITHUB_OUTPUT"
-          {
-            echo '## Release-please diff guard'
-            echo
-            echo "- **Kind:** \`$kind\`"
-            echo "- **Directly on base:** \`$based_on_base\`"
-            while IFS= read -r reason; do
-              [ -n "$reason" ] || continue
-              echo "- $reason"
-            done <<<"$reasons"
-          } >> "$GITHUB_STEP_SUMMARY"
+          reasons_joined=""
+          while IFS= read -r reason; do
+            [ -n "$reason" ] || continue
+            reasons_joined="${reasons_joined:+$reasons_joined; }$reason"
+          done <<<"$reasons"
+          notice="Kind: $kind; directly on base: $based_on_base"
+          if [ -n "$reasons_joined" ]; then
+            notice="$notice; reasons: $reasons_joined"
+          fi
+          notice=${notice//%/%25}
+          notice=${notice//$'\r'/%0D}
+          notice=${notice//$'\n'/%0A}
+          echo "::notice title=Release-please diff guard::$notice"
       - name: Find a previous Build that tested the base tree
         id: previous-build
         env:
@@ -353,14 +356,3 @@ jobs:
         run: node common/scripts/install-run-rush.js install
       - name: Check memory files and references
         run: node tools/blong-dev/bin/blong-dev.ts memory check --refs
-      - name: Publish memory summary
-        if: always()
-        run: |
-          set -euo pipefail
-          {
-            echo '## Memory summary'
-            echo
-            echo '```text'
-            node tools/blong-dev/bin/blong-dev.ts memory summary
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"

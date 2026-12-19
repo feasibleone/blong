@@ -22,6 +22,7 @@ import {
     collectPublishable,
     collectReports,
     indexProvenance,
+    memoryScopeCounts,
     parseLcov,
     parseTapJson,
     readHistory,
@@ -579,13 +580,15 @@ test('renderCiReport merges metrics, coverage, deltas and links into one table',
                 coverage: true,
                 failures: true,
             },
+            memory: memoryScopeCounts(dir),
         });
 
         t.match(markdown, /^## CI Summary/, 'headline');
-        t.match(
+        t.match(markdown, /\*\*4 package\(s\)\*\* — build #551/, 'the prose names the package count and build');
+        t.notMatch(
             markdown,
-            /\*\*4 package\(s\) · 26 passed, 3 failed, 1 flaky \(32 total\) · 47s \(\+15s\) of test time, 1m 28s outside the tests\*\* — build #551/,
-            'totals line carries the counts, what the run cost, and how that compares',
+            /26 passed|32 total|of test time|outside the tests/,
+            'the prose no longer repeats values the table carries',
         );
         t.match(
             markdown,
@@ -605,33 +608,39 @@ test('renderCiReport merges metrics, coverage, deltas and links into one table',
         );
         t.match(
             markdown,
-            /vs last merged main: tests 32 \(\+12\), coverage 44\.3% \(\+11\.0pp\)/,
-            'aggregate deltas',
+            /^\| Package \| Result \| Passed \| Failed \| Flaky \| Not run \| Total \| Duration \| Coverage \| Todo \| Friction \| Decision \| FAQ \| Report \|$/m,
+            'the table carries its own numbers and memory columns, with no separate delta column',
         );
         t.match(
             markdown,
-            /^\| Package \| Result \| Passed \| Failed \| Flaky \| Not run \| Total \| Duration \| Coverage \| Report \|$/m,
-            'the row carries its own numbers and their deltas, with no separate delta column',
+            /^\| \*\*Total\*\* \| ❌ \| \*\*26\*\* \| \*\*3\*\* \| \*\*1\*\* \| \*\*2\*\* \| \*\*32 \(\+12\)\*\* \| \*\*47s \(\+15s\) \(\+1m 28s outside\)\*\* \| \*\*🟢 44\.3% \(\+11\.0pp\)\*\* \| \*\*3\/5\*\* \| \*\*4\/9\*\* \| \*\*6\/8\*\* \| \*\*1\*\* \| — \|$/m,
+            'the totals row sums counts, time, coverage and memory across packages and root',
         );
+        t.notMatch(markdown, /vs last merged main/, 'the old trend prose is gone');
         t.match(
             markdown,
-            /^\| fake-pass \| ✅ \| 12 \| 0 \| 0 \| — \| 12 \(\+2\) \| 1\.9s \(-3\.8s\) \| 🟢 80% \(\+10\.0pp\) \| — \|$/m,
+            /^\| fake-pass \| ✅ \| 12 \| 0 \| 0 \| — \| 12 \(\+2\) \| 1\.9s \(-3\.8s\) \| 🟢 80% \(\+10\.0pp\) \| — \| — \| — \| — \| — \|$/m,
             'a grown package: test delta, faster than before, coverage up',
         );
         t.match(
             markdown,
-            /^\| fake-both \(tap 4 302ms · playwright 2 16s ❌\) \| ❌ \| 4 \| 1 \| 0 \| 1 \| 6 \| 17s ⏱️ opens the roles tab 8\.2s \| — \| — \|$/m,
-            'a two-runner package names its legs, and its slowest test sits in the duration cell',
+            /^\| fake-both \(tap 4 302ms · playwright 2 16s ❌\) \| ❌ \| 4 \| 1 \| 0 \| 1 \| 6 \| 17s ⏱️ opens the roles tab 8\.2s \| — \| 1\/2 \| 0\/1 \| 2\/3 \| — \| — \|$/m,
+            'a two-runner package names its legs and its memory cells, and its slowest test sits in the duration cell',
         );
         t.match(
             markdown,
-            /^\| fake-fail \| ❌ \| 8 \| 2 \| 0 \| — \| 10 \(\+2\) \| 20s \(\+5\.2s\) ⏱️ logs in as the seeded user 11s \| 🔴 25% \(-5\.0pp\) \| \[report\]\(https:\/\/example\.test\/blong-ci\/fake-fail\/Build\/551\/\) \|$/m,
-            'a regressed package links its published report',
+            /^\| fake-fail \| ❌ \| 8 \| 2 \| 0 \| — \| 10 \(\+2\) \| 20s \(\+5\.2s\) ⏱️ logs in as the seeded user 11s \| 🔴 25% \(-5\.0pp\) \| — \| 3\/6 \| 3\/3 \| — \| \[report\]\(https:\/\/example\.test\/blong-ci\/fake-fail\/Build\/551\/\) \|$/m,
+            'a regressed package links its published report and omits memory kinds it has none of',
         );
         t.match(
             markdown,
-            /^\| fake-silent \| — \| — \| — \| — \| — \| — \| — \| 🟡 50% \(-0\.4pp\) \| — \|$/m,
+            /^\| fake-silent \| — \| — \| — \| — \| — \| — \| — \| 🟡 50% \(-0\.4pp\) \| — \| — \| — \| — \| — \|$/m,
             'a package with coverage but no report still gets a row, marked as a small loss',
+        );
+        t.match(
+            markdown,
+            /^\| \(root\) \| — \| — \| — \| — \| — \| — \| — \| — \| 2\/3 \| 1\/2 \| 1\/2 \| 1 \| — \|$/m,
+            'repository-level memory gets a (root) row after the package rows',
         );
         t.notMatch(markdown, /### Slowest tests/, 'the slow tests are marked in the table');
         t.notMatch(markdown, /### Coverage movers/, 'and so are the coverage moves');
@@ -741,8 +750,8 @@ test('renderCiReport leaves the deltas out when there is no baseline', async t =
 
         t.match(
             markdown,
-            /· 47s of test time, 1m 28s outside the tests\*\*/,
-            'the test time is stated without a delta',
+            /\| \*\*Total\*\* \| ❌ \| \*\*26\*\* \| \*\*3\*\* \| \*\*1\*\* \| \*\*2\*\* \| \*\*32\*\* \| \*\*47s \(\+1m 28s outside\)\*\* \| \*\*44\.3%\*\* \|/,
+            'the test time is stated without a test-time delta, with outside time beside it',
         );
         t.notMatch(markdown, /\(\+15s\)/, 'and no duration delta is invented');
         t.match(
@@ -754,6 +763,30 @@ test('renderCiReport leaves the deltas out when there is no baseline', async t =
         t.end();
     } finally {
         rmSync(dir, {recursive: true, force: true});
+    }
+});
+
+test('renderCiReport omits memory columns for a checkout without memory files', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-ci-report-'));
+    const empty = mkdtempSync(join(tmpdir(), 'blong-ci-report-empty-'));
+    try {
+        createFixtureWorkspace(dir);
+        const markdown = renderCiReport({
+            reports: collectReports(dir),
+            failures: [],
+            coverage: parseLcov(readFileSync(join(dir, 'coverage', 'lcov.info'), 'utf8')),
+            memory: memoryScopeCounts(empty),
+        });
+        t.notMatch(markdown, /\| Todo \|/, 'no memory columns without memory data');
+        t.match(
+            markdown,
+            /^\| Package \| Result \| Passed \| Failed \| Flaky \| Not run \| Total \| Duration \| Coverage \|$/m,
+            'the table keeps its test columns',
+        );
+        t.end();
+    } finally {
+        rmSync(dir, {recursive: true, force: true});
+        rmSync(empty, {recursive: true, force: true});
     }
 });
 

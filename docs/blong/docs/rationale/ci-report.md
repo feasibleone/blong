@@ -30,11 +30,19 @@ value it changed.** A count is `10 (+2)`; a duration is `1m 05s (+5.0s)`; covera
 `🔴 25% (-5.0pp)`. No column is needed for "what changed", so the reader compares nothing: a
 regression is the number with a minus sign beside it, in the place the number already is.
 
-| Package   | Result | Passed | Failed | Flaky | Not run | Total   | Duration                              | Coverage        | Report     |
-| --------- | ------ | ------ | ------ | ----- | ------- | ------- | ------------------------------------- | --------------- | ---------- |
-| fake-fail | ❌     | 8      | 2      | 0     | —       | 10 (+2) | 1m 05s (+5.0s) ⏱️ logs in as the… 11s | 🔴 25% (-5.0pp) | `[report]` |
+Directly under the header is a bold **Total** row that sums the test counts, test time (with its
+baseline delta and any material time spent outside the tests), coverage with its delta mark and the
+memory columns across every package and the repository-level memory scope. The prose above the
+table therefore keeps only what has no column: the package count and build number, the runner
+split, missing or silent package warnings, skipped and todo tests, and failure attribution.
 
-(That row is the fixture's output — `npm run report:local` in `test/blong-ci-report` — shortened
+| Package   | Result | Passed | Failed | Flaky | Not run | Total        | Duration                           | Coverage               | Todo    | Friction | Decision | FAQ   | Report     |
+| --------- | ------ | ------ | ------ | ----- | ------- | ------------ | ---------------------------------- | ---------------------- | ------- | -------- | -------- | ----- | ---------- |
+| **Total** | ❌     | **26** | **3**  | **1** | **2**   | **32 (+12)** | **47s (+1m 28s outside)**          | **🟢 44.3% (+11.0pp)** | **3/5** | **4/9**  | **6/8**  | **1** | —          |
+| fake-fail | ❌     | 8      | 2      | 0     | —       | 10 (+2)      | 20s (+5.2s) ⏱️ logs in… 11s        | 🔴 25% (-5.0pp)        | —       | 3/6      | 3/3      | —     | `[report]` |
+| (root)    | —      | —      | —      | —     | —       | —            | —                                  | —                      | 2/3     | 1/2      | 1/2      | 1     | —          |
+
+(Those rows are the fixture's output — `npm run report:local` in `test/blong-ci-report` — shortened
 only in the width of the slowest test's name and the report link.)
 
 The columns that carry decisions rather than counts:
@@ -47,6 +55,12 @@ The columns that carry decisions rather than counts:
   silently skipped half its tests is a green that must not look like the others.
 - **Duration** — the run's total, the change, and the slowest single test's name, which is the one
   piece of information that makes "the build got slower" actionable.
+- **Memory** — `Todo`, `Friction`, `Decision` and `FAQ` columns, emitted only when the checkout has
+  memory data: `open/total` for todos and frictions, `active/total` for decisions, and the answered
+  count for FAQs. A kind with no entries in a scope shows `—`. Repository-level memory
+  (`.github/memory/`) gets a `(root)` row after the package rows and is included in the **Total**
+  row, which keeps the totals true to `blong-dev memory summary`; the counts are read from the
+  checkout so the report renders the same locally and in CI.
 - **Report** — a link to the published detail, predicted from the reporting base rather than patched
   in afterwards, so the document is complete before anything is published.
 

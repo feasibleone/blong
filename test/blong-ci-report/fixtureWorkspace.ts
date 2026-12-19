@@ -280,6 +280,41 @@ function allureResult(uuid: string, name: string, status: string, withTrace: boo
     };
 }
 
+type FixtureMemoryKind = 'todo' | 'friction' | 'decision' | 'faq';
+
+interface IFixtureMemoryEntry {
+    id: string;
+    title: string;
+    status: string;
+}
+
+/** Write one scope's memory files, enough for the CI table to count entries and statuses. */
+function writeMemoryScope(
+    root: string,
+    scope: string,
+    files: Partial<Record<FixtureMemoryKind, IFixtureMemoryEntry[]>>,
+): void {
+    const dir = scope === 'root' ? join(root, '.github/memory') : join(root, scope, '.github/memory');
+    mkdirSync(dir, {recursive: true});
+    const area = scope === 'root' ? 'cross-cutting' : scope;
+    for (const [kind, entries] of Object.entries(files) as Array<
+        [FixtureMemoryKind, IFixtureMemoryEntry[]]
+    >) {
+        const lines = [`# ${kind}`, '', '## Entries', ''];
+        for (const entry of entries) {
+            lines.push(
+                `### ${entry.id} — ${entry.title}`,
+                '',
+                `> _2026-01-01 · ${area} · ${entry.status}_`,
+                '',
+                'Body.',
+                '',
+            );
+        }
+        writeFileSync(join(dir, `${kind}.md`), lines.join('\n'));
+    }
+}
+
 export interface IFixtureWorkspace {
     root: string;
     /** Packages that produced a report (the empty fixture package is excluded). */
@@ -397,6 +432,54 @@ export function createFixtureWorkspace(root: string): IFixtureWorkspace {
             '',
         ].join('\n'),
     );
+
+    writeMemoryScope(root, 'root', {
+        todo: [
+            {id: 'T-001', title: 'root open one', status: 'open'},
+            {id: 'T-002', title: 'root open two', status: 'open'},
+            {id: 'T-003', title: 'root done', status: 'done'},
+        ],
+        friction: [
+            {id: 'F-001', title: 'root open friction', status: 'open'},
+            {id: 'F-002', title: 'root resolved friction', status: 'resolved'},
+        ],
+        decision: [
+            {id: 'D-001', title: 'root active decision', status: 'active'},
+            {id: 'D-002', title: 'root superseded decision', status: 'superseded'},
+        ],
+        faq: [
+            {id: 'Q-001', title: 'root open question', status: 'open'},
+            {id: 'Q-002', title: 'root open question two', status: 'open'},
+            {id: 'Q-003', title: 'root answered question', status: 'answered'},
+        ],
+    });
+    writeMemoryScope(root, 'realm/fake-both', {
+        todo: [
+            {id: 'T-010', title: 'package open todo', status: 'open'},
+            {id: 'T-011', title: 'package done todo', status: 'done'},
+        ],
+        friction: [{id: 'F-010', title: 'package resolved friction', status: 'resolved'}],
+        decision: [
+            {id: 'D-010', title: 'package active one', status: 'active'},
+            {id: 'D-011', title: 'package active two', status: 'active'},
+            {id: 'D-012', title: 'package superseded decision', status: 'superseded'},
+        ],
+    });
+    writeMemoryScope(root, 'realm/fake-fail', {
+        friction: [
+            {id: 'F-020', title: 'failing open one', status: 'open'},
+            {id: 'F-021', title: 'failing open two', status: 'open'},
+            {id: 'F-022', title: 'failing open three', status: 'open'},
+            {id: 'F-023', title: 'failing resolved one', status: 'resolved'},
+            {id: 'F-024', title: 'failing resolved two', status: 'resolved'},
+            {id: 'F-025', title: 'failing resolved three', status: 'resolved'},
+        ],
+        decision: [
+            {id: 'D-020', title: 'failing active one', status: 'active'},
+            {id: 'D-021', title: 'failing active two', status: 'active'},
+            {id: 'D-022', title: 'failing active three', status: 'active'},
+        ],
+    });
 
     return {
         root,

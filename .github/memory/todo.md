@@ -1292,47 +1292,6 @@ planning channel. Reference the decision/issue this plan publishes.
 - verify:
   `blong-dev lint --files docs/blong/docs/patterns/planning.md .github/skills/blong-agent/SKILL.md`
 
-### T-1375 — Drop the memory summary step from the build workflow's memory job
-
-> _2026-12-19 · ci · open · sha256:4b73f65be264_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
-
-In `.github/workflows/build.yaml`, remove the `Publish memory summary` step and the
-`## Memory summary` block from the `memory` job; keep `Check memory files and references`
-(`node tools/blong-dev/bin/blong-dev.ts memory check --refs`) and the job itself.
-
-- verify: `! rg -n "Publish memory summary|## Memory summary" .github/workflows/build.yaml`
-
-### T-1376 — Replace the release-please diff guard summary with a notice annotation
-
-> _2026-12-19 · ci · open · sha256:64289d7ed9a2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
-
-In the `Run the release-please diff guard` step of `.github/workflows/build.yaml`, remove the
-`GITHUB_STEP_SUMMARY` append for `## Release-please diff guard` and emit one workflow-command
-annotation (`::notice title=Release-please diff guard::...`) with kind, direct-on-base and the
-reasons, escaping `%` and newlines and keeping the reasons to one annotation. Leave the step outputs
-and all reuse/release-gate logic unchanged.
-
-- verify: `! rg -n "## Release-please diff guard" .github/workflows/build.yaml` and a matching
-  `::notice title=Release-please diff guard::` annotation in that file.
-
-### T-1377 — Document the memory columns, totals row and workflow summary changes
-
-> _2026-12-19 · docs · open · sha256:8bed53e3028f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
-
-Update `docs/blong/docs/rationale/ci-report.md` (table columns, the `(root)` row, the totals row and
-the rule that deltas stay in the value's cell) and `docs/blong/docs/patterns/memory.md` (the CI
-memory job runs `memory check --refs`; the CI Summary table carries per-package memory counts and
-totals, not a separate `Memory summary` block). Keep the example markdown lint-clean.
-
-- verify:
-  `blong-dev lint --files docs/blong/docs/rationale/ci-report.md docs/blong/docs/patterns/memory.md`
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -3716,6 +3675,56 @@ cross-realm/party procedure composition).
 Ran memory refs/check/comply and plan check; no dangling references or errors remain (one previous
 D-579 superseded warning). Documented deferred follow-up in T-1340; docs build and touched-file
 lints pass.
+
+### T-1375 — Drop the memory summary step from the build workflow's memory job
+
+> _2026-12-19 · ci · done · sha256:b8da85a7c144_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In `.github/workflows/build.yaml`, remove the `Publish memory summary` step and the
+`## Memory summary` block from the `memory` job; keep `Check memory files and references`
+(`node tools/blong-dev/bin/blong-dev.ts memory check --refs`) and the job itself.
+
+- verify: `! rg -n "Publish memory summary|## Memory summary" .github/workflows/build.yaml`
+
+Removed the Publish memory summary step from .github/workflows/build.yaml; the memory job keeps
+memory check --refs.
+
+### T-1376 — Replace the release-please diff guard summary with a notice annotation
+
+> _2026-12-19 · ci · done · sha256:0a271707c000_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In the `Run the release-please diff guard` step of `.github/workflows/build.yaml`, remove the
+`GITHUB_STEP_SUMMARY` append for `## Release-please diff guard` and emit one workflow-command
+annotation (`::notice title=Release-please diff guard::...`) with kind, direct-on-base and the
+reasons, escaping `%` and newlines and keeping the reasons to one annotation. Leave the step outputs
+and all reuse/release-gate logic unchanged.
+
+- verify: `! rg -n "## Release-please diff guard" .github/workflows/build.yaml` and a matching
+  `::notice title=Release-please diff guard::` annotation in that file.
+
+Replaced the Release-please diff guard step-summary block with one escaped ::notice annotation
+carrying kind, direct-on-base and reasons; outputs unchanged.
+
+### T-1377 — Document the memory columns, totals row and workflow summary changes
+
+> _2026-12-19 · docs · done · sha256:cd0704e36af6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+Update `docs/blong/docs/rationale/ci-report.md` (table columns, the `(root)` row, the totals row and
+the rule that deltas stay in the value's cell) and `docs/blong/docs/patterns/memory.md` (the CI
+memory job runs `memory check --refs`; the CI Summary table carries per-package memory counts and
+totals, not a separate `Memory summary` block). Keep the example markdown lint-clean.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/rationale/ci-report.md docs/blong/docs/patterns/memory.md`
+
+Documented memory columns, (root) row, totals row and trimmed prose in ci-report rationale and
+memory patterns docs; both lint clean.
 
 ## Retired
 

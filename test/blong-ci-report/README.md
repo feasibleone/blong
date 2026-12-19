@@ -27,9 +27,11 @@ parentheses after the number it compares — so nothing needs a column, or a tab
 | Not run  | skipped and todo tests                                                                                                                               | `ITestCounts`, named per package because no other count can reveal a suite that stopped running              |
 | History  | where each failure stands on the base branch                                                                                                         | `.github/history.jsonl`, the base branch's copy                                                              |
 
-Above the table it states what no single row can: how many packages reported, what the whole run
-cost in test time (with its own delta), how the suite divides between runners, and how the run
-compares with the last merged main.
+Directly under the header a bold **Total** row sums the test counts, test time, coverage and memory
+columns across packages and the repository-level `(root)` memory scope. Above the table the prose
+states only what no single row can: how many packages reported, how the suite divides between
+runners, missing or silent packages, tests that did not run, and where failures stand on the base
+branch.
 
 ## What the pipeline looks like in CI
 

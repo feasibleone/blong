@@ -7,6 +7,8 @@
  */
 
 import {wrapText} from './memoryFormat.ts';
+import {parseDoc, readDoc} from './memoryParse.ts';
+import {listMemoryFiles} from './memoryPaths.ts';
 import {
     KIND_STATUSES,
     type IMemoryEntry,
@@ -21,6 +23,38 @@ export interface ISummaryRow {
     status: string;
     count: number;
     entries: IMemoryEntry[];
+}
+
+/** Status counts for one memory kind in one scope. */
+export interface IMemoryKindCounts {
+    /** Counts by status name, with `unparsed` for entries without a usable meta line. */
+    status: Record<string, number>;
+    /** Every entry of the kind, parsed and unparsed. */
+    total: number;
+}
+
+/** Per-scope memory counts: `root` or a package's project folder, keyed by kind. */
+export type MemoryScopeCounts = Record<string, Partial<Record<MemoryKind, IMemoryKindCounts>>>;
+
+/**
+ * Count entries per scope and kind from the memory files under `root`.
+ *
+ * Derived from the checkout itself so the CI report renders the same numbers locally and in CI
+ * without depending on the memory job's artifact (@@D-1388).
+ */
+export function memoryScopeCounts(root: string): MemoryScopeCounts {
+    const counts: MemoryScopeCounts = {};
+    for (const file of listMemoryFiles(root)) {
+        const scope = (counts[file.scope] ??= {});
+        const count = (scope[file.kind] ??= {status: {}, total: 0});
+        const entries = parseDoc(readDoc(file.path, file.kind, file.scope).lines).entries;
+        count.total += entries.length;
+        for (const entry of entries) {
+            const status = entry.meta?.status ?? 'unparsed';
+            count.status[status] = (count.status[status] ?? 0) + 1;
+        }
+    }
+    return counts;
 }
 
 /** Group entries by status, in the order the kind lists them, then unparsed. */

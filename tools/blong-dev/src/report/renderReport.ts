@@ -24,6 +24,8 @@
 import type {IFailure} from './aggregate.ts';
 import type {ICoverage} from './coverage.ts';
 import {lineCoveragePct} from './coverage.ts';
+import type {IMemoryKindCounts, MemoryScopeCounts} from '../memory/memorySummary.ts';
+import type {MemoryKind} from '../memory/memoryTypes.ts';
 import {metricsCoveragePct, type IMetrics} from './metrics.ts';
 import type {ISilentProject} from './silentProjects.ts';
 import {
@@ -88,8 +90,70 @@ export interface IRenderOptions {
     totalPackages?: number;
     /** Packages whose `ci-test` produced no report, on a run that failed. */
     silentProjects?: readonly ISilentProject[];
+    /** Per-scope memory counts, read from the checkout; omitted when unavailable. */
+    memory?: MemoryScopeCounts | null;
     /** Omitted when publishing is not configured; the links column is then dropped. */
     links?: IReportLinks | null;
+}
+
+const MEMORY_COLUMNS: ReadonlyArray<{kind: MemoryKind; label: string}> = [
+    {kind: 'todo', label: 'Todo'},
+    {kind: 'friction', label: 'Friction'},
+    {kind: 'decision', label: 'Decision'},
+    {kind: 'faq', label: 'FAQ'},
+];
+
+/** `open/total` for todos and frictions, `active/total` for decisions, answered count for FAQs. */
+function memoryCell(
+    count: IMemoryKindCounts | undefined,
+    kind: MemoryKind,
+    bold = false,
+): string {
+    if (!count || count.total === 0) return '—';
+    const numerator =
+        kind === 'faq'
+            ? (count.status['answered'] ?? 0)
+            : kind === 'decision'
+              ? (count.status['active'] ?? 0)
+              : (count.status['open'] ?? 0);
+    const text = kind === 'faq' ? `${numerator}` : `${numerator}/${count.total}`;
+    return bold ? `**${text}**` : text;
+}
+
+/** Sum the per-scope counts across packages and the root scope. */
+function memoryTotals(memory: MemoryScopeCounts): Record<MemoryKind, IMemoryKindCounts> {
+    const totals: Record<MemoryKind, IMemoryKindCounts> = {
+        todo: {status: {}, total: 0},
+        friction: {status: {}, total: 0},
+        decision: {status: {}, total: 0},
+        faq: {status: {}, total: 0},
+    };
+    for (const kinds of Object.values(memory)) {
+        for (const [kind, count] of Object.entries(kinds) as Array<
+            [MemoryKind, IMemoryKindCounts | undefined]
+        >) {
+            if (!count) continue;
+            const into = totals[kind];
+            into.total += count.total;
+            for (const [status, value] of Object.entries(count.status)) {
+                into.status[status] = (into.status[status] ?? 0) + value;
+            }
+        }
+    }
+    return totals;
+}
+
+function memoryScopeForRow(
+    row: IPackageRow,
+    memory: MemoryScopeCounts | null | undefined,
+): MemoryScopeCounts[string] | undefined {
+    if (!memory) return undefined;
+    if (row.report?.path && memory[row.report.path]) return memory[row.report.path];
+    if (memory[row.package]) return memory[row.package];
+    const matches = Object.entries(memory).filter(
+        ([scope]) => scope !== 'root' && scope.split('/').pop() === row.package,
+    );
+    return matches.length === 1 ? matches[0]![1] : undefined;
 }
 
 /**
@@ -316,7 +380,6 @@ export function renderCiReport(options: IRenderOptions): string {
     }
 
     lines.push('## CI Summary', '');
-    const flakyText = flaky > 0 ? `, ${flaky} flaky` : '';
     const runText = options.run ? ` — build #${options.run}` : '';
     // Two numbers, told apart on purpose. The tests' own time is what moves when the test
     // surface grows or slows, so it is the one compared to the baseline; the runs spent
@@ -325,21 +388,13 @@ export function renderCiReport(options: IRenderOptions): string {
     // a package that waited six minutes read as a six-minute regression.
     const testTime = reports.reduce((sum, report) => sum + reportTestDurationMs(report), 0);
     const outsideTime = reports.reduce((sum, report) => sum + outsideTestsMs(report), 0);
+    const baselineTests = baseline?.tests.total;
     const baselineTestsMs = baseline?.tests.testsMs;
     const durationDelta =
         testTime > 0 && typeof baselineTestsMs === 'number'
             ? ` (${formatDurationDeltaMs(testTime - baselineTestsMs)})`
             : '';
-    lines.push(
-        `**${reports.length} package(s) · ${fmtCount(passed)} passed, ${fmtCount(failed)} failed` +
-            `${flakyText} (${fmtCount(tests)} total)` +
-            `${testTime > 0 ? ` · ${formatDurationMs(testTime)}${durationDelta} of test time` : ''}` +
-            `${
-                outsideTime >= OUTSIDE_TESTS_MATERIAL_MS
-                    ? `, ${formatDurationMs(outsideTime)} outside the tests`
-                    : ''
-            }**${runText}`,
-    );
+    lines.push(`**${reports.length} package(s)**${runText}`);
 
     // How the suite divides between the runners. Only worth a line when a package
     // actually ran more than one, which is what the per-row split cannot say.
@@ -355,17 +410,13 @@ export function renderCiReport(options: IRenderOptions): string {
         lines.push('', `*by runner: ${parts.join(' · ')}*`);
     }
 
-    // Aggregate trend against the base branch, beside the per-package deltas below.
-    const baselineTests = baseline?.tests.total;
+    // Aggregate coverage against the base branch, beside the per-package deltas below.
     const coveragePct = coverage ? lineCoveragePct(coverage.lines) : null;
     const baselineCoveragePct = metricsCoveragePct(baseline ?? null);
-    const trend: string[] = [];
-    if (typeof baselineTests === 'number')
-        trend.push(`tests ${fmtCount(tests)} (${fmtInt(tests - baselineTests)})`);
-    if (coveragePct !== null && baselineCoveragePct !== null) {
-        trend.push(`coverage ${coveragePct}% (${fmtPoints(coveragePct - baselineCoveragePct)})`);
-    }
-    if (trend.length > 0) lines.push('', `*vs last merged main: ${trend.join(', ')}*`);
+    const aggregateCoverageDelta =
+        coveragePct !== null && baselineCoveragePct !== null
+            ? Math.round((coveragePct - baselineCoveragePct) * 10) / 10
+            : null;
 
     // Every published report of this run, in one line: the failure report is what
     // an agent is pointed at, so it carries both the run and the stable URL.
@@ -424,6 +475,20 @@ export function renderCiReport(options: IRenderOptions): string {
     lines.push('');
 
     const rows = packageRows(reports, coverage);
+    const memory = options.memory;
+    const showMemory =
+        memory !== undefined &&
+        memory !== null &&
+        Object.values(memory).some(kinds =>
+            Object.values(kinds).some(count => (count?.total ?? 0) > 0),
+        );
+    const memoryColumns = showMemory ? MEMORY_COLUMNS : [];
+    const memoryColumnHeaders = showMemory
+        ? ` | ${MEMORY_COLUMNS.map(column => column.label).join(' | ')}`
+        : '';
+    const memoryColumnSeparators = showMemory
+        ? ` | ${MEMORY_COLUMNS.map(() => '---:').join(' | ')}`
+        : '';
     const showDuration = reports.some(report => reportDurationMs(report) > 0);
     const showCoverage = coveragePct !== null || rows.some(row => row.lines);
     const showLinks = links?.packages !== undefined;
@@ -432,11 +497,59 @@ export function renderCiReport(options: IRenderOptions): string {
     lines.push(
         `| Package | Result | Passed | Failed | Flaky${showNotRun ? ' | Not run' : ''} | Total` +
             `${showDuration ? ' | Duration' : ''}${showCoverage ? ' | Coverage' : ''}` +
-            `${showLinks ? ' | Report' : ''} |`,
+            `${showMemory ? memoryColumnHeaders : ''}${showLinks ? ' | Report' : ''} |`,
         `| --- | --- | ---: | ---: | ---:${showNotRun ? ' | ---:' : ''} | ---:` +
             `${showDuration ? ' | ---:' : ''}${showCoverage ? ' | ---:' : ''}` +
-            `${showLinks ? ' | ---' : ''} |`,
+            `${showMemory ? memoryColumnSeparators : ''}${showLinks ? ' | ---' : ''} |`,
     );
+
+    const memorySummary = memory ?? {};
+    const totalsMemory = memoryTotals(memorySummary);
+    const totalNotRun = reports.reduce(
+        (sum, report) => sum + report.counts.skipped + report.counts.todo,
+        0,
+    );
+    const totalStatus = failed > 0 ? '❌' : flaky > 0 ? '⚠️' : '✅';
+    const totalCells = [
+        '**Total**',
+        totalStatus,
+        `**${fmtCount(passed)}**`,
+        `**${fmtCount(failed)}**`,
+        `**${fmtCount(flaky)}**`,
+    ];
+    if (showNotRun) totalCells.push(`**${fmtCount(totalNotRun)}**`);
+    totalCells.push(
+        `**${fmtCount(tests)}` +
+            `${typeof baselineTests === 'number' ? ` (${fmtInt(tests - baselineTests)})` : ''}**`,
+    );
+    if (showDuration) {
+        totalCells.push(
+            testTime > 0
+                ? `**${formatDurationMs(testTime)}${durationDelta}` +
+                      `${
+                          outsideTime >= OUTSIDE_TESTS_MATERIAL_MS
+                              ? ` (+${formatDurationMs(outsideTime)} outside)`
+                              : ''
+                      }**`
+                : '—',
+        );
+    }
+    if (showCoverage) {
+        totalCells.push(
+            coveragePct === null
+                ? '—'
+                : `**${coverageMark(aggregateCoverageDelta)}${coveragePct}%` +
+                      `${aggregateCoverageDelta === null ? '' : ` (${fmtPoints(aggregateCoverageDelta)})`}**`,
+        );
+    }
+    if (showMemory) {
+        for (const {kind} of memoryColumns) {
+            totalCells.push(memoryCell(totalsMemory[kind], kind, true));
+        }
+    }
+    if (showLinks) totalCells.push('—');
+    lines.push(`| ${totalCells.join(' | ')} |`);
+
     for (const row of rows) {
         const cells = [
             `${row.package}${runnerSplit(row.report)}`,
@@ -505,11 +618,30 @@ export function renderCiReport(options: IRenderOptions): string {
                 );
             }
         }
+        if (showMemory) {
+            const scopeMemory = memoryScopeForRow(row, memory);
+            for (const {kind} of memoryColumns) {
+                cells.push(memoryCell(scopeMemory?.[kind], kind));
+            }
+        }
         if (showLinks) {
             const url = toolUrl(links, row.package);
             cells.push(url && links!.packages.includes(row.package) ? `[report](${url})` : '—');
         }
         lines.push(`| ${cells.join(' | ')} |`);
+    }
+    if (showMemory) {
+        const rootCells = ['(root)', '—', '—', '—', '—'];
+        if (showNotRun) rootCells.push('—');
+        rootCells.push('—');
+        if (showDuration) rootCells.push('—');
+        if (showCoverage) rootCells.push('—');
+        const rootMemory = memory?.['root'];
+        for (const {kind} of memoryColumns) {
+            rootCells.push(memoryCell(rootMemory?.[kind], kind));
+        }
+        if (showLinks) rootCells.push('—');
+        lines.push(`| ${rootCells.join(' | ')} |`);
     }
     lines.push('');
 

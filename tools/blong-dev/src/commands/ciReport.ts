@@ -34,6 +34,7 @@ import {
 } from '../report/aggregate.ts';
 import {readLcov} from '../report/coverage.ts';
 import {buildFailuresBundle} from '../report/failuresBundle.ts';
+import {memoryScopeCounts} from '../memory/memorySummary.ts';
 import {
     HISTORY_SLICE,
     historyFile,
@@ -212,6 +213,7 @@ export async function ciReport(args: string[]): Promise<void> {
         links,
         totalPackages: projects.length,
         silentProjects,
+        memory: memoryScopeCounts(root),
     });
     writeReportFile(markdown, outDir);
     // 5. Rebuild the committed baseline + history as "base branch + this run".
