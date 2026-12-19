@@ -13,7 +13,7 @@ import {
 } from '../settings.ts';
 import {agentHistory, agentToolDefinitions} from '../tools.ts';
 import {continuedCeiling, turnBudgetOf, turnGateOf} from '../turnBudget.ts';
-import {registerSessionRunControl} from './sessionControl.ts';
+import {registerSessionRunControl, sessionRunControl} from './sessionControl.ts';
 import {lastPromptOf, recoverEngineSession} from './sessionRecover.ts';
 import {sessionSettle} from './sessionSettle.ts';
 
@@ -247,6 +247,11 @@ export default handler(
             const status = String(session.status ?? '');
             if (status === 'suspended' && !params.answer)
                 throw errorAgentSessionSuspended({sessionId: params.sessionId});
+            // One run at a time, even when the caller asserted ownership: two runs on one session
+            // resume the same engine session, and the first one's close leaves the second waiting
+            // for a reply that never comes (`@@F-999`).
+            if (sessionRunControl(params.sessionId))
+                throw errorAgentSessionRunning({sessionId: params.sessionId});
             const registered = registerSessionRunControl(params.sessionId);
             const control = registered.control;
             try {
@@ -610,7 +615,11 @@ export default handler(
                 }
 
                 await agentSessionEdit(
-                    {sessionId: params.sessionId, patch: {status: 'running'}},
+                    {
+                        sessionId: params.sessionId,
+                        // The run is activity now, not when the first heartbeat lands (`@@F-999`).
+                        patch: {status: 'running', lastActivityAt: new Date().toISOString()},
+                    },
                     $meta,
                 );
 

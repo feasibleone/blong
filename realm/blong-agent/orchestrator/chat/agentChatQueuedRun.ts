@@ -120,10 +120,7 @@ export default handler(
             // Move the claimed ticket into the workflow's working state so its release is a
             // normal transition, and its board row says who is answering it.
             try {
-                await taskTicketEdit(
-                    {ticketId, patch: {stateId: 'inProgress', workerId}},
-                    $meta,
-                );
+                await taskTicketEdit({ticketId, patch: {stateId: 'inProgress', workerId}}, $meta);
             } catch {
                 // A workflow that refuses the move still allows the release to close it; the
                 // turn matters more than the board's intermediate state.
@@ -160,10 +157,9 @@ export default handler(
                 persona = found?.personas?.[0];
             }
             if (!persona && turn.personaId) {
-                const found = (await agentPersonaFind(
-                    {enabled: true, limit: 500},
-                    $meta,
-                )) as {personas?: IPersona[]};
+                const found = (await agentPersonaFind({enabled: true, limit: 500}, $meta)) as {
+                    personas?: IPersona[];
+                };
                 persona = (found?.personas ?? []).find(
                     candidate => String(candidate.personaId ?? '') === turn.personaId,
                 );
@@ -210,13 +206,12 @@ export default handler(
                 ? String(beforeTurn.checkpoint.pendingPromptId)
                 : '';
             const superseded = pendingQuestion
-                ? ((await agentQuestionSupersede(
-                      {sessionId, notice: ANSWERED_BELOW},
-                      $meta,
-                  )) as {promptId?: string})
+                ? ((await agentQuestionSupersede({sessionId, notice: ANSWERED_BELOW}, $meta)) as {
+                      promptId?: string;
+                  })
                 : undefined;
             if (!created) {
-                await sessionSettle(
+                const settled = await sessionSettle(
                     async (id, meta) =>
                         (
                             (await agentSessionGet({sessionId: id}, meta)) as {
@@ -227,6 +222,13 @@ export default handler(
                     {freshMs: settings.busyTtlMs},
                     $meta,
                 );
+                // Another live run still owns the session; do not start a second one beside it
+                // (`@@F-999`).
+                if (!settled) {
+                    const error = 'the session was still busy with another run';
+                    await settle('failed', error);
+                    return {claimed: true, ticketId, sessionId, status: 'failed', error};
+                }
             }
             const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
                 checkpoint?: Record<string, unknown>;

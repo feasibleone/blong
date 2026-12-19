@@ -99,7 +99,12 @@ export default handler(
             // the run refuses a suspended session it was not given an answer for, and a confirmation
             // that carries no answer is still a resume — the transcript continues where it stopped.
             await agentSessionEdit(
-                {sessionId: params.sessionId, patch: {status: 'running'}},
+                {
+                    sessionId: params.sessionId,
+                    // The resume is activity now, or the revive pass sees the old activity time
+                    // during the first heartbeat window and starts a run beside this one (`@@F-999`).
+                    patch: {status: 'running', lastActivityAt: new Date().toISOString()},
+                },
                 $meta,
             );
             // The wait is over, so the mark that said the ticket was waiting comes off (`@@D-1133`).

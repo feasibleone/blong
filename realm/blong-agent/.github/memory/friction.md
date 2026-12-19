@@ -422,6 +422,25 @@ test changed.
 
 > _2026-12-17 · realm/blong-agent · open · sha256:275778565cb3_
 
+### F-999 — a revive pass revived a live chat run and left its host reserved
+
+> _2026-12-19 · realm/blong-agent · open · sha256:475da076a2b9_
+
+A deployed agent stopped claiming work while the tick logged that a chat turn was reserving each
+host. The sessions page showed nothing active because the two stuck rows were `done`; they were
+still being touched every twenty seconds by a heartbeat belonging to a run nobody could see. The
+cause was a race: `agentSessionRun` marks the row `running` without moving `lastActivityAt`, and the
+first heartbeat that writes it is twenty seconds later. `sessionIsStale` reads `lastActivityAt`, so
+a run started on a session whose last activity was older than `busyTtlMs` looked abandoned to the
+next revive pass, which started a second concurrent run on the same engine session. When one run
+finished it closed the engine session and the other hung on `sendAndWait` (its ceiling is a day),
+keeping its process-local worker reservation until the process died.
+
+The fix moves `lastActivityAt` when a run marks the row `running` (and on resume), refuses a second
+live run for a session in the same process, and has the chat paths check the result of
+`sessionSettle` instead of starting a run beside a still-live one. An `updatedAt` moved by an
+unrelated edit must not count as activity, which is why `lastActivityAt` stays the activity clock.
+
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending

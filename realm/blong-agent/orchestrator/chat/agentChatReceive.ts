@@ -5,7 +5,6 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
 import {sessionSettle} from '../session/sessionSettle.ts';
-import {releaseWorker, reserveWorker} from '../worker/workerPool.ts';
 import {
     agentSettings,
     sessionIsActive,
@@ -13,6 +12,7 @@ import {
     type IAgentDispatchSettings,
 } from '../settings.ts';
 import {agentHistory} from '../tools.ts';
+import {releaseWorker, reserveWorker} from '../worker/workerPool.ts';
 
 /**
  * `agent.chat.receive` — one message from a conversation, answered by a persona.
@@ -412,8 +412,8 @@ export default handler(
                  * says running because the insert wrote it that way, and waiting for it would be
                  * waiting for itself (`@@T-1096`).
                  */
-                if (!opened.created)
-                    await sessionSettle(
+                if (!opened.created) {
+                    const settled = await sessionSettle(
                         async (id, meta) =>
                             (
                                 (await agentSessionGet({sessionId: id}, meta)) as {
@@ -424,6 +424,21 @@ export default handler(
                         {freshMs: settings.busyTtlMs},
                         $meta,
                     );
+                    // The wait expiring means another run still owns the session: starting a second
+                    // one beside it would hang when the first closes the engine session (`@@F-999`).
+                    if (!settled) {
+                        const message =
+                            'That conversation is still finishing the previous turn — please try ' +
+                            'again in a moment.';
+                        await reply(port, settings, inbound, message, $meta);
+                        return {
+                            status: 'answered',
+                            sessionId,
+                            personaKey: persona.personaKey,
+                            message,
+                        };
+                    }
+                }
                 // The transcript is extended before the run, because a run continues from the
                 // checkpoint it finds: an opening prompt only reaches a session that has none.
                 const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {

@@ -301,6 +301,10 @@ export const sessionIsActive = (status: unknown): boolean =>
  *
  * The arithmetic is the one the worker's busy check and `sessionSettle` use, kept in one place so the
  * prompt path, the recovery pass and the tick cannot disagree about when a row stopped being live.
+ * `lastActivityAt` is the activity clock: any transition that starts work must move it, because a
+ * fresh `updatedAt` from an unrelated edit does not make a dead run live and an old
+ * `lastActivityAt` on a run that just started made the revive pass start a second run beside it
+ * (`@@F-999`).
  */
 export const sessionIsStale = (
     session: Record<string, unknown>,
