@@ -1,5 +1,5 @@
 import {act} from '@testing-library/react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import readyDefinition from '../orchestrator/portal/ready.ts';
 import {useAppStore} from './state/appStore.js';
 
@@ -12,8 +12,7 @@ function fakeLayer(dispatch: Dispatch, config: Record<string, unknown>) {
             get(_target, prop) {
                 if (typeof prop === 'symbol') return undefined;
                 const method = String(prop);
-                return (params: object = {}, $meta: object = {}) =>
-                    dispatch(method, params, $meta);
+                return (params: object = {}, $meta: object = {}) => dispatch(method, params, $meta);
             },
         },
     );
@@ -26,6 +25,15 @@ function fakeLayer(dispatch: Dispatch, config: Record<string, unknown>) {
         gateway: {config: () => ({public: {sign: {}, encrypt: {}}})},
         apiSchema: {},
     };
+}
+
+/** The plain JSON-RPC answer for the served browser configuration. */
+function servedConfig(result: unknown) {
+    return {
+        ok: true,
+        status: 200,
+        json: async () => ({jsonrpc: '2.0', id: 1, result}),
+    } as Response;
 }
 
 async function renderReady(dispatch: Dispatch, portal: Record<string, unknown>) {
@@ -55,8 +63,12 @@ beforeEach(() => {
     }));
 });
 
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
 describe('portal ready — browser configuration read', () => {
-    it('reads the served document once, merges it over the static config and stores it', async () => {
+    it('reads the served document once over plain JSON-RPC and merges it over the static config', async () => {
         const served = {
             ui: {
                 portal: {
@@ -67,8 +79,9 @@ describe('portal ready — browser configuration read', () => {
                 },
             },
         };
+        const fetchMock = vi.fn(async () => servedConfig(served));
+        vi.stubGlobal('fetch', fetchMock);
         const dispatch = vi.fn<Dispatch>(async method => {
-            if (method === 'browser.config.get') return served;
             if (method === 'portalConfigMerge') {
                 return {name: 'portal', title: 'Static', menu: []};
             }
@@ -79,8 +92,16 @@ describe('portal ready — browser configuration read', () => {
             brand: {logoUrl: '/static.svg', orgTitle: 'Org'},
         });
 
-        const reads = dispatch.mock.calls.filter(([method]) => method === 'browser.config.get');
-        expect(reads).toHaveLength(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        expect(url).toBe('/rpc/browser/config/get');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(String(init.body))).toEqual({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'browser.config.get',
+            params: {},
+        });
         expect(useAppStore.getState().browserConfig).toEqual({
             ui: {
                 portal: {
@@ -95,9 +116,10 @@ describe('portal ready — browser configuration read', () => {
         expect(useAppStore.getState().portal.portalConfig?.title).toBe('Served');
     });
 
-    it('still renders the static configuration when the read is rejected', async () => {
+    it('still renders the static configuration when the read is refused', async () => {
+        const fetchMock = vi.fn(async () => ({ok: false, status: 401}) as Response);
+        vi.stubGlobal('fetch', fetchMock);
         const dispatch = vi.fn<Dispatch>(async method => {
-            if (method === 'browser.config.get') throw new Error('method not found');
             if (method === 'portalConfigMerge') {
                 return {name: 'portal', title: 'Static', menu: []};
             }
@@ -105,9 +127,7 @@ describe('portal ready — browser configuration read', () => {
         });
         await renderReady(dispatch, {title: 'Static'});
 
-        expect(
-            dispatch.mock.calls.filter(([method]) => method === 'browser.config.get'),
-        ).toHaveLength(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(document.querySelector('.blong-portal')).toBeInTheDocument();
         expect(useAppStore.getState().browserConfig).toEqual({
             ui: {portal: {portal: {title: 'Static'}}},

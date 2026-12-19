@@ -193,6 +193,10 @@ export default fp<{
             'preValidation',
             // codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route; rate limiting belongs to the API gateway boundary
             function (request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void) {
+                // An unmatched path is Fastify's 404, not a route with the default auth: the
+                // hook runs on it too, and reporting 401 hid a missing method behind an
+                // authentication failure.
+                if (request.is404) return done();
                 const auth = request.routeOptions.config.auth;
                 if (auth !== false && !isPublic(request.originalUrl)) {
                     if (auth === 'login') {

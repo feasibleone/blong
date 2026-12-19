@@ -1914,6 +1914,15 @@ orchestrator and lukaot false in its default block; serverConfig holds thin re-e
 adapter/config.ts and adapter/config/browserConfigGet.ts so the plan's file paths stay canonical
 while only the companion adapter loads on the server.
 
+### D-1392 — browser.config.get is read over plain JSON-RPC
+
+> _2026-12-19 · core/blong-browser · active · sha256:535659f7a95f_
+
+browser.config.get is a public auth:false route, and the MLE plugin refuses encrypted params on
+routes that do not decode MLE with gateway.mleUndecoded (400). The browser MLE codec encrypts every
+call once its handshake keys load, so portal ready reads this one document with a plain fetch to
+/rpc/browser/config/get, the same pattern access.google.get uses.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection

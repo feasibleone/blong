@@ -3274,6 +3274,32 @@ slots flushing every six captures, and an hour ring of 24 slots flushing every 3
 operator entry also names the same rings so its own history works even on a framework image that
 predates this default.
 
+### D-1390 — The browser server half is a framework realm
+
+> _2026-12-19 · core/blong-gogo · active · sha256:76799d050073_
+
+The browser server half joins the framework realms auto-loaded beside a suite. A suite that depends
+on @feasibleone/blong-browser now carries the browser companion, so browser.config.get exists in
+every serving process and a portal boot no longer asks a missing route for its configuration.
+Declaring browser in framework realm config remains the opt-out.
+
+### D-1391 — An unmatched gateway route answers 404
+
+> _2026-12-19 · core/blong-gogo · active · sha256:87f158e1af06_
+
+The JWT preValidation hook and the MLE preValidation hook now return early when request.is404 is
+true. An unmatched path is Fastify's 404, not a route with the default auth, so a missing method
+answers 404 instead of a misleading 401 missing authorization header or 400 mleUndecoded.
+
+### D-1393 — Ajv knows the uid format as a no-op
+
+> _2026-12-19 · core/blong-gogo · active · sha256:8e3567b388d1_
+
+Ajv receives formats: {uid: true} in the gateway custom options. type.uidNotNull and type.uidNull
+put format uid on table schemas, which public-model validations carry into gateway route schemas;
+without the declaration Ajv logs unknown format warnings for every field. TypeBox checks the string
+itself, so the Ajv format is deliberately a no-op.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

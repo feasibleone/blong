@@ -64,11 +64,11 @@ import {jsonRpcAnswer} from './gatewayAnswer.ts';
 import {caughtError} from './gatewayCaught.ts';
 import {invalidFields, problemsOf} from './gatewayValidation.ts';
 import jwt from './jwt.ts';
-import {registerRequestMetrics} from './requestMetrics.ts';
 import {isExpectedError, methodId, methodParts, snakeToCamel} from './lib.ts';
 import type {IConfig as IConfigMLE} from './mle.ts';
 import isPublic from './public.ts';
 import {registerRawBody} from './rawBody.ts';
+import {registerRequestMetrics} from './requestMetrics.ts';
 import swagger, {namespacesOf} from './swagger.ts';
 
 const osName: string = [os.type(), os.platform(), os.release()].join(':');
@@ -1090,6 +1090,12 @@ export default class Gateway extends Internal implements IGateway {
                     customOptions: {
                         allErrors: true,
                         strict: false,
+                        // `uid` is a column marker from `type.uidNotNull` / `type.uidNull`,
+                        // not an Ajv format. Public-model validations carry it, and Ajv logs an
+                        // "unknown format" warning per field unless the format is declared.
+                        // TypeBox validates the string itself; making it a no-op silences the
+                        // warning without changing what the gateway accepts.
+                        formats: {uid: true},
                     },
                 },
             }).withTypeProvider<TypeBoxTypeProvider>();

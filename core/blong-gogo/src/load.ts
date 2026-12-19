@@ -1491,6 +1491,7 @@ export default async function loadRealm<T extends TSchema>(
         {name: 'core', specifier: '@feasibleone/blong-core/server.ts'},
         {name: 'access', specifier: '@feasibleone/blong-access/server.ts'},
         {name: 'blong', specifier: '@feasibleone/blong-realm/server.ts'},
+        {name: 'browser', specifier: '@feasibleone/blong-browser/server.ts'},
         {name: 'kustomize', specifier: '@feasibleone/blong-kustomize/server.ts', intents: ['k8s']},
     ];
     // Without a base there is nothing to resolve from, and every framework realm is
