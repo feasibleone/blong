@@ -396,8 +396,15 @@ export async function generateMultiCrudProcedure(
 
     const mainRowPath = jsonPath([model.object]);
     const mainKeyPath = jsonPath([model.object, main.keyField]);
+    const autoIncrementKey = main.keyColumn.marker === 'auto-increment';
+    const hostKeyExpression = (): string =>
+        autoIncrementKey ? '@_blongHostKey' : hostKeyFromPayload(layout);
+    const hostKeyJoin = (b: ProcedureBuilder): string =>
+        autoIncrementKey ? '' : ` JOIN ${jsonTableAliasSql(b, 'hostKey')} ON 1 = 1`;
+    const mainKeyAssignment = (): string =>
+        `SET @_blongHostKey = IF(${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '', LAST_INSERT_ID(), ${keyValueExpression(jsonExtract(mainKeyPath), main.keyColumn)})`;
     builder.jsonTable(jsonTableSource('mainRow', mainRowPath, sourceColumns(main)));
-    builder.jsonTable(hostKeySource('hostKey', layout));
+    if (!autoIncrementKey) builder.jsonTable(hostKeySource('hostKey', layout));
 
     for (const detail of details) {
         builder.jsonTable(
@@ -442,14 +449,14 @@ export async function generateMultiCrudProcedure(
                             addedAlias,
                             column,
                             detail.foreignKey,
-                            hostKeyFromPayload(layout),
+                            hostKeyExpression(),
                         ),
                     )
-                    .join(', ')} FROM ${jsonTableAliasSql(b, addedAlias)} JOIN ${jsonTableAliasSql(b, 'hostKey')} ON 1 = 1`,
+                    .join(', ')} FROM ${jsonTableAliasSql(b, addedAlias)}${hostKeyJoin(b)}`,
             );
 
             statements.push(
-                `IF EXISTS (SELECT 1 FROM JSON_TABLE(pPayload, ${sqlLiteral(editedPath)} COLUMNS (${q(detail.keyField)} VARCHAR(64) PATH ${sqlLiteral(`$."${detail.keyField}"`)})) AS chk LEFT JOIN ${q(detail.table.tableName)} AS d ON d.${q(detail.keyField)} = ${keyValueExpression(`chk.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyFromPayload(layout)} WHERE chk.${q(detail.keyField)} IS NULL OR chk.${q(detail.keyField)} = '' OR d.${q(detail.keyField)} IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`edited ${detail.object} row needs ${detail.keyField} or does not belong to this ${model.object}`)}; END IF`,
+                `IF EXISTS (SELECT 1 FROM JSON_TABLE(pPayload, ${sqlLiteral(editedPath)} COLUMNS (${q(detail.keyField)} VARCHAR(64) PATH ${sqlLiteral(`$."${detail.keyField}"`)})) AS chk LEFT JOIN ${q(detail.table.tableName)} AS d ON d.${q(detail.keyField)} = ${keyValueExpression(`chk.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyExpression()} WHERE chk.${q(detail.keyField)} IS NULL OR chk.${q(detail.keyField)} = '' OR d.${q(detail.keyField)} IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`edited ${detail.object} row needs ${detail.keyField} or does not belong to this ${model.object}`)}; END IF`,
             );
             const editable = detail.table.columns.filter(
                 column => column.name !== detail.keyField && column.name !== detail.foreignKey,
@@ -464,14 +471,14 @@ export async function generateMultiCrudProcedure(
                               )
                               .join(', ')
                         : `d.${q(detail.keyField)} = d.${q(detail.keyField)}`
-                } WHERE d.${q(detail.keyField)} = ${keyValueExpression(`${editedAlias}.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyFromPayload(layout)}`,
+                } WHERE d.${q(detail.keyField)} = ${keyValueExpression(`${editedAlias}.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyExpression()}`,
             );
 
             // A delete scoped by both key and host FK deletes nothing for a key
             // owned by another host — the phase-2 silent-scope behaviour.
             const deletedAliasSql = b.jsonTableSql(deletedAlias);
             statements.push(
-                `DELETE d FROM ${q(detail.table.tableName)} AS d JOIN ${deletedAliasSql} ON 1 = 1 WHERE d.${q(detail.keyField)} = ${keyValueExpression(`${deletedAlias}.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyFromPayload(layout)}`,
+                `DELETE d FROM ${q(detail.table.tableName)} AS d JOIN ${deletedAliasSql} ON 1 = 1 WHERE d.${q(detail.keyField)} = ${keyValueExpression(`${deletedAlias}.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyExpression()}`,
             );
         }
         return statements;
@@ -494,7 +501,7 @@ export async function generateMultiCrudProcedure(
         // The resource row must exist before a resource-backed entity row whose
         // PK is a foreign key to `core.resource` is inserted.
         return [
-            `CALL _core_resourceEnsure(${hostKeyFromPayload(layout)}, ${sqlLiteral(`${model.subject}.${model.object}`)}, ${nameExpr})`,
+            `CALL _core_resourceEnsure(${hostKeyExpression()}, ${sqlLiteral(`${model.subject}.${model.object}`)}, ${nameExpr})`,
         ];
     };
 
@@ -513,7 +520,7 @@ export async function generateMultiCrudProcedure(
             const nameField = nameColumn ?? `${model.object}Name`;
             const namePath = jsonPath([model.object, nameField]);
             statements.push(
-                `IF ${jsonExists(namePath)} AND COALESCE(${jsonExtract(namePath)}, '') <> '' THEN CALL _core_resourceRename(${hostKeyFromPayload(layout)}, ${jsonExtract(namePath)}); END IF`,
+                `IF ${jsonExists(namePath)} AND COALESCE(${jsonExtract(namePath)}, '') <> '' THEN CALL _core_resourceRename(${hostKeyExpression()}, ${jsonExtract(namePath)}); END IF`,
             );
         }
         for (const [index, binding] of (spec.edges ?? []).entries()) {
@@ -531,7 +538,7 @@ export async function generateMultiCrudProcedure(
                 : `idValue VARCHAR(64) PATH '$."${objectKey}"'`;
             const setAndCall = [
                 `SET @_coreTripleIds_${index} = (SELECT COALESCE(JSON_ARRAYAGG(JSON_UNQUOTE(j.${q('idValue')})), JSON_ARRAY()) FROM JSON_TABLE(pPayload, ${sqlLiteral(edgePath)} COLUMNS (${columns})) AS j ${filter})`,
-                `CALL _core_tripleSync(${hostKeyFromPayload(layout)}, ${sqlLiteral(binding.predicate)}, ${variable})`,
+                `CALL _core_tripleSync(${hostKeyExpression()}, ${sqlLiteral(binding.predicate)}, ${variable})`,
             ].join('; ');
             statements.push(
                 `IF ${jsonExists(jsonPath([detailObject]))} THEN ${setAndCall}; END IF`,
@@ -541,16 +548,24 @@ export async function generateMultiCrudProcedure(
     };
 
     const addSection = [
-        `IF ${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`add requires ${main.keyField}`)}; END IF`,
+        ...(autoIncrementKey
+            ? []
+            : [
+                  `IF ${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`add requires ${main.keyField}`)}; END IF`,
+              ]),
         ...resourceBeforeInsert(),
         `INSERT INTO ${q(main.tableName)} (${columnList(main.columns)}) SELECT ${main.columns
             .map(column => insertExpr('mainRow', column))
             .join(', ')} FROM ${jsonTableAliasSql(builder, 'mainRow')}`,
+        ...(autoIncrementKey ? [mainKeyAssignment()] : []),
         ...coreStatements('add'),
         ...addDetailStatements(builder),
     ];
     const editSection = [
         `IF ${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`edit requires ${main.keyField}`)}; END IF`,
+        ...(autoIncrementKey
+            ? [`SET @_blongHostKey = ${keyValueExpression(jsonExtract(mainKeyPath), main.keyColumn)}`]
+            : []),
         `UPDATE ${q(main.tableName)} AS m JOIN ${jsonTableAliasSql(builder, 'mainRow')} ON 1 = 1 SET ${
             main.columns
                 .filter(column => column.name !== main.keyField)
@@ -566,7 +581,7 @@ export async function generateMultiCrudProcedure(
 
     const body = [
         `IF pOperation NOT IN ('get', 'add', 'edit') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unsupported multi-crud operation'; END IF`,
-        `IF pOperation = 'add' THEN\n${addSection.join(';\n')};\nELSEIF pOperation = 'edit' THEN\n${editSection.join(';\n')};\nELSEIF pOperation = 'get' THEN\nIF ${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`get requires ${main.keyField}`)}; END IF;\nEND IF`,
+        `IF pOperation = 'add' THEN\n${addSection.join(';\n')};\nELSEIF pOperation = 'edit' THEN\n${editSection.join(';\n')};\nELSEIF pOperation = 'get' THEN\nIF ${jsonExtract(mainKeyPath)} IS NULL OR ${jsonExtract(mainKeyPath)} = '' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`get requires ${main.keyField}`)}; END IF;${autoIncrementKey ? `\nSET @_blongHostKey = ${keyValueExpression(jsonExtract(mainKeyPath), main.keyColumn)};` : ''}\nEND IF`,
     ];
     builder.chain(async qb => {
         for (const sqlText of body) {
@@ -584,10 +599,14 @@ export async function generateMultiCrudProcedure(
         });
     };
 
-    const mainSelect = `SELECT ${selectList(main, 'm')} FROM ${q(main.tableName)} AS m JOIN ${jsonTableAliasSql(builder, 'hostKey')} ON m.${q(main.keyField)} = ${keyValueExpression(`${q('hostKey')}.${q('keyValue')}`, main.keyColumn)}`;
+    const mainSelect = autoIncrementKey
+        ? `SELECT ${selectList(main, 'm')} FROM ${q(main.tableName)} AS m WHERE m.${q(main.keyField)} = @_blongHostKey`
+        : `SELECT ${selectList(main, 'm')} FROM ${q(main.tableName)} AS m JOIN ${jsonTableAliasSql(builder, 'hostKey')} ON m.${q(main.keyField)} = ${keyValueExpression(`${q('hostKey')}.${q('keyValue')}`, main.keyColumn)}`;
     addResultset(model.object, main, mainSelect);
     for (const detail of details) {
-        const detailSelect = `SELECT ${selectList(detail.table, 'd')} FROM ${q(detail.table.tableName)} AS d JOIN ${jsonTableAliasSql(builder, 'hostKey')} ON d.${q(detail.foreignKey)} = ${keyValueExpression(`${q('hostKey')}.${q('keyValue')}`, main.keyColumn)} ORDER BY d.${q(detail.keyField)} ASC`;
+        const detailSelect = autoIncrementKey
+            ? `SELECT ${selectList(detail.table, 'd')} FROM ${q(detail.table.tableName)} AS d WHERE d.${q(detail.foreignKey)} = @_blongHostKey ORDER BY d.${q(detail.keyField)} ASC`
+            : `SELECT ${selectList(detail.table, 'd')} FROM ${q(detail.table.tableName)} AS d JOIN ${jsonTableAliasSql(builder, 'hostKey')} ON d.${q(detail.foreignKey)} = ${keyValueExpression(`${q('hostKey')}.${q('keyValue')}`, main.keyColumn)} ORDER BY d.${q(detail.keyField)} ASC`;
         addResultset(detail.object, detail.table, detailSelect);
     }
 

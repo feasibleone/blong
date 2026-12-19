@@ -695,8 +695,16 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 // folders/inline, then generated model procedures (`@@D-1348`
                 // `@@D-1351`).
                 const declaredDefs: Array<{name: string; sql: string}> = [];
-                for (const folder of schema.procedurePaths ?? [])
-                    declaredDefs.push(...readSqlFiles(folder));
+                const procedurePaths = new Set<string>(schema.procedurePaths ?? []);
+                for (const contribution of this.registry
+                    ?.configContributions?.(this as unknown as object)
+                    ?.values() ?? []) {
+                    const paths = (
+                        contribution as {schema?: {procedurePaths?: string[]}} | undefined
+                    )?.schema?.procedurePaths;
+                    for (const folder of paths ?? []) procedurePaths.add(folder);
+                }
+                for (const folder of procedurePaths) declaredDefs.push(...readSqlFiles(folder));
                 for (const [name, sql] of Object.entries(schema.procedures ?? {}))
                     declaredDefs.push({name, sql});
                 const coreHelperDefs = declaredDefs.filter(def => def.name.startsWith('_core_'));

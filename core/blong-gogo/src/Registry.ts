@@ -379,7 +379,24 @@ export default class Registry extends Internal implements IRegistry {
                     target.importedMap!.set(name, local);
                     if (adapter) {
                         if (local.config) {
+                            const targetPaths = (
+                                target.config as {
+                                    schema?: {procedurePaths?: string[]};
+                                }
+                            )?.schema?.procedurePaths;
+                            const localPaths = (
+                                local.config as {
+                                    schema?: {procedurePaths?: string[]};
+                                }
+                            )?.schema?.procedurePaths;
                             merge(target.config, local.config);
+                            if (Array.isArray(targetPaths) && Array.isArray(localPaths)) {
+                                (
+                                    target.config as {schema?: {procedurePaths?: string[]}}
+                                ).schema!.procedurePaths = [
+                                    ...new Set([...targetPaths, ...localPaths]),
+                                ];
+                            }
                             const contributions =
                                 this.#configContributions.get(port) ?? new Map<string, object>();
                             // `Map.set` keeps an existing key's position, so a re-attach of a

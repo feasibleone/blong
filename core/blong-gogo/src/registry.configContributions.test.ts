@@ -62,6 +62,33 @@ t.test('the contributions keep the groups in attach order', async t => {
     t.end();
 });
 
+t.test('procedurePaths are unioned from the adapter and every group', async t => {
+    const registry = new Registry({}, components as never);
+    const withPaths = (paths: string[]) =>
+        async ({local}: {local: Record<string, unknown>}) => {
+            local.config = {schema: {procedurePaths: paths}};
+        };
+    registry.methods.set('core.db', [withPaths(['core/schema'])] as never);
+    registry.methods.set('sport.db', [withPaths(['sport/schema'])] as never);
+    const target = {imported: {}, config: {schema: {procedurePaths: ['adapter/schema']}}};
+    const handler = (
+        registry as unknown as {
+            _attachHandlers(port: object): (
+                target: object,
+                patterns: RegExp,
+                adapter?: boolean,
+            ) => Promise<unknown>;
+        }
+    )._attachHandlers({config: {}});
+    await handler(target, /\.db$/, true);
+    t.same(
+        (target.config as {schema: {procedurePaths: string[]}}).schema.procedurePaths,
+        ['adapter/schema', 'core/schema', 'sport/schema'],
+        'every declared schema folder is kept',
+    );
+    t.end();
+});
+
 t.test('a non-adapter attach records nothing', async t => {
     const registry = new Registry({}, components as never);
     registry.methods.set('sport.db', [group({'sport.athlete': 371})] as never);
