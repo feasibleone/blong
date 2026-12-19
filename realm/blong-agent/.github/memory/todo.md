@@ -495,6 +495,66 @@ intent and the plan-channel workspace rule.
 
 - verify: `blong-dev lint --files realm/blong-agent/README.md`
 
+### T-1358 — Store channel sender metadata on agent session rows
+
+> _2026-12-19 · realm/blong-agent · open · sha256:3ace74ffc363_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Add `channelSentAt` (`type.dateTimeNull()`) to `session` in `realm/blong-agent/meta/type/schema.ts`,
+select and order by it in `adapter/db/agentSessionFind.ts`, allow patching `channelKey` and
+`channelSentAt` in `adapter/db/agentSessionEdit.ts`, and include it where `agentSessionAdd` builds
+the insert. Add a small injected library function/helper in the agent orchestrator that sets a
+session's `channelKey` from `channelKeyOf`-equivalent address fields and stamps `channelSentAt` to
+now.
+
+- verify: `cd realm/blong-agent && blong-dev test "server/test/test/testAgentSession.ts"`
+
+### T-1359 — Record session-originated channel sends as the channel's last sender
+
+> _2026-12-19 · realm/blong-agent · open · sha256:563ca51c7463_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+After successful outbound sends in `agentSessionAnnounce` (started/finished/failed),
+`agentQuestionAsk` (channel questions), and the chat reply/greeting paths in `agentChatReceive`
+(thread the current session id into `reply`), update that session with its `channelKey` and fresh
+`channelSentAt`. Do not record a sender when the platform refused the message. Keep this best-effort
+so a failed timestamp write never hides or aborts the message itself.
+
+- verify: `cd realm/blong-agent && blong-dev test "server/test/test/testAgentSession.ts"`
+
+### T-1360 — Route inbound channel messages to the session that last spoke in the channel
+
+> _2026-12-19 · realm/blong-agent · open · sha256:0278b8f5d34b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Change `findOpenChatSession` and its callers in
+`realm/blong-agent/orchestrator/chat/agentChatReceive.ts` to query sessions by `channelKey` without
+the `source: 'chat'` filter, order candidates by `channelSentAt DESC` with fallback to
+`lastActivityAt`/`createdAt` for legacy rows, and return the newest matching session that is open
+(`sessionIsOpen`) and inside the persona's continuation window. Ensure the steer path, the
+queued-turn path, and `openOrCreateSession` all use this resolved session id so a prompt after a
+plan execution session's announcement reaches the execution session and not the planning session.
+
+- verify: `cd realm/blong-agent && blong-dev test "orchestrator/chat/agentChatReceive.test.ts"`
+
+### T-1362 — Cover last-sender channel routing across planning and execution sessions
+
+> _2026-12-19 · realm/blong-agent · open · sha256:501a2ca4fd35_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Add tests in `realm/blong-agent/orchestrator/chat/agentChatReceive.test.ts` and the server test
+suite that create two open sessions with the same `channelKey`, give the planning session newer
+`lastActivityAt` and the execution session a newer `channelSentAt`, and assert inbound resolves to
+the execution session (including the steer path and queued path). Add a test that an outbound
+announcement/question/reply stamps `channelKey` and `channelSentAt`, and that a closed last sender
+is not selected.
+
+- verify: `cd realm/blong-agent && blong-dev test`
+
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created

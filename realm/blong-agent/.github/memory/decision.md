@@ -1480,6 +1480,37 @@ receives the answer as the tool result and continues the same run. This gives de
 observation points (ticket `inProgress` and assignee while a question card is open). The
 park/suspend/cold-resume path remains covered by `testAgentNative` and `testAgentChat`.
 
+### D-1375 — Channel target is the session newest on outbound channel send
+
+> _2026-12-19 · realm/blong-agent · active · sha256:64bd3622edb3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+The chat realm's channel binding is opaque to that realm, and the agent realm already owns session
+identity and `channelKey`. A dedicated outbound timestamp is needed because `lastActivityAt` moves
+on inbound receipt and approval too, which would keep the planning session looking newest after the
+execution session has spoken.
+
+### D-1376 — A ticket or plan session that speaks in a channel becomes its target
+
+> _2026-12-19 · realm/blong-agent · active · sha256:51f9b5829b9c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+The bug is the `source: 'chat'` filter in `findOpenChatSession`: an execution session is a ticket
+session. Recording its channel key when it announces or asks lets the same continuation path (steer,
+answer, continue transcript) serve it without creating a parallel routing mechanism.
+
+### D-1377 — Only open sessions are candidates; a closed session is never revived
+
+> _2026-12-19 · realm/blong-agent · active · sha256:5a30bdcc0d47_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+`sessionIsOpen` already defines which sessions a message continues (`@@D-1175`); `/new` or a persona
+switch still closes the conversation, and with no open last sender the next message opens a new
+session.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

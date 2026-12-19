@@ -1282,6 +1282,20 @@ runtime requirement. Keep any new memory references resolvable.
 
 - verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
 
+### T-1363 — Document signed provenance rewrites and last-sender channel routing
+
+> _2026-12-19 · docs · open · sha256:fb38baa5b8c0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Update `docs/blong/docs/patterns/planning.md` and `.github/skills/blong-agent/SKILL.md` to state
+that plan provenance edits are re-signed through the memory API and that a channel targets the open
+session that most recently sent a message to it, including ticket/plan execution sessions sharing a
+planning channel. Reference the decision/issue this plan publishes.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/planning.md .github/skills/blong-agent/SKILL.md`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

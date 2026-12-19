@@ -1391,6 +1391,17 @@ claimed, and passing it to the ticket release, makes the assignee assertion real
 hand-off complete. The ticket release already moves the state to `review` and removes `plan-host:`
 tags; the test asserts the assignee is gone with them.
 
+### D-1374 — Provenance edits go through the memory API so every entry is re-signed
+
+> _2026-12-19 · tools/blong-dev · active · sha256:51b9be005b86_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+The checksum covers the canonical entry body (`memoryDigest.ts`). Replacing the sentence with raw
+file IO leaves the old digest in the meta line and makes `memory check` fail; editing through a
+memory module function that renders with `entryLines`/`signMeta` keeps the checksum valid and
+preserves the rest of the entry.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not
