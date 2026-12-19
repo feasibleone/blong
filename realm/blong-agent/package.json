@@ -32,6 +32,7 @@
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
         "@feasibleone/blong-access": "workspace:^1.0.0",
+        "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-chat": "workspace:^1.0.0",
         "@feasibleone/blong-core": "workspace:^1.0.0",
         "@feasibleone/blong-gateway": "workspace:^1.0.0",
@@ -47,7 +48,6 @@
         "typebox": "^1.1.5"
     },
     "devDependencies": {
-        "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-dev": "workspace:*",
         "@feasibleone/blong-gogo": "workspace:^1.0.0",
         "@feasibleone/blong-mle": "workspace:^1.0.0",
