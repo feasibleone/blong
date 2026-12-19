@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.33.0...blong-dev-v1.34.0) (2026-12-19)
+
+
+### Features
+
+* add ci e2e diagnosis for Kustomize E2E runs ([8a7227f](https://github.com/feasibleone/blong/commit/8a7227ffe7176ef40f2ab15017ef4be6eec89243))
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+
 ## [1.33.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.32.0...blong-dev-v1.33.0) (2026-12-17)
 
 

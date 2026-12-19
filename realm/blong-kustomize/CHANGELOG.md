@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.17.0...blong-kustomize-v0.17.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+* blong-operator portal ([a495892](https://github.com/feasibleone/blong/commit/a495892e5748ccaf7b2cce66b0f3adf6f68838eb))
+* CI failure ([65bc3f9](https://github.com/feasibleone/blong/commit/65bc3f9d4f0b720c8ce503bb48a07c3448fb4ba8))
+
 ## [0.17.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.16.0...blong-kustomize-v0.17.0) (2026-12-18)
 
 

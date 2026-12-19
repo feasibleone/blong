@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.70.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.69.0...blong-gogo-v1.70.0) (2026-12-19)
+
+
+### Features
+
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+* blong-operator portal ([a495892](https://github.com/feasibleone/blong/commit/a495892e5748ccaf7b2cce66b0f3adf6f68838eb))
+* browser.config.get, uid handling ([71d3c7c](https://github.com/feasibleone/blong/commit/71d3c7ca7b337566568cdc56d51e057a004f7e03))
+* CI failure ([65bc3f9](https://github.com/feasibleone/blong/commit/65bc3f9d4f0b720c8ce503bb48a07c3448fb4ba8))
+* support auto-increment keys in generated procedures and keep procedure paths ([21dd269](https://github.com/feasibleone/blong/commit/21dd2696bfbc886775fb060f76311ed6b149d739))
+
 ## [1.69.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.68.0...blong-gogo-v1.69.0) (2026-12-18)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/feasibleone/blong/compare/blong-chat-v0.12.1...blong-chat-v0.12.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* system ([320e158](https://github.com/feasibleone/blong/commit/320e158c756cfc6b4bb2548294c8b004cd0aab9f))
+
 ## [0.12.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.12.0...blong-chat-v0.12.1) (2026-12-18)
 
 
