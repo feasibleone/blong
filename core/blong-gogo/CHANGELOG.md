@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.70.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.69.0...blong-gogo-v1.70.0) (2026-12-19)
+
+
+### Features
+
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+* blong-operator portal ([a495892](https://github.com/feasibleone/blong/commit/a495892e5748ccaf7b2cce66b0f3adf6f68838eb))
+
 ## [1.69.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.68.0...blong-gogo-v1.69.0) (2026-12-18)
 
 

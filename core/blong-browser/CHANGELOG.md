@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.49.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.48.0...blong-browser-v1.49.0) (2026-12-19)
+
+
+### Features
+
+* generated MySQL stored procedures for multi-crud ([#555](https://github.com/feasibleone/blong/issues/555)) ([d818bb5](https://github.com/feasibleone/blong/commit/d818bb5d96a459c3609d9d6651f43c7b6f75a41c))
+
+
+### Bug Fixes
+
+* address code scanning alerts ([3df00de](https://github.com/feasibleone/blong/commit/3df00de050f85a61a61451a75a0228ed44c984cb))
+
 ## [1.48.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.47.0...blong-browser-v1.48.0) (2026-12-18)
 
 
