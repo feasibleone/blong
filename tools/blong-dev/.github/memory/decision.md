@@ -1365,6 +1365,32 @@ driver. `blong-dev git merge-driver install` configures the checkout; when a PR 
 conflict, the agent resolves it locally with the installed driver or `blong-dev memory merge`, then
 pushes. The workflow and skills say this explicitly.
 
+### D-1367 — A ticket-tracked plan is drafted on its unmirrored ticket
+
+> _2026-12-19 · tools/blong-dev · active · sha256:30f734461aa3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`plan draft` currently always publishes a GitHub draft issue; the requirement is a ticket that is
+not mirrored and a draft synced to it. With tracker `blong-ticket`, `plan draft` creates or updates
+one local ticket in `backlog` carrying the whole plan (type/workflow/tag `plan`, channel fields) and
+records `ticketId`/channel in the front matter; `plan init` later finalizes that same ticket and
+creates the memory entries. A `plan.mirror: false` (or `--no-mirror`) on the ticket publication
+keeps `mirrorId` null so no mirror runs; the GitHub draft path remains for tracker `github`.
+
+### D-1368 — The claim records the login so release can clear the assignee
+
+> _2026-12-19 · tools/blong-dev · active · sha256:79ab7f87e404_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`claim()` today computes `claimedBy` only for an issue number, so a ticket-only plan's claim writes
+the ticket assignee but leaves the front matter without the login; `release()` then passes no login
+to `ticketRelease`, which keeps every assignee. Recording the login whenever a ticket or issue is
+claimed, and passing it to the ticket release, makes the assignee assertion real and the ticket
+hand-off complete. The ticket release already moves the state to `review` and removes `plan-host:`
+tags; the test asserts the assignee is gone with them.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not

@@ -508,6 +508,66 @@ reports a digest mismatch for every entry the plan created. plan init should re-
 entry (and wrap over-long verify lines) before finishing. Also memory format reorders pre-existing
 entries in unrelated memory files, which pollutes the change.
 
+### T-1345 — Draft a plan onto its unmirrored ticket when the tracker is blong-ticket
+
+> _2026-12-19 · tools/blong-dev · open · sha256:82176307869f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+In `tools/blong-dev/src/commands/plan.ts`, branch `draft()` on `trackerOf(plan, options)`: for
+`blong-ticket`, use `planTicket` to create or edit one local ticket in `backlog` with
+`ticketTypeId: 'plan'`, `workflowId: 'plan'`, tag `plan`, title and whole-plan description (reuse
+`draftBody` with ticket-appropriate wording), channel fields from the resolved ambient channel, and
+no mirror when `plan.mirror` is false or `--no-mirror` is given; write `ticketId` (and `ticketUrl`
+only when the ticket has one), channel fields and `baseCommit` to the front matter; update the
+channel topic with `stage: 'draft'`; link the session; make no `gh`/`repoOf` call in this branch.
+Keep the GitHub draft path unchanged. Extend `plan.test.ts` with ticket draft creation/re-edit
+assertions using `setTicketCall`, with `setGhRunner` throwing if called.
+
+- verify: `cd tools/blong-dev && blong-dev test src/commands/plan.test.ts`
+
+### T-1346 — Support unmirrored ticket publication through init and sync
+
+> _2026-12-19 · tools/blong-dev · open · sha256:8aa9a5200ab3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`publishTicket` must accept the mirror setting (`plan.mirror`/`--no-mirror`, default unchanged) so a
+ticket can be created with `mirrorId: null`; when the plan already has `ticketId`, `init` edits that
+ticket rather than creating another and preserves channel fields; handle an absent `ticketUrl` in
+`plan init`/`sync`/`status` output, `planChannelTopic`, `linkSession`, and the front matter (fall
+back to the ticket id). Ensure `plan init` on an approved draft creates the memory tasks/decisions,
+rewrites provenance to the ticket and does not attempt the GitHub draft release when the plan has no
+numeric `draft`. Add tests for init/sync of an unmirrored ticket and keep the GitHub tests green.
+
+- verify: `cd tools/blong-dev && blong-dev test src/commands/plan.test.ts`
+
+### T-1347 — Record the claiming login for ticket-backed plans and clear the assignee on release
+
+> _2026-12-19 · tools/blong-dev · open · sha256:56ab9072941c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+In `claim()`, compute the claiming login (`githubLoginOf`, ambient `BLONG_GITHUB_LOGIN` before `gh`)
+whenever the plan has a ticket or an issue, write `claimedBy` into the front matter, pass it to
+`ticketClaim`, and pass `claim.by` to `ticketRelease` on `release()`. Verify the ticket's state
+moves `inProgress` → `review`, the `plan-host:<host>` tag is removed and the account assignee is
+removed (while other assignees/tags are kept). Ensure `plan claim` accepts the local plan slug (so a
+host with the plan folder works) as well as the ticket rebuild path, and add tests covering claim
+plus release on a ticket-backed plan with no GitHub call.
+
+- verify: `cd tools/blong-dev && blong-dev test src/commands/plan.test.ts`
+
+### T-1356 — Re-sign memory entry digests when plan init rewrites provenance
+
+> _2026-12-19 · tools/blong-dev · open · sha256:ef1d9a5e23a8_
+
+rebuildProvenance in tools/blong-dev/src/commands/plan.ts rewrites the provenance sentence directly
+in memory files after creating them, which invalidates each entry's sha256 digest. Run memory sign
+for each edited entry or recompute the digest as part of the rewrite so a freshly published plan
+passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
+2026-12-19.
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report

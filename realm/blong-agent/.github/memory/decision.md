@@ -1404,6 +1404,82 @@ ticketTicketSettle removes that external assignee row in the same transaction, t
 clears it on the issue. The clear is scoped to the finishing worker's login, so a human assignee on
 the issue is not erased and a lost lease cannot clear another worker's assignment.
 
+### D-1365 — The simulator stands in for the model provider, not the runtime
+
+> _2026-12-19 · realm/blong-agent · active · sha256:024660704e8a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+A local HTTP server answers the OpenAI chat-completions wire the runtime already targets through
+`copilotSessionConfig`'s BYOK block (`inference.defaultProvider: 'byok'`, `baseUrl`,
+`wireApi: 'completions'`). The real `copilot-runtime` binary still owns the loop, its tools, the
+transcript and the event log. A stubbed SDK or an extended `agentSim` would bypass the runtime the
+requirement explicitly names and would prove a different loop.
+
+### D-1366 — The scenario scripts assistant turns and consumes real tool results
+
+> _2026-12-19 · realm/blong-agent · active · sha256:c3b11bb380e4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Each scripted turn receives the parsed request, including the tool results the runtime sent back,
+and returns assistant text, tool calls, or both. That lets a later `bash` command interpolate a
+ticket id, task ids or a human answer that came from a real tool result instead of hard-coding
+values the runtime is supposed to discover. The simulator never executes a tool: `bash`, file tools,
+`skill` and `askHuman` are executed by the real runtime and realm.
+
+### D-1369 — A chat session takes its workspace from its engine account
+
+> _2026-12-19 · realm/blong-agent · active · sha256:2ed34b947d74_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+A plan channel is a chat session (`source: 'chat'`), and `openOrCreateSession` today calls the local
+workspace adapter with the channel key (`slack:demo:C…`), which fails the workspace adapter's
+safe-id check when a persona asks for a workspace, and gives a remote runtime a path it cannot see.
+Mirror the claim/prompt-session rule: ask the engine account for `workspaceRoot` and record that
+path with `workspaceKind: 'remote'`; otherwise prepare under the workspace root using the session id
+(a safe directory name) and record `workspaceKind: 'local'`. The temp runtime's account points
+`workspaceRoot` at the temporary repository.
+
+### D-1371 — Every run owns a temporary repository, state directory and database
+
+> _2026-12-19 · realm/blong-agent · active · sha256:6eb9583e6f0f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+The test creates a fresh git repository (minimal `rush.json`, `.github/memory`, `.github/skills`
+discovered from the real repo, `.blong_callrc`, no remote), a temporary `COPILOT_HOME` and `HOME`
+for the runtime process, and a fresh MySQL database created, schema-synced and seeded through the
+config system. The workspace `.blong_callrc` routes `core.counter.next`, `ticket.`, `chat.` and
+`agent.` to the test gateway with `testAdmin`; the runtime environment sets `HINDSIGHT_DISABLED=1`
+and clears GitHub tokens. Nothing reaches production Slack, GitHub, Hindsight or the production
+counter.
+
+### D-1372 — The lifecycle test is its own tap entry and skips only without a runtime binary
+
+> _2026-12-19 · realm/blong-agent · active · sha256:1306936cf17b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`byok.test.ts` runs in its own process, loads the suite with the `byok` intent, and uses the shared
+flow rather than adding to `index.test.ts` (whose integration watch list is driven by other groups
+and whose port/config assumptions differ). It resolves the runtime binary from
+`COPILOT_RUNTIME_BINARY`, then the installed location, then the SDK platform package, and marks the
+test skipped with an explicit TAP skip when none exists — a machine without the runtime fails
+nothing, and a machine with it proves the lifecycle.
+
+### D-1373 — Questions are answered in-run; suspension stays covered by focused tests
+
+> _2026-12-19 · realm/blong-agent · active · sha256:500eee79f15c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+The lifecycle answers `askHuman` cards within `questionTimeoutMs`, so the native runtime turn
+receives the answer as the tool result and continues the same run. This gives deterministic
+observation points (ticket `inProgress` and assignee while a question card is open). The
+park/suspend/cold-resume path remains covered by `testAgentNative` and `testAgentChat`.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

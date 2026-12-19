@@ -108,6 +108,22 @@ keeping the viewer-specific `chat.account.identity` assertion.
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-chat`
 - verify: `cd realm/blong-chat && node --run ci-test`
 
+### T-1349 — Extend the Slack simulator with a scripted person for plan channels
+
+> _2026-12-19 · realm/blong-chat · open · sha256:d62fa2123b47_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+In `realm/blong-chat/sim/slackSim/slackSimServer.ts`, make `conversations.create` assign a distinct
+deterministic channel id per name (remembering the name for `conversations.info`), and give
+`auth.test` a stable `team_id`/workspace url. In `realm/blong-chat/testSupport.ts`, add helpers to
+post a signed person message event, find a posted prompt card in the slackSim records and extract
+its action id/value, post a signed `block_actions` payload built from it, and wait for/read recorded
+outbound messages and topic calls. Add unit assertions for the channel-id and signed interaction
+helpers. Keep existing chat groups green.
+
+- verify: `cd realm/blong-chat && blong-dev test`
+
 ## Done
 
 ### T-494 — Register the blong-chat package in rush.json

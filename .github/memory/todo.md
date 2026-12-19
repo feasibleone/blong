@@ -1269,6 +1269,19 @@ host-volume and git-source work so the future path is discoverable.
 
 - verify: `blong-dev lint --files ...`
 
+### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
+
+> _2026-12-19 · skills · open · sha256:e19f9c5cab2a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Update `.github/skills/blong-plan/SKILL.md` for ticket-tracked `plan draft` (draft on the unmirrored
+ticket, approval finalizes the same ticket, claim sets the login and release clears the assignee)
+and `.github/skills/blong-agent/SKILL.md`'s "Running it" section for the `byok` entry/group and the
+runtime requirement. Keep any new memory references resolvable.
+
+- verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

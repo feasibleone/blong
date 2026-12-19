@@ -820,6 +820,16 @@ plans/code-alerts folder; the correct plan had to be claimed by path and the dup
 removed. Check for an existing plans folder whose front matter carries the ticketId before
 rebuilding from the title.
 
+### F-998 — Plan init invalidates memory entry digests when it rewrites provenance
+
+> _2026-12-19 · tools/blong-dev · open · sha256:548c0ce953aa_
+
+Approving a plan with blong-dev plan init failed memory check on all 23 entries it created: after
+plan tasks and plan decisions write signed entries, init's provenance rewrite edits the provenance
+sentence in each memory file directly and does not re-sign the entry, so every new digest
+mismatches. Signing each entry again repaired the plan, but a publish should keep its entries
+signed. The rewrite helper should re-sign the entries it edits.
+
 ## Resolved
 
 ### F-080 — `blong-dev` CLI not built

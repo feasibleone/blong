@@ -404,6 +404,19 @@ No migration is needed for the nameless rows: the next message in each conversat
 `plan-core-config` and a plan slug of `core-config` — the channel name carries the `plan-` prefix,
 the slug is what `planSlugOfChannel` derives by stripping it.
 
+### D-1370 — The simulated person drives the real Slack webhook and Block Kit paths
+
+> _2026-12-19 · realm/blong-chat · active · sha256:042058434ea2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+The test creates the plan channel through `chat.channel.create` and posts person messages and card
+answers as signed Slack deliveries to the Slack listener. It reads the messages, cards and topic
+updates the realm sent from `slackSim`'s recorded API calls, builds the `block_actions` payload from
+the card that was actually posted, and lets the real parser, signature check, prompt matching and
+`chat.in.answer.receive` path settle the ask. Calling chat handlers directly would skip every one of
+those seams.
+
 ## Superseded
 
 ### D-795 — A Slack config token is a rotating pair the realm stores

@@ -327,6 +327,174 @@ the existing role ladder and test accounts unchanged.
   findings)
 - verify: `cd realm/blong-agent && node --run ci-test`
 
+### T-1342 — Build the BYOK completion simulator
+
+> _2026-12-19 · realm/blong-agent · open · sha256:41ed1a55b570_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add `server/test/byokSim.ts` exporting `startByokSim` (ephemeral localhost HTTP server, no fixed
+port) and scenario turn types. Serve `POST /v1/chat/completions` in JSON or SSE based on the
+request's `stream`, accept OpenAI messages including assistant `tool_calls` and `role: 'tool'`
+results, return assistant text and/or `tool_calls` (`id`, `type: 'function'`,
+`function.name`/`arguments`) with `finish_reason` and optional `usage`, and answer `GET /v1/models`
+if the runtime asks (verify the exact request shape with a logging stub against the installed
+runtime first; record the measured wire as fixtures). Keep a request/response log and a per-scenario
+state object; turns are functions over the parsed request that read prior tool results (ticket id,
+task ids, `askHuman` answer) to compose later calls. Unit tests in `byokSim.test.ts` cover JSON and
+SSE responses, tool call followed by tool result, multiple tool calls, unknown path 404 and the
+recorded log.
+
+- verify: `cd realm/blong-agent && blong-dev test server/test/byokSim.test.ts`
+
+### T-1343 — Launch the real copilot runtime from a temporary state directory
+
+> _2026-12-19 · realm/blong-agent · open · sha256:6481c4c0972e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add `server/test/copilotRuntime.ts` that resolves the `copilot-runtime` binary
+(`COPILOT_RUNTIME_BINARY`, then the installed
+`/opt/copilot/current/package/prebuilds/<platform>/ copilot-runtime`, then the SDK's platform
+package prebuild), picks a free loopback port, and spawns
+`copilot-runtime --server --host 127.0.0.1 --port <port> --session-idle-timeout <ms>` with env
+`COPILOT_HOME=<tmp>/copilot-state`, `HOME=<tmp>/home`, a random `COPILOT_CONNECTION_TOKEN`,
+`HINDSIGHT_DISABLED=1`, no GitHub token vars and a `PATH` that contains `node` and `blong-dev`; set
+cwd to the temporary repository. Wait for the port/health (ping or `engine.account.check` from a
+test), capture stderr/stdout for failure messages, and stop the process group in teardown. Export a
+`runtimeBinary()` probe so the tap entry can skip explicitly when no binary exists. Add a focused
+test that starts the runtime and proves it answers a session (or skips when no binary is installed).
+
+- verify: `cd realm/blong-agent && blong-dev test server/test/copilotRuntime.test.ts`
+
+### T-1344 — Prepare a temporary repository and an isolated test database for one run
+
+> _2026-12-19 · realm/blong-agent · open · sha256:d43b22f9ff39_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add `server/test/byokStage.ts` that creates a `mkdtemp` root containing: a git repository with
+minimal `rush.json` (a small projects list), `.gitignore` covering `plans/` and `.blong_*`, root
+`.github/memory` files seeded with their header shape (or left for `memory add`'s `ensureDoc`),
+`.github/skills` copied/symlinked from the real repository for runtime config discovery, a local git
+user and an initial clean commit on `main`, and no remote; a temporary `home` and `copilot-state`;
+and a unique MySQL database name (`blong_agent_byok_<uuid>`) configured through the config env
+convention (`blong_byok_srv__db__knex__connection__database`, with schema sync, seed and dbTest
+enabled so the `plan` workflow/type rows and `testAdmin`/`testAgentCli` users exist). After the
+suite starts, write the temporary repo's `.blong_callrc` from the manifest's gateway port (routes
+for `core.counter.next`, `ticket.`, `chat.`, `agent.`, user `testAdmin`,
+`plan.tracker: blong-ticket`, `plan.mirror: false`). Teardown drops the database and removes the
+temp root. Add a check that no `.blong_callrc`/`.blong_devrc` above the temp root is reachable (temp
+`HOME`) and that the counter route resolves to the test gateway.
+
+- verify: `cd realm/blong-agent && blong-dev test byok.test.ts` (stage starts, counter resolves
+  locally)
+
+### T-1348 — Resolve a chat session's workspace from its engine account
+
+> _2026-12-19 · realm/blong-agent · open · sha256:d05081c9e2d2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+In `orchestrator/chat/agentChatReceive.ts`'s `openOrCreateSession`, resolve the engine account once
+with `engineAccountCheck`: if it answers a `workspaceRoot`, record that path as the session
+workspace with `workspaceKind: 'remote'` (D-978, matching `agentTicketClaim` and
+`agentSessionStart`); otherwise, when `workspaceMode !== 'none'`, prepare under the workspace
+adapter using the new session id (safe directory name) and record `workspaceKind: 'local'` and any
+`baseCommit`. Reuse the already-fetched `mode` so the account is not checked twice. Add a unit test
+(or extend the existing session/persona tests) proving a copilot account's `workspaceRoot` is
+recorded remotely and a local persona gets a session-id directory.
+
+- verify: `cd realm/blong-agent && blong-dev test` (existing chat/persona groups plus new assertion)
+
+### T-1350 — Add the byok test intent and tap entry that starts the simulator and runtime
+
+> _2026-12-19 · realm/blong-agent · open · sha256:4bd61493bc5b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add a `byok` intent block to `realm/blong-agent/index.ts` with the chat realm child, the Slack
+listener and `slackSim` config (ports from `@feasibleone/blong-chat/testPorts.ts`), the chat forward
+`{'*': 'agent.chat.receive'}`, the `plan` persona preset (workspaceMode none, tools
+askHuman/finish), `agentDispatch` settings (`engineAccount: 'byok'`, question method/close,
+`workerStart: false`, `shellEnabled: true`), and `watch.test: ['test.agent.byok']`. Add
+`realm/blong-agent/byok.test.ts` that starts the BYOK simulator, the runtime and the stage before
+loading `./index.ts` with intents ending in `byok`, sets the env overrides for the engine
+account/workspace/DB/ports, loads and starts the platform, runs `platform.test()`, and stops
+everything plus drops the DB in `finally`; emit an explicit TAP skip when no runtime binary exists.
+
+- verify: `cd realm/blong-agent && blong-dev test byok.test.ts`
+
+### T-1351 — Script the drafting, approval and execution turns for the BYOK model
+
+> _2026-12-19 · realm/blong-agent · open · sha256:b2127e6876a7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add `server/test/byokScenario.ts` with the four-phase scenario: write `plans/greeting/plan.md` via
+`bash`, run `blong-dev plan draft`, ask the scope and approval questions through `askHuman`, run
+`blong-dev plan init --no-claim` and commit the memory files on approval; after the execution prompt
+run `blong-dev plan claim greeting`, ask the checkpoint question, write the feature file, show and
+close the tasks with `blong-dev memory show`/`memory close`, run `blong-dev plan sync greeting`,
+commit the change and run `blong-dev plan release greeting`. Turns extract the ticket id, task ids
+and answers from real tool results and throw a clear error naming the request when the expected
+tool/result is absent. The script ends each turn with assistant text so `agentChatReceive` sends the
+reply to the channel.
+
+- verify: `cd realm/blong-agent && blong-dev test byok.test.ts` (scenario unit checks or run)
+
+### T-1352 — Assert the draft and approval lifecycle in test.agent.byok
+
+> _2026-12-19 · realm/blong-agent · open · sha256:e5ddef64eed1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add `server/test/test/testAgentByok.ts` (`test.agent.byok`, wired in the `byok` intent) with steps
+that: create the plan channel through `chat.channel.create` and assert the Slack simulator recorded
+create/purpose/topic; post a signed person prompt and wait for the first `askHuman` card, answer it
+via signed `block_actions`, and assert the session is native and owned by the `byok` account; wait
+for the draft announcement and assert the ticket is in `backlog`, type/workflow/tag `plan`,
+`mirrorId` null, channel fields set, description holds the whole plan, the front matter has the
+ticket id and the Slack topic names the draft; click approve, wait for the approval announcement,
+and assert the memory files contain the created task/decision entries with ids allocated from the
+test DB counter, the plan file is trimmed to linked tasks, the temporary repo has a
+`plan: greeting #<ticketId>` commit containing the memory changes and no remote/push, the ticket
+description carries `@@T-` links, and no GitHub call was made.
+
+- verify: `cd realm/blong-agent && blong-dev test byok.test.ts`
+
+### T-1353 — Assert the execution lifecycle and isolation guarantees in test.agent.byok
+
+> _2026-12-19 · realm/blong-agent · open · sha256:746ffeb59947_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Extend the group to post the execution prompt in the same channel and assert the same session
+continues: while the checkpoint question card is open the ticket is `inProgress` with the
+`plan-host:byok` tag and the `blong-e2e` assignee; after answering and completion the ticket is
+`review`, the host tag and assignee are cleared, every task is closed in `todo.md` and ticked in the
+plan/ticket, the feature file exists and is committed in the temp repo; the final Slack message
+reports the outcome; the session row is `done`, `engineMode: 'native'`, `engineSessionId` set, and
+runtime events include real tool executions; BYOK requests show model `byok-sim` and tools including
+`bash`, `askHuman` and `finish`. Add isolation assertions: Hindsight disabled/no Hindsight request,
+no `gh`/GitHub token/remote, production URLs absent from the temp rc/HOME, and the test DB's
+`core_counter` row advanced while the production counter was never contacted.
+
+- verify: `cd realm/blong-agent && blong-dev test byok.test.ts`
+
+### T-1354 — Document the BYOK simulator and the isolated agent e2e run
+
+> _2026-12-19 · realm/blong-agent · open · sha256:3345e69086ce_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Add a README section describing `byok.test.ts`, the runtime binary resolution and skip behaviour,
+the temporary repository/database/state layout, how to add or edit a scenario turn, and the
+guarantees (no real Slack/GitHub/Hindsight/production counter, real tool calls). Mention the `byok`
+intent and the plan-channel workspace rule.
+
+- verify: `blong-dev lint --files realm/blong-agent/README.md`
+
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
