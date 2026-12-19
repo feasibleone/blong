@@ -2207,6 +2207,12 @@ component key belongs in both the default/schema and the validation allow-list.
 
 Added metrics to FRAMEWORK_CONFIG_KEYS in configValidation.ts; framework config tests green.
 
+### F-1001 — The uid Ajv warning came from the serializer Ajv
+
+> _2026-12-19 · core/blong-gogo · resolved · sha256:221bdbd0b3fe_
+
+Reproduced locally, moved the format to serializerOpts.ajv, and added Gateway.serializerOpts.test.ts
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free

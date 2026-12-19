@@ -3293,12 +3293,16 @@ answers 404 instead of a misleading 401 missing authorization header or 400 mleU
 
 ### D-1393 — Ajv knows the uid format as a no-op
 
-> _2026-12-19 · core/blong-gogo · active · sha256:8e3567b388d1_
+> _2026-12-19 · core/blong-gogo · active · sha256:e85b42d91834_
 
-Ajv receives formats: {uid: true} in the gateway custom options. type.uidNotNull and type.uidNull
-put format uid on table schemas, which public-model validations carry into gateway route schemas;
-without the declaration Ajv logs unknown format warnings for every field. TypeBox checks the string
-itself, so the Ajv format is deliberately a no-op.
+The response serializer's Ajv accepts the `uid` format as a no-op. `type.uidNotNull` and
+`type.uidNull` put `format: 'uid'` on table fields, which multi-crud aggregate result schemas carry
+under `anyOf` branches (`null` or string). Fastify serializes such a response through
+`fast-json-stringify`, whose own Ajv validates `anyOf`/`oneOf` branches separately from Fastify's
+validator Ajv; without the declaration it logs `unknown format "uid"` when the serializer first
+compiles that response. The gateway therefore sets `serializerOpts: {ajv: {formats: {uid: true}}}`
+on its Fastify instance. TypeBox validates the string itself, so the format is deliberately a no-op
+and the response schema is unchanged.
 
 ## Superseded
 

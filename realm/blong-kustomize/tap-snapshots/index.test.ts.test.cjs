@@ -59,6 +59,8 @@ Object {
         "kustomize.orchestrator",
         "kustomize.gateway",
         "srv.orchestrator",
+        "browser.serverConfig",
+        "browser.gateway",
         "blong.adapter",
         "blong.orchestrator",
         "blong.gateway",
@@ -74,6 +76,7 @@ Object {
       "realms": Array [
         "kustomize",
         "srv",
+        "browser",
         "blong",
       ],
       "replicas": 1,
@@ -116,6 +119,10 @@ Object {
     },
     "blong-kustomize": Object {
       "name": "@feasibleone/blong-kustomize",
+      "version": "<realm version>",
+    },
+    "browser": Object {
+      "name": "@feasibleone/blong-browser",
       "version": "<realm version>",
     },
     "codec": Object {
@@ -920,7 +927,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: ecd7f967557d9dc2
+        blong.feasible.one/spec-hash: 43121474b0330293
       name: kustomize
       namespace: blong-suite
     spec:
@@ -950,6 +957,8 @@ Object {
                 - --kustomize.orchestrator
                 - --kustomize.gateway
                 - --srv.orchestrator
+                - --browser.serverConfig
+                - --browser.gateway
                 - --blong.adapter
                 - --blong.orchestrator
                 - --blong.gateway

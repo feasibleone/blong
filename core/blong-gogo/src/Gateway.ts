@@ -1090,13 +1090,15 @@ export default class Gateway extends Internal implements IGateway {
                     customOptions: {
                         allErrors: true,
                         strict: false,
-                        // `uid` is a column marker from `type.uidNotNull` / `type.uidNull`,
-                        // not an Ajv format. Public-model validations carry it, and Ajv logs an
-                        // "unknown format" warning per field unless the format is declared.
-                        // TypeBox validates the string itself; making it a no-op silences the
-                        // warning without changing what the gateway accepts.
-                        formats: {uid: true},
                     },
+                },
+                // fast-json-stringify validates `anyOf` / `oneOf` response branches with
+                // its own Ajv, which does not receive the Fastify `ajv` options above.
+                // `uid` is a column marker from `type.uidNotNull` / `type.uidNull`, not an
+                // Ajv format; TypeBox validates the string itself, so registering a no-op
+                // format silences the warning without changing the response schema.
+                serializerOpts: {
+                    ajv: {formats: {uid: true}},
                 },
             }).withTypeProvider<TypeBoxTypeProvider>();
             registerRequestMetrics(this.#server, this.#metrics);
