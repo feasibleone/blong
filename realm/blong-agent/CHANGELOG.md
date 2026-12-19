@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.16.1...blong-agent-v0.16.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* blong-agent deploy ([d19b965](https://github.com/feasibleone/blong/commit/d19b965d3be51dae4fbddabbe8382951d4abcb1e))
+
 ## [0.16.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.16.0...blong-agent-v0.16.1) (2026-12-19)
 
 
