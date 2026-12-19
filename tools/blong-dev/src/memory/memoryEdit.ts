@@ -14,6 +14,7 @@ import {formatLines, renderLines, trimBlankRuns, wrapText} from './memoryFormat.
 import {allocateMemoryIds} from './memoryCounter.ts';
 import {signMeta} from './memoryDigest.ts';
 import {stripIndexBlock} from './memoryIndex.ts';
+import {ingestEntries} from './memoryIngest.ts';
 import {parseDoc, parseMeta, readDoc, renderMeta} from './memoryParse.ts';
 import {
     listMemoryFiles,
@@ -138,6 +139,46 @@ function insertSection(lines: readonly string[], kind: MemoryKind, heading: stri
 /** Remove an entry, leaving the surrounding blank lines to `renderLines`. */
 export function removeEntry(doc: IMemoryDoc, entry: IMemoryEntry): void {
     doc.lines.splice(entry.start, entry.end - entry.start + 1);
+}
+
+/**
+ * Replace an exact sentence inside the bodies of entries that hold it, re-signing each one.
+ *
+ * Only entries whose body contains the sentence are re-rendered; every other entry keeps its
+ * bytes. Returns the number of files rewritten.
+ */
+export async function rewriteEntryBodies(
+    root: string,
+    sentence: string,
+    replacement: string,
+): Promise<number> {
+    if (sentence === replacement) return 0;
+    let files = 0;
+    for (const file of listMemoryFiles(root)) {
+        const doc = readDoc(file.path, file.kind, file.scope);
+        const structure = parseDoc(doc.lines);
+        const touched: string[] = [];
+        // Backwards: re-rendering an entry moves the lines of the ones after it.
+        for (const entry of [...structure.entries].reverse()) {
+            if (entry.id === undefined || entry.meta === null) continue;
+            if (!entry.body.some(line => line.includes(sentence))) continue;
+            const body = entry.body.map(line => line.split(sentence).join(replacement));
+            doc.lines.splice(
+                entry.start,
+                entry.end - entry.start + 1,
+                ...entryLines(entry.id, entry.title, entry.meta, body),
+            );
+            touched.push(entry.id);
+        }
+        if (touched.length === 0) continue;
+        writeDoc(doc);
+        files += 1;
+        await ingestEntries(
+            root,
+            touched.map(id => ({doc, id})),
+        );
+    }
+    return files;
 }
 
 /**

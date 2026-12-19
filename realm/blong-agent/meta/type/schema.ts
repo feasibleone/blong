@@ -74,6 +74,8 @@ export default schema(async ({lib: {type}}) => ({
             personaId: type.uidNull(),
             /** The conversation this session belongs to, as the chat realm keys it. */
             channelKey: type.stringNull({maxLength: 255}),
+            /** When this session last sent a message into `channelKey` (`@@D-1375`). */
+            channelSentAt: type.dateTimeNull(),
             /** `claimed`, `running`, `awaiting`, `suspended`, `done`, `failed`. */
             status: type.stringNotNull({maxLength: 32}),
             /** The adapter instance that ran it, then the account inside that instance (`@@D-712`). */

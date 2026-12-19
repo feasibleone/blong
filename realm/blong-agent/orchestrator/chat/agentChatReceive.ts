@@ -4,6 +4,11 @@ import {hostname} from 'node:os';
 import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
+import {
+    channelKeyOf,
+    recordChannelSender,
+    type AgentSessionEdit,
+} from '../channelSender.ts';
 import {sessionSettle} from '../session/sessionSettle.ts';
 import {
     agentSettings,
@@ -92,12 +97,7 @@ export const personaTools = (tools: string): string[] => {
     }
 };
 
-/** The key a conversation is remembered under: platform, account and conversation, in one string. */
-export const channelKeyOf = (inbound: {
-    platform: string;
-    account?: string;
-    conversationId: string;
-}): string => `${inbound.platform}:${inbound.account ?? ''}:${inbound.conversationId}`;
+export {channelKeyOf};
 
 /**
  * The statuses a chat message continues.
@@ -337,7 +337,11 @@ export default handler(
                     const message = `Could not queue this message${
                         queued?.reason ? `: ${queued.reason}` : '.'
                     }`;
-                    await reply(port, settings, inbound, message, $meta);
+                    await reply(port, settings, inbound, message, $meta, {
+                        sessionId: existingId,
+                        agentSessionEdit,
+                        warn: entry => port.log?.warn?.(entry),
+                    });
                     return {
                         status: 'answered',
                         ...(existingId && {sessionId: existingId}),
@@ -347,7 +351,11 @@ export default handler(
                     };
                 }
                 const message = 'Queued — I will answer when a worker is free.';
-                await reply(port, settings, inbound, message, $meta);
+                await reply(port, settings, inbound, message, $meta, {
+                    sessionId: existingId,
+                    agentSessionEdit,
+                    warn: entry => port.log?.warn?.(entry),
+                });
                 return {
                     status: 'queued',
                     ...(existingId && {sessionId: existingId}),
@@ -376,7 +384,10 @@ export default handler(
                     channelKey,
                     channel,
                     $meta,
-                    {engineAccount: account},
+                    {
+                        engineAccount: account,
+                        ...(existing ? {existing} : {}),
+                    },
                 );
                 const sessionId = opened.sessionId;
                 const beforeTurn = (await agentCheckpointLastGet({sessionId}, $meta)) as {
@@ -430,7 +441,11 @@ export default handler(
                         const message =
                             'That conversation is still finishing the previous turn — please try ' +
                             'again in a moment.';
-                        await reply(port, settings, inbound, message, $meta);
+                        await reply(port, settings, inbound, message, $meta, {
+                            sessionId,
+                            agentSessionEdit,
+                            warn: entry => port.log?.warn?.(entry),
+                        });
                         return {
                             status: 'answered',
                             sessionId,
@@ -515,7 +530,11 @@ export default handler(
                     $meta,
                 );
                 if (ran.summary) {
-                    await reply(port, settings, inbound, ran.summary, $meta);
+                    await reply(port, settings, inbound, ran.summary, $meta, {
+                        sessionId,
+                        agentSessionEdit,
+                        warn: entry => port.log?.warn?.(entry),
+                    });
                 }
                 return {
                     status: 'answered',
@@ -761,14 +780,22 @@ export const findOpenChatSession = async (
     const windowMinutes =
         Number(persona.continuationMinutes) || ports.settings.continuationMinutes || 1440;
     const found = (await ports.agentSessionFind(
-        {channelKey, source: 'chat', limit: 10},
+        {channelKey, limit: 100, orderBy: [{field: 'channelSentAt', dir: 'DESC'}]},
         $meta,
     )) as {sessions?: Array<Record<string, unknown>>};
-    return (found.sessions ?? []).find(candidate => {
-        if (!sessionIsOpen(String(candidate.status ?? ''))) return false;
-        const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
-        return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
-    });
+    const senderTime = (session: Record<string, unknown>): number => {
+        const sentAt = Date.parse(String(session.channelSentAt ?? ''));
+        if (Number.isFinite(sentAt)) return sentAt;
+        const activity = Date.parse(String(session.lastActivityAt ?? session.createdAt ?? ''));
+        return Number.isFinite(activity) ? activity : 0;
+    };
+    return [...(found.sessions ?? [])]
+        .filter(candidate => sessionIsOpen(String(candidate.status ?? '')))
+        .filter(candidate => {
+            const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
+            return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
+        })
+        .sort((left, right) => senderTime(right) - senderTime(left))[0];
 };
 
 /**
@@ -795,14 +822,21 @@ export const openOrCreateSession = async (
     channelKey: string,
     channel: IChatChannel | undefined,
     $meta: IMeta,
-    options: {engineAccount?: string; workerId?: string} = {},
+    options: {
+        engineAccount?: string;
+        workerId?: string;
+        /** The session the caller already resolved, so a second lookup cannot pick another. */
+        existing?: Record<string, unknown>;
+    } = {},
 ): Promise<{sessionId: string; created: boolean; status?: string}> => {
-    const session = await findOpenChatSession(
-        {agentSessionFind: ports.agentSessionFind, settings: ports.settings},
-        channelKey,
-        persona,
-        $meta,
-    );
+    const session =
+        options.existing ??
+        (await findOpenChatSession(
+            {agentSessionFind: ports.agentSessionFind, settings: ports.settings},
+            channelKey,
+            persona,
+            $meta,
+        ));
     if (session?.sessionId) {
         const id = String(session.sessionId);
         // A conversation nobody had seen was forwarded without a channel row, so the session that
@@ -886,7 +920,11 @@ export const openOrCreateSession = async (
         $meta,
     );
     if (persona.greeting) {
-        await reply(ports.port, ports.settings, inbound, persona.greeting, $meta);
+        await reply(ports.port, ports.settings, inbound, persona.greeting, $meta, {
+            sessionId,
+            agentSessionEdit: ports.agentSessionEdit,
+            warn: entry => ports.port.log?.warn?.(entry),
+        });
     }
     return {sessionId, created: true, status: 'running'};
 };
@@ -930,7 +968,11 @@ const runCommand = async (
         text: string,
         extra: {sessionId?: string; personaKey?: string} = {},
     ): Promise<IAgentChatReceiveResult> => {
-        await reply(ports.port, ports.settings, inbound, text, $meta);
+        await reply(ports.port, ports.settings, inbound, text, $meta, {
+            sessionId: extra.sessionId,
+            agentSessionEdit: ports.agentSessionEdit,
+            warn: entry => ports.port.log?.warn?.(entry),
+        });
         return {
             status: 'command',
             message: text,
@@ -938,13 +980,13 @@ const runCommand = async (
             ...(extra.sessionId && {sessionId: extra.sessionId}),
         };
     };
-    const open = async (): Promise<Record<string, unknown> | undefined> => {
-        const found = (await ports.agentSessionFind(
-            {channelKey, source: 'chat', limit: 10},
+    const open = async (): Promise<Record<string, unknown> | undefined> =>
+        findOpenChatSession(
+            {agentSessionFind: ports.agentSessionFind, settings: ports.settings},
+            channelKey,
+            persona,
             $meta,
-        )) as {sessions?: Array<Record<string, unknown>>};
-        return (found.sessions ?? []).find(session => OPEN.has(String(session.status ?? '')));
-    };
+        );
     if (verb === 'help') return say(HELP);
     if (verb === 'stop') {
         const session = await open();
@@ -1127,6 +1169,11 @@ export const reply = async (
     inbound: IChatInbound,
     text: string,
     $meta: IMeta,
+    sender?: {
+        sessionId?: string;
+        agentSessionEdit?: AgentSessionEdit;
+        warn?: (entry: unknown) => void;
+    },
 ): Promise<void> => {
     if (!port.dispatch) return;
     await port.dispatch(
@@ -1138,6 +1185,19 @@ export const reply = async (
         },
         {...$meta, method: settings.replyMethod, mtid: 'request'},
     );
+    if (sender?.sessionId && sender.agentSessionEdit) {
+        await recordChannelSender(
+            sender.agentSessionEdit,
+            sender.sessionId,
+            {
+                platform: inbound.platform,
+                ...(inbound.account !== undefined && {account: inbound.account}),
+                conversationId: inbound.conversationId,
+            },
+            $meta,
+            sender.warn,
+        );
+    }
 };
 
 /**

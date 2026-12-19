@@ -458,6 +458,8 @@ export default server(() => ({
                 // child of this one, and a question with nowhere to go would park for thirty minutes.
                 agentDispatch: {
                     questionMethod: 'test.agent.question.echo',
+                    // The chat realm is not a child in this run, so replies use the same test stub.
+                    replyMethod: 'test.agent.question.echo',
                     questionTimeoutMs: 5_000,
                     // The tag a test's tickets carry: an integration run must never claim a real plan
                     // ticket, and a ticket left by an earlier run is not this run's to take.

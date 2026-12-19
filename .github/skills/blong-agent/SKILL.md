@@ -24,6 +24,7 @@ skill is the map of where each idea lives and what to check before changing it.
 | The loop, both modes                  | `orchestrator/session/agentSessionRun.ts`                                                     |
 | Tool definitions, the tool boundary   | `orchestrator/tools.ts`, `orchestrator/session/agentToolRun.ts`                               |
 | The question and the wait             | `orchestrator/session/agentQuestionAsk.ts`                                                    |
+| Chat routing and replies              | `orchestrator/chat/agentChatReceive.ts`, `orchestrator/channelSender.ts`                      |
 | Suspend, resume                       | `orchestrator/session/agentSessionSuspend.ts`, `agentSessionResume.ts`                        |
 | Answers, wake                         | `orchestrator/answer/agentAnswerReceive.ts`, `agentAnswerWake.ts`                             |
 | The wake subscription                 | `orchestrator/agentDispatch.ts` `ready()` + `adapter/notify.ts` (`notify.sub.watch`)          |
@@ -129,6 +130,15 @@ drew its rows.
   only carries the channel, and a forwarding adapter method must not come back. (`@@T-816`)
 - **The pending checkpoint goes in before the question.** Writing it after the ask makes the
   interruption safe only while the asker survives.
+- **A channel follows the session that last spoke.** Announcements, questions and chat replies stamp
+  the session's `channelKey` and `channelSentAt` through `orchestrator/channelSender.ts`;
+  `findOpenChatSession` picks the newest open session by `channelSentAt` (falling back to
+  `lastActivityAt`/`createdAt` for legacy rows) without a `source: 'chat'` filter. A ticket or plan
+  execution session that announced owns the channel, and a closed session is never revived
+  (`@@D-1375` `@@D-1376` `@@D-1377`).
+- **Plan provenance edits re-sign the entry.** `plan init`, `plan sync` and `plan release --remove`
+  rewrite the provenance sentence through `memoryEdit.rewriteEntryBodies`, which re-renders and
+  re-signs each touched entry so its `sha256:` digest stays valid (`@@D-1374`).
 
 ## Running it
 
@@ -144,8 +154,8 @@ The groups are `test.agent.ticket`, `test.agent.session`, `test.agent.workspace`
 `config.integration.watch.test`. The sim accounts (`local`, `asking`, `slow`, `native`, `parking`,
 `chat` and `peak`) make the whole loop runnable without a model key; `peak` is always inside a peak
 window, which is how the refusal is tested against the real calendar arithmetic. `questionMethod`
-points at `test.agent.question.echo` there, because a question with nowhere to go parks for the
-whole timeout.
+and `replyMethod` point at `test.agent.question.echo` there, because neither the chat realm nor a
+person is a child of the integration run.
 
 Session export has two read paths (`@@D-1264`): the portal calls `agent.session.export`, which reads
 the runtime's event log through the Copilot SDK (`engine.session.events` → `copilotSessionEvents`,

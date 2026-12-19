@@ -4,6 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
+import {chatQueueTurnOf} from '../../../orchestrator/chat/chatQueue.ts';
 import {gateStage, seedTicket, seedTickets} from '../ticketSeed.ts';
 
 /**
@@ -47,6 +48,8 @@ export default handler(context => {
         agentPersonaAdd,
         agentChatReceive,
         agentChatEnqueue,
+        agentSessionAnnounce,
+        agentQuestionAsk,
         engineSessionSteer,
         engineSessionStop,
         agentSessionAdd,
@@ -842,15 +845,42 @@ export default handler(context => {
                         {
                             sessionId,
                             ticketId: workspaceKey,
-                            ticketTitle: 'A steerable conversation',
-                            source: 'chat',
+                            ticketTitle: 'A steerable execution session',
+                            source: 'ticket',
                             channelKey,
+                            channelSentAt: new Date(Date.now() + 60_000).toISOString(),
                             status: 'running',
                             engineAdapter: 'engine',
                             engineAccount: 'sleepy',
                             engineMode: 'step',
                             workerId: thisHost(),
                             workspacePath: String(seeded.session?.workspacePath ?? ''),
+                        },
+                        $meta,
+                    );
+                    // The planning session is open and newer by activity, but it has not spoken in
+                    // the channel: the execution session's announcement owns the channel now.
+                    const planningId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: planningId,
+                            ticketId: channelKey,
+                            ticketTitle: 'A planning conversation',
+                            source: 'chat',
+                            channelKey,
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sleepy',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: planningId,
+                            patch: {lastActivityAt: new Date().toISOString()},
                         },
                         $meta,
                     );
@@ -899,6 +929,341 @@ export default handler(context => {
                         ),
                         'the steering prompt is in the trace',
                     );
+                },
+
+                // The three steps below touch the shared chat-queue and worker state, so they
+                // wait for the parallel batch above and for each other.
+                [],
+
+                async function anOutboundSendStampsTheChannelSender(assert: IAssert) {
+                    await idle();
+                    const sessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId: 'T-sender',
+                            ticketTitle: 'Sender test',
+                            source: 'ticket',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    const conversationId = `S${randomUUID().slice(0, 8)}`;
+                    const announced = (await agentSessionAnnounce(
+                        {
+                            sessionId,
+                            ticketTitle: 'Sender test',
+                            ticketId: 'T-sender',
+                            channel: {platform: 'slack', account: 'demo', conversationId},
+                        },
+                        $meta,
+                    )) as {announced?: boolean};
+                    assert.equal(announced.announced, true, 'the announcement is delivered');
+                    const stamped = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(stamped.session?.channelKey ?? ''),
+                        `slack:demo:${conversationId}`,
+                        'the session records the channel it spoke in',
+                    );
+                    assert.ok(
+                        Number.isFinite(Date.parse(String(stamped.session?.channelSentAt ?? ''))),
+                        'and when it last sent',
+                    );
+
+                    const askId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: askId,
+                            ticketId: 'T-ask',
+                            ticketTitle: 'Ask test',
+                            source: 'ticket',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    const askConversation = `Q${randomUUID().slice(0, 8)}`;
+                    const asked = (await agentQuestionAsk(
+                        {
+                            sessionId: askId,
+                            ticketId: 'T-ask',
+                            question: 'Which option?',
+                            options: ['yes'],
+                            platform: 'slack',
+                            account: 'demo',
+                            conversationId: askConversation,
+                        },
+                        $meta,
+                    )) as {promptId?: string; answerText?: string};
+                    assert.ok(asked.promptId, 'the question is asked');
+                    assert.equal(asked.answerText, 'yes', 'the test stub answered it');
+                    const askedRow = (await agentSessionGet({sessionId: askId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(askedRow.session?.channelKey ?? ''),
+                        `slack:demo:${askConversation}`,
+                        'the question stamps the channel it was asked in',
+                    );
+                    assert.ok(
+                        Number.isFinite(Date.parse(String(askedRow.session?.channelSentAt ?? ''))),
+                        'and the time it was sent',
+                    );
+                },
+
+                [],
+
+                async function anInboundMessageContinuesTheChannelsLastSender(assert: IAssert) {
+                    await idle();
+                    const personaKey = `routing${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Routing test',
+                            enabled: true,
+                            engineAccount: 'chat',
+                            workspaceMode: 'none',
+                            tools: '[]',
+                        },
+                        $meta,
+                    );
+                    const conversationId = `R${randomUUID().slice(0, 8)}`;
+                    const channelKey = `slack:demo:${conversationId}`;
+                    const planningId = randomUUID();
+                    const executionId = randomUUID();
+                    const now = Date.now();
+                    await agentSessionAdd(
+                        {
+                            sessionId: planningId,
+                            ticketId: channelKey,
+                            ticketTitle: 'Planning conversation',
+                            source: 'chat',
+                            channelKey,
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: planningId,
+                            patch: {lastActivityAt: new Date(now - 60_000).toISOString()},
+                        },
+                        $meta,
+                    );
+                    await agentSessionAdd(
+                        {
+                            sessionId: executionId,
+                            ticketId: null,
+                            ticketTitle: 'Execution session',
+                            source: 'ticket',
+                            channelKey,
+                            channelSentAt: new Date(now - 10_000).toISOString(),
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: executionId,
+                            patch: {lastActivityAt: new Date(now - 300_000).toISOString()},
+                        },
+                        $meta,
+                    );
+                    const answered = (await agentChatReceive(
+                        {
+                            kind: 'message',
+                            platform: 'slack',
+                            account: 'demo',
+                            conversationId,
+                            text: 'carry on',
+                            channel: {
+                                channelId: '',
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId,
+                                conversationTitle: 'routing-test',
+                                bindingKind: 'persona',
+                                bindingKey: personaKey,
+                            },
+                        },
+                        $meta,
+                    )) as {status?: string; sessionId?: string; message?: string};
+                    assert.equal(answered.status, 'answered', 'the message was answered');
+                    assert.equal(
+                        answered.sessionId,
+                        executionId,
+                        'it continued the execution session, not the planning session',
+                    );
+                    const execution = (await agentSessionGet({sessionId: executionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(execution.session?.channelKey ?? ''),
+                        channelKey,
+                        'the execution session keeps the channel key',
+                    );
+                    assert.ok(
+                        Date.parse(String(execution.session?.channelSentAt ?? '')) > now - 5_000,
+                        'and its reply refreshed the outbound timestamp',
+                    );
+                },
+
+                [],
+
+                async function aQueuedInboundTurnCarriesTheExecutionSession(assert: IAssert) {
+                    await idle();
+                    const personaKey = `queuedRoute${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Queued routing test',
+                            enabled: true,
+                            engineAccount: 'chat',
+                            workspaceMode: 'none',
+                            tools: '[]',
+                        },
+                        $meta,
+                    );
+                    const conversationId = `K${randomUUID().slice(0, 8)}`;
+                    const channelKey = `slack:demo:${conversationId}`;
+                    const planningId = randomUUID();
+                    const executionId = randomUUID();
+                    const busyId = randomUUID();
+                    const now = Date.now();
+                    await agentSessionAdd(
+                        {
+                            sessionId: planningId,
+                            ticketId: channelKey,
+                            ticketTitle: 'Queued planning conversation',
+                            source: 'chat',
+                            channelKey,
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: planningId,
+                            patch: {lastActivityAt: new Date(now - 60_000).toISOString()},
+                        },
+                        $meta,
+                    );
+                    await agentSessionAdd(
+                        {
+                            sessionId: executionId,
+                            ticketId: null,
+                            ticketTitle: 'Queued execution session',
+                            source: 'ticket',
+                            channelKey,
+                            channelSentAt: new Date(now - 10_000).toISOString(),
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: executionId,
+                            patch: {lastActivityAt: new Date(now - 300_000).toISOString()},
+                        },
+                        $meta,
+                    );
+                    await agentSessionAdd(
+                        {
+                            sessionId: busyId,
+                            ticketId: null,
+                            ticketTitle: 'Busy worker',
+                            source: 'ticket',
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    let queued: {status?: string; ticketId?: string};
+                    try {
+                        queued = (await agentChatReceive(
+                            {
+                                kind: 'message',
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId,
+                                text: 'answer from the queue',
+                                channel: {
+                                    channelId: '',
+                                    platform: 'slack',
+                                    account: 'demo',
+                                    conversationId,
+                                    conversationTitle: 'queued-routing',
+                                    bindingKind: 'persona',
+                                    bindingKey: personaKey,
+                                },
+                            },
+                            $meta,
+                        )) as {status?: string; ticketId?: string};
+                    } finally {
+                        await agentSessionEdit(
+                            {sessionId: busyId, patch: {status: 'done'}},
+                            $meta,
+                        );
+                    }
+                    assert.equal(queued.status, 'queued', 'the busy worker queues the turn');
+                    assert.ok(queued.ticketId, 'the queued turn is a ticket');
+                    const waiting = (await ticketTicketGet(
+                        {ticketId: String(queued.ticketId)},
+                        $meta,
+                    )) as {ticket?: Record<string, unknown>};
+                    const queuedTurn = chatQueueTurnOf(waiting.ticket?.externalJSON);
+                    assert.equal(
+                        queuedTurn?.sessionId,
+                        executionId,
+                        'the queued turn names the execution session it continues',
+                    );
+                    assert.equal(
+                        queuedTurn?.channel.conversationId,
+                        conversationId,
+                        'and the channel it came from',
+                    );
+                    const tick = (await agentWorkerTick(
+                        {workerId: thisHost(), engineAccount: 'chat'},
+                        $meta,
+                    )) as ITickResult;
+                    assert.equal(tick.claimed, true, 'the tick claims the queued turn');
+                    assert.equal(tick.sessionId, executionId, 'and continues the execution session');
+                    assert.equal(await settle(executionId), 'done', 'the queued turn finishes');
                 },
 
                 async function theEngineControlHandlersAnswerForAStepAccount(assert: IAssert) {

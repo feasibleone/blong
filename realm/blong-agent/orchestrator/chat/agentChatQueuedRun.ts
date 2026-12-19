@@ -299,7 +299,11 @@ export default handler(
                 );
                 if (ran.summary) {
                     try {
-                        await reply(port, settings, inbound, ran.summary, $meta);
+                        await reply(port, settings, inbound, ran.summary, $meta, {
+                            sessionId,
+                            agentSessionEdit,
+                            warn: entry => port.log?.warn?.(entry),
+                        });
                     } catch (error) {
                         port.log?.warn?.({
                             agentChatQueuedRun: 'the queued reply could not be sent',

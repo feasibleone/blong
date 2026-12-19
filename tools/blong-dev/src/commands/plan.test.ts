@@ -17,6 +17,9 @@ import {test} from 'tap';
 
 import {setHindsightStoreFactory} from '../memory/hindsight/hindsightRuntime.ts';
 import {setMemoryCounter} from '../memory/memoryCounter.ts';
+import {entryDigestMatches} from '../memory/memoryDigest.ts';
+import {parseDoc, readDoc, splitLines} from '../memory/memoryParse.ts';
+import {listMemoryFiles} from '../memory/memoryPaths.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
 import {setChannelCallRunner, setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
@@ -125,6 +128,13 @@ function tempRepo(planText = PLAN): {
 
 const read = (path: string): string => readFileSync(path, 'utf8');
 
+/** One entry's exact lines, so a test can prove an untouched entry kept its bytes. */
+const entryBlock = (path: string, title: string): string => {
+    const lines = splitLines(read(path));
+    const entry = parseDoc(lines).entries.find(candidate => candidate.title === title);
+    return entry ? lines.slice(entry.start, entry.end + 1).join('\n') : '';
+};
+
 test('plan tasks creates one entry per task and trims the plan to titles', async t => {
     setHindsightStoreFactory(() => null);
     t.teardown(() => setHindsightStoreFactory(null));
@@ -141,8 +151,8 @@ test('plan tasks creates one entry per task and trims the plan to titles', async
     t.match(agentTodo, /- verify: `blong \.\/index\.ts` starts/, 'the detail moved into memory');
     t.match(
         agentTodo,
-        /_2026|_\d{4}-\d{2}-\d{2} · realm\/blong-agent · open(?: · sha256:[0-9a-f]+)?_/,
-        'with its area',
+        /_2026|_\d{4}-\d{2}-\d{2} · realm\/blong-agent · open · sha256:[0-9a-f]+_/,
+        'with its area and a checksum',
     );
 
     const rootTodo = read(join(repo.dir, '.github/memory/todo.md'));
@@ -1698,6 +1708,59 @@ test('plan sync points an entry that named the folder at the issue', async t => 
     t.equal(synced.code, undefined, `sync succeeded: ${synced.err}`);
     t.match(synced.out, /1 memory file\(s\) now name the issue/);
     t.match(read(todo), /Planned in \[#42\]/, 'and the entry names the issue');
+    t.end();
+});
+
+test('a provenance rewrite re-signs touched entries and leaves other entries untouched', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo(OWNED_PLAN);
+    t.teardown(repo.restore);
+
+    await capture(() => plan(['claim', 'demo']));
+    await capture(() =>
+        memory([
+            'add',
+            'todo',
+            '--title',
+            'Unrelated note about the plan',
+            '--area',
+            'realm/blong-agent',
+            '--body',
+            'This body mentions plans/demo/plan.md without the exact provenance sentence.',
+        ]),
+    );
+    const created = await capture(() => plan(['tasks', 'demo', '--apply']));
+    t.equal(created.code, undefined, `tasks succeeded: ${created.err}`);
+    const todo = join(repo.dir, 'realm/blong-agent/.github/memory/todo.md');
+    const untouchedBefore = entryBlock(todo, 'Unrelated note about the plan');
+    t.ok(untouchedBefore.length > 0, 'the bystander entry exists');
+    t.match(read(todo), /Planned in `plans\/demo\/plan\.md`\./, 'task entries name the folder');
+
+    const removed = await capture(() =>
+        plan(['release', 'demo', '--remove', '--force', '--no-issue']),
+    );
+    t.equal(removed.code, undefined, `release succeeded: ${removed.err}`);
+    t.match(
+        read(todo),
+        /Planned in a plan folder whose `plan\.md` has since been removed\./,
+        'the provenance sentence follows the removed plan',
+    );
+    t.equal(
+        entryBlock(todo, 'Unrelated note about the plan'),
+        untouchedBefore,
+        'an entry that only mentions the plan stays byte-for-byte unchanged',
+    );
+
+    for (const file of listMemoryFiles(repo.dir)) {
+        const doc = readDoc(file.path, file.kind, file.scope);
+        for (const entry of parseDoc(doc.lines).entries) {
+            t.ok(entryDigestMatches(entry), `${entry.id} carries a matching digest`);
+        }
+    }
+    const checked = await capture(() => memory(['check']));
+    t.equal(checked.code, undefined, `memory check passes: ${checked.err}`);
+    t.notMatch(checked.err, /digest/i, 'no digest mismatch is reported');
     t.end();
 });
 

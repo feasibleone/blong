@@ -36,6 +36,7 @@ import {
 import {join, relative, resolve} from 'node:path';
 
 import {loadCallRc} from '../callRc.ts';
+import {rewriteEntryBodies} from '../memory/memoryEdit.ts';
 import {listEntries, type IMemoryEntryView} from '../memory/memoryView.ts';
 import {
     draftBody,
@@ -453,21 +454,16 @@ function issueState(root: string, plan: IPlanDocument): {claim?: IPlanClaim; lab
  * same reason a release rewrites the sentence when it removes the file (`@@D-967`). Only that exact
  * sentence is replaced: an entry that mentions the plan in prose keeps its words.
  */
-function rewriteProvenance(root: string, slug: string, issue: IPlanIssueRef | undefined): number {
+async function rewriteProvenance(
+    root: string,
+    slug: string,
+    issue: IPlanIssueRef | undefined,
+): Promise<number> {
     const sentence = provenanceLine(slug);
     const replacement = issue
         ? provenanceLine(slug, issue)
         : 'Planned in a plan folder whose `plan.md` has since been removed.';
-    let changed = 0;
-    for (const path of new Set(listEntries(root).map(entry => entry.path))) {
-        const file = join(root, path);
-        if (!existsSync(file)) continue;
-        const text = readFileSync(file, 'utf8');
-        if (!text.includes(sentence)) continue;
-        writeFileSync(file, text.split(sentence).join(replacement), 'utf8');
-        changed += 1;
-    }
-    return changed;
+    return rewriteEntryBodies(root, sentence, replacement);
 }
 
 /** Print the plan's progress without opening the file. */
@@ -1379,7 +1375,7 @@ async function init(
     // written; now the plan has a ticket or an issue, and that is what any reader can open
     // (`@@D-967`).
     if (published) {
-        const rewritten = rewriteProvenance(
+        const rewritten = await rewriteProvenance(
             root,
             slug,
             issueNumber ? {number: issueNumber, url: published.url} : {url: published.url},
@@ -1705,7 +1701,7 @@ async function sync(
             ? (current.meta.ticketUrl ?? current.meta.issueUrl)
             : undefined;
     if (!on(flags, options, 'check') && publishedUrl) {
-        const changed = rewriteProvenance(
+        const changed = await rewriteProvenance(
             root,
             current.meta.slug ?? planSlug(current.path),
             current.meta.issue ? planIssue(current) : {url: publishedUrl},
@@ -2256,7 +2252,7 @@ async function release(
     const released = writeMeta(plan, {}, CLAIM_FIELDS);
     let published = released;
     if (remove) {
-        const rewritten = rewriteProvenance(root, slug, planIssue(plan));
+        const rewritten = await rewriteProvenance(root, slug, planIssue(plan));
         published = writeMeta(released, {localRemovedAt: today()});
         unlinkSync(released.path);
         process.stdout.write(

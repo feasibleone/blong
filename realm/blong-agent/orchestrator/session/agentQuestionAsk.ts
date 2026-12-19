@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {recordChannelSender} from '../channelSender.ts';
 import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
 import {agentHistory} from '../tools.ts';
 import type {questionParts} from './questionParts.ts';
@@ -86,6 +87,7 @@ export default handler(
             'db/agentCheckpointAdd': agentCheckpointAdd,
             'db/agentEventFind': agentEventFind,
             'db/agentEventAdd': agentEventAdd,
+            'db/agentSessionEdit': agentSessionEdit,
             agentTelemetryInsert,
         },
         lib: {questionParts: questionPartsLib},
@@ -169,11 +171,13 @@ export default handler(
              */
             const conversationId =
                 params.conversationId ?? fallback?.conversationId ?? params.ticketId;
+            const platform = params.platform ?? fallback?.platform ?? 'slack';
+            const account = params.account ?? fallback?.account;
             const askDispatch = port
                 .dispatch(
                         {
-                            platform: params.platform ?? fallback?.platform ?? 'slack',
-                            account: params.account ?? fallback?.account,
+                            platform,
+                            account,
                             conversationId,
                             text: parts.text,
                             ...(parts.detail && {detail: parts.detail}),
@@ -243,6 +247,13 @@ export default handler(
             const asked = await timed(askPromise, gateMs);
             if (asked === 'undelivered') return {promptId, suspended: true, undelivered: true};
             if (asked === 'withdrawn') return {promptId, suspended: true};
+            await recordChannelSender(
+                agentSessionEdit,
+                params.sessionId,
+                {platform, ...(account && {account}), conversationId},
+                $meta,
+                entry => port.log?.warn?.(entry),
+            );
             if (asked === 'timeout') {
                 /**
                  * The run stops waiting here; the question does not stop existing.

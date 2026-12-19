@@ -116,6 +116,14 @@ decided or hit on the way, read afterwards.
 `<plan>` is a file, a folder under `plans/`, or the folder name (`agent`). A dry run is what `tasks`
 and `init` do until `--apply` says otherwise; `--dry-run` is honoured by `init` too.
 
+## Provenance edits are re-signed
+
+The sentence an entry opens with — `Planned in the plan` or the published issue link — is rewritten
+by `plan init`, `plan sync` and `plan release --remove`. Each rewrite goes through the memory API:
+only entries whose body holds the exact sentence are re-rendered, and their `sha256:` digest is
+recomputed over the new body (`@@D-1374`). `memory check --refs` therefore stays green after any
+publish path, and entries that merely mention the plan in prose keep their bytes.
+
 ## Where a plan is published
 
 `plan init` publishes a plan twice — an issue a person can read and a ticket a worker can claim —
@@ -215,6 +223,14 @@ posts the question and waits: the call resolves with the answer, or fails with `
 when nobody answers (five minutes unless `timeoutMs` says otherwise). Every answer carries the
 `sender`, and the field its control produced — `value` for one choice, `values` for several, `text`
 for something typed.
+
+The channel is shared by the planning chat session and the execution session the plan runs in. A
+message is routed to the open session that most recently **spoke** in the channel: every session
+that posts a start, finish or failure announcement, a question or a chat reply records its
+`channelKey` and a fresh `channelSentAt`, and inbound messages continue the newest open session by
+that stamp inside the persona's continuation window (`@@D-1375` `@@D-1376` `@@D-1377`). Once a
+ticket or plan execution session announces in the channel, the next reply reaches that session
+rather than the earlier planning one; a closed session is never revived.
 
 A question may wait for days. `timeoutMs` goes up to `2147483647` ms — the `setTimeout` ceiling of
 about twenty-five days, above which the value is refused as `chat.promptTimeoutTooLong` rather than

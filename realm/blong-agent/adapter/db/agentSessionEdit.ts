@@ -19,6 +19,9 @@ export default handler(({lib: {uuidBuf}}) => ({
                 baseCommit?: string | null;
                 /** When the conversation was last active, which a chat turn moves on arrival. */
                 lastActivityAt?: string;
+                /** The conversation this session last spoke in, and when (`@@D-1375`). */
+                channelKey?: string | null;
+                channelSentAt?: string | null;
                 compactedAt?: string | null;
                 compactionCount?: number;
                 /** The turn ceiling the person last agreed to (`@@D-1134`). */
@@ -63,6 +66,9 @@ export default handler(({lib: {uuidBuf}}) => ({
         }
         if (given.lastActivityAt !== undefined)
             patch.lastActivityAt = new Date(given.lastActivityAt);
+        if (given.channelKey !== undefined) patch.channelKey = given.channelKey;
+        if (given.channelSentAt !== undefined)
+            patch.channelSentAt = given.channelSentAt ? new Date(given.channelSentAt) : null;
         if (given.compactedAt !== undefined)
             patch.compactedAt = given.compactedAt ? new Date(given.compactedAt) : null;
         if (given.compactionCount !== undefined) patch.compactionCount = given.compactionCount;

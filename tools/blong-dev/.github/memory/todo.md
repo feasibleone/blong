@@ -413,36 +413,6 @@ for each edited entry or recompute the digest as part of the rewrite so a freshl
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
 
-### T-1357 — Rewrite plan provenance through the memory API so entries are re-signed
-
-> _2026-12-19 · tools/blong-dev · open · sha256:ec358bbef86b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
-
-Replace the raw `readFileSync`/`writeFileSync` replacement in `rewriteProvenance`
-(`tools/blong-dev/src/commands/plan.ts`) with a memory-domain helper that parses the affected memory
-document, finds entries whose body contains the exact provenance sentence, replaces only that
-sentence, and writes through `entryLines`/`signMeta` so the `sha256:` digest covers the new body.
-Keep the idempotent behavior and the count of rewritten files/entries printed by `plan init`,
-`plan sync`, and `plan release --remove`.
-
-- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
-
-### T-1361 — Cover plan init checksum validity and provenance re-signing in plan tests
-
-> _2026-12-19 · tools/blong-dev · open · sha256:3a855e4a1630_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
-
-Tighten `tools/blong-dev/src/commands/plan.test.ts` so the entry meta regex requires a `sha256:`
-checksum rather than making it optional, and add a regression test that runs a plan publish path
-whose provenance sentence changes (init or release --remove) and asserts the edited entry's digest
-matches `computeEntryDigest`/`entryDigestMatches` and that `memory check` reports no digest
-mismatch. Include a case with pre-existing entries whose body mentions the plan but does not start
-with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
-
-- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
-
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report
@@ -1417,6 +1387,43 @@ path, because the artifact download moved out of `commands/ci.ts`.
 - verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
 
 ci test suite green (180 pass, 2 skipped) and lint clean over the touched ci files.
+
+### T-1357 — Rewrite plan provenance through the memory API so entries are re-signed
+
+> _2026-12-19 · tools/blong-dev · done · sha256:3e5b6a66eb00_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Replace the raw `readFileSync`/`writeFileSync` replacement in `rewriteProvenance`
+(`tools/blong-dev/src/commands/plan.ts`) with a memory-domain helper that parses the affected memory
+document, finds entries whose body contains the exact provenance sentence, replaces only that
+sentence, and writes through `entryLines`/`signMeta` so the `sha256:` digest covers the new body.
+Keep the idempotent behavior and the count of rewritten files/entries printed by `plan init`,
+`plan sync`, and `plan release --remove`.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+rewriteProvenance now delegates to memoryEdit.rewriteEntryBodies, which re-renders and re-signs only
+entries whose body holds the sentence; plan init/sync/release await it and plan.test.ts passes
+
+### T-1361 — Cover plan init checksum validity and provenance re-signing in plan tests
+
+> _2026-12-19 · tools/blong-dev · done · sha256:f7d8ed3612b8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Tighten `tools/blong-dev/src/commands/plan.test.ts` so the entry meta regex requires a `sha256:`
+checksum rather than making it optional, and add a regression test that runs a plan publish path
+whose provenance sentence changes (init or release --remove) and asserts the edited entry's digest
+matches `computeEntryDigest`/`entryDigestMatches` and that `memory check` reports no digest
+mismatch. Include a case with pre-existing entries whose body mentions the plan but does not start
+with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+plan.test.ts now requires a sha256 digest and adds a release --remove regression proving re-signed
+entries match entryDigestMatches, memory check passes, and a non-provenance mention stays
+byte-for-byte unchanged
 
 ## Retired
 

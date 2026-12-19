@@ -1,5 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {recordChannelSender} from '../channelSender.ts';
 import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
 
 /**
@@ -45,7 +46,7 @@ export interface IAgentSessionAnnounceParams {
     channel?: {platform?: string; account?: string; conversationId?: string};
 }
 
-export default handler(() => ({
+export default handler(({handler: {'db/agentSessionEdit': agentSessionEdit}}) => ({
     async agentSessionAnnounce(
         params: IAgentSessionAnnounceParams,
         $meta: IMeta,
@@ -89,6 +90,13 @@ export default handler(() => ({
                     text,
                 },
                 {...$meta, method: settings.replyMethod, mtid: 'request'},
+            );
+            await recordChannelSender(
+                agentSessionEdit,
+                params.sessionId,
+                {platform, ...(account && {account}), conversationId},
+                $meta,
+                entry => port.log?.warn?.(entry),
             );
             return {announced: true};
         } catch (error) {

@@ -53,6 +53,7 @@ const SORT_COLUMNS: Record<string, string> = {
     // projection, and `narrow` never filters this column (the model table gives it no filter), so
     // the count query that omits the join stays correct (`@@D-1054`).
     turnCount: 'm.turnCount',
+    channelSentAt: 's.channelSentAt',
     lastActivityAt: 's.lastActivityAt',
     updatedAt: 's.updatedAt',
     createdAt: 's.createdAt',
@@ -159,6 +160,7 @@ export default handler(({lib: {rowOut, uuidBuf}}) => ({
                     // links both, and neither is derivable from the row without them
                     // (`@@D-1113`).
                     's.channelKey',
+                    's.channelSentAt',
                     's.planSlug',
                     's.planTicketId',
                     's.planUrl',

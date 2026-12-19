@@ -21,6 +21,8 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             personaId?: string | null;
             /** The conversation it belongs to, in the chat realm's own key. */
             channelKey?: string | null;
+            /** When it last sent into that conversation; null until it does. */
+            channelSentAt?: string | null;
             status: string;
             engineAdapter: string;
             engineAccount: string;
@@ -47,6 +49,7 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             source: params.source ?? 'ticket',
             personaId: params.personaId ? uuidBuf(params.personaId) : null,
             channelKey: params.channelKey ?? null,
+            channelSentAt: params.channelSentAt ? new Date(params.channelSentAt) : null,
             status: params.status,
             engineAdapter: params.engineAdapter,
             engineAccount: params.engineAccount,
