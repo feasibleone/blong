@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/feasibleone/blong/compare/blong-server-v1.10.0...blong-server-v1.11.0) (2026-12-18)
+
+
+### Features
+
+* multi-crud phase 2 persistence and generated validation ([4b60e8a](https://github.com/feasibleone/blong/commit/4b60e8aa9683b08e871a0385a06c33b65414d5be))
+
 ## [1.10.0](https://github.com/feasibleone/blong/compare/blong-server-v1.9.1...blong-server-v1.10.0) (2026-12-17)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.1](https://github.com/feasibleone/blong/compare/blong-marine-v1.16.0...blong-marine-v1.16.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* API docs snapshot stability [#542](https://github.com/feasibleone/blong/issues/542) ([d5b6d2b](https://github.com/feasibleone/blong/commit/d5b6d2ba4bab9bdf11fdcb0086ca34641c834513))
+
 ## [1.16.0](https://github.com/feasibleone/blong/compare/blong-marine-v1.15.0...blong-marine-v1.16.0) (2026-12-17)
 
 

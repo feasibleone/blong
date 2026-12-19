@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.24.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.23.0...blong-suite-v1.24.0) (2026-12-18)
+
+
+### Features
+
+* API docs from the portal [#542](https://github.com/feasibleone/blong/issues/542) ([2ea8b27](https://github.com/feasibleone/blong/commit/2ea8b2794d310ef03f181a23f00a6d9e63acbaad))
+
+
+### Bug Fixes
+
+* keep API docs inventory out of committed base [#542](https://github.com/feasibleone/blong/issues/542) ([d63bc9a](https://github.com/feasibleone/blong/commit/d63bc9a9a352bfd4c1cdf692c059f1617d5acc0e))
+* kustomize base ([91df736](https://github.com/feasibleone/blong/commit/91df7361021a6c8bfbfd45452aa374788eecb9c0))
+
 ## [1.23.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.22.2...blong-suite-v1.23.0) (2026-12-17)
 
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.69.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.68.0...blong-gogo-v1.69.0) (2026-12-18)
+
+
+### Features
+
+* agent session steer and stop ([dce0571](https://github.com/feasibleone/blong/commit/dce0571c37e70390a1f45a176891b3a8b16d0097))
+* API docs from the portal [#542](https://github.com/feasibleone/blong/issues/542) ([2ea8b27](https://github.com/feasibleone/blong/commit/2ea8b2794d310ef03f181a23f00a6d9e63acbaad))
+
+
+### Bug Fixes
+
+* CI failure ([bf7f64f](https://github.com/feasibleone/blong/commit/bf7f64f016ca2d8990d29b61e644b157c4e2554e))
+
 ## [1.68.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.67.1...blong-gogo-v1.68.0) (2026-12-17)
 
 

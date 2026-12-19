@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.12.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.11.0...blong-mock-v1.12.0) (2026-12-18)
+
+
+### Features
+
+* multi-crud phase 1 related model editing ([72aa0f1](https://github.com/feasibleone/blong/commit/72aa0f178c1979f06b318d83d6573bd4308b395b))
+* multi-crud phase 2 persistence and generated validation ([4b60e8a](https://github.com/feasibleone/blong/commit/4b60e8aa9683b08e871a0385a06c33b65414d5be))
+
+
+### Bug Fixes
+
+* keep legacy inline detail payloads unchanged ([d02e667](https://github.com/feasibleone/blong/commit/d02e667ac282bd301814cbcb8730dad494268be1))
+
 ## [1.11.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.10.0...blong-mock-v1.11.0) (2026-12-17)
 
 

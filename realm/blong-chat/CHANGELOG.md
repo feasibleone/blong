@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.12.0...blong-chat-v0.12.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* keep API docs inventory out of committed base [#542](https://github.com/feasibleone/blong/issues/542) ([d63bc9a](https://github.com/feasibleone/blong/commit/d63bc9a9a352bfd4c1cdf692c059f1617d5acc0e))
+* kustomize base ([91df736](https://github.com/feasibleone/blong/commit/91df7361021a6c8bfbfd45452aa374788eecb9c0))
+
 ## [0.12.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.11.3...blong-chat-v0.12.0) (2026-12-17)
 
 
