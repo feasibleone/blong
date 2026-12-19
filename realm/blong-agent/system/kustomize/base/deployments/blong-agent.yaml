@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 217ea4fb203e58f4
+    blong.feasible.one/spec-hash: d1defd0a84bd0bed
   name: blong-agent
 spec:
   replicas: 1
@@ -57,6 +57,8 @@ spec:
             - --chat.orchestrator
             - --chat.gateway
             - --srv.orchestrator
+            - --browser.serverConfig
+            - --browser.gateway
             - --blong.adapter
             - --blong.orchestrator
             - --blong.gateway

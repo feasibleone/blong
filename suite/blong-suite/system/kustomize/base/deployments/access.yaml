@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 053dc74edad1cb29
+    blong.feasible.one/spec-hash: 89a31842a2be4130
   name: access
 spec:
   replicas: 1
@@ -38,6 +38,8 @@ spec:
             - --core.adapter
             - --core.orchestrator
             - --core.gateway
+            - --browser.serverConfig
+            - --browser.gateway
           command:
             - node
             - --watch
