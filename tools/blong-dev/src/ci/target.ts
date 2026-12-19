@@ -16,7 +16,7 @@ import {fetchFailures} from './site.ts';
 import type {ICiTarget} from './types.ts';
 
 /** The fields of a workflow run this module needs. */
-interface IRunSummary {
+export interface IRunSummary {
     number: number;
     databaseId: number;
     headSha: string;
@@ -27,7 +27,7 @@ interface IRunSummary {
     createdAt: string;
 }
 
-interface IPullSummary {
+export interface IPullSummary {
     number: number;
     title: string;
     headRefName: string;
@@ -59,6 +59,53 @@ export interface IResolvedTarget {
     history: number[];
     /** Notes about what resolution skipped, for the answer to carry. */
     notes: string[];
+}
+
+/** How `resolveTarget` chooses a default run, and what it may fall back to. */
+export interface IResolveOptions {
+    /** The scope of a run when no selector is given. */
+    defaultScope?: 'release-please' | 'newest';
+    /** Whether the reports site may answer when `gh` cannot list runs. */
+    siteFallback?: boolean;
+    /** The note to say when `gh` is required and unavailable. */
+    ghRequiredNote?: string;
+    /**
+     * A caller-owned notes array, so a note survives a resolution that returns no target.
+     *
+     * Without it the notes would only exist on `IResolvedTarget`, which is `undefined` exactly
+     * when the caller most needs to say why there is nothing to diagnose.
+     */
+    notes?: string[];
+}
+
+/** The fields run selection can use for a pull request. */
+export interface ISelectionPr {
+    number: number;
+    title: string;
+    headRefName: string;
+    headRefOid: string;
+}
+
+/** What selecting one run from a list produced. */
+export interface IRunSelection {
+    run?: IRunSummary;
+    how?: string;
+    notes: string[];
+    /** True when the release-please default still needs its pull request looked up. */
+    needsReleasePr?: boolean;
+}
+
+export interface ISelectRun {
+    flags: ITargetFlags;
+    workflow: string;
+    /** The pull request named by `--pr`, when it was read. */
+    pr?: ISelectionPr;
+    /** The open release-please pull request, for the default scope. */
+    releasePr?: ISelectionPr;
+    defaultScope?: 'release-please' | 'newest';
+    siteFallback?: boolean;
+    /** Stop before the release-please default, so the caller can look its PR up first. */
+    deferDefault?: boolean;
 }
 
 /** `owner/repo`, from `--repo`, the environment, the remote of the working directory. */
@@ -182,6 +229,117 @@ async function targetFromSite(
 }
 
 /**
+ * Select one run from a workflow's recent runs.
+ *
+ * This is the pure half of resolution, so the default scope, an explicit selector and the skipped
+ * runs it passed over can be tested without `gh`. `resolveTarget` fetches the run list and any
+ * pull request this function asks for, then hands them over.
+ */
+export function selectRun(
+    runs: readonly IRunSummary[],
+    options: ISelectRun,
+): IRunSelection {
+    const {flags, workflow, defaultScope = 'release-please', siteFallback = true} = options;
+    const notes: string[] = [];
+    const picked = (run: IRunSummary, how: string): IRunSelection => ({run, how, notes});
+
+    if (flags.run) {
+        const asked = runSelector(flags.run);
+        const run = runs.find(
+            candidate => candidate.number === asked || candidate.databaseId === asked,
+        );
+        if (!run) {
+            // Naming the numbers the tool did see is what turns "no run" into an answer a caller
+            // can act on: the selector was either an older run or a typo, and the two look alike.
+            const seen = runs
+                .slice(0, 5)
+                .map(candidate => `#${candidate.number}`)
+                .join(', ');
+            const reach =
+                siteFallback === false
+                    ? 'older runs are not visible to this tool'
+                    : 'older runs are only reachable through the reports site';
+            notes.push(
+                `"${flags.run}" matches none of the last ${runs.length} \`${workflow}\` runs ` +
+                    `(${seen}${runs.length > 5 ? ', …' : ''}); ${reach}`,
+            );
+            return {notes};
+        }
+        return picked(run, `run #${run.number}, asked for`);
+    }
+
+    if (flags.pr) {
+        const pr = options.pr;
+        if (!pr) {
+            notes.push(`pull request ${flags.pr} could not be read`);
+        } else {
+            const scoped = runs.filter(
+                run => run.headSha === pr.headRefOid || run.headBranch === pr.headRefName,
+            );
+            const {run, skipped} = pickNewest(scoped, () => true);
+            const skippedText = describeSkipped(skipped);
+            if (skippedText) notes.push(skippedText);
+            if (run) return picked(run, `pull request #${pr.number} (${pr.headRefName})`);
+            notes.push(`no completed run of pull request #${pr.number} yet`);
+        }
+    }
+
+    if (flags.sha) {
+        const sha = flags.sha;
+        const {run, skipped} = pickNewest(runs, candidate => candidate.headSha.startsWith(sha));
+        const skippedText = describeSkipped(skipped);
+        if (skippedText) notes.push(skippedText);
+        if (run) return picked(run, `the newest run of ${sha.slice(0, 8)}`);
+    }
+
+    if (flags.branch) {
+        const {run, skipped} = pickNewest(runs, candidate => candidate.headBranch === flags.branch);
+        const skippedText = describeSkipped(skipped);
+        if (skippedText) notes.push(skippedText);
+        if (run) return picked(run, `the newest run of ${flags.branch}`);
+    }
+
+    if (defaultScope === 'newest') {
+        const {run, skipped} = pickNewest(runs, () => true);
+        const skippedText = describeSkipped(skipped);
+        if (skippedText) notes.push(skippedText);
+        if (!run) {
+            notes.push(`no completed \`${workflow}\` run is visible; nothing to diagnose`);
+            return {notes};
+        }
+        return picked(run, `the newest completed \`${workflow}\` run`);
+    }
+
+    if (options.deferDefault) return {notes, needsReleasePr: true};
+
+    const pr = options.releasePr;
+    if (pr) {
+        const scoped = runs.filter(
+            run => run.headSha === pr.headRefOid || run.headBranch === pr.headRefName,
+        );
+        const {run, skipped} = pickNewest(scoped, () => true);
+        const skippedText = describeSkipped(skipped);
+        if (skippedText) notes.push(skippedText);
+        if (run) {
+            return picked(
+                run,
+                `the release-please pull request #${pr.number} (${pr.title.trim()}), newest completed run`,
+            );
+        }
+        notes.push(`the release-please pull request #${pr.number} has no completed run yet`);
+    }
+
+    const {run, skipped} = pickNewest(runs, () => true);
+    const skippedText = describeSkipped(skipped);
+    if (skippedText) notes.push(skippedText);
+    if (!run) {
+        notes.push(`no completed \`${workflow}\` run is visible; nothing to diagnose`);
+        return {notes};
+    }
+    return picked(run, `the newest completed \`${workflow}\` run (no release-please pull request)`);
+}
+
+/**
  * Resolve the run to diagnose.
  *
  * Every path ends with a run number and, when `gh` answered, GitHub's id for it — the log and the
@@ -190,12 +348,19 @@ async function targetFromSite(
 export async function resolveTarget(
     flags: ITargetFlags,
     base: string,
+    options: IResolveOptions = {},
 ): Promise<IResolvedTarget | undefined> {
     const workflow = flags.workflow ?? DEFAULT_WORKFLOW;
     const repo = await resolveRepo(flags.repo);
-    const notes: string[] = [];
+    const notes = options.notes ?? [];
+    const defaultScope = options.defaultScope ?? 'release-please';
+    const siteFallback = options.siteFallback ?? true;
 
     if (!repo) {
+        if (!siteFallback) {
+            notes.push(options.ghRequiredNote ?? '`gh` is required for this workflow');
+            return undefined;
+        }
         const target = await targetFromSite(
             base,
             workflow,
@@ -212,6 +377,12 @@ export async function resolveTarget(
                 ? `no \`${workflow}\` run is visible for ${repo}`
                 : `\`gh\` could not list runs for ${repo}: ${result.stderr.trim().split('\n')[0]}`,
         );
+        if (!siteFallback) {
+            if (result.code !== 0) {
+                notes.push(options.ghRequiredNote ?? '`gh` is required for this workflow');
+            }
+            return undefined;
+        }
         const target = await targetFromSite(
             base,
             workflow,
@@ -221,100 +392,51 @@ export async function resolveTarget(
     }
 
     const history = runs.map(run => run.number);
-    const of = (run: IRunSummary, how: string): IResolvedTarget => ({
-        target: {
-            repository: repo,
-            workflow,
-            run: run.number,
-            runId: run.databaseId,
-            commit: run.headSha,
-            branch: run.headBranch,
-            runUrl: run.url,
-            how,
-        },
-        history,
-        notes,
+    const pr = flags.pr ? await pullRequest(repo, flags.pr) : undefined;
+    let selection = selectRun(runs, {
+        flags,
+        workflow,
+        ...(pr ? {pr} : {}),
+        defaultScope,
+        siteFallback,
+        deferDefault: defaultScope === 'release-please',
     });
+    if (selection.needsReleasePr) {
+        const releasePr = await releasePleasePr(repo);
+        selection = selectRun(runs, {
+            flags,
+            workflow,
+            ...(pr ? {pr} : {}),
+            ...(releasePr ? {releasePr} : {}),
+            defaultScope,
+            siteFallback,
+        });
+    }
+    notes.push(...selection.notes);
+
+    if (selection.run && selection.how) {
+        const run = selection.run;
+        return {
+            target: {
+                repository: repo,
+                workflow,
+                run: run.number,
+                runId: run.databaseId,
+                commit: run.headSha,
+                branch: run.headBranch,
+                runUrl: run.url,
+                how: selection.how,
+            },
+            history,
+            notes,
+        };
+    }
 
     if (flags.run) {
         const asked = runSelector(flags.run);
-        const run = runs.find(
-            candidate => candidate.number === asked || candidate.databaseId === asked,
-        );
-        if (!run) {
-            // Naming the numbers the tool did see is what turns "no run" into an answer a caller can
-            // act on: the selector was either an older run or a typo, and the two look the same.
-            const seen = runs
-                .slice(0, 5)
-                .map(candidate => `#${candidate.number}`)
-                .join(', ');
-            notes.push(
-                `"${flags.run}" matches none of the last ${runs.length} \`${workflow}\` runs ` +
-                    `(${seen}${runs.length > 5 ? ', …' : ''}); older runs are only reachable through ` +
-                    'the reports site',
-            );
-            const target =
-                asked === undefined ? undefined : await targetFromSite(base, workflow, asked);
-            return target ? {target, history: [target.run], notes} : undefined;
-        }
-        return of(run, `run #${run.number}, asked for`);
+        if (!siteFallback || asked === undefined) return undefined;
+        const target = await targetFromSite(base, workflow, asked);
+        return target ? {target, history: [target.run], notes} : undefined;
     }
-
-    if (flags.pr) {
-        const pr = await pullRequest(repo, flags.pr);
-        if (!pr) {
-            notes.push(`pull request ${flags.pr} could not be read`);
-        } else {
-            const scoped = runs.filter(
-                run => run.headSha === pr.headRefOid || run.headBranch === pr.headRefName,
-            );
-            const {run, skipped} = pickNewest(scoped, () => true);
-            const skippedText = describeSkipped(skipped);
-            if (skippedText) notes.push(skippedText);
-            if (run) return of(run, `pull request #${pr.number} (${pr.headRefName})`);
-            notes.push(`no completed run of pull request #${pr.number} yet`);
-        }
-    }
-
-    if (flags.sha) {
-        const sha = flags.sha;
-        const {run, skipped} = pickNewest(runs, candidate => candidate.headSha.startsWith(sha));
-        const skippedText = describeSkipped(skipped);
-        if (skippedText) notes.push(skippedText);
-        if (run) return of(run, `the newest run of ${sha.slice(0, 8)}`);
-    }
-
-    if (flags.branch) {
-        const {run, skipped} = pickNewest(runs, candidate => candidate.headBranch === flags.branch);
-        const skippedText = describeSkipped(skipped);
-        if (skippedText) notes.push(skippedText);
-        if (run) return of(run, `the newest run of ${flags.branch}`);
-    }
-
-    // The default: the release-please pull request, and its runs.
-    const pr = await releasePleasePr(repo);
-    if (pr) {
-        const scoped = runs.filter(
-            run => run.headSha === pr.headRefOid || run.headBranch === pr.headRefName,
-        );
-        const {run, skipped} = pickNewest(scoped, () => true);
-        const skippedText = describeSkipped(skipped);
-        if (skippedText) notes.push(skippedText);
-        if (run) {
-            return of(
-                run,
-                `the release-please pull request #${pr.number} (${pr.title.trim()}), newest completed run`,
-            );
-        }
-        notes.push(`the release-please pull request #${pr.number} has no completed run yet`);
-    }
-
-    const {run, skipped} = pickNewest(runs, candidate => true);
-    const skippedText = describeSkipped(skipped);
-    if (skippedText) notes.push(skippedText);
-    if (!run) {
-        notes.push(`no completed \`${workflow}\` run is visible; nothing to diagnose`);
-        return undefined;
-    }
-    return of(run, `the newest completed \`${workflow}\` run (no release-please pull request)`);
+    return undefined;
 }

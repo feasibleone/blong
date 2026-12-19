@@ -1092,45 +1092,6 @@ not exist is a worse doc than none.
 - verify:
   `blong-dev docs check && blong-dev memory check --refs && blong-dev memory refs --dangling`
 
-### T-1058 — Name ci e2e in the blong-ci skill
-
-> _2026-12-12 · skills · open · sha256:26d84ead5880_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Add the quick-reference example, the interpretation rows the verb makes readable (CR error, operator
-stack with a green CR, CrashLoopBackOff, failed Job, path-filter skip, expired artifact), the
-`e2e.ts` row in the extension table, and the acceptance variable in the testing section. Keep the
-existing promise measurable: a red e2e run is diagnosed in one or two calls.
-
-- verify: `blong-dev lint --files .github/skills/blong-ci/SKILL.md`.
-
-### T-1059 — Describe the e2e verb in the blong-dev pattern
-
-> _2026-12-12 · docs · open · sha256:75c2c43b9094_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Update the `ci <verb>` row and the "Diagnosing a CI run" section of
-`docs/blong/docs/patterns/blong-dev.md`: the examples, and a paragraph saying the artifact is read
-first because the reason is there and the step log second because it names the step.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/blong-dev.md`.
-
-### T-1060 — Retire F-622 once ci e2e answers a red run
-
-> _2026-12-12 · ci · open · sha256:b45b41822aac_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Close the friction (`@@F-622`) with a note naming the verb and the order it enforces, and make sure
-the decision this plan created for the artifact-first order is the entry cited from
-`tools/blong-dev/src/ci/e2e.ts`. The plan's own decisions become the `D-` entries that carry the
-reasoning; `@@F-622` keeps the record of the two calls it replaced.
-
-- verify: `blong-dev memory show F-622` reports `resolved`, and `blong-dev memory refs --dangling`
-  is clean.
-
 ### T-1155 — Document the coverage rule, exemptions and check command
 
 > _2026-12-14 · docs · open · sha256:cc40eea6820a_
@@ -3725,6 +3686,52 @@ totals, not a separate `Memory summary` block). Keep the example markdown lint-c
 
 Documented memory columns, (root) row, totals row and trimmed prose in ci-report rationale and
 memory patterns docs; both lint clean.
+
+### T-1058 — Name ci e2e in the blong-ci skill
+
+> _2026-12-12 · skills · done · sha256:9fe0599e92df_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add the quick-reference example, the interpretation rows the verb makes readable (CR error, operator
+stack with a green CR, CrashLoopBackOff, failed Job, path-filter skip, expired artifact), the
+`e2e.ts` row in the extension table, and the acceptance variable in the testing section. Keep the
+existing promise measurable: a red e2e run is diagnosed in one or two calls.
+
+- verify: `blong-dev lint --files .github/skills/blong-ci/SKILL.md`.
+
+blong-ci skill now names ci e2e, the artifact-first order, interpretation rows, e2e.ts/artifact.ts
+rows and the acceptance variable.
+
+### T-1059 — Describe the e2e verb in the blong-dev pattern
+
+> _2026-12-12 · docs · done · sha256:bffe665aaf06_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Update the `ci <verb>` row and the "Diagnosing a CI run" section of
+`docs/blong/docs/patterns/blong-dev.md`: the examples, and a paragraph saying the artifact is read
+first because the reason is there and the step log second because it names the step.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/blong-dev.md`.
+
+blong-dev pattern documents ci e2e examples and why the artifact is read before the failed step log.
+
+### T-1060 — Retire F-622 once ci e2e answers a red run
+
+> _2026-12-12 · ci · done · sha256:b7c7b402dc2c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Close the friction (`@@F-622`) with a note naming the verb and the order it enforces, and make sure
+the decision this plan created for the artifact-first order is the entry cited from
+`tools/blong-dev/src/ci/e2e.ts`. The plan's own decisions become the `D-` entries that carry the
+reasoning; `@@F-622` keeps the record of the two calls it replaced.
+
+- verify: `blong-dev memory show F-622` reports `resolved`, and `blong-dev memory refs --dangling`
+  is clean.
+
+F-622 resolved and src/ci/e2e.ts cites @@D-1187 for the artifact-first order.
 
 ## Retired
 

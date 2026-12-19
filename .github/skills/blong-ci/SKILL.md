@@ -34,6 +34,8 @@ blong-dev ci --pr 200        # another pull request (`--run`/`--sha`/`--branch` 
 blong-dev ci --full          # + read the reasons out of the reports artifact
 blong-dev ci runs            # recent runs and which packages failed in each
 blong-dev ci history blong-cli blong-kukum   # one package each, run by run
+blong-dev ci e2e             # the newest completed Kustomize E2E run
+blong-dev ci e2e --run 1234  # one Kustomize E2E run, artifact first, step log second
 blong-dev ci --help          # the verbs
 ```
 
@@ -41,6 +43,13 @@ The default answer is read-only and cheap: the published bundle plus the run's j
 downloads the `reports` artifact (tens of MB) and reads the raw streams — it is what answers _why_
 for a failure the bundle only named. `--json` prints the machine document and `--write` stamps
 `ci-diagnosis.md`; `blong-dev ci failures --help` lists the rest.
+
+`ci e2e` answers a red `Kustomize E2E` run in one or two calls. It reads the run's
+`kustomize-diagnostics` artifact **first** — the reason lives in `cluster-state.txt` and
+`ci-diagnostics.txt` — and prints the failed step's own log tail **second**, because the step log
+names the command that gave up while the artifact holds the error (`@@D-1187`). It defaults to the
+newest completed run of the workflow, not the release-please PR (`@@D-1188`), and requires `gh`
+(`@@D-1191`). `--write` stamps `ci-e2e-diagnosis.md` so it never overwrites the `failures` answer.
 
 ## The default target
 
@@ -74,6 +83,12 @@ that made this rule is #621, a successful run whose bundle holds one retried tes
 | status `flaky`                                            | a retry passed                                                                           | not a failure; it is a signal about the test, not the build                                                                           |
 | `new-failure` / `recurring`                               | provenance against the base branch                                                       | `new` means main was green on it, which is what a reviewer wants first                                                                |
 | `unknown` verdict                                         | nothing in the evidence points at a cause                                                | say so, and record what would settle it — do not invent one                                                                           |
+| e2e `status.lastResult.errors` or false `condition`       | the custom resource carries the failing pass's errors and counts                         | read the errors and the `failed`/`deleted`/`obsolete` counts; they are the pass's own words                                           |
+| e2e operator stack beside a `Ready` CR                    | the reconcile threw before it could write the CR status, so the CR looks green           | report the operator error, not the CR's green status                                                                                  |
+| e2e `pod … is not running` / `CrashLoopBackOff`           | the pod's waiting reason or previous-container message is the cause                      | read the previous-container log lines; the current container may be a fresh start that has said nothing yet                           |
+| e2e `failed job …`                                        | a fill or migration Job exited non-zero                                                  | read the Job tail; it is the only place a failed migration says why                                                                   |
+| e2e outcome `skipped`                                     | the `paths` filter reported `run=false`, so the `e2e` job never ran                      | not a green run — say the job was skipped and which change it did not trigger                                                         |
+| e2e `artifact is missing` / `--no-artifact`               | the artifact expired or the upload step failed, so only the failed step's log is left    | say which half is missing and answer from the step tail; do not imply the step log is the whole story                                 |
 
 ## Is it us, or the runner?
 
@@ -129,6 +144,8 @@ The command lives in `tools/blong-dev/src/ci/`, one module per question, with te
 | `target.ts`     | which run this is about (`--pr`, `--run`, `--sha`, the release-please default)  |
 | `operations.ts` | the run's own operation summary, read from the job log                          |
 | `evidence.ts`   | the reasons inside a downloaded artifact: raw TAP, a leg's jest log             |
+| `artifact.ts`   | downloading a run artifact once and reusing the unpacked copy                   |
+| `e2e.ts`        | the Kustomize E2E run: jobs API, diagnostics sections, signals, step log tail   |
 | `classify.ts`   | the verdict, and the numbers it rests on                                        |
 | `diagnose.ts`   | the assembly of all of the above into one document                              |
 | `render.ts`     | the console view, the JSON contract and the markdown file                       |
@@ -152,7 +169,12 @@ blong-dev ci failures --run 622 --full      # three failing operations, two expi
 blong-dev ci history blong-cli --limit 5    # #621 green at 27s, #622 red at 1m 10s
 blong-dev test "src/ci/*.test.ts"           # the parsers and the assembly, from unit fixtures
 BLONG_CI_ACCEPTANCE=full blong-dev test "src/ci/acceptance.test.ts"   # the command against 622
+BLONG_CI_E2E_ACCEPTANCE=<red run> blong-dev test "src/ci/acceptance.test.ts"  # one real red e2e run
 ```
+
+`ci e2e` is covered by the same unit suite plus the opt-in acceptance variable above; its
+`src/ci/e2e.test.ts` fixtures pin the artifact headings, each signal shape, the failed-job/skip
+classification and the signal-before-step rendering order.
 
 Run the whole set whenever the bundle's schema, the per-package page, the package summary or the job
 log's summary changes: every part of this command parses something another command writes. The

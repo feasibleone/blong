@@ -132,7 +132,9 @@ export const COMMANDS: readonly IHelpCommand[] = [
             'the reports artifact — the three witnesses to a red run — into one verdict. It stays ' +
             'read-only and hypothesis-shaped: a verdict names the numbers it rests on, and a ' +
             'failure nothing explains is reported as `unknown`. With no target it diagnoses the ' +
-            'release-please pull request and says which run it chose and what it passed over.',
+            'release-please pull request and says which run it chose and what it passed over. ' +
+            '`ci e2e` diagnoses a `Kustomize E2E` run instead, reading its diagnostics artifact ' +
+            "before the failed step's log.",
         verbs: [
             {
                 name: 'failures',
@@ -194,6 +196,52 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     'The comparison that separates a regression from a runner that was slow: the ' +
                     'same package across the runs that published it.',
                 examples: ['blong-dev ci history blong-cli blong-kukum --limit 10'],
+            },
+            {
+                name: 'e2e',
+                summary: 'Explain a Kustomize E2E run, artifact first and step log second',
+                usage:
+                    'blong-dev ci e2e [--pr <n> | --run <n|id|url> | --sha <sha> | --branch <name>]\n' +
+                    '                 [--repo <owner/name>] [--no-artifact] [--json] [--write]',
+                description:
+                    'Reads the run\'s `kustomize-diagnostics` artifact first — the CR, pods, Jobs ' +
+                    'and operator log carry the reason — and prints the failed step\'s own tail ' +
+                    'after it. Defaults to the newest completed `Kustomize E2E` run; `--write` ' +
+                    'stamps `ci-e2e-diagnosis.md`.',
+                options: [
+                    {
+                        flag: '--pr <n>',
+                        description: 'diagnose the newest completed run of a pull request',
+                    },
+                    {
+                        flag: '--run <n|id|url>',
+                        description:
+                            'diagnose one run by number, by the id a GitHub run URL ends in, or by that URL',
+                    },
+                    {flag: '--sha <sha>', description: 'the newest run of a commit'},
+                    {flag: '--branch <name>', description: 'the newest run of a branch'},
+                    {
+                        flag: '--repo <owner/name>',
+                        description: 'another repository (default: the origin)',
+                    },
+                    {
+                        flag: '--no-artifact',
+                        description: 'read the failed step\'s log alone, e.g. when the artifact expired',
+                    },
+                    {
+                        flag: '--json',
+                        description: 'print the machine document instead of the prose',
+                    },
+                    {
+                        flag: '--write',
+                        description: 'stamp ci-e2e-diagnosis.md with the same answer',
+                    },
+                ],
+                examples: [
+                    'blong-dev ci e2e',
+                    'blong-dev ci e2e --run 1234',
+                    'blong-dev ci e2e --run 1234 --json',
+                ],
             },
         ],
     },

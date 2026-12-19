@@ -343,161 +343,6 @@ entries kept anchors to the local plan. Add a test over a plan that has both lin
 - verify: from `tools/blong-dev`, `node --run test` over the plan command tests, with a fixture plan
   holding a support-file link and a section anchor
 
-### T-1047 — Share the CI artifact download between failures and e2e
-
-> _2026-12-12 · tools/blong-dev · open · sha256:084ce9361d92_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Move `downloadReports` out of `commands/ci.ts` into `ci/artifact.ts` as a
-`downloadArtifact({repo, runId, name, dir, notes})` that keeps the reuse-if-present rule and the
-note that names why an artifact could not be downloaded. The `reports` caller passes
-`name: 'reports'` and its existing directory; `--full` and its notes stay unchanged. The e2e caller
-passes `kustomize-diagnostics` and `dev/ci/e2e/<run>`.
-
-- verify: `blong-dev test "src/ci/*.test.ts"` and `blong-dev ci failures --run 622 --full` reuses an
-  already-unpacked `dev/ci/622` with the same note.
-
-### T-1048 — Resolve a Kustomize E2E run without the reports site
-
-> _2026-12-12 · tools/blong-dev · open · sha256:71c0dad01f2c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Extend `resolveTarget` in `ci/target.ts` with an options argument carrying a default scope
-(`release-please` or `newest`) and whether the site is a fallback. `ci failures` passes the current
-behaviour; `ci e2e` passes `newest` and no site fallback. The workflow name is a constant in
-`ci/e2e.ts` and is passed through `flags.workflow`-style, so `--run`, `--pr`, `--sha` and `--branch`
-keep working. Without `gh`, return no target and a note saying `gh` is required for this workflow.
-
-- verify: `blong-dev ci e2e --json` picks the newest completed run and its `how` says so;
-  `blong-dev ci e2e --run <a run whose e2e job was skipped> --json` reports the skip.
-
-### T-1049 — Read the failed job and its steps from the jobs API
-
-> _2026-12-12 · tools/blong-dev · open · sha256:99a4b9eabcb6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Add to `ci/e2e.ts` a reader over `repos/{repo}/actions/runs/{runId}/jobs` that returns the failed
-job and the failed steps (the API's `steps` array has `name`, `number`, `status`, `conclusion`). No
-failed job is a finding of its own: report a skipped `e2e` job, a cancelled run, or a green run,
-whichever the jobs say. Read the job log with `repos/{repo}/actions/jobs/{jobId}/logs` and
-`--allow-escape-sequences`, as `readOperations` does.
-
-- verify: unit fixture with a failed job and a skipped job; `--json` names the step.
-
-### T-1050 — Split the diagnostics artifact into named sections
-
-> _2026-12-12 · tools/blong-dev · open · sha256:20fb0a60be6b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`parseDiagnostics(dir)` reads `cluster-state.txt` and `ci-diagnostics.txt`, splits on `=== … ===`
-lines, and returns `{file, heading, lines}` in file order. A missing file is a note, not a crash; a
-section with no heading is one unnamed section; an unknown heading is kept (the workflow's wording
-may change) and selection ignores it.
-
-- verify: a fixture built from the headings the workflow writes now; a second fixture with no
-  headings.
-
-### T-1051 — Select the failure signals from the artifact
-
-> _2026-12-12 · tools/blong-dev · open · sha256:8faebbce6005_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`e2eSignals(sections)` implements the five-step selection in
-[the artifact contract](#the-artifact-contract): CR errors and conditions, not-running pods and
-their last state, failed Job logs, the operator's last reconcile failure, then a capped orientation
-tail. Each signal carries `{file, heading, label, kind, excerpt}`; excerpts are capped like
-`MAX_STDERR_LINES` in `ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed
-empty.
-
-- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
-  artifact with none of them returns the orientation list and a note.
-
-### T-1052 — Add the ci e2e verb with the artifact before the step log
-
-> _2026-12-12 · tools/blong-dev · open · sha256:b4f7a79ba808_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`commands/ci.ts` gains `e2e`: resolve the target, download the artifact, parse it, read the failed
-step's tail, render. Flags: the existing selectors plus `--json`, `--write` and `--no-artifact`
-(read the step log alone when the artifact has expired). Update the usage header and the
-unknown-verb message. The failed step's log is read after the artifact and is printed after the
-signals.
-
-- verify: `blong-dev ci e2e --help` lists the verb; a red run's output has the artifact signal
-  before the step tail (asserted by index in a fixture test).
-
-### T-1053 — Render the e2e diagnosis for the console, JSON and --write
-
-> _2026-12-12 · tools/blong-dev · open · sha256:4577a7ebae10_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Add `IE2eDiagnosis` to `ci/types.ts` (target, failed job, failed steps, signals, artifact presence,
-notes) and `renderE2e` to `ci/render.ts` with the console view, the JSON document and the markdown
-file. `--write` writes `ci-e2e-diagnosis.md`, not the `ci-diagnosis.md` the `failures` verb owns, so
-the two answers do not overwrite each other.
-
-- verify: a fixture answer prints the header, the artifact signal with its `file › heading` label,
-  then the step tail; `--json` parses into `IE2eDiagnosis`.
-
-### T-1054 — Pin the diagnostics parser and signal selection with fixtures
-
-> _2026-12-12 · tools/blong-dev · open · sha256:fa1a9f13032d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`src/ci/e2e.test.ts` with inline fixtures: `status.lastResult.errors`, a thrown reconcile with no CR
-status, a CrashLoopBackOff pod with a previous-container message, a failed migration Job, a missing
-`cluster-state.txt`, and an artifact whose only content is node pressure. Assert the order, the
-provenance and the "no signal" note.
-
-- verify: `blong-dev test "src/ci/e2e.test.ts"`.
-
-### T-1055 — Pin the e2e target, skip and missing-artifact answers
-
-> _2026-12-12 · tools/blong-dev · open · sha256:5a516b35c7d4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Unit-test the selection with a run list and a jobs document as inputs (no `gh`), covering the
-newest-completed default, an explicit `--run`, a path-filter skip and a run whose artifact expired.
-Assert that the skip is not reported as green and that the missing artifact produces a note naming
-the half that is missing.
-
-- verify: `blong-dev test "src/ci/e2e.test.ts"`.
-
-### T-1056 — Accept one real red e2e run, opt-in
-
-> _2026-12-12 · tools/blong-dev · open · sha256:9ad1886c275e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Extend `src/ci/acceptance.test.ts` with a case gated by `BLONG_CI_E2E_ACCEPTANCE=<run>`: run
-`blong-dev ci e2e --run <run> --json`, assert a failed step, at least one artifact signal and that
-the signal precedes the step in the rendered output. No stable red run exists in the repository, so
-the number is supplied by the environment and the case skips without it.
-
-- verify: `BLONG_CI_E2E_ACCEPTANCE=<red run> blong-dev test src/ci/acceptance.test.ts` from
-  `tools/blong-dev`.
-
-### T-1057 — Verify the ci diagnosis suite stays green
-
-> _2026-12-12 · tools/blong-dev · open · sha256:d0d667df9639_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Run the whole module's tests and the package's lint over the touched files, including the `failures`
-path, because the artifact download moved out of `commands/ci.ts`.
-
-- verify: `blong-dev test "src/ci/*.test.ts"`
-- verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
-
 ### T-1320 — Re-sign plan entries after plan init rewrites provenance
 
 > _2026-12-18 · tools/blong-dev · open · sha256:39e7482fd830_
@@ -1386,6 +1231,192 @@ failure attribution unchanged.
 
 renderCiReport renders Todo/Friction/Decision/FAQ columns when memory data exists, a (root) row
 after packages, and a bold totals row under the header; prose trimmed and trend line removed.
+
+### T-1047 — Share the CI artifact download between failures and e2e
+
+> _2026-12-12 · tools/blong-dev · done · sha256:5302c655500d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Move `downloadReports` out of `commands/ci.ts` into `ci/artifact.ts` as a
+`downloadArtifact({repo, runId, name, dir, notes})` that keeps the reuse-if-present rule and the
+note that names why an artifact could not be downloaded. The `reports` caller passes
+`name: 'reports'` and its existing directory; `--full` and its notes stay unchanged. The e2e caller
+passes `kustomize-diagnostics` and `dev/ci/e2e/<run>`.
+
+- verify: `blong-dev test "src/ci/*.test.ts"` and `blong-dev ci failures --run 622 --full` reuses an
+  already-unpacked `dev/ci/622` with the same note.
+
+Moved the artifact download into src/ci/artifact.ts; failures and e2e share downloadArtifact with
+their own cache markers and notes.
+
+### T-1048 — Resolve a Kustomize E2E run without the reports site
+
+> _2026-12-12 · tools/blong-dev · done · sha256:92c1b1f07140_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Extend `resolveTarget` in `ci/target.ts` with an options argument carrying a default scope
+(`release-please` or `newest`) and whether the site is a fallback. `ci failures` passes the current
+behaviour; `ci e2e` passes `newest` and no site fallback. The workflow name is a constant in
+`ci/e2e.ts` and is passed through `flags.workflow`-style, so `--run`, `--pr`, `--sha` and `--branch`
+keep working. Without `gh`, return no target and a note saying `gh` is required for this workflow.
+
+- verify: `blong-dev ci e2e --json` picks the newest completed run and its `how` says so;
+  `blong-dev ci e2e --run <a run whose e2e job was skipped> --json` reports the skip.
+
+Added defaultScope/siteFallback options and a pure selectRun to target.ts; e2e defaults to the
+newest completed run with no site fallback and names gh as required.
+
+### T-1049 — Read the failed job and its steps from the jobs API
+
+> _2026-12-12 · tools/blong-dev · done · sha256:c42dc04780c0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add to `ci/e2e.ts` a reader over `repos/{repo}/actions/runs/{runId}/jobs` that returns the failed
+job and the failed steps (the API's `steps` array has `name`, `number`, `status`, `conclusion`). No
+failed job is a finding of its own: report a skipped `e2e` job, a cancelled run, or a green run,
+whichever the jobs say. Read the job log with `repos/{repo}/actions/jobs/{jobId}/logs` and
+`--allow-escape-sequences`, as `readOperations` does.
+
+- verify: unit fixture with a failed job and a skipped job; `--json` names the step.
+
+Added selectE2eJob and diagnoseE2e over the jobs API document, handling failed steps, skipped e2e
+jobs, cancelled and green runs.
+
+### T-1050 — Split the diagnostics artifact into named sections
+
+> _2026-12-12 · tools/blong-dev · done · sha256:681ba3a4f616_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`parseDiagnostics(dir)` reads `cluster-state.txt` and `ci-diagnostics.txt`, splits on `=== … ===`
+lines, and returns `{file, heading, lines}` in file order. A missing file is a note, not a crash; a
+section with no heading is one unnamed section; an unknown heading is kept (the workflow's wording
+may change) and selection ignores it.
+
+- verify: a fixture built from the headings the workflow writes now; a second fixture with no
+  headings.
+
+Added parseDiagnostics splitting cluster-state.txt and ci-diagnostics.txt on === headings, keeping
+unknown headings, unnamed sections and missing-file notes.
+
+### T-1051 — Select the failure signals from the artifact
+
+> _2026-12-12 · tools/blong-dev · done · sha256:aec1b7ad8106_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`e2eSignals(sections)` implements the five-step selection in
+[the artifact contract](#the-artifact-contract): CR errors and conditions, not-running pods and
+their last state, failed Job logs, the operator's last reconcile failure, then a capped orientation
+tail. Each signal carries `{file, heading, label, kind, excerpt}`; excerpts are capped like
+`MAX_STDERR_LINES` in `ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed
+empty.
+
+- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
+  artifact with none of them returns the orientation list and a note.
+
+Added e2eSignals selecting CR errors/conditions/counts, not-running pods, failed Jobs, operator
+stacks, and an orientation tail in that order with capped provenance excerpts.
+
+### T-1052 — Add the ci e2e verb with the artifact before the step log
+
+> _2026-12-12 · tools/blong-dev · done · sha256:a0fd581e2e92_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`commands/ci.ts` gains `e2e`: resolve the target, download the artifact, parse it, read the failed
+step's tail, render. Flags: the existing selectors plus `--json`, `--write` and `--no-artifact`
+(read the step log alone when the artifact has expired). Update the usage header and the
+unknown-verb message. The failed step's log is read after the artifact and is printed after the
+signals.
+
+- verify: `blong-dev ci e2e --help` lists the verb; a red run's output has the artifact signal
+  before the step tail (asserted by index in a fixture test).
+
+Added ci e2e in commands/ci.ts reading the artifact before the failed job log,
+parsing --no-artifact, and updating the usage/help and unknown-verb message.
+
+### T-1053 — Render the e2e diagnosis for the console, JSON and --write
+
+> _2026-12-12 · tools/blong-dev · done · sha256:01c4da0e3f06_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add `IE2eDiagnosis` to `ci/types.ts` (target, failed job, failed steps, signals, artifact presence,
+notes) and `renderE2e` to `ci/render.ts` with the console view, the JSON document and the markdown
+file. `--write` writes `ci-e2e-diagnosis.md`, not the `ci-diagnosis.md` the `failures` verb owns, so
+the two answers do not overwrite each other.
+
+- verify: a fixture answer prints the header, the artifact signal with its `file › heading` label,
+  then the step tail; `--json` parses into `IE2eDiagnosis`.
+
+Added IE2eDiagnosis and renderE2e/renderE2eJson/renderE2eMarkdown; --write stamps
+ci-e2e-diagnosis.md without touching ci-diagnosis.md.
+
+### T-1054 — Pin the diagnostics parser and signal selection with fixtures
+
+> _2026-12-12 · tools/blong-dev · done · sha256:dfa2434c05e5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`src/ci/e2e.test.ts` with inline fixtures: `status.lastResult.errors`, a thrown reconcile with no CR
+status, a CrashLoopBackOff pod with a previous-container message, a failed migration Job, a missing
+`cluster-state.txt`, and an artifact whose only content is node pressure. Assert the order, the
+provenance and the "no signal" note.
+
+- verify: `blong-dev test "src/ci/e2e.test.ts"`.
+
+Added src/ci/e2e.test.ts fixtures for CR errors/conditions/counts, operator stack beside Ready CR,
+CrashLoopBackOff previous log, failed Jobs, missing file, orientation-only and signal order.
+
+### T-1055 — Pin the e2e target, skip and missing-artifact answers
+
+> _2026-12-12 · tools/blong-dev · done · sha256:d2402dde9b56_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Unit-test the selection with a run list and a jobs document as inputs (no `gh`), covering the
+newest-completed default, an explicit `--run`, a path-filter skip and a run whose artifact expired.
+Assert that the skip is not reported as green and that the missing artifact produces a note naming
+the half that is missing.
+
+- verify: `blong-dev test "src/ci/e2e.test.ts"`.
+
+Added tests for newest-completed default, explicit --run, path-filter skip not green,
+cancelled/green outcomes, missing-artifact note and timestamp-based step slicing.
+
+### T-1056 — Accept one real red e2e run, opt-in
+
+> _2026-12-12 · tools/blong-dev · done · sha256:a189e482fac2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Extend `src/ci/acceptance.test.ts` with a case gated by `BLONG_CI_E2E_ACCEPTANCE=<run>`: run
+`blong-dev ci e2e --run <run> --json`, assert a failed step, at least one artifact signal and that
+the signal precedes the step in the rendered output. No stable red run exists in the repository, so
+the number is supplied by the environment and the case skips without it.
+
+- verify: `BLONG_CI_E2E_ACCEPTANCE=<red run> blong-dev test src/ci/acceptance.test.ts` from
+  `tools/blong-dev`.
+
+Added opt-in BLONG_CI_E2E_ACCEPTANCE acceptance case and ran it green against real red run 296.
+
+### T-1057 — Verify the ci diagnosis suite stays green
+
+> _2026-12-12 · tools/blong-dev · done · sha256:9c570e381831_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Run the whole module's tests and the package's lint over the touched files, including the `failures`
+path, because the artifact download moved out of `commands/ci.ts`.
+
+- verify: `blong-dev test "src/ci/*.test.ts"`
+- verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
+
+ci test suite green (180 pass, 2 skipped) and lint clean over the touched ci files.
 
 ## Retired
 

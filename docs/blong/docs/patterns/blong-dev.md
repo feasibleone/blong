@@ -39,25 +39,25 @@ a level that would mention it then follows, and `USAGE_LINES` (the flat index) i
 
 ## The commands
 
-| Command             | The problem it removes                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| `lint [files…]`     | Which of tsc, cspell and eslint to run, with which config, over which files.                  |
-| `lint-staged`       | The same, fanned out over every package the staged files belong to.                           |
-| `test`              | A TAP wall and a report format nobody remembers.                                              |
-| `playwright [args]` | Running the browser suite and then assembling its Allure report and CI contract by hand.      |
-| `report <runner>`   | Turning another runner's raw output (vitest) into the same CI contract.                       |
-| `ci-report`         | Aggregating every package's report into the one file CI publishes, with metrics and a bundle. |
-| `ci <verb>`         | Diagnosing a red run: which operations failed, why, and whether the run before was green.     |
-| `proxy`             | The gateway speaks MLE; curl does not.                                                        |
-| `trace <trace.zip>` | Unzipping a Playwright trace and reading JSON lines to find out which step failed.            |
-| `log [ulid]`        | Log lines that only existed live, in a terminal that has been closed.                         |
-| `sql [query]`       | Reaching into a pod with a MySQL client to look at development data.                          |
-| `user <verb>`       | Bootstrapping a login with no gateway to call, and the three tables a login spans.            |
-| `cspell <verb>`     | A word list that has to be sorted by hand, and the insertion point that goes with it.         |
-| `glossary <verb>`   | A vocabulary that drifts out of order, or a link that points at a page that moved.            |
-| `memory <verb>`     | Agents hand-editing the memory format, and forgetting its index and wrapping.                 |
-| `plan <verb>`       | A plan whose tasks never became todos, or whose boxes were ticked by hand.                    |
-| `docs <verb>`       | Refreshing a generated diagram or screenshot and proving it is not stale.                     |
+| Command             | The problem it removes                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint [files…]`     | Which of tsc, cspell and eslint to run, with which config, over which files.                                                             |
+| `lint-staged`       | The same, fanned out over every package the staged files belong to.                                                                      |
+| `test`              | A TAP wall and a report format nobody remembers.                                                                                         |
+| `playwright [args]` | Running the browser suite and then assembling its Allure report and CI contract by hand.                                                 |
+| `report <runner>`   | Turning another runner's raw output (vitest) into the same CI contract.                                                                  |
+| `ci-report`         | Aggregating every package's report into the one file CI publishes, with metrics and a bundle.                                            |
+| `ci <verb>`         | Diagnosing a red run: which operations failed, why, and whether the run before was green, and `ci e2e` for the `Kustomize E2E` workflow. |
+| `proxy`             | The gateway speaks MLE; curl does not.                                                                                                   |
+| `trace <trace.zip>` | Unzipping a Playwright trace and reading JSON lines to find out which step failed.                                                       |
+| `log [ulid]`        | Log lines that only existed live, in a terminal that has been closed.                                                                    |
+| `sql [query]`       | Reaching into a pod with a MySQL client to look at development data.                                                                     |
+| `user <verb>`       | Bootstrapping a login with no gateway to call, and the three tables a login spans.                                                       |
+| `cspell <verb>`     | A word list that has to be sorted by hand, and the insertion point that goes with it.                                                    |
+| `glossary <verb>`   | A vocabulary that drifts out of order, or a link that points at a page that moved.                                                       |
+| `memory <verb>`     | Agents hand-editing the memory format, and forgetting its index and wrapping.                                                            |
+| `plan <verb>`       | A plan whose tasks never became todos, or whose boxes were ticked by hand.                                                               |
+| `docs <verb>`       | Refreshing a generated diagram or screenshot and proving it is not stale.                                                                |
 
 ## Linting and tests
 
@@ -101,6 +101,8 @@ blong-dev ci failures --run 622        # one run by number
 blong-dev ci failures --full           # + the reasons, read from the reports artifact
 blong-dev ci runs --limit 10           # recent runs and what failed in each
 blong-dev ci history blong-cli         # one package's verdict and test time, run by run
+blong-dev ci e2e                       # the newest completed Kustomize E2E run
+blong-dev ci e2e --run 1234            # one Kustomize E2E run: artifact first, step log second
 ```
 
 `ci-report` writes the documents; `ci failures` reads them back and answers the question a red run
@@ -116,6 +118,14 @@ cancelled run published nothing. It stays read-only (a diagnosis is not a fix), 
 deliberately hypothesis-shaped: a verdict names the numbers it rests on, and a failure nothing
 explains is left as `unknown` with the note saying what would settle it. See the `blong-ci` skill
 for the vocabulary it reads.
+
+`ci e2e` is the second verb for the `Kustomize E2E` workflow, which publishes neither a reports-site
+bundle nor a `reports` artifact. It reads the run's `kustomize-diagnostics` artifact first, because
+the reason is there — the CR's `lastResult` errors, a pod that is not running, a failed Job, or the
+operator's thrown reconcile — and only then prints the tail of the failed step, because the step log
+names the command that gave up rather than why. A path-filter skip is reported as skipped rather
+than green, and an expired artifact says which half is missing while the answer rests on the step
+log.
 
 ## The dictionary
 

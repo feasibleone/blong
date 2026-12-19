@@ -134,3 +134,61 @@ export interface IDiagnosis {
     /** The root `ci-report.md`, when it describes a run older than this one. */
     staleReport?: {file: string; describesRun: number};
 }
+
+/** Which way a Kustomize E2E run ended, as the jobs API reports it. */
+export type E2eOutcome = 'failed' | 'skipped' | 'green' | 'cancelled' | 'unknown';
+
+/** Whether the diagnostics artifact was available for the answer. */
+export type E2eArtifactState = 'read' | 'missing' | 'skipped';
+
+/** One failed step of the e2e job. */
+export interface IE2eStepInfo {
+    name: string;
+    number: number;
+    conclusion: string;
+    status?: string;
+    startedAt?: string;
+    completedAt?: string;
+}
+
+/** The failed job an e2e answer is about. */
+export interface IE2eJobInfo {
+    id: number;
+    name: string;
+    conclusion: string;
+}
+
+export type E2eSignalKind = 'custom-resource' | 'pod' | 'job' | 'operator' | 'orientation';
+
+/** One failure signal read from the diagnostics artifact, with its provenance. */
+export interface IE2eSignal {
+    file: string;
+    heading: string;
+    label: string;
+    kind: E2eSignalKind;
+    excerpt: string;
+}
+
+/** The tail of the failed step's log, capped and honest about what was dropped. */
+export interface IE2eStepLog {
+    step: string;
+    text: string;
+    droppedLines: number;
+}
+
+/** The document `blong-dev ci e2e` produces. */
+export interface IE2eDiagnosis {
+    target: ICiTarget;
+    outcome: E2eOutcome;
+    failedJob?: IE2eJobInfo;
+    failedSteps: IE2eStepInfo[];
+    stepLog?: IE2eStepLog;
+    /** Signals from the artifact, in relevance order: CR, pod, Job, operator, orientation. */
+    signals: IE2eSignal[];
+    artifact: {
+        state: E2eArtifactState;
+        dir?: string;
+    };
+    /** What the tool could not see, said plainly rather than left to be assumed. */
+    notes: string[];
+}

@@ -17,7 +17,7 @@ import {
     statusIcon,
     type TestStatus,
 } from '@feasibleone/blong-lib/ci/report/reportTypes';
-import type {ICiFailure, ICiPackage, IDiagnosis} from './types.ts';
+import type {ICiFailure, ICiPackage, IDiagnosis, IE2eDiagnosis} from './types.ts';
 
 /** How many failing tests of one package the console view lists in full. */
 const MAX_FAILURES_PER_PACKAGE = 5;
@@ -292,6 +292,117 @@ export function renderDiagnosisMarkdown(diagnosis: IDiagnosis): string {
             else
                 lines.push('**Verdict: unknown** — nothing in the evidence points at a cause.', '');
         }
+    }
+    return lines.join('\n');
+}
+
+
+/** The console view of a Kustomize E2E diagnosis: reason first, failed step second. */
+export function renderE2e(diagnosis: IE2eDiagnosis): string {
+    const lines: string[] = [];
+    const header = [
+        `${diagnosis.target.workflow} #${diagnosis.target.run}`,
+        diagnosis.target.commit ? diagnosis.target.commit.slice(0, 8) : '',
+        diagnosis.outcome,
+    ].filter(part => part !== '');
+    lines.push(header.join(' · '));
+    if (diagnosis.target.how) lines.push(`  how      ${diagnosis.target.how}`);
+    if (diagnosis.target.runUrl) lines.push(`  run      ${diagnosis.target.runUrl}`);
+    if (diagnosis.failedJob) {
+        lines.push(`  job      ${diagnosis.failedJob.name} (${diagnosis.failedJob.conclusion})`);
+    }
+    for (const step of diagnosis.failedSteps) {
+        lines.push(`  step     ${step.name} (#${step.number}, ${step.conclusion})`);
+    }
+    for (const note of diagnosis.notes) lines.push(`  note     ${note}`);
+    if (diagnosis.artifact.dir) lines.push(`  artifact ${diagnosis.artifact.dir}`);
+
+    if (diagnosis.outcome !== 'failed') {
+        lines.push('');
+        if (diagnosis.outcome === 'skipped') {
+            lines.push('  The e2e job was skipped; this run had nothing to diagnose.');
+        } else if (diagnosis.outcome === 'green') {
+            lines.push('  Nothing failed in this run.');
+        } else if (diagnosis.outcome === 'cancelled') {
+            lines.push('  The run was cancelled.');
+        } else {
+            lines.push('  The run could not be classified from its jobs.');
+        }
+        return lines.join('\n');
+    }
+
+    lines.push('');
+    if (diagnosis.signals.length > 0) {
+        for (const signal of diagnosis.signals) {
+            const heading = signal.heading === '' ? '(unnamed)' : signal.heading;
+            lines.push(`  signal   ${signal.file} › ${heading} — ${signal.label}`);
+            for (const line of signal.excerpt.split('\n')) lines.push(`    ${line}`);
+        }
+    } else {
+        lines.push('  signal   none — the artifact holds no failure signal');
+    }
+
+    if (diagnosis.stepLog) {
+        lines.push('');
+        const dropped =
+            diagnosis.stepLog.droppedLines > 0
+                ? ` (${diagnosis.stepLog.droppedLines} earlier line(s) omitted)`
+                : '';
+        lines.push(`  step log ${diagnosis.stepLog.step}${dropped}`);
+        for (const line of diagnosis.stepLog.text.split('\n')) lines.push(`    ${line}`);
+    }
+    return lines.join('\n');
+}
+
+/** The e2e diagnosis as the machine contract. */
+export function renderE2eJson(diagnosis: IE2eDiagnosis): string {
+    return JSON.stringify(diagnosis, null, 2) + '\n';
+}
+
+/** The e2e diagnosis as markdown, for `--write`. */
+export function renderE2eMarkdown(diagnosis: IE2eDiagnosis): string {
+    const lines: string[] = [];
+    const {target} = diagnosis;
+    lines.push(`# CI e2e diagnosis — ${target.workflow} #${target.run}`, '');
+    lines.push(
+        `_${target.repository} · \`${target.commit.slice(0, 8)}\`${
+            target.branch ? ` · ${target.branch}` : ''
+        } · written ${new Date().toISOString()}_`,
+        '',
+    );
+    lines.push(`- chosen because: ${target.how}`);
+    if (target.runUrl) lines.push(`- run: <${target.runUrl}>`);
+    lines.push(`- outcome: ${diagnosis.outcome}`);
+    if (diagnosis.failedJob) {
+        lines.push(
+            `- failed job: ${diagnosis.failedJob.name} (${diagnosis.failedJob.conclusion})`,
+        );
+    }
+    for (const step of diagnosis.failedSteps) {
+        lines.push(`- failed step: ${step.name} (#${step.number}, ${step.conclusion})`);
+    }
+    lines.push(`- artifact: ${diagnosis.artifact.state}`, '');
+    for (const note of diagnosis.notes) lines.push(`- note: ${note}`);
+    lines.push('');
+
+    if (diagnosis.signals.length > 0) {
+        lines.push('## Artifact signals', '');
+        for (const signal of diagnosis.signals) {
+            const heading = signal.heading === '' ? '(unnamed)' : signal.heading;
+            lines.push(`### ${signal.label}`, '');
+            lines.push(`From \`${signal.file}\` › ${heading}:`, '');
+            lines.push('```', signal.excerpt, '```', '');
+        }
+    }
+    if (diagnosis.stepLog) {
+        lines.push(`## Failed step log — ${diagnosis.stepLog.step}`, '');
+        if (diagnosis.stepLog.droppedLines > 0) {
+            lines.push(
+                `_${diagnosis.stepLog.droppedLines} earlier line(s) omitted._`,
+                '',
+            );
+        }
+        lines.push('```', diagnosis.stepLog.text, '```', '');
     }
     return lines.join('\n');
 }

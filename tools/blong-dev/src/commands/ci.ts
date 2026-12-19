@@ -13,19 +13,35 @@
  *                         [--full] [--json] [--write] [--strict]
  *   blong-dev ci runs [--limit <n>] [--repo <owner/name>]
  *   blong-dev ci history <package…> [--limit <n>]
+ *   blong-dev ci e2e [--pr <n> | --run <n|id|url> | --sha <sha> | --branch <name>]
+ *                    [--repo <owner/name>] [--no-artifact] [--json] [--write]
  */
 
-import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {join, relative, resolve} from 'node:path';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
 
+import {downloadArtifact} from '../ci/artifact.ts';
 import {diagnose} from '../ci/diagnose.ts';
+import {
+    diagnoseE2e,
+    E2E_ARTIFACT,
+    E2E_DIAGNOSIS_FILE,
+    E2E_WORKFLOW,
+    parseDiagnostics,
+    selectE2eJob,
+    type IDiagnosticSection,
+    type IE2eJobApi,
+} from '../ci/e2e.ts';
 import {artifactEvidence} from '../ci/evidence.ts';
-import {ghApiJson, ghAvailable, ghRun, ghText} from '../ci/gh.ts';
+import {ghApiJson, ghAvailable, ghText} from '../ci/gh.ts';
 import {parseOperationResults} from '../ci/operations.ts';
 import {
     renderDiagnosis,
     renderDiagnosisJson,
     renderDiagnosisMarkdown,
+    renderE2e,
+    renderE2eJson,
+    renderE2eMarkdown,
     renderHistory,
     renderRuns,
     type IHistoryRow,
@@ -39,7 +55,7 @@ import {
     resolveTarget,
     type ITargetFlags,
 } from '../ci/target.ts';
-import type {IDiagnosis, IRunComparison} from '../ci/types.ts';
+import type {E2eArtifactState, IDiagnosis, IRunComparison} from '../ci/types.ts';
 import type {IFailuresJson} from '../report/failuresBundle.ts';
 import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
 import {usageHint} from '../usage.ts';
@@ -60,6 +76,7 @@ interface IFlags extends ITargetFlags {
     full: boolean;
     write: boolean;
     strict: boolean;
+    noArtifact: boolean;
     limit?: number;
     /** Reports site to read instead of this repository's default. */
     site?: string;
@@ -77,6 +94,7 @@ export function parseCiFlags(args: readonly string[]): IFlags {
         full: false,
         write: false,
         strict: false,
+        noArtifact: false,
     };
     const values: Record<string, string> = {};
 
@@ -106,6 +124,7 @@ export function parseCiFlags(args: readonly string[]): IFlags {
         else if (name === 'full') flags.full = true;
         else if (name === 'write') flags.write = true;
         else if (name === 'strict') flags.strict = true;
+        else if (name === 'no-artifact') flags.noArtifact = true;
     }
 
     return {
@@ -190,39 +209,17 @@ async function downloadReports(
     into: string,
     notes: string[],
 ): Promise<boolean> {
-    // `gh run download` refuses to write over an existing file, so a run diagnosed once is either
-    // reused as it stands or cleared first — the unpacked artifact is the cache, and re-reading it
-    // offline is the point of keeping it under `dev/`.
-    if (existsSync(join(into, 'ci-failures'))) {
-        notes.push(
-            `reusing the \`reports\` artifact already unpacked in ${relative(process.cwd(), into)}`,
-        );
-        return true;
-    }
-    rmSync(into, {recursive: true, force: true});
-    const result = await ghRun([
-        'run',
-        'download',
-        String(runId),
-        '-R',
+    return downloadArtifact({
         repo,
-        '-n',
-        'reports',
-        '-D',
-        into,
-    ]);
-    if (result.code === 0) return true;
-    const reason =
-        result.stderr
-            .trim()
-            .split('\n')
-            .find(line => line.trim() !== '') ?? `gh exited ${result.code}`;
-    notes.push(
-        `the \`reports\` artifact of run ${runId} could not be downloaded (${reason}); a run older ` +
-            'than the artifact retention window cannot be read this way, and the answer rests on ' +
-            'the published bundle',
-    );
-    return false;
+        runId,
+        name: 'reports',
+        dir: into,
+        marker: 'ci-failures',
+        notes,
+        consequence:
+            '; a run older than the artifact retention window cannot be read this way, and the ' +
+            'answer rests on the published bundle',
+    });
 }
 
 /** The build number the local aggregation last wrote, when its file is there. */
@@ -438,6 +435,101 @@ async function history(flags: IFlags): Promise<void> {
     }
 }
 
+/** `gh` is required for a workflow the reports site does not publish. */
+const GH_REQUIRED_NOTE =
+    '`gh` is required for the Kustomize E2E workflow; authenticate with `gh auth login`';
+
+/** `blong-dev ci e2e` — the Kustomize E2E workflow, artifact first and step log second. */
+async function e2e(flags: IFlags, root: string): Promise<void> {
+    const base = siteBase(flags.site);
+    const notes: string[] = [];
+    const resolved = await resolveTarget(
+        {...flags, workflow: E2E_WORKFLOW},
+        base,
+        {
+            defaultScope: 'newest',
+            siteFallback: false,
+            ghRequiredNote: GH_REQUIRED_NOTE,
+            notes,
+        },
+    );
+    if (!resolved) {
+        for (const note of notes.length > 0 ? notes : [GH_REQUIRED_NOTE]) {
+            process.stderr.write(`blong-dev: ${note}\n`);
+        }
+        process.exitCode = 1;
+        return;
+    }
+    const {target} = resolved;
+    notes.push(...resolved.notes);
+
+    let jobs: IE2eJobApi[] | undefined;
+    if (target.runId === undefined) {
+        notes.push(`run #${target.run} has no GitHub id, so its jobs cannot be read`);
+    } else {
+        const body = await ghApiJson<{jobs?: IE2eJobApi[]}>(
+            `repos/${target.repository}/actions/runs/${target.runId}/jobs`,
+        );
+        if (body?.jobs) jobs = body.jobs;
+        else notes.push(`\`gh\` could not list the jobs of run ${target.runId}`);
+    }
+
+    const selection = selectE2eJob(jobs);
+    const failed = selection.outcome === 'failed';
+    let artifact: E2eArtifactState = 'missing';
+    let artifactDir: string | undefined;
+    let sections: IDiagnosticSection[] = [];
+    if (flags.noArtifact) {
+        artifact = 'skipped';
+    } else if (failed && target.runId !== undefined) {
+        const dir = join(root, 'dev', 'ci', 'e2e', String(target.run));
+        const downloaded = await downloadArtifact({
+            repo: target.repository,
+            runId: target.runId,
+            name: E2E_ARTIFACT,
+            dir,
+            notes,
+            consequence: "; the answer rests on the failed step's log alone",
+        });
+        if (downloaded) {
+            artifact = 'read';
+            artifactDir = dir;
+            sections = parseDiagnostics(dir, notes);
+        }
+    }
+
+    let jobLog: string | undefined;
+    if (failed && selection.failedJob && target.runId !== undefined) {
+        jobLog = await ghText([
+            'api',
+            `repos/${target.repository}/actions/jobs/${selection.failedJob.id}/logs`,
+            '--allow-escape-sequences',
+        ]);
+        if (jobLog === undefined) {
+            notes.push(`the log of job \`${selection.failedJob.name}\` could not be read`);
+        }
+    }
+
+    const diagnosis = diagnoseE2e({
+        target,
+        ...(jobs ? {jobs} : {}),
+        sections,
+        artifact,
+        ...(artifactDir ? {artifactDir} : {}),
+        ...(jobLog !== undefined ? {jobLog} : {}),
+        notes,
+    });
+
+    if (flags.json) process.stdout.write(renderE2eJson(diagnosis));
+    else process.stdout.write(renderE2e(diagnosis) + '\n');
+
+    if (flags.write) {
+        const file = join(root, E2E_DIAGNOSIS_FILE);
+        writeFileSync(file, renderE2eMarkdown(diagnosis));
+        process.stdout.write(`# written: ${E2E_DIAGNOSIS_FILE}\n`);
+    }
+}
+
 export async function ci(args: string[]): Promise<void> {
     const flags = parseCiFlags(args);
     const root = repoRoot(process.cwd());
@@ -451,9 +543,12 @@ export async function ci(args: string[]): Promise<void> {
         case 'history':
             await history(flags);
             break;
+        case 'e2e':
+            await e2e(flags, root);
+            break;
         default:
             process.stderr.write(
-                `blong-dev ci: unknown verb "${flags.verb}" — use failures, runs or history\n` +
+                `blong-dev ci: unknown verb "${flags.verb}" — use failures, runs, history or e2e\n` +
                     `${usageHint('ci')}\n`,
             );
             process.exitCode = 1;

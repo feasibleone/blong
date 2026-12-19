@@ -13,13 +13,18 @@
  *
  *   BLONG_CI_ACCEPTANCE=1 blong-dev test src/ci/acceptance.test.ts
  *   BLONG_CI_ACCEPTANCE=full blong-dev test src/ci/acceptance.test.ts   # + the artifact
+ *
+ * A real red Kustomize E2E run is opt-in separately, by number, because no stable one exists in
+ * the repository:
+ *
+ *   BLONG_CI_E2E_ACCEPTANCE=<run> blong-dev test src/ci/acceptance.test.ts
  */
 
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {test} from 'tap';
 
-import type {IDiagnosis} from './types.ts';
+import type {IDiagnosis, IE2eDiagnosis} from './types.ts';
 
 const MODE = process.env['BLONG_CI_ACCEPTANCE'];
 const BIN = fileURLToPath(new URL('../../bin/blong-dev.ts', import.meta.url));
@@ -94,6 +99,34 @@ test(
             'the snapshot that differed',
         );
         t.match(log?.failures[0]?.evidence, /differing pixels/, 'with the diff the log reported');
+        t.end();
+    },
+);
+
+const E2E_RUN = process.env['BLONG_CI_E2E_ACCEPTANCE'];
+
+test(
+    'a real red e2e run reports its artifact signal before the failed step tail',
+    {skip: !E2E_RUN},
+    async t => {
+        const json = execFileSync(
+            process.execPath,
+            [BIN, 'ci', 'e2e', '--run', String(E2E_RUN), '--json'],
+            {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024},
+        );
+        const diagnosis = JSON.parse(json) as IE2eDiagnosis;
+        t.ok(diagnosis.failedSteps.length > 0, 'a failed step is named');
+        t.ok(diagnosis.signals.length > 0, 'the artifact supplied at least one signal');
+
+        const prose = execFileSync(
+            process.execPath,
+            [BIN, 'ci', 'e2e', '--run', String(E2E_RUN)],
+            {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024},
+        );
+        const signalIndex = prose.indexOf('signal   ');
+        const stepIndex = prose.indexOf('step log ');
+        t.ok(signalIndex >= 0, 'the signal is rendered');
+        t.ok(stepIndex > signalIndex, 'and precedes the step tail');
         t.end();
     },
 );

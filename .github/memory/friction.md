@@ -800,18 +800,6 @@ Traefik's 80/443. ServiceLB must stay enabled or Traefik's LoadBalancer stays pe
 load balancer has no backend. With both fixed, a Let's Encrypt staging HTTP-01 certificate for the
 probe host was issued; the router already forwards public 80/443 to the host ports.
 
-### F-622 — The Kustomize E2E workflow has no verb in blong-dev ci
-
-> _2026-10-28 · ci · open · sha256:5ef51b7876fa_
-
-The Kustomize E2E workflow is a second workflow beside Build and `blong-dev ci` reads only the
-latter, so a red e2e run has no verb: the diagnosis was `gh run view --job --log` for the step that
-failed, then `gh run download kustomize-diagnostics` for the reason. The reason itself is nowhere
-the job log reaches: a reconcile pass that throws before it writes the CR status says so only in the
-operator's own log, which the runbook's "Collect the cluster state when a step failed" step tails
-into `cluster-state.txt`, inside the artifact. So the order that works is the artifact first and the
-step log second, and a workflow of its own in the tool is what would remove both calls.
-
 ### F-633 — Lint fails a package on warnings, and an any alias hid where nothing is linted
 
 > _2026-10-29 · ci · open · sha256:96082d9ccbb4_
@@ -2275,6 +2263,20 @@ seven namespace labels where the shipped base listed eight.
 The realm is a runtime dependency of every package whose browser half attaches it, and a k8s pass
 now refuses a tree when a declared framework realm does not resolve; verified by generating the
 agent tree from a rebuilt deploy artifact, whose Ingress carries /rpc/blong.
+
+### F-622 — The Kustomize E2E workflow has no verb in blong-dev ci
+
+> _2026-10-28 · ci · resolved · sha256:8e5913667cec_
+
+The Kustomize E2E workflow is a second workflow beside Build and `blong-dev ci` reads only the
+latter, so a red e2e run has no verb: the diagnosis was `gh run view --job --log` for the step that
+failed, then `gh run download kustomize-diagnostics` for the reason. The reason itself is nowhere
+the job log reaches: a reconcile pass that throws before it writes the CR status says so only in the
+operator's own log, which the runbook's "Collect the cluster state when a step failed" step tails
+into `cluster-state.txt`, inside the artifact. So the order that works is the artifact first and the
+step log second, and a workflow of its own in the tool is what would remove both calls.
+
+ci e2e answers a red Kustomize E2E run, reading kustomize-diagnostics before the failed step log.
 
 ## Retired
 

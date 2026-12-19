@@ -830,6 +830,16 @@ sentence in each memory file directly and does not re-sign the entry, so every n
 mismatches. Signing each entry again repaired the plan, but a publish should keep its entries
 signed. The rewrite helper should re-sign the entries it edits.
 
+### F-1000 — GitHub run steps label ##[group] with the command, not the step name
+
+> _2026-12-19 · tools/blong-dev · open · sha256:a87ca2603d84_
+
+On real e2e run 296 the failed step 'The committed trees are the trees their plans produce' was
+logged under `##[group]Run failed=0`, so slicing the job log by step name found no marker and fell
+back to the last 40 lines, showing artifact-upload cleanup instead of the error. The reader now
+locates the step's group by the job step's `started_at` and `completed_at` timestamps when the name
+is absent.
+
 ## Resolved
 
 ### F-080 — `blong-dev` CLI not built
