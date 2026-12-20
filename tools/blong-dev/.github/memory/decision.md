@@ -1543,6 +1543,33 @@ meaningful lever is explicit `entities` on the retain item, derived from the ent
 and the memory ids it cites; the pilot compares grouping with and without them and with graph
 retrieval on and off, and the path stays disabled unless it earns its latency.
 
+### D-1408 — One artifact policy generates every deploy scenario's filters
+
+> _2026-12-20 · tools/blong-dev · active · sha256:630786c76c3c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+The dev path globs, browser-only dependency names, dist rule and platform closure live in one policy
+module in `tools/blong-dev`; a `sync` verb recomputes the `projectSettings` of `deploy.json`,
+`deploy-suite.json`, `deploy-sport.json`, `deploy-agent.json`, `deploy-chat.json` and
+`deploy-operator.json`, and a `check` verb fails when a scenario drifts or when a project in a
+closure has no filters. This mirrors the generated Dockerfile manifest block
+(`manifests.mjs --write/--check`). Rejected: hand-editing lists in six scenarios (stale as soon as a
+realm or platform package is added) and pruning a completed deploy tree (has to rewrite Rush's
+`create-links.js` and metadata).
+
+### D-1410 — Deployed manifests carry runtime dependencies only
+
+> _2026-12-20 · tools/blong-dev · active · sha256:964005206078_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+`blong-dev artifact normalize <dir>` strips `devDependencies` from each project's deployed
+`package.json` before the zip is written. The loader reads all three dependency maps to discover
+framework realms (D-1183), so a dev-only realm name left in the manifest is a silent promise the
+artifact cannot keep. Rejected: teaching the loader to distinguish artifact and workspace manifests
+(two rules in one code path) and leaving the field (the leak the plan removes).
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not

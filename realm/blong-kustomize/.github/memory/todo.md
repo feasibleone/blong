@@ -403,6 +403,43 @@ still lists whatever managed namespaces the developer's cluster holds, including
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
 
+### T-1403 — Link image-provided platform packages into the filled artifact
+
+> _2026-12-20 · realm/blong-kustomize · open · sha256:80a35c151a85_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Extend `fill.ts` with a dependency-free `linkFramework(target, frameworkRoot)` step that reads
+`<frameworkRoot>/extractor-metadata.json`, creates `<target>/node_modules/<scope>/<name>` symlinks
+to `<frameworkRoot>/<project path>` for every image project, and runs after `relativizeLinks` so the
+absolute image links are not rewritten (F-449/D-476). Read the root from `BLONG_FRAMEWORK_ROOT`,
+defaulting to `/opt/blong/common/deploy`; fail with a message naming the env override when the
+metadata is missing and the artifact's projects no longer resolve their `@feasibleone` platform
+imports. Update `scripts/reconcile-local.sh` to create the links with a workspace framework root (or
+call the same exported step) before running a local reconcile. Regenerate `fill.min.mts` with the
+package's sync script and keep it in step with the module (D-542/D-543); extend `testFill.ts` with a
+temp framework root, relative-link preservation, and missing-root failure cases.
+
+- verify: `cd realm/blong-kustomize && npm run sync-fill-module && blong-dev test -- Fill` exits 0
+  and a filled artifact with platform projects removed loads `realm/blong-sport/index.ts` and
+  `realm/blong-agent/index.ts` under `k8s`
+
+### T-1405 — Verify filtered artifacts boot and generate trees from the image
+
+> _2026-12-20 · realm/blong-kustomize · open · sha256:75377fc34749_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Extend the fill/generation tests and the local runbook proof so a filtered artifact (no platform
+projects, no dev paths, no browser-only deps) filled with a framework root produces the `k8s` tree
+through its own entry and loads the `sport` and `agent` server entries. Confirm the child process
+resolves `@feasibleone/blong`, `@feasibleone/blong-lib`, `@feasibleone/lukaot` from the framework
+root and that `blong` realm discovery still finds all seven framework realms from the stripped
+manifests. Run the package's tests and lint.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`; the `Kustomize E2E`
+  workflow's suite deploy and tree generation are green
+
 ## Done
 
 ### T-277 — The plan resolves no databases, so the init script creates none

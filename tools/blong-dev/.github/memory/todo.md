@@ -642,6 +642,87 @@ changes nothing. Ensure the file and the semantic index stay green under `memory
 
 - verify: `cd tools/blong-dev && node --run ci-test`
 
+### T-1399 — Define the deploy artifact policy and derive scenario filters
+
+> _2026-12-20 · tools/blong-dev · open · sha256:392ed1a0de91_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Add `tools/blong-dev/src/artifact/artifactPolicy.ts` with the platform closure rule (the dependency
+closure of `@feasibleone/blong-gogo` from Rush project manifests, verified against a deployed
+image's `extractor-metadata.json` in a fixture), the shared dev path globs, the per-project
+browser-only dependency map, and the per-scenario dist rule. Add
+`tools/blong-dev/src/artifact/validateTree.ts` (tree checks for absent platform projects, dev paths,
+forbidden npm packages, extra `dist/` trees and `devDependencies`) so the policy has one definition
+used by sync, audit and tests. A scenario generator merges `projectSettings` into every
+`common/config/rush/deploy*.json` while preserving its comments and keys; `check` reports a missing
+or stale scenario. Reject positional drift by writing a unit test that adds a fake realm dependency
+and asserts the generated project list gains its filters.
+
+- verify: `cd tools/blong-dev && blong-dev test -- artifactPolicy` exits 0 and the policy test fails
+  on a scenario whose project list is emptied
+
+### T-1401 — Verify the artifact policy and commands pass their tests and lint
+
+> _2026-12-20 · tools/blong-dev · open · sha256:d3459fc2e246_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Run the full package tests and the repository's lint gate on the new command, policy and help
+entries; confirm the help usage test covers the new command and its verbs.
+
+- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`
+
+### T-1407 — Verify the artifact test suite and lint across touched packages
+
+> _2026-12-20 · tools/blong-dev · open · sha256:5c1a83db1930_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Run the tests and lint for every package this plan touches and confirm no generated scenario or
+memory reference is stale.
+
+- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test`; `cd core/blong-browser && blong-dev test`;
+  `cd realm/blong-kustomize && blong-dev test`; `cd realm/blong-sport && blong-dev test`;
+  `cd realm/blong-agent && blong-dev test`; `blong-dev plan check review-dependencies`
+
+### T-1400 — Add blong-dev artifact check and normalize commands
+
+> _2026-12-20 · tools/blong-dev · open · sha256:d60bebda2988_
+
+Add `tools/blong-dev/src/commands/artifact.ts` with verbs `sync` (write scenario filters), `check`
+(validate scenario files and, with `--tree <dir>`, an assembled deploy tree), `normalize <dir>`
+(strip `devDependencies` from each deployed project `package.json`, leaving other maps intact) and
+`--json` for CI. Wire the help entry into `src/help/commands.ts` and keep the command free of Rush
+internals so it runs from any package. `check --tree` derives the allowed projects from
+`<tree>/extractor-metadata.json`, the allowed dist trees from its main project (plus
+`blong-kustomize` when the tree is an operator scenario), and checks the platform closure against a
+framework root supplied by `--framework-root` or `BLONG_FRAMEWORK_ROOT` (default
+`/opt/blong/common/deploy`). On a missing framework root it reports a clear failure rather than
+passing silently.
+
+- verify: `blong-dev artifact sync --check` exits 0; `blong-dev artifact normalize` on a fixture
+  removes `devDependencies`, and `blong-dev artifact check --tree` rejects a fixture with `.tap/` or
+  `mermaid`
+
+### T-1406 — Prove sport and agent deploy trees carry no platform or dev content
+
+> _2026-12-20 · tools/blong-dev · open · sha256:90249980229a_
+
+Add a regression test (a tap entry beside the artifact modules) that runs the sport and agent
+scenarios into temporary folders when a Rush install is present and applies the same tree checks as
+`artifact check`: no image-closure projects, no dev paths, no browser-only packages in
+`common/temp/node_modules`, only the main `dist/`, no `devDependencies` in deployed manifests, and
+the main project still present with its `dist/index.html`. Keep the test fast by reusing one deploy
+per scenario and assert the measured categories (`test/CI hidden`, `common/temp`, package dist
+trees) are absent or within the policy rather than hard-coding an exact byte size; log the after
+sizes for the docs task. If the workspace has no Rush install, skip with an explicit message rather
+than failing.
+
+- verify: `cd tools/blong-dev && blong-dev test -- artifact` exits 0 and fails when a fixture tree
+  adds `mermaid` to `common/temp/node_modules` or a second `dist/`
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report

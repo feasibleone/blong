@@ -659,6 +659,25 @@ bulk operations, and to compose cross-realm or party writes such as the athlete 
 the procedure transaction when the party realm is available in the same database. Keep the resultset
 pair contract and _core_* helper delegation.
 
+### T-1408 — Keep Watch and typebox-codegen out of the browser bundle
+
+> _2026-12-20 · core/blong-gogo · open · sha256:0c9176081253_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Adjust `core/blong-gogo/src/load.ts` so the shared platform map does not construct the `watch` item
+for `rootKind === 'browser'` (and the browser registry dependency list does not require it), keeping
+`Watch.ts` reachable only on the server. Make `Watch.ts`'s dynamic import of
+`@sinclair/typebox-codegen` opaque to the bundler (build the specifier from parts rather than a
+foldable `const`), matching the `allurePackage` pattern in `src/chain.ts` (F-195/F-197). Add
+`Watch.ts`/`typebox-codegen` to the `SERVER_ONLY` list in
+`core/blong-browser/src/browserBundle.test.ts` so its removal is locked by a test. A browser boot
+must still validate the config that names the watch block if it appears in a suite manifest.
+
+- verify: `cd core/blong-gogo && blong-dev test`; rebuild sport and agent
+  (`cd realm/blong-sport && npm run build`, `cd realm/blong-agent && npm run build`) and assert no
+  `typebox-codegen-*` or `Watch-*` asset exists in either `dist/assets`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

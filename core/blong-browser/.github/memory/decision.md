@@ -1923,6 +1923,33 @@ routes that do not decode MLE with gateway.mleUndecoded (400). The browser MLE c
 call once its handshake keys load, so portal ready reads this one document with a plain fetch to
 /rpc/browser/config/get, the same pattern access.google.get uses.
 
+### D-1409 — Browser-only UI dependencies are build inputs, not runtime artifact contents
+
+> _2026-12-20 · core/blong-browser · active · sha256:7947cba3506d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Mermaid, DnD, TanStack Query, `ky`, Zustand and `@speed-highlight/core` in `blong-browser`, and
+`primereact` in `blong-realm`, are needed to build the Vite bundle but not by the server entry
+(D-1213 and T-1078 keep `server.ts` free of React). Their declarations stay in `package.json` for
+workspace and publish consumers; the policy adds them to `dependenciesToExclude` for those two local
+projects so Rush does not walk their trees, which also drops `react`, `react-dom`, `primeicons` and
+`@types/react` from the artifact. Rejected: moving them to `devDependencies` (breaks consumers
+building from a published package).
+
+### D-1411 — The Vite build fails on server-only and test modules
+
+> _2026-12-20 · core/blong-browser · active · sha256:7f97febd19c6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+`defineBlongViteConfig` installs a build-only module-inventory plugin with a forbidden list
+(server-only `blong-gogo` modules including `Watch`, `typebox-codegen`, fastify/cacache/got stacks,
+test and storybook modules) and fails with the import chain. The same inventory list backs
+`browserBundle.test.ts`, and `load.ts` stops putting `watch` in the browser map while `Watch.ts`
+stops folding its codegen specifier. Rejected: per-realm assertion tests only (a new realm can omit
+them) and an assertion on emitted chunk names (compressed/minified chunks hide the source path).
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection
