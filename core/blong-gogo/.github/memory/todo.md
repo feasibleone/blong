@@ -899,6 +899,80 @@ for the same pair from two different sources, which merges. Assert the exact iss
 so a future typebox upgrade that changes the error vocabulary fails here. Verify from
 `core/blong-gogo` with `blong-dev test src/configValidation.test.ts`.
 
+### T-1436 — Raise blong-gogo's newer-minor and patch dependency ranges
+
+> _2026-12-20 · core/blong-gogo · open · sha256:03d42d0e32b4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Edit `core/blong-gogo/package.json` to the target ranges in `dependency-audit.md`: the 21
+non-typebox newer-minor rows from section 1 plus the 15 patch-only rows from section 2. Leave
+`typebox` at `^1.1.5` and the seven major-only packages untouched. Do not change scripts or
+workspace dependencies.
+
+- verify: `git diff -- core/blong-gogo/package.json` lists only those 36 ranges; `typebox`,
+  `typescript`, `got`, `chokidar`, `uuid`, `openapi-types`, `@kubernetes/client-node` and
+  `@apidevtools/swagger-parser` are absent from the diff.
+
+### T-1439 — Prove TypeBox remains on 1.1.8 after the lockfile refresh
+
+> _2026-12-20 · core/blong-gogo · open · sha256:b70755a2000f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Re-check every typebox importer in `common/config/rush/pnpm-lock.yaml` after the update. If the
+lockfile moved typebox to 1.2.x or 1.4.x despite the manifest being unchanged, stop and pin the
+workspace to the 1.1 line (or restore the prior resolution) before running tests (`@@F-424`). No
+typebox range, resolution or source change belongs in this plan; #573 owns the migration.
+
+- verify: `grep -n "typebox" common/config/rush/pnpm-lock.yaml` shows the 1.1.8 resolution for the
+  blong-gogo importer and for the other workspace packages; no 1.2+ typebox entry is added.
+
+### T-1440 — Pass blong-gogo lint and typecheck with the new toolchain
+
+> _2026-12-20 · core/blong-gogo · open · sha256:dab5ff461f3a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+From `core/blong-gogo` run `blong-dev lint` (eslint, tsc, cspell, markdownlint) to exercise the
+upgraded `@types/node`, TypeScript, heft and plugin resolution, and run
+`node docker/manifests.mjs --check` to confirm the Docker manifest list is still in step. Fix only
+errors caused by the upgrade, not pre-existing lint debt.
+
+- verify: `cd core/blong-gogo && blong-dev lint && node docker/manifests.mjs --check` exits 0.
+
+### T-1441 — Pass blong-gogo's tap suite on the upgraded runtime
+
+> _2026-12-20 · core/blong-gogo · open · sha256:c3d82a9675b3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Capture a baseline before the manifest edit if one is not already recorded, then run
+`cd core/blong-gogo && blong-dev test` after the lockfile refresh. The upgraded Fastify plugins, AWS
+SDK, `ai`/`@mastra/core`, `jose`, `ioredis`, `mysql2`, `lru-cache`, `undici` and `yaml` are all
+exercised by this suite. Distinguish any pre-existing environment failure recorded in package memory
+(for example `T-142` for the graceful-shutdown spawn test) from a regression. Do not weaken tests to
+make the upgrade pass.
+
+- verify: `cd core/blong-gogo && blong-dev test` exits 0 with no new failing or skipped test
+  compared with the baseline.
+
+### T-1443 — Pass the browser and Playwright legs on the new Chromium revision
+
+> _2026-12-20 · core/blong-gogo · open · sha256:89890f099e4a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Playwright's override moved from 1.63.0 to 1.66.1, so Chromium's revision changed. Run
+`cd core/blong-gogo && node --run browser-check` (set `CHROMIUM_PATH` if the default binary is
+absent) to prove the Vite dev server and browser imports load without console errors, and run
+`cd core/blong-realm && blong-dev playwright` to let the preflight install/use the new browser and
+exercise a real Playwright spec. If the preflight cannot download the revision, report the
+environment blocker rather than weakening the browser check.
+
+- verify: `cd core/blong-gogo && node --run browser-check` reports zero errors, and
+  `cd core/blong-realm && blong-dev playwright` exits 0.
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

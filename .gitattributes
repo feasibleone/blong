@@ -28,3 +28,7 @@ yarn.lock                    merge=binary
 # instead of conflicting. Readers de-duplicate by run uuid, and `rush ci-report`
 # rebuilds the file as "base branch + this run" on every run.
 .github/history.jsonl        merge=union
+
+# Memory files: semantic merge by entry id (blong-dev git merge-driver install)
+.github/memory/*.md merge=blong-memory
+*/*/.github/memory/*.md merge=blong-memory

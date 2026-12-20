@@ -3450,6 +3450,40 @@ without a test covering the new shape; the unit tests pin the exact 1.4.x error 
 loader tests assert an invalid block throws from `load`, not merely that the helper returns an
 array. A regression that makes validation a no-op therefore fails a test.
 
+### D-1425 — Same-major minor and patch upgrades only, with major bumps deferred
+
+> _2026-12-20 · core/blong-gogo · active · sha256:862811b7bc4a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+The user asked for newer minor and patch versions. The seven packages whose only newer release is a
+major (`@apidevtools/swagger-parser`, `@kubernetes/client-node`, `chokidar`, `got`, `openapi-types`,
+`typescript`, `uuid`) need separate API migrations and stay untouched. All 15 patch-only packages
+are included alongside the 21 non-typebox newer-minor packages.
+
+### D-1426 — TypeBox stays on 1.1.8; its 1.4 migration is owned by the separate plan in #573
+
+> _2026-12-20 · core/blong-gogo · active · sha256:d9cb10c14a4c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+TypeBox 1.3.0 removed `Type.Promise` and `Type.Awaited`; 1.4.10 still does not export them.
+`blong-gogo` calls `Type.Promise` in `schemaMysql.ts`, `core/blong` and `core/blong-mock` call
+`Type.Awaited`, and the `~.schema.ts` generator plus four committed schema files emit
+`Type.Promise`. `@@F-424` records the deployed crash this caused. The migration is already owned by
+the separate plan in #573, so this plan leaves the typebox range, resolution and source untouched
+and the lockfile audit proves plain `rush update` did not drift it.
+
+### D-1428 — The heft toolchain moves as a peer-matched triplet
+
+> _2026-12-20 · core/blong-gogo · active · sha256:2e76a62bfd39_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+`@rushstack/heft-lint-plugin` 1.4.5 and `@rushstack/heft-typescript-plugin` 1.3.30 both declare an
+exact peer on `@rushstack/heft` 1.4.2. Upgrading heft alone would leave both plugins with an
+unsatisfied exact peer; the TypeScript plugin's patch move is part of the heft upgrade.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

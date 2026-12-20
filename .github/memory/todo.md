@@ -1391,6 +1391,39 @@ adapter/orchestrator support and reload behaviour. Add a short example to
 `blong-dev lint --files docs/blong/docs/concepts/configuration.md`, then with
 `blong-dev lint --files docs/blong/docs/patterns/configuration.md`.
 
+### T-1437 — Retarget the workspace Playwright and tap overrides
+
+> _2026-12-20 · cross-cutting · open · sha256:e6a63262a6d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Edit `common/config/rush/pnpm-config.json` so `globalOverrides` pins `@playwright/test`,
+`playwright` and `playwright-core` to `1.66.1` and `tap` to `21.8.2`. Add `@playwright/test` to the
+existing Playwright block because `@playwright/test` 1.63.0 depends on `playwright` 1.63.0 exactly;
+without it the workspace would run a 1.63.0 runner against a 1.66.1 driver. Keep the comments
+explaining why the workspace has one Playwright and one tap.
+
+- verify: `git diff -- common/config/rush/pnpm-config.json` shows only those four values; the
+  `globalOverrides` block has no other version change.
+
+### T-1438 — Refresh and audit the pnpm lockfile
+
+> _2026-12-20 · cross-cutting · open · sha256:5b56ceae9116_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+From the repository root run `node common/scripts/install-run-rush.js update` (plain update, not
+`--full` or `--no-prefer-frozen-lockfile`, `@@F-424`). If installation fails with
+`ERR_PNPM_IGNORED_BUILDS` for a newly required native package, add only that package to
+`globalAllowBuilds` in `pnpm-config.json` with a reason (`@@F-820`). Inspect
+`git diff -- common/config/rush/pnpm-lock.yaml`: only `core/blong-gogo`'s targeted packages and the
+Playwright/tap override entries may change; `typebox` must remain 1.1.8 everywhere, and no unrelated
+importer may drift (`@@F-827`). If either happens, revert the lockfile and re-run the plain update.
+
+- verify: `git diff -- common/config/rush/pnpm-lock.yaml` matches the target list in
+  `dependency-audit.md`, and a search for typebox resolutions in the lockfile still reports 1.1.8
+  only.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

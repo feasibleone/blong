@@ -2360,6 +2360,32 @@ untested against the representation the ecosystem now produces. Every package cu
 with `rush update`; dependent packages are type-checked because the error and value types are part
 of the upgrade.
 
+### D-1427 — Playwright and tap move through the workspace global overrides, not only the manifest
+
+> _2026-12-20 · cross-cutting · active · sha256:0abaa6bc99e8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+`pnpm-config.json` pins `playwright`, `playwright-core` and `tap` for the whole workspace
+(`@@F-330`), so editing only `core/blong-gogo/package.json` would be silently overridden. The
+Playwright move also adds `@playwright/test` 1.66.1 to the override set: `@playwright/test` 1.63.0
+depends on `playwright` 1.63.0 exactly, and 21 workspace packages resolve `@playwright/test` 1.63.0,
+so moving the driver alone would mismatch runner and driver. Moving all four overrides changes every
+Playwright/tap leg and the Chromium revision; the browser preflight and a downstream Playwright
+suite therefore become verification gates. The user confirmed the workspace-wide Playwright and tap
+move.
+
+### D-1429 — The lockfile is refreshed with plain `rush update` and audited against the target list
+
+> _2026-12-20 · cross-cutting · active · sha256:2530d503b7d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Plain `rush update` reconciles the intended edits while keeping existing pins; `rush update --full`
+re-resolves unrelated ranges and broke the deployed suite (`@@F-424`). The lockfile diff is reviewed
+before tests: only the target packages and the moved overrides may change, and any unrelated drift
+is reverted and re-run (`@@F-827`).
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci
