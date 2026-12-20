@@ -1,8 +1,5 @@
 import {withProgress} from '@feasibleone/blong-lib';
 import {
-    handler,
-    Internal,
-    kind,
     type ConfigDiff,
     type Handlers,
     type IAdapterRegistry,
@@ -17,11 +14,11 @@ import {
     type IRegistry,
     type IRemote,
     type IWatcher,
-    withSource,
 } from '@feasibleone/blong/types';
-import type {Dirent} from 'node:fs';
-import merge from 'ut-function.merge';
-
+import LayerLoader, {
+    isHandlerGroup,
+    type IWatchDescription,
+} from './LayerLoader.ts';
 import layerProxy from './layerProxy.ts';
 // The chain is server-side code — it pulls `node:assert` and the event emitter the test
 // executor is built on — so only its types may be imported statically: a value import
@@ -52,38 +49,14 @@ export interface IWatch {
     describe(): IWatchDescription;
 }
 
-/** Handler folders/files discovered from disk, keyed by their owning realm. */
-export interface IWatchDescription {
-    folders: Array<{group: string; realm: string; dir: string}>;
-    files: Array<{file: string; realm: string}>;
-    layerFiles: Array<{file: string; realm: string}>;
-}
 
 interface ITestContext {
     test: (name: string, fn: (t: unknown) => void | Promise<void>) => unknown;
 }
-const isYaml = (filename: string): boolean => /\.ya?ml$/i.test(filename);
-const isJSON = (filename: string): boolean => /\.jsonl?$/i.test(filename);
-const isCode = (filename: string): boolean => /(?<!\.d)\.m?(t|j)sx?$/i.test(filename);
-const isLayerActivation = (filename: string): boolean =>
-    /^layer\.(server|browser)\.[mc]?[tj]sx?$/i.test(filename);
-const isConfig = (filename: string): boolean => /^config\.[mc]?[tj]sx?$/i.test(filename);
-const isPlay = (filename: string): boolean => /\.play\.[mc]?[tj]sx?$/i.test(filename);
-const isTest = (filename: string): boolean => /\.test\.[mc]?[tj]sx?$/i.test(filename);
-/**
- * The handler-group factory a folder may hold for typing its injected libraries.
- *
- * `handlerGroup.ts` defines the `handler` its siblings import (`handlerGroup<L>()`),
- * so it is a plain module — no default export the loader could classify — and it
- * must not be loaded as a handler, nor reported as a plain module in a group.
- */
-const isHandlerGroup = (filename: string): boolean =>
-    /^handlerGroup\.[mc]?[tj]sx?$/i.test(filename);
+/** `@sinclair/typebox-codegen`, assembled at runtime so the bundler cannot resolve it. */
+const codeGenPackage = (): string => ['@sinclair', 'typebox-codegen'].join('/');
 
-/** The predicate above, exported so a test pins the convention (like `affectedNamespaces`). */
-export {isHandlerGroup};
-
-const prefixRE: RegExp = /(?:\d+-)?(.*)/;
+export {isHandlerGroup, type IWatchDescription};
 
 /**
  * The name a test group is displayed by: `test.meter.flow` reads as `meter flow`.
@@ -217,46 +190,14 @@ export async function applyConfigReload(
     return reloaded;
 }
 
-export default class Watch extends Internal implements IWatch {
-    #config: IConfig = {
-        enabled: false,
-        test: '',
-        ignored: [],
-        configs: [],
-        logLevel: 'debug',
-        allure: undefined,
-    };
-
-    #handlerFolders: Map<string, {name: string; pkg: IModuleConfig['pkg']; base: string}> =
-        new Map();
-    #handlerFiles: Map<string, {name: string; pkg: IModuleConfig['pkg']; base: string}> = new Map();
-    #layerFiles: Map<string, {name: string; pkg: IModuleConfig['pkg']; base: string}> = new Map();
-    /**
-     * Every code file discovered inside a handler folder, mapped to its realm.
-     * Kept separate from `#handlerFiles` (which drives hot-reload decisions and
-     * is deliberately populated only for single-file loads) so introspection can
-     * report the full file set without changing reload behaviour.
-     */
-    #discoveredFiles: Map<string, string> = new Map();
+export default class Watch extends LayerLoader<IConfig> implements IWatch {
     #watchers: IWatcher[] = [];
-    #port: () => unknown;
-    #error: IErrorFactory;
-    #objectSchema: IObjectSchema;
-    #apiSchema: IApiSchema;
     #emit: EventTarget = new EventTarget();
     #configRuntime: IConfigRuntime | null = null;
-    #platform: IPlatformApi;
 
     public constructor(
         config: IConfig,
-        {
-            error,
-            log,
-            port,
-            apiSchema,
-            objectSchema,
-            platform,
-        }: {
+        deps: {
             error: IErrorFactory;
             log: ILog;
             port: () => unknown;
@@ -265,47 +206,15 @@ export default class Watch extends Internal implements IWatch {
             platform: IPlatformApi;
         },
     ) {
-        super({log});
-        this.merge(this.#config, config);
-        this.#port = port;
-        this.#error = error;
-        this.#apiSchema = apiSchema;
-        this.#objectSchema = objectSchema;
-        this.#platform = platform;
-    }
-
-    /** Attach the registry objectSchema so hot-reload paths can pass it to layerProxy */
-    public setObjectSchema(schema: IObjectSchema): void {
-        this.#objectSchema = schema;
-    }
-
-    /**
-     * Structural snapshot of what is loaded from disk.
-     *
-     * Group ids follow the same convention the loader registers with
-     * (`<realm>.<folder>`, see `_loadHandlers`). Paths are made relative to the
-     * process cwd so the result is stable across machines.
-     */
-    public describe(): IWatchDescription {
-        const relative = (file: string): string => this.#platform.relative('.', file);
-        const folderEntries = Array.from(this.#handlerFolders.entries()).map(([dir, config]) => ({
-            group: `${config.name}.${this.#platform.basename(dir)}`,
-            realm: config.name,
-            dir: relative(dir),
-        }));
-        const toFiles = (map: Map<string, {name: string}>): Array<{file: string; realm: string}> =>
-            Array.from(map.entries()).map(([file, config]) => ({
-                file: relative(file),
-                realm: config.name,
-            }));
-        return {
-            folders: folderEntries,
-            files: Array.from(this.#discoveredFiles.entries()).map(([file, realm]) => ({
-                file: relative(file),
-                realm,
-            })),
-            layerFiles: toFiles(this.#layerFiles),
+        const defaults: IConfig = {
+            enabled: false,
+            test: '',
+            ignored: [],
+            configs: [],
+            logLevel: 'debug',
+            allure: undefined,
         };
+        super(defaults, config, deps);
     }
 
     /** Attach a ConfigRuntime so config-file changes trigger in-process reloads */
@@ -313,46 +222,10 @@ export default class Watch extends Internal implements IWatch {
         this.#configRuntime = configRuntime;
     }
 
-    /**
-     * Validates handler name matches filename and sets name property for anonymous handlers
-     * @param item The handler item to validate
-     * @param filename The file path
-     * @param expectedName The expected handler name based on filename
-     * @returns The handler name (either explicit or derived from filename)
-     */
-    private _validateAndSetHandlerName(
-        item: {name?: string},
-        filename: string,
-        expectedName?: string,
-    ): string {
-        const actualName = item['name'] && item['name'] !== 'default' ? item['name'] : null;
-
-        // For files defining a single handler, report error on name mismatch
-        if (kind(item) === 'handler' && actualName && actualName !== expectedName) {
-            throw new Error(
-                `Handler name mismatch in '${filename}': ` +
-                    `function is named '${actualName}' but file is named '${expectedName}.ts'. ` +
-                    `Either rename the function to '${expectedName}' or rename the file to '${actualName}.ts'.`,
-            );
-        }
-
-        const name = actualName || expectedName;
-        // Ensure handler name property is set for anonymous handlers
-        if (kind(item) === 'handler' && !actualName) {
-            Object.defineProperty(item, 'name', {
-                value: name,
-                configurable: true,
-                enumerable: false,
-            });
-        }
-
-        return name!;
-    }
-
-    private async _generate(files: {filename: string; name: string}[], dir: string): Promise<void> {
+    protected async _generate(files: {filename: string; name: string}[], dir: string): Promise<void> {
         const [schema, names] = files.reduce(
             (prev, {filename, name}) => {
-                const schema = this.#platform
+                const schema = this.platform
                     .readFileSync(filename)
                     .toString()
                     .match(
@@ -367,11 +240,10 @@ export default class Watch extends Internal implements IWatch {
             },
             [[] as string[], [] as string[]],
         );
-        const codeGen = '@sinclair/typebox-codegen';
-        const {Formatter, TypeScriptToTypeBox} = await import(/* @vite-ignore */ codeGen);
+        const {Formatter, TypeScriptToTypeBox} = await import(/* @vite-ignore */ codeGenPackage());
         if (schema.length)
-            this.#platform.writeFileSync(
-                this.#platform.join(dir, '~.schema.ts'),
+            this.platform.writeFileSync(
+                this.platform.join(dir, '~.schema.ts'),
                 Formatter.Format(`import {validationHandlers} from '@feasibleone/blong';
             import { Type, type Static } from 'typebox';
 
@@ -394,256 +266,6 @@ export default class Watch extends Internal implements IWatch {
 
         `),
             );
-    }
-
-    private async _loadHandlers(
-        directory: true | Record<string, () => Promise<unknown>> | undefined,
-        config: {
-            name: string;
-            pkg: IModuleConfig['pkg'];
-            base: string;
-            configNames?: string[];
-            namespace?: Record<string, object>;
-            [other: string]: unknown;
-        },
-        ...path: string[]
-    ): Promise<<T>(api: T) => T> {
-        const dir = this.#platform.join(...path);
-        const handlers: unknown[] = [];
-        const validations: unknown[] = [];
-        const apis: unknown[] = [];
-        const libs: unknown[] = [];
-        const assets: unknown[] = [];
-        const handlerFilenames: {filename: string; name: string}[] = [];
-        let latest = 0;
-        const isFile = () => true;
-        const isDirectory = () => false;
-        const allFiles =
-            directory === true
-                ? await this.#platform.scan(dir)
-                : Object.keys(directory ?? {}).map(path => ({
-                      name: this.#platform.basename(path),
-                      isFile,
-                      isDirectory,
-                  }));
-        // if (directory !== true) debugger;
-        const configFile = allFiles.find(entry => entry.isFile() && isConfig(entry.name));
-        if (configFile) {
-            const configFilePath = this.#platform.join(dir, configFile.name);
-            const loaded = (
-                await import(
-                    /* @vite-ignore */ this.#config.enabled
-                        ? configFilePath + '?' + Date.now()
-                        : configFilePath
-                )
-            ).default;
-            const folderName = this.#platform.basename(dir);
-            const mutableConfig = config;
-            const configNames = mutableConfig.configNames ?? [];
-            const folderConfig =
-                loaded &&
-                typeof loaded === 'object' &&
-                typeof loaded.default === 'object' &&
-                loaded.default !== null
-                    ? merge(
-                          {},
-                          ...['default', ...configNames].map(name => loaded[name]).filter(Boolean),
-                      )
-                    : (loaded ?? {});
-            const namespaceOverride = mutableConfig?.namespace?.[folderName] ?? {};
-            mutableConfig[folderName] = merge({}, folderConfig, namespaceOverride);
-        }
-        const handlerFiles = allFiles
-            .sort()
-            .filter(
-                entry =>
-                    entry.isFile() &&
-                    isCode(entry.name) &&
-                    !isLayerActivation(entry.name) &&
-                    !isConfig(entry.name) &&
-                    !isHandlerGroup(entry.name) &&
-                    !isPlay(entry.name) &&
-                    !isTest(entry.name),
-            );
-        await this.#apiSchema?.generateDir(dir, handlerFiles as Dirent[]);
-        for (const handlerEntry of handlerFiles) {
-            const filename = this.#platform.join(dir, handlerEntry.name);
-            if (
-                directory === true &&
-                handlerEntry.name === '~.schema.ts' &&
-                this.#platform.statSync(filename).mtime.getTime() < latest &&
-                handlerFilenames.length
-            )
-                await this._generate(handlerFilenames, dir);
-            if (directory === true && (await this.#apiSchema.generateFile(filename))) continue;
-            const item =
-                directory === true
-                    ? (
-                          await import(
-                              /* @vite-ignore */ this.#config.enabled
-                                  ? filename + '?' + Date.now()
-                                  : filename
-                          )
-                      ).default
-                    : ((await directory![filename]()) as {default: unknown}).default;
-            if (!item) {
-                // Declared rather than levelled (`@@T-710`): the identifier names what happened, so an
-                // operator can raise it on its own instead of raising every line the framework writes.
-                this.signal?.frameworkSourceEmpty?.({file: filename});
-                continue;
-            }
-            withSource(item, filename);
-            const expectedName = this.#platform.basename(
-                filename,
-                this.#platform.extname(filename),
-            );
-            this.#discoveredFiles.set(filename, config.name);
-            const name = expectedName;
-            (kind(item) === 'validation'
-                ? validations
-                : kind(item) === 'api'
-                  ? apis
-                  : kind(item) === 'lib'
-                    ? libs
-                    : handlers
-            ).push(item);
-            if (kind(item) === 'handler') {
-                if (directory === true)
-                    latest = Math.max(latest, this.#platform.statSync(filename).mtime.getTime());
-                handlerFilenames.push({name, filename});
-            }
-        }
-        const assetFiles = allFiles.filter(
-            entry => entry.isFile() && (isYaml(entry.name) || isJSON(entry.name)),
-        );
-        for (const assetFile of assetFiles) {
-            const filename = this.#platform.join(dir, assetFile.name);
-            assets.push(
-                handler(() => ({
-                    assets: {[this.#platform.basename(filename)]: `file://${filename}`},
-                })),
-            );
-        }
-        this.#handlerFolders.set(dir, config);
-        return api => {
-            const apiAny = api as Record<string, (...args: unknown[]) => unknown>;
-            if (validations.length)
-                apiAny[this.#platform.basename(dir) + '.validation'](
-                    [...libs, ...validations],
-                    config.name + '.' + this.#platform.basename(dir) + '.validation',
-                    this.#platform.relative('.', dir),
-                );
-            if (apis.length)
-                apiAny[this.#platform.basename(dir) + '.api'](
-                    [...libs, ...apis],
-                    config.name + '.' + this.#platform.basename(dir) + '.api',
-                    this.#platform.relative('.', dir),
-                );
-            if (assets.length)
-                apiAny[this.#platform.basename(dir) + '.asset'](
-                    assets,
-                    config.name + '.' + this.#platform.basename(dir) + '.asset',
-                    this.#platform.relative('.', dir),
-                );
-            if (handlers.length)
-                apiAny[this.#platform.basename(dir)](
-                    [...libs, ...handlers],
-                    config.name + '.' + this.#platform.basename(dir),
-                    this.#platform.relative('.', dir),
-                );
-            return api;
-        };
-    }
-
-    public async load<T extends {result: unknown}>(
-        config: {name: string; pkg: IModuleConfig['pkg']; base: string},
-        isDirectory: boolean | Record<string, () => Promise<unknown>> | undefined,
-        isFile: boolean | object | undefined,
-        ...path: string[]
-    ): Promise<(api: T) => T> {
-        if (isDirectory) {
-            return this._loadHandlers(
-                isDirectory === true
-                    ? true
-                    : (isDirectory as Record<string, () => Promise<unknown>>),
-                config,
-                ...path,
-            );
-        } else if (isFile) {
-            // if (isFile !== true) debugger;
-            const filename = this.#platform.join(...path);
-            if (
-                isCode(filename) &&
-                !isLayerActivation(this.#platform.basename(filename)) &&
-                !isHandlerGroup(this.#platform.basename(filename)) &&
-                !isPlay(this.#platform.basename(filename)) &&
-                !isTest(this.#platform.basename(filename))
-            ) {
-                const item =
-                    typeof isFile === 'function'
-                        ? (await isFile()).default
-                        : (
-                              await import(
-                                  /* @vite-ignore */
-                                  this.#config.enabled ? filename + '?' + Date.now() : filename
-                              )
-                          ).default;
-                // A module without a default export is a plain module shared by
-                // the group's handlers (e.g. `account.ts`, `accessModel.ts`), not
-                // a handler — the loader ignores it.
-                if (!item) return (api: T) => api;
-                withSource(item, filename);
-                const expectedName = this.#platform
-                    .basename(filename, this.#platform.extname(filename))
-                    .match(prefixRE)?.[1];
-                const itemName = this._validateAndSetHandlerName(item, filename, expectedName);
-                if (kind(item) === 'handler') {
-                    this.#handlerFiles.set(filename, config);
-                    return Object.defineProperty(
-                        (api: T) => {
-                            (api as Record<string, (...args: unknown[]) => unknown>)[itemName](
-                                [item],
-                                config.name + '.' + itemName,
-                                this.#platform.relative('.', filename),
-                            );
-                            return api;
-                        },
-                        'name',
-                        {value: itemName},
-                    );
-                } else {
-                    this.#layerFiles.set(filename, config);
-                    return Object.defineProperty(
-                        (api: T) => {
-                            // A declared vocabulary is routed by *what it is*, not by the file it is
-                            // written in. `lukaot/error.ts` is a vocabulary and the folder's `error.ts`
-                            // is an error map, so keying off the file name alone handed the declaration
-                            // to the error factory, which read its `signal` member as an error type and
-                            // demanded a message for it (`@@T-717`).
-                            const route = kind(item) === 'vocabulary' ? 'vocabulary' : itemName;
-                            (api as Record<string, (...args: unknown[]) => unknown>)[route](
-                                // A few definitions are *called by the layer proxy*, not here: an
-                                // adapter and an orchestrator build their instance from the port api,
-                                // and an api definition is resolved with the platform's `ApiSchema`, so
-                                // calling it first would hand the proxy a plain result object and lose
-                                // the kind it routes on — which is why an `api()` layer silently
-                                // produced no schemas and generated no handlers (`@@F-815`).
-                                typeof item === 'function' &&
-                                    !['adapter', 'orchestrator', 'api'].includes(kind(item))
-                                    ? item(api)
-                                    : item,
-                                config.name + '.' + itemName,
-                                this.#platform.relative('.', filename),
-                            );
-                            return api;
-                        },
-                        'name',
-                        {value: itemName},
-                    );
-                }
-            }
-        }
-        return (api: T) => api;
     }
 
     /**
@@ -711,14 +333,14 @@ export default class Watch extends Internal implements IWatch {
         };
         type ModuleConfig = Parameters<typeof layerProxy>[4];
         // Path 1: Layer file changed — recreate and restart the port
-        const layerConfig = this.#layerFiles.get(filename);
+        const layerConfig = this.layerFiles.get(filename);
         if (layerConfig) {
-            const id = this.#platform.basename(filename, this.#platform.extname(filename));
+            const id = this.platform.basename(filename, this.platform.extname(filename));
             const proxy = layerProxy(
-                this.#error,
-                this.#objectSchema,
-                this.#apiSchema,
-                this.#port,
+                this.error,
+                this.objectSchema,
+                this.apiSchema,
+                this.port,
                 layerConfig as unknown as ModuleConfig,
             );
             const loadFn = (await this.load(layerConfig, false, true, filename)) as (
@@ -736,22 +358,22 @@ export default class Watch extends Internal implements IWatch {
         }
 
         // Path 2: Config file changed
-        if (this.#config.configs.includes(filename)) {
+        if (this.config.configs.includes(filename)) {
             await this._reloadConfig(registry, configOverride);
             return;
         }
 
         // Path 3a: Single handler file changed
-        let config = this.#handlerFiles.get(filename);
+        let config = this.handlerFiles.get(filename);
         if (config) {
             const importProxyCallback = await this.load(config, false, true, filename);
             const name = importProxyCallback.name;
             const cbResult = (importProxyCallback as unknown as (api: LayerResult) => LayerResult)(
                 layerProxy(
-                    this.#error,
-                    this.#objectSchema,
-                    this.#apiSchema,
-                    this.#port,
+                    this.error,
+                    this.objectSchema,
+                    this.apiSchema,
+                    this.port,
                     config as unknown as ModuleConfig,
                 ) as unknown as LayerResult,
             );
@@ -761,26 +383,26 @@ export default class Watch extends Internal implements IWatch {
             );
         } else {
             // Path 3b: Handler folder changed — reload entire folder
-            const dir = this.#platform.dirname(filename);
-            config = this.#handlerFolders.get(dir);
+            const dir = this.platform.dirname(filename);
+            config = this.handlerFolders.get(dir);
             if (config) {
                 const handlers = (await this._loadHandlers(true, config, dir))(
                     layerProxy(
-                        this.#error,
-                        this.#objectSchema,
-                        this.#apiSchema,
-                        this.#port,
+                        this.error,
+                        this.objectSchema,
+                        this.apiSchema,
+                        this.port,
                         config as unknown as ModuleConfig,
                     ) as unknown as LayerResult,
                 ) as unknown as LayerResult;
                 await registry.replaceHandlers(
-                    config.name + '.' + this.#platform.basename(dir),
-                    handlers.result[this.#platform.basename(dir)].methods as Handlers,
+                    config.name + '.' + this.platform.basename(dir),
+                    handlers.result[this.platform.basename(dir)].methods as Handlers,
                 );
-                if (handlers.result[this.#platform.basename(dir) + '.validation'])
+                if (handlers.result[this.platform.basename(dir) + '.validation'])
                     await registry.replaceHandlers(
-                        config.name + '.' + this.#platform.basename(dir) + '.validation',
-                        handlers.result[this.#platform.basename(dir) + '.validation']
+                        config.name + '.' + this.platform.basename(dir) + '.validation',
+                        handlers.result[this.platform.basename(dir) + '.validation']
                             .methods as Handlers,
                     );
             }
@@ -790,8 +412,8 @@ export default class Watch extends Internal implements IWatch {
     }
 
     private _watch(registry: IRegistry, configOverride: object): void {
-        const fsWatcher = this.#platform.watch?.(
-            Array.from(this.#handlerFolders.keys())
+        const fsWatcher = this.platform.watch?.(
+            Array.from(this.handlerFolders.keys())
                 .map(folder => [
                     `${folder}/*.ts`,
                     `${folder}/*.yaml`,
@@ -799,13 +421,13 @@ export default class Watch extends Internal implements IWatch {
                     `${folder}/*.html`,
                 ])
                 .flat()
-                .concat(Array.from(this.#handlerFiles.keys()))
-                .concat(Array.from(this.#layerFiles.keys()))
-                .concat(this.#config.configs),
+                .concat(Array.from(this.handlerFiles.keys()))
+                .concat(Array.from(this.layerFiles.keys()))
+                .concat(this.config.configs),
             {
                 cwd: '.',
                 ignoreInitial: true,
-                ignored: ['.git/**', 'node_modules/**', 'dist/**', ...(this.#config.ignored || [])],
+                ignored: ['.git/**', 'node_modules/**', 'dist/**', ...(this.config.ignored || [])],
             },
         );
         if (!fsWatcher) return;
@@ -813,7 +435,7 @@ export default class Watch extends Internal implements IWatch {
         fsWatcher.on('error', error => this.signal?.frameworkWatchFailed?.({error}));
         fsWatcher.on('all', async (event, filename) => {
             try {
-                filename = this.#platform.resolve(filename);
+                filename = this.platform.resolve(filename);
                 this.signal?.frameworkWatchFileChanged?.({file: filename, event});
                 await this._reloadUnit(registry, configOverride, filename);
             } catch (error) {
@@ -827,21 +449,21 @@ export default class Watch extends Internal implements IWatch {
         remote: IRemote,
         configOverride: object,
     ): Promise<void> {
-        if (this.#config.enabled)
+        if (this.config.enabled)
             this.signal?.frameworkWatchStarted?.({
-                folders: Array.from(this.#handlerFolders.keys())
-                    .concat(Array.from(this.#handlerFiles.keys()))
-                    .concat(Array.from(this.#layerFiles.keys()))
-                    .map(folder => this.#platform.relative('.', folder)),
+                folders: Array.from(this.handlerFolders.keys())
+                    .concat(Array.from(this.handlerFiles.keys()))
+                    .concat(Array.from(this.layerFiles.keys()))
+                    .map(folder => this.platform.relative('.', folder)),
             });
-        if (this.#config.test) {
+        if (this.config.test) {
             this.#emit.addEventListener('test', async (event: Event) => {
                 const {done, test} = ((event as CustomEvent).detail ?? {}) as {
                     done?: (error?: unknown) => void;
                     test?: unknown;
                 };
                 try {
-                    const groups = ([] as string[]).concat(this.#config.test);
+                    const groups = ([] as string[]).concat(this.config.test);
                     let executed = 0;
                     await withProgress(
                         this.log,
@@ -869,13 +491,13 @@ export default class Watch extends Internal implements IWatch {
                                     await import('./chain.ts')
                                 ).default(test as ITestContext, this.log, {
                                     method,
-                                    allure: this.#config.allure,
+                                    allure: this.config.allure,
                                     // The Allure integration writes files, which a browser
                                     // platform has nowhere to do: the platform is handed over
                                     // so the chain can explain the report a browser run asked
                                     // for and cannot have, instead of failing to import its
                                     // way to the same end once per group.
-                                    platform: this.#platform.platform,
+                                    platform: this.platform.platform,
                                 });
                                 await runInFlow(meta, method, async () => {
                                     const steps = await remote.remote(method)({}, meta);
@@ -921,7 +543,7 @@ export default class Watch extends Internal implements IWatch {
                 done?.();
             });
         }
-        if (this.#config.enabled) this._watch(registry, configOverride);
+        if (this.config.enabled) this._watch(registry, configOverride);
 
         await registry.connected();
     }
@@ -933,7 +555,7 @@ export default class Watch extends Internal implements IWatch {
         // is exactly what a suite that loads a platform without test groups (a browser
         // platform in a tap run, say) used to get. Report it and return: nothing to run is
         // not an error, it just has to be said out loud.
-        const groups = ([] as string[]).concat(this.#config.test ?? []);
+        const groups = ([] as string[]).concat(this.config.test ?? []);
         if (groups.length === 0) {
             this.signal?.frameworkWatchNoTests?.();
             return;

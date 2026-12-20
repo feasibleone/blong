@@ -161,8 +161,8 @@ The same tree carries the API docs inventory as the `blong-api-docs` ConfigMap: 
 namespace across the whole deployment, with its serving realm, Deployment, that realm's package
 version and `/documentation/<namespace>` URL, sorted by Deployment then namespace. Every suite
 Deployment mounts it read-only at `/etc/blong/api-docs` as a directory (not a `subPath` file, so a
-ConfigMap update reaches a running pod), and `core/blong-realm` answers `blong.doc.find` from it.
-An operator install tree is not a suite and carries no inventory.
+ConfigMap update reaches a running pod), and `core/blong-realm` answers `blong.doc.find` from it. An
+operator install tree is not a suite and carries no inventory.
 
 A portal usually belongs to the **tenant** rather than to the suite: the host is a DNS record and a
 TLS certificate, and the auth is enforced by the ingress controller the cluster runs. A suite
@@ -215,6 +215,29 @@ old policy would keep answering from a pod that already read it.
 A portal whose `path` is not `/` keeps the realm's serve: the tree writes the bundle's paths only
 for a portal at the root, because the build's `base` and the server's `base` are one value and
 moving it is a change to both.
+
+## The artifact boundary
+
+A suite artifact carries the suite's realms, the portal bundle and the generated deployment tree,
+without the development output and browser-only dependencies the build needs as an input. The Rush
+deploy scenarios are generated from the artifact policy in `tools/blong-dev`
+(`src/artifact/artifactPolicy.ts`): every scenario excludes development paths (`.tap`, `.ci-report`,
+`.playwright`, `.github`, `.rush`, tests, stories), every scenario except `deploy.json` excludes
+browser-only dependencies on the projects that pull them and keeps `dist/**` only on the main portal.
+Do not edit the generated `projectSettings` by hand:
+
+```bash
+blong-dev artifact sync             # regenerate common/config/rush/deploy*.json
+blong-dev artifact sync --check     # fail when a scenario drifts from the policy
+blong-dev artifact normalize --tree /tmp/deploy-sport
+blong-dev artifact check --tree /tmp/deploy-sport
+```
+
+`normalize` strips `devDependencies` from deployed manifests, and `check` audits an assembled tree
+before it is zipped. The deploy and kustomize workflows run both steps, so a planted `.tap` folder
+or a browser-only package fails CI before publication. A new suite scenario is added to the policy
+and generated, not copied from an existing scenario. `realm/blong-kustomize/fill.ts` is bundled into
+the committed `fill.min.mts`; after editing it, run `npm run sync-fill-module`.
 
 ## The suite volume
 
@@ -687,12 +710,14 @@ makes it work on an empty cluster and on one that is already running a revision 
 Two artifacts and the image are published separately, and all three have to be what the repository
 says they are — the image carries the framework (`core/blong-gogo`), the artifacts carry the realm
 and the suite, and a pod runs the realm through the artifact it fetched, not through the working
-copy. Republishing is the case the _digest_ exists for: the run hashes each zip it publishes and
-passes it as the artifact's identity, so a rebuilt artifact under an unchanged version is a new
-directory and a new fill Job — the tree's apply is what fetches it — while a run that published
-nothing falls back to the version and reuses what the cluster has. The operator's cache is keyed by
-the same identity, so a republished artifact is fetched there as well rather than planned from the
-one it saw before (@@F-452):
+copy. Before zipping, the local runbook runs `blong-dev artifact normalize` and `blong-dev artifact
+check --tree` on the deploy folder, so a local cycle publishes the same filtered, checked artifact
+the workflows do. Republishing is the case the _digest_ exists for: the run hashes each zip it
+publishes and passes it as the artifact's identity, so a rebuilt artifact under an unchanged version
+is a new directory and a new fill Job — the tree's apply is what fetches it — while a run that
+published nothing falls back to the version and reuses what the cluster has. The operator's cache is
+keyed by the same identity, so a republished artifact is fetched there as well rather than planned
+from the one it saw before (@@F-452):
 
 ```bash
 kubectl -n blong-system rollout restart deployment/blong-operator

@@ -567,6 +567,7 @@ export default class Registry extends Internal implements IRegistry {
     }
 
     public async test(framework: unknown): Promise<void> {
+        if (!this.#watch) return;
         return await this.#watch.test(framework);
     }
 

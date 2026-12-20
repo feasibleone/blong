@@ -359,36 +359,6 @@ the database layer as last. Until then `browser.config` is the rc file alone.
 - verify: a suite that names the method answers the served document's database half in
   `browser.config.get`, and one that does not names nothing and makes no call
 
-### T-1409 — Fail portal Vite builds that pull server-only or test modules
-
-> _2026-12-20 · core/blong-browser · open · sha256:7c3ae13c2f10_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Extract the forbidden-module inventory (server-only `blong-gogo` modules, codec/adapter server
-halves, fastify/cacache/got/Kubernetes/SDK stacks, `typebox-codegen`, `tap`, `chokidar`, test and
-storybook modules) into `core/blong-browser/src/bundleGuard.ts` and use it in both
-`browserBundle.test.ts` and a build-only Vite plugin registered inside `defineBlongViteConfig`
-(enforced on `apply: 'build'` and skipped in dev to keep hot reload fast). The plugin builds the
-import chain from the module graph and fails the build with `module -> ... -> importer`; allow the
-existing known-good builtin pairs only through the same table so a new node-only dependency is
-visible. Add a fixture test that a build importing a forbidden module fails and that sport/agent
-configs satisfy the guard. No dependency list changes to `package.json` are required in this task.
-
-- verify: `cd core/blong-browser && blong-dev test`; `cd realm/blong-sport && npm run build`;
-  `cd realm/blong-agent && npm run build` all exit 0 with no forbidden-module finding
-
-### T-1410 — Verify both portals build clean and pass their bundle tests
-
-> _2026-12-20 · core/blong-browser · open · sha256:de603b25e084_
-
-Run the browser package's tests and lint, build both realm portals, and record the resulting asset
-count and JavaScript size difference in the plan's measurement file for the docs task.
-
-- verify: `cd core/blong-browser && blong-dev test && blong-dev lint`;
-  `ls realm/blong-sport/dist/assets | grep -E 'typebox-codegen|Watch-'` prints nothing; same for
-  `realm/blong-agent`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1641,6 +1611,42 @@ labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.ts
 - verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
 
 Replaced asset/explorer/feedback/latency regexes with linear loops; browser tests pass.
+
+### T-1409 — Fail portal Vite builds that pull server-only or test modules
+
+> _2026-12-20 · core/blong-browser · done · sha256:6481722dfc85_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Extract the forbidden-module inventory (server-only `blong-gogo` modules, codec/adapter server
+halves, fastify/cacache/got/Kubernetes/SDK stacks, `typebox-codegen`, `tap`, `chokidar`, test and
+storybook modules) into `core/blong-browser/src/bundleGuard.ts` and use it in both
+`browserBundle.test.ts` and a build-only Vite plugin registered inside `defineBlongViteConfig`
+(enforced on `apply: 'build'` and skipped in dev to keep hot reload fast). The plugin builds the
+import chain from the module graph and fails the build with `module -> ... -> importer`; allow the
+existing known-good builtin pairs only through the same table so a new node-only dependency is
+visible. Add a fixture test that a build importing a forbidden module fails and that sport/agent
+configs satisfy the guard. No dependency list changes to `package.json` are required in this task.
+
+- verify: `cd core/blong-browser && blong-dev test`; `cd realm/blong-sport && npm run build`;
+  `cd realm/blong-agent && npm run build` all exit 0 with no forbidden-module finding
+
+Added bundleGuard.ts shared inventory and build-only Vite plugin, wired into vite.ts, skipped for
+Storybook, with bundleGuard.test.ts and browserBundle.test.ts coverage.
+
+### T-1410 — Verify both portals build clean and pass their bundle tests
+
+> _2026-12-20 · core/blong-browser · done · sha256:ece6c67ac34e_
+
+Run the browser package's tests and lint, build both realm portals, and record the resulting asset
+count and JavaScript size difference in the plan's measurement file for the docs task.
+
+- verify: `cd core/blong-browser && blong-dev test && blong-dev lint`;
+  `ls realm/blong-sport/dist/assets | grep -E 'typebox-codegen|Watch-'` prints nothing; same for
+  `realm/blong-agent`
+
+Full browser vitest suite 989 tests pass and lint passes; both sport and agent portals build clean
+(45 MB/1143 files and 44 MB/1024 files, no typebox-codegen or Watch assets); measurements recorded.
 
 ## Retired
 

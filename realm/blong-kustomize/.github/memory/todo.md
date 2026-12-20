@@ -40,14 +40,6 @@ bundle (the realm has index.html and a browser entry, so the vite build exists a
 static root served by the operator, and a tenant reaching it needs either an install-level host or
 the page served by the operator's own gateway.
 
-### T-264 — The suite artifact is 682 MB and carries test output
-
-> _2026-10-07 · realm/blong-kustomize · open · sha256:0ccdbe028dea_
-
-Work out which of those categories the suite's runtime actually needs, exclude test output from the
-deploy scenario, and record the resulting size, so the rebuild cycle that verification depends on is
-a minute rather than ten.
-
 ### T-270 — A released suite cannot be logged into by a human
 
 > _2026-10-07 · realm/blong-kustomize · open · sha256:1232196ae4a1_
@@ -402,43 +394,6 @@ the table rows are the suite deployments the CI kustomize job creates, but the n
 still lists whatever managed namespaces the developer's cluster holds, including blong-agent and
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
-
-### T-1403 — Link image-provided platform packages into the filled artifact
-
-> _2026-12-20 · realm/blong-kustomize · open · sha256:80a35c151a85_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Extend `fill.ts` with a dependency-free `linkFramework(target, frameworkRoot)` step that reads
-`<frameworkRoot>/extractor-metadata.json`, creates `<target>/node_modules/<scope>/<name>` symlinks
-to `<frameworkRoot>/<project path>` for every image project, and runs after `relativizeLinks` so the
-absolute image links are not rewritten (F-449/D-476). Read the root from `BLONG_FRAMEWORK_ROOT`,
-defaulting to `/opt/blong/common/deploy`; fail with a message naming the env override when the
-metadata is missing and the artifact's projects no longer resolve their `@feasibleone` platform
-imports. Update `scripts/reconcile-local.sh` to create the links with a workspace framework root (or
-call the same exported step) before running a local reconcile. Regenerate `fill.min.mts` with the
-package's sync script and keep it in step with the module (D-542/D-543); extend `testFill.ts` with a
-temp framework root, relative-link preservation, and missing-root failure cases.
-
-- verify: `cd realm/blong-kustomize && npm run sync-fill-module && blong-dev test -- Fill` exits 0
-  and a filled artifact with platform projects removed loads `realm/blong-sport/index.ts` and
-  `realm/blong-agent/index.ts` under `k8s`
-
-### T-1405 — Verify filtered artifacts boot and generate trees from the image
-
-> _2026-12-20 · realm/blong-kustomize · open · sha256:75377fc34749_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Extend the fill/generation tests and the local runbook proof so a filtered artifact (no platform
-projects, no dev paths, no browser-only deps) filled with a framework root produces the `k8s` tree
-through its own entry and loads the `sport` and `agent` server entries. Confirm the child process
-resolves `@feasibleone/blong`, `@feasibleone/blong-lib`, `@feasibleone/lukaot` from the framework
-root and that `blong` realm discovery still finds all seven framework realms from the stripped
-manifests. Run the package's tests and lint.
-
-- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`; the `Kustomize E2E`
-  workflow's suite deploy and tree generation are green
 
 ## Done
 
@@ -1169,6 +1124,63 @@ picture shows the table spanning the page.
 
 Regenerated the operator Deployments baseline from the live operator on 2026-12-19; the new picture
 shows the Namespace column and the table spanning the page.
+
+### T-1403 — Link image-provided platform packages into the filled artifact
+
+> _2026-12-20 · realm/blong-kustomize · done · sha256:dbbfb5bda5e5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Extend `fill.ts` with a dependency-free `linkFramework(target, frameworkRoot)` step that reads
+`<frameworkRoot>/extractor-metadata.json`, creates `<target>/node_modules/<scope>/<name>` symlinks
+to `<frameworkRoot>/<project path>` for every image project, and runs after `relativizeLinks` so the
+absolute image links are not rewritten (F-449/D-476). Read the root from `BLONG_FRAMEWORK_ROOT`,
+defaulting to `/opt/blong/common/deploy`; fail with a message naming the env override when the
+metadata is missing and the artifact's projects no longer resolve their `@feasibleone` platform
+imports. Update `scripts/reconcile-local.sh` to create the links with a workspace framework root (or
+call the same exported step) before running a local reconcile. Regenerate `fill.min.mts` with the
+package's sync script and keep it in step with the module (D-542/D-543); extend `testFill.ts` with a
+temp framework root, relative-link preservation, and missing-root failure cases.
+
+- verify: `cd realm/blong-kustomize && npm run sync-fill-module && blong-dev test -- Fill` exits 0
+  and a filled artifact with platform projects removed loads `realm/blong-sport/index.ts` and
+  `realm/blong-agent/index.ts` under `k8s`
+
+Added fill.ts linkFramework after relativizeLinks, regenerated fill.min.mts, exported from
+artifact.ts, updated reconcile-local.sh and workflow framework roots; testFill framework-link and
+missing-root cases pass.
+
+### T-1405 — Verify filtered artifacts boot and generate trees from the image
+
+> _2026-12-20 · realm/blong-kustomize · done · sha256:c0c26147aed8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Extend the fill/generation tests and the local runbook proof so a filtered artifact (no platform
+projects, no dev paths, no browser-only deps) filled with a framework root produces the `k8s` tree
+through its own entry and loads the `sport` and `agent` server entries. Confirm the child process
+resolves `@feasibleone/blong`, `@feasibleone/blong-lib`, `@feasibleone/lukaot` from the framework
+root and that `blong` realm discovery still finds all seven framework realms from the stripped
+manifests. Run the package's tests and lint.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`; the `Kustomize E2E`
+  workflow's suite deploy and tree generation are green
+
+Extended testFill for framework links, relative preservation, missing root and child resolution;
+updated reconcile-local and local runbook artifact normalize/check; verified filled filtered sport
+and agent artifacts generate k8s base/local trees (21/26 and 23/30 files, 7 and 9 services) and load
+all seven framework realms; kustomize 188 tests and int-kustomize tests pass.
+
+### T-264 — The suite artifact is 682 MB and carries test output
+
+> _2026-10-07 · realm/blong-kustomize · done · sha256:949ebdd3e47f_
+
+Work out which of those categories the suite's runtime actually needs, exclude test output from the
+deploy scenario, and record the resulting size, so the rebuild cycle that verification depends on is
+a minute rather than ten.
+
+Closed by the suite artifact policy: sport tree measured about 83 MB (from 1.9 GB) and agent about
+63 MB with test output excluded; scenario checks and workflows prevent regression.
 
 ## Retired
 

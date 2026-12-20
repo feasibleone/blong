@@ -360,6 +360,12 @@ jobs:
                       --target-folder "$RUNNER_TEMP/deploy" \
                       --overwrite
 
+            - name: Normalize and check the artifact
+              run: |
+                  set -euo pipefail
+                  node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy"
+                  node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy"
+
             - name: Zip it and hash it
               id: zip
               run: |
@@ -697,6 +703,12 @@ jobs:
                       --scenario "$SCENARIO" \
                       --target-folder "$RUNNER_TEMP/deploy-operator" \
                       --overwrite
+
+            - name: Normalize and check the operator artifact
+              run: |
+                  set -euo pipefail
+                  node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy-operator"
+                  node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy-operator"
 
             - name: Zip it and hash it
               id: zip

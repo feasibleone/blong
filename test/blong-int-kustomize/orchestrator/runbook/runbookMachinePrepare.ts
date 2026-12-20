@@ -121,9 +121,12 @@ const artifacts = async (options: ICycleOptions, io: IStepIo): Promise<void> => 
             ? []
             : [[options.suiteScenario, options.artifactName, 'ARTIFACT_DIGEST']]),
     ] as Array<[string, string, string]>) {
-        await rushDeploy({root, scenario, targetFolder: SCENARIO_FOLDER(scenario)}, io);
+        const folder = SCENARIO_FOLDER(scenario);
+        await rushDeploy({root, scenario, targetFolder: folder}, io);
+        await io.run('blong-dev', ['artifact', 'normalize', folder], {cwd: root});
+        await io.run('blong-dev', ['artifact', 'check', '--tree', folder], {cwd: root});
         const digest = await zipFolder(
-            {folder: SCENARIO_FOLDER(scenario), archive: SCENARIO_ARCHIVE(scenario)},
+            {folder, archive: SCENARIO_ARCHIVE(scenario)},
             io,
         );
         // The digest travels the way the URLs do — through the environment, because the two halves are

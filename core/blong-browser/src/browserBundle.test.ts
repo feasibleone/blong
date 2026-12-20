@@ -32,6 +32,13 @@ import {fileURLToPath} from 'node:url';
 import {build, type Logger, type Plugin} from 'vite';
 import {beforeAll, describe, expect, it} from 'vitest';
 import {defineBlongViteConfig} from './vite.js';
+import {
+    ALLOWED_BUILTINS,
+    builtinOf,
+    forbiddenModuleReason,
+    importersOf,
+    packageOf,
+} from './bundleGuard.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = dirname(here);
@@ -53,76 +60,6 @@ const virtualEntry = join(here, 'browserBundle.virtual.ts');
 const entrySource = ["import load from '@feasibleone/blong-gogo';", 'export default load;'].join(
     '\n',
 );
-
-/** Modules that must never be reachable from a browser entry. */
-const SERVER_ONLY: Array<[RegExp, string]> = [
-    [
-        /\/blong-gogo\/src\/(RpcServer|Gateway|ApiGateway|RestFs|SystemDebug|Mcp|tls|swagger|static|template-files)\.ts$/,
-        'a blong-gogo module the browser platform never loads',
-    ],
-    [
-        /\/blong-gogo\/src\/(codec\/server|adapter\/server)\.ts$/,
-        'the node half of a codec or adapter pair',
-    ],
-    [/\/semantic-log\/src\/service\//, 'the semantic-log HTTP service'],
-    [
-        // Its own entry, although rule 2 catches it as `fs`, `fs/promises`, `url` and
-        // `child_process`: the name says what is wrong, where those builtins only say
-        // that something node-only got in. It was reachable from `chain.ts`, whose three
-        // `await import('@feasibleone/blong-allure')` calls were literals — resolved by
-        // the bundler however dynamic they looked — and it is kept out by building the
-        // specifier at runtime instead (see `allurePackage` there).
-        /^blong-allure$/,
-        'the Allure reporting integration, which writes result files',
-    ],
-    [
-        /^fastify$|^@fastify\/|^avvio$|^find-my-way$|^light-my-request$|^fastify-plugin$/,
-        'the fastify server stack',
-    ],
-    [/^cacache$|^@npmcli\/|^ssri$|^fs-minipass$/, 'the on-disk log cache'],
-    [/^got$|^http2-wrapper$|^cacheable-request$/, 'a node HTTP client'],
-    [
-        /^@kubernetes\/|^@octokit\/|^@slack\/|^@modelcontextprotocol\/|^@hono\//,
-        'a server integration',
-    ],
-    [/^chokidar$|^tap$/, 'node-only tooling'],
-];
-
-/**
- * The node builtins a browser build is allowed to need, and the only modules allowed
- * to need them. A *pair* that is not listed fails on purpose: that is how an unseen
- * node-only dependency announces itself, even when the builtin it drags in happens to
- * be one of these. Entries go away when their last importer does.
- */
-const ALLOWED_BUILTINS: Record<string, {importers: RegExp[]; reason: string}> = {
-    assert: {
-        importers: [/\/blong-gogo\/src\/Registry\.ts$/, /\/blong-chain\/index\.ts$/],
-        reason: 'invariants in the layer registry and in the EIP chain',
-    },
-    crypto: {
-        importers: [/\/blong-lib\/secret\.ts$/, /\/blong-mle\/src\/crypto\.ts$/],
-        reason:
-            'the sealed-value pair and the MLE codec: both are shared through modules the browser ' +
-            'bundles (`blong-config`, a codec) and each touches the builtin only inside a function ' +
-            'a browser never calls — `secret.ts` imports it as a namespace for exactly that reason',
-    },
-    events: {
-        importers: [/\/blong-chain\/index\.ts$/],
-        reason: 'the EIP chain is an event emitter',
-    },
-    path: {
-        importers: [/\/@apidevtools\/json-schema-ref-parser\//],
-        reason: 'reached through ApiSchema, which validates schemas in the browser',
-    },
-    test: {
-        importers: [/\/blong-gogo\/src\/chain\.ts$/],
-        reason: 'the EIP chain wires a runner',
-    },
-    util: {
-        importers: [/\/@apidevtools\/swagger-parser\//, /\/blong-mle\/src\/crypto\.ts$/],
-        reason: 'the same two modules as above use it for formatting',
-    },
-};
 
 interface IInventory {
     /** module id -> static and dynamic import targets */
@@ -156,24 +93,6 @@ const quietLogger: Logger = {
 };
 
 const short = (id: string) => relative(repoRoot, id).replace(/^\.\.\//, '');
-
-/**
- * `__vite-browser-external:node:assert` -> `assert`: a node builtin vite had to
- * replace, because something in the graph imports it.
- */
-const builtinOf = (id: string) => /__vite-browser-external:(?:node:)?(.+)$/.exec(id)?.[1];
-
-/** Everyone who imports a module, straight from the graph. */
-const importersOf = (inventory: IInventory, target: string) =>
-    [...inventory.modules]
-        .filter(([, edges]) => edges.imported.includes(target) || edges.dynamic.includes(target))
-        .map(([id]) => id);
-
-/** Third-party package of a module id, or the first-party package name. */
-const packageOf = (id: string) =>
-    id.split('/.pnpm/')[1]?.split('/')[0]?.replace(/\+/g, '/') ??
-    /\/blong\/(?:core|realm|suite|demo|test|tools)\/([^/]+)\//.exec(id)?.[1] ??
-    id;
 
 /** How the graph reached a module, printed with the failure. */
 const chainTo = (inventory: IInventory, target: string) => {
@@ -233,7 +152,7 @@ beforeAll(async () => {
         process.stderr.write(`packages:\n  ${packages.join('\n  ')}\n`);
         for (const id of [...inventory.modules.keys()].filter(builtinOf)) {
             const builtin = builtinOf(id) as string;
-            const importers = importersOf(inventory, id).map(short).join(', ');
+            const importers = importersOf(inventory.modules, id).map(short).join(', ');
             const allowed = ALLOWED_BUILTINS[builtin]?.reason ?? 'NOT ALLOWED';
             process.stderr.write(`builtin ${builtin} <- ${importers}  [${allowed}]\n`);
         }
@@ -255,8 +174,8 @@ describe('browser bundle', () => {
 
     it('contains no server-only module', () => {
         const offenders = [...inventory.modules.keys()].flatMap(id => {
-            const hit = SERVER_ONLY.find(([pattern]) => pattern.test(packageOf(id)));
-            return hit ? [`${short(id)} (${hit[1]})\n        -> ${chainTo(inventory, id)}`] : [];
+            const reason = forbiddenModuleReason(id);
+            return reason ? [`${short(id)} (${reason})\n        -> ${chainTo(inventory, id)}`] : [];
         });
         expect(
             offenders,
@@ -285,7 +204,7 @@ describe('browser bundle', () => {
                 const builtin = builtinOf(id);
                 if (!builtin) return [];
                 const allowed = ALLOWED_BUILTINS[builtin];
-                return importersOf(inventory, id)
+                return importersOf(inventory.modules, id)
                     .filter(importer => !allowed?.importers.some(pattern => pattern.test(importer)))
                     .map(
                         importer =>

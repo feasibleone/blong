@@ -170,3 +170,14 @@ the differing id across suites is a trap for anyone adding another menu provider
 
 Updated suite/blong-suite/test/portalMerge.play.ts to portal-menu-observe and refreshed
 portal-merged-suite-linux.png; gateway and realm Playwright suites pass unchanged.
+
+### F-1006 — The browser realm glob pulled a test file into the portal bundle
+
+> _2026-12-20 · core/blong-realm · resolved · sha256:228b161fbd6c_
+
+After removing Watch and making typebox-codegen opaque, the sport portal build still failed because
+core/blong-realm/browser.ts globbed meta/model/**/*.ts and included blongDocModel.test.ts, which
+imports tap. Negative globs for test, play and story files keep the browser graph clean, and the
+Vite bundle guard now fails a build when a test or server-only module is reached.
+
+Fixed with negative browser globs and the Vite bundle guard.

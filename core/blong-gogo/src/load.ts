@@ -27,6 +27,7 @@ import {methodParts} from './lib.ts';
 import {formatConfigIssues, validateConfigBlock} from './configValidation.ts';
 import {devEncryptKey, devSignKey} from './devKeys.ts';
 import {GENERATED_PAIR_WARNING, resolveGatewayPair} from './gatewayKeys.ts';
+import LayerLoader from './LayerLoader.ts';
 import layerProxy from './layerProxy.ts';
 import RealmImpl, {type IRealm} from './Realm.ts';
 import type {IWatch} from './Watch.ts';
@@ -574,6 +575,25 @@ export default async function loadRealm<T extends TSchema>(
     // always false, and every framework realm is silently absent: the gateway then
     // refuses every unauthenticated route (no login realm) and RBAC resolves nothing.
     const isPlatformRoot = api === undefined;
+    let browserLoader: LayerLoader | undefined;
+    const loadLayer = async <T extends {result: unknown}>(
+        ...args: Parameters<IWatch['load']>
+    ): Promise<(api: T) => T> => {
+        if (api?.watch) return api.watch.load<T>(...args);
+        browserLoader ??= new LayerLoader(
+            {enabled: false},
+            {enabled: false},
+            {
+                log: api?.log,
+                error: api?.error,
+                port: api?.port,
+                apiSchema: api?.apiSchema,
+                objectSchema: api?.registry?.objectSchema,
+                platform: platformApi,
+            },
+        );
+        return browserLoader.load<T>(...args);
+    };
     const bootstrap = bootstrapLogger();
     // A factory may answer with the module or with a promise for it, so the
     // measurement wraps whatever it answered rather than assuming the shape.
@@ -972,11 +992,20 @@ export default async function loadRealm<T extends TSchema>(
                 deps: ['log'],
                 load: () => import('./ErrorFactory.ts'),
             },
-            {
-                name: 'watch',
-                deps: ['log'],
-                load: () => import('./Watch.ts'),
-            },
+            // The watcher and its typebox-codegen module are server-only: the browser platform
+            // never calls `api.watch`, so constructing the item there would pull the watcher and
+            // its codegen dependency into every portal bundle (@@D-1411). The tap runner loads a
+            // browser suite through the server transport (platform === 'server') and still drives
+            // its test groups through the watcher, so only that transport keeps the item.
+            ...(rootKind === 'browser' && platformApi.platform !== 'server'
+                ? []
+                : [
+                      {
+                          name: 'watch',
+                          deps: ['log'],
+                          load: () => import(/* @vite-ignore */ './Watch' + extension),
+                      },
+                  ]),
             {
                 name: 'local',
                 deps: ['log'],
@@ -1007,7 +1036,7 @@ export default async function loadRealm<T extends TSchema>(
                       },
                       {
                           name: 'registry',
-                          deps: ['log', 'error', 'remote', 'local', 'watch', 'apiSchema'],
+                          deps: ['log', 'error', 'remote', 'local', 'apiSchema'],
                           load: () => import('./Registry.ts'),
                       },
                       {
@@ -1702,7 +1731,7 @@ export default async function loadRealm<T extends TSchema>(
                             )
                                 continue;
                             loaded.push(
-                                await api!.watch?.load(
+                                await loadLayer(
                                     mergedConfig,
                                     dirEntry.isDirectory(),
                                     dirEntry.isFile(),
@@ -1786,7 +1815,7 @@ export default async function loadRealm<T extends TSchema>(
             } else if (platformApi.platform === 'browser' && 'path' in item) {
                 const loaded: unknown[] = [];
                 loaded.push(
-                    await api!.watch?.load(mergedConfig, item.isDirectory, item.isFile, item.path),
+                    await loadLayer(mergedConfig, item.isDirectory, item.isFile, item.path),
                 );
                 item = async () => loaded.filter(Boolean);
             }
@@ -2046,7 +2075,7 @@ export default async function loadRealm<T extends TSchema>(
                 // The group first: it is where a base's methods live, and the instance that named
                 // this base is attached to them the moment it is created.
                 if (groups.has(name)) {
-                    const group = await api!.watch!.load(
+                    const group = await loadLayer(
                         mergedConfig,
                         true,
                         false,

@@ -2817,21 +2817,6 @@ selection sends `namespace` to `kustomize.deployment.find` through the table wid
 and the page shows the selected namespace's Deployments. The login answer reports both
 `kustomize.deployment.find` and `kustomize.instance.find` so both menu entries are visible.
 
-### D-1407 — Platform packages resolve from the image, never from the artifact
-
-> _2026-12-20 · realm/blong-kustomize · active · sha256:e8bd9dd91bd1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-The platform set is the image's own deploy closure, read from
-`/opt/blong/common/deploy/extractor-metadata.json` at fill time; no hand-maintained package list is
-introduced. A scenario excludes those project names from every local project, and `fill.ts` creates
-`<artifact>/node_modules/@feasibleone/<name>` symlinks to the image's project folders after
-`relativizeLinks`, so Node climbs from any realm folder to the artifact root and resolves the image
-copy. The absolute target is an image path, valid in every pod and in the operator's cache.
-Rejected: copying the packages into the artifact (duplicates size and version), and a Node resolve
-hook in the loader (misses plain `node` runs and changes loader behaviour).
-
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock
@@ -3168,3 +3153,23 @@ one left running.
 Superseded by `D-1045`.
 
 superseded: the operator writes no Role, so escalation is never asked
+
+### D-1407 — Platform packages resolve from the image, never from the artifact
+
+> _2026-12-20 · realm/blong-kustomize · superseded · sha256:ecf8ed857657_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+The platform set is the image's own deploy closure, read from
+`/opt/blong/common/deploy/extractor-metadata.json` at fill time; no hand-maintained package list is
+introduced. A scenario excludes those project names from every local project, and `fill.ts` creates
+`<artifact>/node_modules/@feasibleone/<name>` symlinks to the image's project folders after
+`relativizeLinks`, so Node climbs from any realm folder to the artifact root and resolves the image
+copy. The absolute target is an image path, valid in every pod and in the operator's cache.
+Rejected: copying the packages into the artifact (duplicates size and version), and a Node resolve
+hook in the loader (misses plain `node` runs and changes loader behaviour).
+
+The platform closure linking was removed from #567; only @feasibleone/blong will be linked after the
+blong-boundary rework.
+
+Superseded by `D-1437`.

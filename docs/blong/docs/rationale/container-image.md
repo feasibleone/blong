@@ -17,12 +17,37 @@ names, so the first artifact was one file short per package and nothing failed u
 the missing module (F-376).
 
 Every deploy config sets the option now — `common/config/rush/deploy.json`, which is the one the
-image itself is built under (`rush deploy -p @feasibleone/blong-gogo`), and the two scenarios the
-artifacts come from. What it buys is visible in the tree that comes out of it: 869 MB, beside the 1
-GB image that ships it, measured rather than remembered (`du -sh common/deploy`, `podman images`),
-where the filtered tree was about half of that. The figure is worth keeping in view, because it is
-the honest size of a package that can boot, and "optimising" it back is how the missing-file failure
-returns.
+image itself is built under (`rush deploy -p @feasibleone/blong-gogo`), and the scenarios the
+artifacts come from. The option is set by the scenario generator rather than hand-maintained, and
+`blong-dev artifact check` fails when a scenario loses it.
+
+The other half of the boundary is what a deployed tree carries. The scenarios and checks come from
+one policy in `tools/blong-dev` (`src/artifact/artifactPolicy.ts`): every scenario excludes the
+common development paths — `.tap`, `.ci-report`, `.playwright`, `.github`, `.rush`, test and story
+files — while keeping `includeNpmIgnoreFiles: true` because a package's `.npmignore` is part of what
+it means to deploy. `deploy.json` is the framework image scenario and keeps its `dist/` trees; every
+other `deploy*.json` excludes browser-only dependencies on the projects that pull them
+(`blong-browser`, `blong-realm`, `blong-suite`, `blong-log`) and keeps `dist/**` only on the main
+portal. The platform projects still travel in a suite artifact for now; narrowing the artifact to the
+platform API alone is separate work.
+
+`blong-dev artifact sync` writes the `projectSettings` into every `common/config/rush/deploy*.json`
+(and `--check` fails when one drifts), `blong-dev artifact normalize` strips `devDependencies` from
+deployed manifests, and `blong-dev artifact check --tree <dir>` audits an assembled tree for
+development paths, browser-only packages, stray `dist` trees, missing portal output and
+`devDependencies` left in a manifest. The deploy and kustomize workflows run `normalize` and `check`
+before zipping tenant and operator artifacts, so a policy regression fails CI instead of publishing
+a larger zip.
+
+The result, measured on 2026-12-20 in the development checkout: after removing test output and
+browser-only dependencies, the sport deploy tree went from 1.9 GB to about 93 MB and the agent tree
+from 1.6 GB to about 76 MB. The sport portal bundle dropped from 58 MB to 45 MB and the agent's from
+57 MB to 44 MB, with the 10.7 MB `typebox-codegen` chunk and the `Watch` chunk gone. The framework
+image's own deploy tree is about 1.3 GB, almost all of it the npm closure the platform resolves, and
+it no longer carries `.tap`, `.ci-report`, `.github` or test folders. Browser bundles are held to the
+same boundary by the Vite bundle guard: the browser platform no longer constructs `watch`, and
+`typebox-codegen`, `Watch` and the server-only stack fail a portal build if a browser import reaches
+them.
 
 ## `.dockerignore` is not `.gitignore`
 
@@ -90,8 +115,11 @@ the process that was running has to be restarted, because the volume keeps servi
 unpacked.
 
 Sizes to keep in view, measured beside the tree they describe rather than remembered: the framework
-image is 1 GB and the deploy tree inside it 869 MB (`podman images`, `du -sh common/deploy`), while
-the suite artifact is 682 MB zipped and carries test output it does not need (T-264).
+image's deploy tree is about 1.3 GB, almost all of it the platform's npm closure; the sport suite
+deploy tree is about 93 MB and the agent tree about 76 MB, and both zip smaller because they no
+longer carry test output or browser-only dependencies. The policy, the `blong-dev artifact` commands
+and the workflow checks are what keep those numbers from drifting while new suites and scenarios are
+added.
 
 See the [kustomize pattern](../patterns/kustomize.md) for the operational version of the same list —
 the layout, the volume and the artifact fields a reader sets — and

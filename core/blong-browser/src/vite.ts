@@ -27,6 +27,7 @@ import {fileURLToPath} from 'node:url';
 import gzipPlugin from 'rollup-plugin-gzip';
 import {type Plugin, type UserConfig, defineConfig, mergeConfig} from 'vite';
 import {brotliCompressSync} from 'zlib';
+import {bundleGuardPlugin} from './bundleGuard.ts';
 import {packageRootOf, sourceLinkDefine} from './sourceLinkDefine.ts';
 import {sourceMapRegister} from './sourceMapRegister.ts';
 import {vendorFontFaces} from './vendorFontFaces.ts';
@@ -122,7 +123,13 @@ export function defineBlongViteConfig({
 }: IBlongViteOptions): ReturnType<typeof defineConfig> {
     const base: UserConfig = {
         base: '/s/',
-        plugins: [react(), dropFixtures(), sourceMapRegister(), vendorFontFaces()],
+        plugins: [
+            react(),
+            dropFixtures(),
+            sourceMapRegister(),
+            vendorFontFaces(),
+            bundleGuardPlugin(),
+        ],
         define: sourceLinkDefine(packageRootOf(importMetaUrl)),
         optimizeDeps: {
             /**

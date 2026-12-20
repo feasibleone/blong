@@ -21,6 +21,9 @@ export default realm(() => ({
               './component/**/*.ts',
               './meta/model/**/*.ts',
               './browser/orchestrator/**/*.ts',
+              '!./**/*.test.ts',
+              '!./**/*.test.tsx',
+              '!./**/*.play.ts',
           ])
         : // Without a DOM the pages cannot render, and their files must not be loaded
           // either: a page imports PrimeReact, and a runner that strips types instead of

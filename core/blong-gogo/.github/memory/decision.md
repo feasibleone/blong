@@ -3553,6 +3553,16 @@ or that `@kubernetes/client-node` 2 talks to the API server over `undici`. The f
 builds the real browser graph, runs the browser check, and runs the k8s integration adapter against
 the local cluster.
 
+### D-1436 — Browser tap suites keep the watcher on the server transport
+
+> _2026-12-20 · core/blong-gogo · active · sha256:70961dd80dbe_
+
+The browser platform must not construct watch, because that drags Watch and typebox-codegen into
+every portal bundle. Browser tap suites still load through the server transport and drive their test
+groups through watch.start and watch.test, so load.ts keeps the watch item when platformApi.platform
+is server and drops it for the browser platform, while Registry.test tolerates an absent watcher. A
+browser load falls back to LayerLoader for schema-free module loading.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

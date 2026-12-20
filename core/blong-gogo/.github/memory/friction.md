@@ -2222,6 +2222,18 @@ Added metrics to FRAMEWORK_CONFIG_KEYS in configValidation.ts; framework config 
 
 Reproduced locally, moved the format to serializerOpts.ajv, and added Gateway.serializerOpts.test.ts
 
+### F-1004 — Removing Watch from the browser platform broke browser tap tests
+
+> _2026-12-20 · core/blong-gogo · resolved · sha256:add105518823_
+
+After removing the watch item from the browser platform, kustomize browser tests crashed in
+Registry.test because #watch was undefined and the test groups had no runner. Extracting LayerLoader
+fixed loading, but the test transport still needs the watcher, so the browser platform drops it
+while the server transport used by the tap runner keeps it; Registry.test also guards the absent
+case.
+
+Fixed by keeping the watcher on the server transport used by tap and guarding Registry.test.
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free

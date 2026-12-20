@@ -49,6 +49,7 @@ test('USAGE_LINES lists every subcommand including sql', async t => {
         'cspell',
         'glossary',
         'publish',
+        'artifact',
         'report',
         'ci-report',
         'ci',

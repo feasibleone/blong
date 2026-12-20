@@ -305,6 +305,22 @@ half it got: the pre-fix loop logs its own request as its result
 (`controller: pass … {"$meta":{"mtid":"request"…}}`), which is how a stale artifact was caught after
 a local run had already reported the fix.
 
+The artifact is filtered to what the run needs. Every scenario excludes development paths (`.tap`,
+`.ci-report`, `.playwright`, `.github`, `.rush`, tests and stories); every scenario except
+`deploy.json` (the image) also excludes browser-only dependencies on the projects that pull them and
+keeps `dist/**` only on the main portal. Those `projectSettings` are generated from
+`tools/blong-dev/src/artifact/artifactPolicy.ts` — never hand-edit them:
+
+- `blong-dev artifact sync` regenerates every `common/config/rush/deploy*.json` from the policy;
+  `blong-dev artifact sync --check` is the drift gate. A new suite scenario is added to the policy,
+  not copied by hand.
+- After `rush deploy --scenario <name>` into a tree, run `blong-dev artifact normalize --tree <dir>`
+  (strips `devDependencies`) and `blong-dev artifact check --tree <dir>` (audits dev paths,
+  browser-only packages, stray `dist` trees and `devDependencies`) before zipping. The deploy and
+  kustomize workflows run both steps before upload; a finding fails the job.
+- When `realm/blong-kustomize/fill.ts` changes, regenerate the committed minified module with
+  `npm run sync-fill-module` in `realm/blong-kustomize`.
+
 A portal is a fourth thing, and it is the one that has no error to give: `dist/` is produced by the
 suite's own `build` (`vite build`), so a `rush deploy` **after** a `rush build --to <suite>` carries
 it while a deploy on its own carries sources and the page silently 404s. `test/blong-int-kustomize`

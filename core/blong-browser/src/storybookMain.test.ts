@@ -22,11 +22,12 @@ describe('defineBlongStorybookMain', () => {
             ) => {plugins: unknown[]}
         )({plugins}).plugins as Array<{name?: string}>;
 
-    it('removes the app-only fixture stub, keeping every other plugin', () => {
+    it('removes the app-only fixture stub and bundle guard, keeping every other plugin', () => {
         const plugins = pluginsOf([
             {name: DROP_FIXTURES},
             {name: 'react'},
             {name: 'blong-drop-fixtures-elsewhere'},
+            {name: 'blong-bundle-guard'},
         ]);
         expect(plugins.map(plugin => plugin.name).slice(0, 2)).toEqual([
             'react',

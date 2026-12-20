@@ -77,48 +77,291 @@
      * Customize how Rush projects are processed during deployment.
      */
     "projectSettings": [
-        // {
-        //   /**
-        //    * The full package name of the project, which must be declared in rush.json.
-        //    */
-        //   "projectName": "@my-scope/my-project",
-        //
-        //   /**
-        //    * A list of additional local Rush projects to be deployed with this project (beyond the package.json
-        //    * dependencies).  Specify full package names, which must be declared in rush.json.
-        //    */
-        //   "additionalProjectsToInclude": [
-        //     // "@my-scope/my-project2"
-        //   ],
-        //
-        //   /**
-        //    * When deploying a project, the included dependencies are normally determined automatically based on
-        //    * package.json fields such as "dependencies", "peerDependencies", and "optionalDependencies",
-        //    * subject to other deployment settings such as "includeDevDependencies".  However, in cases where
-        //    * that information is not accurate, you can use "additionalDependenciesToInclude" to add more
-        //    * packages to the list.
-        //    *
-        //    * The list can include any package name that is installed by Rush and resolvable via Node.js module
-        //    * resolution; however, if it resolves to a local Rush project, the "additionalProjectsToInclude"
-        //    * field will not be recursively applied.
-        //    */
-        //   "additionalDependenciesToInclude": [
-        //     // "@rushstack/node-core-library"
-        //   ],
-        //
-        //   /**
-        //    * This setting prevents specific dependencies from being deployed.  It only filters dependencies that
-        //    * are explicitly declared in package.json for this project.  It does not affect dependencies added
-        //    * via "additionalProjectsToInclude" or "additionalDependenciesToInclude", nor does it affect indirect
-        //    * dependencies.
-        //    *
-        //    * The "*" wildcard may be used to match zero or more characters.  For example, if your project already
-        //    * bundles its own dependencies, specify "dependenciesToExclude": [ "*" ] to exclude all package.json
-        //    * dependencies.
-        //    */
-        //   "dependenciesToExclude": [
-        //     // "@types/*"
-        //   ]
-        // }
+        {
+            "projectName": "@feasibleone/blong",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-chain",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-config",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-template",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-lib",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-gogo",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-mle",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-mock",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-allure",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/blong-asset",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        },
+        {
+            "projectName": "@feasibleone/lukaot",
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs"
+            ]
+        }
     ]
 }

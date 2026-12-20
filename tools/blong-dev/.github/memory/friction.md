@@ -1174,6 +1174,17 @@ as contested.
 Memory writes now reserve ids through core.counter.next; concurrent allocations never repeat and
 workspaces share the mark.
 
+### F-1005 — primeicons leaked into artifacts through blong-log
+
+> _2026-12-20 · tools/blong-dev · resolved · sha256:9d673b9e6ea1_
+
+After excluding browser-only UI packages from blong-browser and blong-realm, the sport artifact
+still carried primeicons through tools/blong-log's dependency tree. blong-dev artifact check caught
+it; the browser-only exclusion policy now names primeicons for blong-log as well, and the scenarios
+are regenerated from the policy.
+
+Fixed by excluding primeicons on blong-log and regenerating scenarios.
+
 ## Retired
 
 - F-886 — retired 2026-12-03 — renumbered to F-889 — the id was also held by

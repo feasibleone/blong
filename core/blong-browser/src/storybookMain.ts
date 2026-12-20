@@ -39,6 +39,11 @@ import {sourceLinkDefine} from './sourceLinkDefine.ts';
  * it removes in `storybookMain.test.ts`.
  */
 const DROP_FIXTURES = 'blong-drop-fixtures';
+/**
+ * Name of the app-only bundle guard plugin. Storybook's build intentionally
+ * bundles stories and Storybook's own tooling, so the guard is removed here too.
+ */
+const BUNDLE_GUARD = 'blong-bundle-guard';
 
 export interface IBlongStorybookMainOptions {
     /**
@@ -158,7 +163,11 @@ export function defineBlongStorybookMain(options: IBlongStorybookMainOptions): S
                 // hand and watching the fixture leave the Storybook bundle too.
                 plugins: (config.plugins ?? [])
                     .flat()
-                    .filter(plugin => (plugin as {name?: string})?.name !== DROP_FIXTURES)
+                    .filter(
+                        plugin =>
+                            (plugin as {name?: string})?.name !== DROP_FIXTURES &&
+                            (plugin as {name?: string})?.name !== BUNDLE_GUARD,
+                    )
                     // The live-backend toolbar: mints a token per role and, in the
                     // JSON-RPC mode, terminates `/rpc` for the page.  Inert in a
                     // build, where `configureServer` never runs.

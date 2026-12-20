@@ -1268,58 +1268,6 @@ that `blong-dev memory group` returns useful groups from the full bank.
   `work:open`/`work:closed` scopes; `blong-dev memory group` returns useful groups;
   `blong-dev memory index --semantic --stats` reports the entries present
 
-### T-1404 — Normalize manifests and audit artifacts in the release and kustomize workflows
-
-> _2026-12-20 · ci · open · sha256:27ee7b0c23e1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-In `.github/workflows/deploy.yaml`, add `blong-dev artifact normalize "$RUNNER_TEMP/deploy"` and
-`blong-dev artifact check --tree "$RUNNER_TEMP/deploy"` before `zip` in both the tenant artifact job
-and the operator artifact job (framework root is the default in the runner image or the recovered
-framework tree supplied by the workflow); fail the job before upload on a finding. In
-`.github/workflows/kustomize.yaml`, run the same check on the suite artifact before zipping and on
-the operator artifact, and pass `BLONG_FRAMEWORK_ROOT` to any step that fills or links an artifact.
-The steps must not change the artifact bytes beyond removing `devDependencies`; keep the digest
-computed after normalization.
-
-- verify: a manual or PR deploy run shows `artifact normalize` and `artifact check` steps green
-  before `zip`, and a deliberately planted `.tap` directory fails the check before upload
-
-### T-1402 — Exclude platform and browser-only packages from deploy scenarios
-
-> _2026-12-20 · cross-cutting · open · sha256:4177b011dc2e_
-
-Run `blong-dev artifact sync` to regenerate `deploy.json`, `deploy-suite.json`, `deploy-sport.json`,
-`deploy-agent.json`, `deploy-chat.json` and `deploy-operator.json` from the policy. Every local
-project excludes the image closure and dev paths; `blong-browser` and `blong-realm` additionally
-exclude their browser-only dependency names; only the main portal's `dist/` survives (plus
-`kustomize` in `deploy-operator.json`). Confirm `deploy.json`'s dev filters stop the image carrying
-`.tap` output. Deployment still uses `rush deploy` unchanged; verify with a fresh sport and agent
-deploy that `extractor-metadata.json` has no platform project, `.tap` and `test/` are absent,
-`common/temp` no longer has Mermaid/PrimeReact/React, and the main `dist/` remains intact.
-
-- verify: deploy sport and agent with `rush deploy --scenario sport --overwrite` and
-  `--scenario agent --overwrite` into `/tmp/deploy-sport` and `/tmp/deploy-agent`, then run
-  `blong-dev artifact check --tree /tmp/deploy-sport` and the same for `agent`
-
-### T-1411 — Document the image and artifact boundary and the measured reduction
-
-> _2026-12-20 · docs · open · sha256:f5051e6b2efe_
-
-Update `docs/blong/docs/rationale/container-image.md` to replace the stale 869 MB/682 MB figures
-with the measured after values, state that the platform image supplies its deploy closure via the
-fill's framework links and suite artifacts carry realms plus the main bundle, and describe the
-dev-path/browser-only exclusions and the `blong-dev artifact` workflow (closing T-264). Update
-`.github/skills/blong-kustomize/SKILL.md` (the deploy cycle, `artifact sync/check/normalize`,
-`BLONG_FRAMEWORK_ROOT`, and the rule that a new scenario comes from the policy) and
-`realm/blong-kustomize/README.md` where it documents filling and local reconcile. Keep the measured
-numbers in `measurements.md` and cite the conclusion in the doc, not a table.
-
-- verify: `blong-dev lint --files docs/blong/docs/rationale/container-image.md`;
-  `blong-dev lint --files .github/skills/blong-kustomize/SKILL.md realm/blong-kustomize/README.md`;
-  and `blong-dev memory refs --dangling`
-
 ### T-1412 — Document rationale entries outside plan init in the coding instructions
 
 > _2026-12-20 · skills · open · sha256:6c9a028711cf_
@@ -4000,6 +3948,68 @@ release; the follow-up is recorded as `@@T-963`.
 Exercised the backfill on the local ticket and agent dev databases: legacy-only counts for workflow,
 mirror, ticket, event, persona, session and sessionMetric all became 0, and a second run left MAX
 timestamps unchanged. Production deployment execution remains with the release.
+
+### T-1402 — Exclude platform and browser-only packages from deploy scenarios
+
+> _2026-12-20 · cross-cutting · done · sha256:2a324bbff86c_
+
+Run `blong-dev artifact sync` to regenerate `deploy.json`, `deploy-suite.json`, `deploy-sport.json`,
+`deploy-agent.json`, `deploy-chat.json` and `deploy-operator.json` from the policy. Every local
+project excludes the image closure and dev paths; `blong-browser` and `blong-realm` additionally
+exclude their browser-only dependency names; only the main portal's `dist/` survives (plus
+`kustomize` in `deploy-operator.json`). Confirm `deploy.json`'s dev filters stop the image carrying
+`.tap` output. Deployment still uses `rush deploy` unchanged; verify with a fresh sport and agent
+deploy that `extractor-metadata.json` has no platform project, `.tap` and `test/` are absent,
+`common/temp` no longer has Mermaid/PrimeReact/React, and the main `dist/` remains intact.
+
+- verify: deploy sport and agent with `rush deploy --scenario sport --overwrite` and
+  `--scenario agent --overwrite` into `/tmp/deploy-sport` and `/tmp/deploy-agent`, then run
+  `blong-dev artifact check --tree /tmp/deploy-sport` and the same for `agent`
+
+Ran artifact sync for deploy.json and all five suite/operator scenarios; fresh sport and agent
+deploys pass artifact checks with no platform projects, dev paths or browser-only packages.
+
+### T-1404 — Normalize manifests and audit artifacts in the release and kustomize workflows
+
+> _2026-12-20 · ci · done · sha256:da695e8a7f03_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+In `.github/workflows/deploy.yaml`, add `blong-dev artifact normalize "$RUNNER_TEMP/deploy"` and
+`blong-dev artifact check --tree "$RUNNER_TEMP/deploy"` before `zip` in both the tenant artifact job
+and the operator artifact job (framework root is the default in the runner image or the recovered
+framework tree supplied by the workflow); fail the job before upload on a finding. In
+`.github/workflows/kustomize.yaml`, run the same check on the suite artifact before zipping and on
+the operator artifact, and pass `BLONG_FRAMEWORK_ROOT` to any step that fills or links an artifact.
+The steps must not change the artifact bytes beyond removing `devDependencies`; keep the digest
+computed after normalization.
+
+- verify: a manual or PR deploy run shows `artifact normalize` and `artifact check` steps green
+  before `zip`, and a deliberately planted `.tap` directory fails the check before upload
+
+Updated deploy.yaml and kustomize.yaml to create the framework metadata root, run artifact normalize
+and artifact check --tree before zip, and pass BLONG_FRAMEWORK_ROOT to fills/links.
+
+### T-1411 — Document the image and artifact boundary and the measured reduction
+
+> _2026-12-20 · docs · done · sha256:85e553ada964_
+
+Update `docs/blong/docs/rationale/container-image.md` to replace the stale 869 MB/682 MB figures
+with the measured after values, state that the platform image supplies its deploy closure via the
+fill's framework links and suite artifacts carry realms plus the main bundle, and describe the
+dev-path/browser-only exclusions and the `blong-dev artifact` workflow (closing T-264). Update
+`.github/skills/blong-kustomize/SKILL.md` (the deploy cycle, `artifact sync/check/normalize`,
+`BLONG_FRAMEWORK_ROOT`, and the rule that a new scenario comes from the policy) and
+`realm/blong-kustomize/README.md` where it documents filling and local reconcile. Keep the measured
+numbers in `measurements.md` and cite the conclusion in the doc, not a table.
+
+- verify: `blong-dev lint --files docs/blong/docs/rationale/container-image.md`;
+  `blong-dev lint --files .github/skills/blong-kustomize/SKILL.md realm/blong-kustomize/README.md`;
+  and `blong-dev memory refs --dangling`
+
+Updated container-image.md, blong-kustomize SKILL.md and README for the artifact boundary, policy
+commands, framework links and local reconcile; measurements.md records before/after figures; docs
+lint passes.
 
 ## Retired
 

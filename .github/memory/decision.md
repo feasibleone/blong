@@ -2386,6 +2386,16 @@ re-resolves unrelated ranges and broke the deployed suite (`@@F-424`). The lockf
 before tests: only the target packages and the moved overrides may change, and any unrelated drift
 is reverted and re-run (`@@F-827`).
 
+### D-1437 — Platform closure stays in suite artifacts until the blong-boundary plan
+
+> _2026-12-20 · cross-cutting · active · sha256:64c6cb8cedd6_
+
+Removed the platform closure linking and platform-project exclusion from the artifact policy before
+pushing #567: suite artifacts still carry the platform packages. The boundary rework — only
+@feasibleone/blong resolved from the image, direct references to other platform packages removed or
+injected through lib, and blong-mock's validation/defaults/warning helpers injected through lib — is
+planned separately as blong-boundary.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

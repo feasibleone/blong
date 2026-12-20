@@ -1205,4 +1205,64 @@ export const COMMANDS: readonly IHelpCommand[] = [
             },
         ],
     },
+    {
+        name: 'artifact',
+        summary: 'Keep deploy artifacts to what they run: sync scenarios, check trees, normalize manifests',
+        description:
+            'One policy in tools/blong-dev/src/artifact/artifactPolicy.ts generates the ' +
+            '`projectSettings` of every `common/config/rush/deploy*.json`: dev and test paths are ' +
+            'filtered everywhere, browser-only UI dependencies stay out of server artifacts, and ' +
+            "only the main portal keeps `dist/`. `check` fails on a missing or stale scenario and, " +
+            'with `--tree`, audits an assembled deploy tree. `normalize` strips `devDependencies` ' +
+            'from the deployed project manifests before zipping.',
+        helpOnBare: true,
+        verbs: [
+            {
+                name: 'sync',
+                summary: 'Regenerate projectSettings in every deploy scenario from the policy',
+                usage: 'blong-dev artifact sync [--check] [--root <path>] [--json]',
+                description:
+                    'Rewrites only the `projectSettings` property of each scenario, preserving ' +
+                    'comments and every other key. With `--check` it writes nothing and exits ' +
+                    'non-zero when a scenario is stale or a scenario the deployment map names is ' +
+                    'missing.',
+                options: [
+                    {flag: '--check', description: 'report stale scenarios instead of writing them'},
+                    {flag: '--root <path>', description: 'repository root (default: above cwd)'},
+                    {flag: '--json', description: 'print the machine document'},
+                ],
+                examples: ['blong-dev artifact sync', 'blong-dev artifact sync --check'],
+            },
+            {
+                name: 'check',
+                summary: 'Check scenario files and, with --tree, an assembled deploy tree',
+                usage:
+                    'blong-dev artifact check [--tree <dir>] [--root <path>] [--json]',
+                description:
+                    'A deploy tree is checked for dev/test paths, browser-only npm packages, dist ' +
+                    'trees outside the main project, missing main dist/index.html and ' +
+                    'devDependencies left in deployed manifests.',
+                options: [
+                    {flag: '--tree <dir>', description: 'an assembled deploy tree to audit'},
+                    {flag: '--root <path>', description: 'repository root (default: above cwd)'},
+                    {flag: '--json', description: 'print the findings as JSON'},
+                ],
+                examples: [
+                    'blong-dev artifact check',
+                    'blong-dev artifact check --tree /tmp/deploy-sport',
+                ],
+            },
+            {
+                name: 'normalize',
+                summary: 'Strip devDependencies from each deployed project manifest',
+                usage: 'blong-dev artifact normalize <dir> [--json]',
+                description:
+                    'Removes only the `devDependencies` property from every local project ' +
+                    '`package.json` listed in the tree metadata, leaving the other maps and every ' +
+                    'other byte as written.',
+                options: [{flag: '--json', description: 'print the changed manifests as JSON'}],
+                examples: ['blong-dev artifact normalize /tmp/deploy-sport'],
+            },
+        ],
+    },
 ];

@@ -225,9 +225,14 @@ jobs:
         # deployment realm and fetches what it runs the way every process does — and a CI run has no
         # egress, so the URL its install tree names has to be served from here (T-240).
         run: |
+          set -euo pipefail
           node common/scripts/install-run-rush.js deploy --scenario suite --target-folder "$RUNNER_TEMP/deploy-suite" --overwrite
+          node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy-suite"
+          node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy-suite"
           (cd "$RUNNER_TEMP/deploy-suite" && zip -qr "$RUNNER_TEMP/suite.zip" .)
           node common/scripts/install-run-rush.js deploy --scenario operator --target-folder "$RUNNER_TEMP/deploy-operator" --overwrite
+          node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy-operator"
+          node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy-operator"
           (cd "$RUNNER_TEMP/deploy-operator" && zip -qr "$RUNNER_TEMP/kustomize.zip" .)
           # Every artifact command names `default` rather than trusting the kubeconfig's current
           # namespace, which is shared mutable state across a job's steps: the local cluster's
