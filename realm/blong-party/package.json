@@ -31,7 +31,7 @@
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",
-        "@feasibleone/blong-blob": "workspace:^0.1.0",
+        "@feasibleone/blong-blob": "workspace:^",
         "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-core": "workspace:^1.0.0",
         "@feasibleone/blong-cucumber": "workspace:^1.0.0",

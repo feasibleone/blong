@@ -10,7 +10,6 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - D-1058 preserve the scroll
 - avoid the type.unknown in the api validation
 - redis events
-- unexpected dependencies in .zip
 - F-306
 - F-308
 - F-303
@@ -18,10 +17,7 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - T-276
 - F-490
 - blong-ticket frictions
-- portal analytics
 - doc publishing
-- check the zip artifact - dependencies
-- check blong-sport vite build - dependencies
 - F-622
 - F-623
 - tunnel
@@ -30,7 +26,6 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - hindsight: store explore results
 - optimize blong boot in browser
 - sync modified memory during commit
-- produce explore results
 - avoid the method naming pitfall that fails to find local method when using the dot notation (try
   to disable this notation)
 - move knex.connect to base class
@@ -41,7 +36,6 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - check login.expire.deleteAfter, access.session.close
 - generate .http files
 - decisions as tests and code reference
-- implement implicit and explicit metrics
 - set default checkpointMode in blong-gogo
 - editor features visual content
 - gate the console calls in the browser
@@ -59,7 +53,6 @@ specific to one package belongs in that package's `.github/memory/todo.md`.
 - commander ui enhancements for admin tasks
 - cross-reference all docs and critical source code
 - tests are doing too many assertions instead of snapshotting
-- compile queries to procedures
 - combined storybook
 - report hanging handlers after tests
 

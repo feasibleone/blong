@@ -24,7 +24,7 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-fn": "workspace:^0.1.0",
+        "@feasibleone/blong-fn": "workspace:^",
         "tinyglobby": "^0.2.17",
         "typebox": "^1.1.5",
         "ulidx": "^2.4.1",

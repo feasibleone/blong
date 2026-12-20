@@ -1,4 +1,3 @@
-import unchanged from '@feasibleone/blong';
 /**
  * error/error.ts — `sport` typed errors.
  *
@@ -9,4 +8,9 @@ import unchanged from '@feasibleone/blong';
 export default {
     'sport.notFound': 'Athlete {id} not found',
     'sport.invalidStatus': 'Invalid athlete status {status}',
+    // A related-detail change envelope the profile handlers cannot apply: a wrong
+    // shape, an unknown envelope key, or an added row missing a column the table
+    // requires. Refused here rather than by the database so the caller gets a
+    // typed 400 instead of a raw `Column 'x' cannot be null`.
+    'sport.invalidDetail': {message: 'Invalid sport detail: {reason}', statusCode: 400},
 };

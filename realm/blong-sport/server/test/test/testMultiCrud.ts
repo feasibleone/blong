@@ -112,7 +112,7 @@ export default handler(
                     {
                         $meta,
                         fixtures: fx,
-                    }: { $meta: IMeta; fixtures: Promise<{sportId: string; editionId: string}> },
+                    }: {$meta: IMeta; fixtures: Promise<{sportId: string; editionId: string}>},
                 ) {
                     const {sportId, editionId} = await fx;
                     const result = await sportAthleteAdd<IAggregate>(
@@ -152,10 +152,7 @@ export default handler(
 
                 async function getAggregate(
                     assert: IAssert,
-                    {
-                        $meta,
-                        addAggregate: added,
-                    }: { $meta: IMeta; addAggregate: Promise<IAggregate> },
+                    {$meta, addAggregate: added}: {$meta: IMeta; addAggregate: Promise<IAggregate>},
                 ) {
                     const created = await added;
                     const got = await sportAthleteGet<IAggregate>(
@@ -163,7 +160,11 @@ export default handler(
                         $meta,
                     );
                     assert.equal(got.athlete.athleteId, created.athlete.athleteId, 'get main');
-                    assert.equal(got.participation.length, 1, 'get returns the persisted related row');
+                    assert.equal(
+                        got.participation.length,
+                        1,
+                        'get returns the persisted related row',
+                    );
                     assert.equal(
                         got.participation[0].participationId,
                         created.participation[0].participationId,
@@ -305,7 +306,10 @@ export default handler(
                     const campaign = added.campaign![0];
                     const qualification = added.qualification![0];
                     assert.ok(campaign?.campaignId, 'campaign received a generated key');
-                    assert.ok(qualification?.qualificationId, 'qualification received a generated key');
+                    assert.ok(
+                        qualification?.qualificationId,
+                        'qualification received a generated key',
+                    );
                     assert.equal(campaign.athleteId, athleteId, 'campaign carries the host id');
                     assert.equal(
                         qualification.athleteId,
@@ -351,7 +355,11 @@ export default handler(
                         'qualification detail deleted through the procedure',
                     );
                     const fresh = await sportAthleteGet<IAggregate>({athleteId}, $meta);
-                    assert.equal(fresh.campaign?.length, 1, 'fresh get returns the campaign detail');
+                    assert.equal(
+                        fresh.campaign?.length,
+                        1,
+                        'fresh get returns the campaign detail',
+                    );
                     assert.equal(
                         fresh.campaign![0].ratingOrganisationName,
                         'Tap rating edited',
@@ -411,29 +419,26 @@ export default handler(
                     );
                     const otherAthleteId = second.athlete.athleteId;
                     try {
-                        await assert.rejects(
-                            async () => {
-                                await sportAthleteEdit(
-                                    {
-                                        athlete: {
-                                            athleteId: otherAthleteId,
-                                            athleteStatus: 'active',
-                                        },
-                                        participation: {
-                                            edited: [
-                                                {
-                                                    ...original,
-                                                    athleteId: otherAthleteId,
-                                                    participationStatus: 'cancelled',
-                                                },
-                                            ],
-                                        },
+                        await assert.rejects(async () => {
+                            await sportAthleteEdit(
+                                {
+                                    athlete: {
+                                        athleteId: otherAthleteId,
+                                        athleteStatus: 'active',
                                     },
-                                    $meta,
-                                );
-                            },
-                            'editing another athlete row is rejected',
-                        );
+                                    participation: {
+                                        edited: [
+                                            {
+                                                ...original,
+                                                athleteId: otherAthleteId,
+                                                participationStatus: 'cancelled',
+                                            },
+                                        ],
+                                    },
+                                },
+                                {...$meta, expect: 'knex.procedure'},
+                            );
+                        }, 'editing another athlete row is rejected');
                         await sportAthleteEdit(
                             {
                                 athlete: {athleteId: otherAthleteId},
@@ -461,53 +466,47 @@ export default handler(
                     return {otherAthleteId};
                 },
 
-                async function rejectsMalformed(assert: IAssert, {$meta, addAggregate: added}: {$meta: IMeta; addAggregate: Promise<IAggregate>}) {
+                async function rejectsMalformed(
+                    assert: IAssert,
+                    {$meta, addAggregate: added}: {$meta: IMeta; addAggregate: Promise<IAggregate>},
+                ) {
                     const created = await added;
                     const athleteId = created.athlete.athleteId;
-                    await assert.rejects(
-                        async () => {
-                            await sportAthleteEdit(
-                                {
-                                    athlete: {athleteId},
-                                    participation: {added: 'not-an-array'},
-                                } as any,
-                                $meta,
-                            );
-                        },
-                        'a malformed change envelope is rejected',
-                    );
-                    await assert.rejects(
-                        async () => {
-                            await sportAthleteEdit(
-                                {
-                                    athlete: {athleteId},
-                                    participation: {added: [], unknownKey: []},
-                                } as any,
-                                $meta,
-                            );
-                        },
-                        'an unknown change envelope key is rejected',
-                    );
-                    await assert.rejects(
-                        async () => {
-                            await sportAthleteEdit(
-                                {
-                                    athlete: {athleteId},
-                                    participation: {
-                                        added: [
-                                            {
-                                                editionId: created.participation[0].editionId,
-                                                participationFormat: 'individual',
-                                                participationStatus: 'planned',
-                                            },
-                                        ],
-                                    },
-                                } as any,
-                                $meta,
-                            );
-                        },
-                        'an added row missing a required column is rejected',
-                    );
+                    await assert.rejects(async () => {
+                        await sportAthleteEdit(
+                            {
+                                athlete: {athleteId},
+                                participation: {added: 'not-an-array'},
+                            } as any,
+                            {...$meta, expect: 'sport.invalidDetail'},
+                        );
+                    }, 'a malformed change envelope is rejected');
+                    await assert.rejects(async () => {
+                        await sportAthleteEdit(
+                            {
+                                athlete: {athleteId},
+                                participation: {added: [], unknownKey: []},
+                            } as any,
+                            {...$meta, expect: 'sport.invalidDetail'},
+                        );
+                    }, 'an unknown change envelope key is rejected');
+                    await assert.rejects(async () => {
+                        await sportAthleteEdit(
+                            {
+                                athlete: {athleteId},
+                                participation: {
+                                    added: [
+                                        {
+                                            editionId: created.participation[0].editionId,
+                                            participationFormat: 'individual',
+                                            participationStatus: 'planned',
+                                        },
+                                    ],
+                                },
+                            } as any,
+                            {...$meta, expect: 'sport.invalidDetail'},
+                        );
+                    }, 'an added row missing a required column is rejected');
                 },
 
                 async function cleanup(
@@ -524,7 +523,10 @@ export default handler(
                         scope: Promise<{otherAthleteId: string}>;
                     },
                 ) {
-                    const remove = async (fn: (params: any, meta: IMeta) => Promise<unknown>, params: object) => {
+                    const remove = async (
+                        fn: (params: any, meta: IMeta) => Promise<unknown>,
+                        params: object,
+                    ) => {
                         try {
                             await fn(params, $meta);
                         } catch {

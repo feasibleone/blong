@@ -216,6 +216,21 @@ file in a handler group is expected to default-export a framework primitive. The
 while the module stays a named import; moving shared declarations out of a scanned handler group
 folder would silence it.
 
+### F-1008 — The athlete edit procedure error surfaces as a startup error from the tap negative test
+
+> _2026-12-20 · realm/blong-sport · open · sha256:23fd0657bdeb_
+
+Starting the sport server runs the watch test groups, so test.multi.crud's negative cases ran on
+boot. The added participation row missing sportId reached the generated procedure and MySQL answered
+Column 'sportId' cannot be null, which showed up as a startup error even though the test asserted
+the rejection. The generated gateway validation rejects the same payload, but the tap test calls
+handlers in-process and the profile helper had its own envelope normaliser with no required-column
+check. The profile helper also threw procedure failure rows as plain Error instead of the typed
+knex.procedure error the generic adapter uses, so the rejection could not be declared expected.
+Fixed by checking added rows against the table schema required columns in profile.ts, typing the
+envelope errors as sport.invalidDetail, mapping procedure failure rows to knex.procedure, and
+passing expect in the test's negative calls.
+
 ## Resolved
 
 ### F-582 — sport: table order is dependency order

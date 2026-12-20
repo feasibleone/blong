@@ -571,6 +571,17 @@ Two implementations of key generation, binary/date normalisation and envelope fi
 Extract the common preparation and result assembly so the profile path and the generic `exec` path
 feed the same procedure contract.
 
+### D-1448 — Profile handler validates added detail rows and maps procedure failures to typed errors
+
+> _2026-12-20 · realm/blong-sport · active · sha256:b59c175c7752_
+
+The profile handler validates an added related row against the table schema's required columns
+before building the procedure payload, and names the missing column in a typed sport.invalidDetail
+error. It maps a procedure failure row to the typed knex.procedure error the generic adapter already
+throws, so expected rejections can be declared with $meta.expect. This mirrors the generated gateway
+validation on the in-process handler path and keeps raw MySQL column errors out of the log and the
+caller response.
+
 ## Superseded
 
 ### D-735 — Sport's logo is a neutral torch mark, not the Olympic rings

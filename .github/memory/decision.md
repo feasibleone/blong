@@ -2396,6 +2396,24 @@ pushing #567: suite artifacts still carry the platform packages. The boundary re
 injected through lib, and blong-mock's validation/defaults/warning helpers injected through lib — is
 planned separately as blong-boundary.
 
+### D-1449 — 0.x workspace dependencies use the bare workspace:^ specifier
+
+> _2026-12-20 · cross-cutting · active · sha256:8833ffb2347e_
+
+Dependents of a 0.x package must declare it as `workspace:^` rather than a pinned minor such as
+`workspace:^0.1.0`. Release-please bumps a 0.x package on a feature commit (0.1.0 to 0.2.0) and does
+not rewrite the dependents' specifiers — the repository has no node-workspace plugin, and
+`realm/blong-kustomize` at 0.17.1 and `realm/blong-analytics` at 0.2.0 were still declared as
+`workspace:^0.1.0`.
+
+With a pnpm filtered install (`rush install --to @feasibleone/blong-gogo` in the framework
+Dockerfile) a specifier whose range does not match the local version makes pnpm drop that project
+from the install scope. The workspace symlink still resolves, so TypeScript follows it into a
+project whose node_modules was never created, and the build fails inside the dependency's sources
+(TS2307 for `typebox` and `@feasibleone/blong`) rather than in the importing package. The
+`workspace:^` form without a version, already used for `@feasibleone/lukaot`, resolves to the local
+package at any version and publishes as a caret range.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

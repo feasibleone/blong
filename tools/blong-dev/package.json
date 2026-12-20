@@ -18,7 +18,7 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-fn": "workspace:^0.1.0",
+        "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-lint": "workspace:*",
         "@feasibleone/blong-mle": "workspace:^1.0.0",

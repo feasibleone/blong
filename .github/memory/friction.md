@@ -2286,6 +2286,27 @@ step log second, and a workflow of its own in the tool is what would remove both
 
 ci e2e answers a red Kustomize E2E run, reading kustomize-diagnostics before the failed step log.
 
+### F-1009 — A release-please 0.x bump broke the framework image build through a workspace range
+
+> _2026-12-20 · ci · resolved · sha256:919459503f09_
+
+The Kustomize E2E framework image build (run 50681648688, commit c377fd6d) failed at
+`rush build --to @feasibleone/blong-gogo` with TS2307 for `@feasibleone/blong` and `typebox` in
+`core/blong-fn/model/validation.ts` and `core/blong-fn/model/defaults.ts`, which commit eb8c4292a
+had moved into the new `@feasibleone/blong-fn` package. The tree was the release-please PR, where
+`@feasibleone/blong-fn` was bumped to 0.2.0 while its dependents still declared `workspace:^0.1.0`.
+
+The local build passed because local node_modules were complete, and
+`rush list --to @feasibleone/blong-gogo` named 14 projects while the Docker install printed
+`Scope: 13 of 61 workspace projects`. Reproducing the manifest layer in a scratch directory (the
+generated COPY block from the Dockerfile plus a symlink to the local pnpm-store) and running
+`rush install --to` showed the missing project in seconds instead of a two-minute image build. The
+pnpm scope line is the diagnostic: one project fewer than `rush list --to` is the workspace range
+mismatch.
+
+Fixed by declaring 0.x workspace dependencies as `workspace:^` across the 25 specifiers; a simulated
+release-PR filtered install now scopes 14 of 61 projects and the build passes.
+
 ## Retired
 
 - F-637 — renumbered to F-649 (2026-10-30)

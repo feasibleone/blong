@@ -11,7 +11,7 @@
         "ci-lint": "blong-dev lint"
     },
     "dependencies": {
-        "@feasibleone/blong-fn": "workspace:^0.1.0",
+        "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-template": "workspace:*",
         "minimist": "^1.2.8",

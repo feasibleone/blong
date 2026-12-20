@@ -35,20 +35,21 @@
         "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-chat": "workspace:^1.0.0",
         "@feasibleone/blong-core": "workspace:^1.0.0",
-        "@feasibleone/blong-fn": "workspace:^0.1.0",
+        "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/blong-gateway": "workspace:^1.0.0",
-        "@feasibleone/blong-kustomize": "workspace:^0.1.0",
+        "@feasibleone/blong-kustomize": "workspace:^",
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-realm": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
-        "@feasibleone/blong-ticket": "workspace:^0.1.0",
-        "@feasibleone/blong-viewer": "workspace:^0.1.0"
+        "@feasibleone/blong-ticket": "workspace:^",
+        "@feasibleone/blong-viewer": "workspace:^"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",
         "@feasibleone/blong-gogo": "workspace:^1.0.0",
         "@feasibleone/blong-mle": "workspace:^1.0.0",
         "@feasibleone/blong-test": "workspace:^1.0.0",
+        "@feasibleone/lukaot": "workspace:^",
         "@playwright/test": "^1.63.0",
         "@types/node": "^24",
         "@types/react": "^19.1.2",
@@ -58,7 +59,6 @@
         "react-dom": "^19.1.0",
         "tap": "^21.6.3",
         "typescript": "^6.0.3",
-        "vite": "^8.3.5",
-        "@feasibleone/lukaot": "workspace:^"
+        "vite": "^8.3.5"
     }
 }

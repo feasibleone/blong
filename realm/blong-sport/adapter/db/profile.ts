@@ -46,7 +46,15 @@ interface IRelatedTable {
     keyField: string;
     foreignKey: string;
     properties: Record<string, IColumnSchema>;
+    /** Columns the table declares required (non-optional in the TypeBox schema). */
+    required: string[];
 }
+
+/** Builds the typed error the profile helper throws for a malformed detail envelope. */
+type DetailError = (reason: string) => Error;
+
+/** Builds the typed error for a procedure failure row. */
+type ProcedureError = (errorMessage: string) => Error;
 
 interface IKeyLib {
     ulid: () => string;
@@ -284,6 +292,7 @@ function relatedTables(spec: IProfileSpec, related?: IProfileRelated): IRelatedT
         const tableSchema = related.schema?.[subject]?.[relatedObject] as unknown as
             | {
                   properties?: Record<string, IColumnSchema>;
+                  required?: string[];
                   constraints?: {foreign?: Record<string, string | {references?: string}>};
               }
             | undefined;
@@ -315,6 +324,7 @@ function relatedTables(spec: IProfileSpec, related?: IProfileRelated): IRelatedT
             keyField,
             foreignKey,
             properties,
+            required: Array.isArray(tableSchema.required) ? [...tableSchema.required] : [],
         });
     }
     return tables;
@@ -328,18 +338,39 @@ async function readRelated(
     const hostKey = asBinary(hostId);
     const result: Record<string, Record<string, unknown>[]> = {};
     for (const table of tables) {
-        const rows = (await qb(table.table)
-            .where(table.foreignKey, hostKey)
-            .limit(50)) as Array<Record<string, unknown>>;
+        const rows = (await qb(table.table).where(table.foreignKey, hostKey).limit(50)) as Array<
+            Record<string, unknown>
+        >;
         result[table.object] = rows.map(wireRow);
     }
     return result;
 }
 
-function requireArray(value: unknown, label: string): unknown[] {
+function requireArray(value: unknown, label: string, fail: DetailError): unknown[] {
     if (value === undefined) return [];
-    if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+    if (!Array.isArray(value)) throw fail(`${label} must be an array`);
     return value;
+}
+
+/**
+ * An added row must carry every non-null column the table declares, except the
+ * key and host foreign key the server owns. The gateway validates the same
+ * rule for public calls; the handler path checks it before the procedure so a
+ * missing `sportId` is refused with a typed error rather than MySQL's
+ * "Column 'sportId' cannot be null".
+ */
+function requireAddedColumns(
+    table: IRelatedTable,
+    row: Record<string, unknown>,
+    fail: DetailError,
+): void {
+    for (const column of table.required) {
+        if (column === table.keyField || column === table.foreignKey) continue;
+        const value = row[column];
+        if (value === undefined || value === null || value === '') {
+            throw fail(`added ${table.object} row needs ${column}`);
+        }
+    }
 }
 
 /** Convert Buffers in a normalized row to the base64 strings the procedure JSON consumes. */
@@ -385,32 +416,34 @@ function procedureEnvelopes(
     hostKey: unknown,
     params: Record<string, unknown>,
     keys: IKeyLib,
+    fail: DetailError,
 ): Record<string, unknown> {
     const payload: Record<string, unknown> = {};
     for (const table of tables) {
         const raw = params[table.object];
         if (raw === undefined) continue;
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-            throw new Error(`${table.object} change envelope must be an object`);
+            throw fail(`${table.object} change envelope must be an object`);
         }
         const envelope = raw as Record<string, unknown>;
         for (const key of Object.keys(envelope)) {
             if (!['added', 'edited', 'deleted'].includes(key)) {
-                throw new Error(`unknown change envelope key: ${key}`);
+                throw fail(`unknown change envelope key: ${key}`);
             }
         }
-        const added = requireArray(envelope.added, `${table.object}.added`) as Array<
+        const added = requireArray(envelope.added, `${table.object}.added`, fail) as Array<
             Record<string, unknown>
         >;
-        const edited = requireArray(envelope.edited, `${table.object}.edited`) as Array<
+        const edited = requireArray(envelope.edited, `${table.object}.edited`, fail) as Array<
             Record<string, unknown>
         >;
-        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`);
+        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`, fail);
         const out: Record<string, unknown> = {};
         out.added = added.map(item => {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
-                throw new Error(`an added ${table.object} row must be an object`);
+                throw fail(`an added ${table.object} row must be an object`);
             }
+            requireAddedColumns(table, item, fail);
             const row = toDbRow(table.properties, item);
             delete row[table.keyField];
             delete row[table.foreignKey];
@@ -422,11 +455,11 @@ function procedureEnvelopes(
         });
         out.edited = edited.map(item => {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
-                throw new Error(`an edited ${table.object} row must be an object`);
+                throw fail(`an edited ${table.object} row must be an object`);
             }
             const keyValue = item[table.keyField];
             if (keyValue === undefined || keyValue === null || keyValue === '') {
-                throw new Error(`an edited ${table.object} row needs ${table.keyField}`);
+                throw fail(`an edited ${table.object} row needs ${table.keyField}`);
             }
             const row = toDbRow(table.properties, item);
             delete row[table.foreignKey];
@@ -447,6 +480,7 @@ async function callProfileProcedure(
     spec: IProfileSpec,
     operation: 'get' | 'add' | 'edit',
     payload: Record<string, unknown>,
+    procedureError: ProcedureError,
 ): Promise<{
     main?: Record<string, unknown>;
     details: Record<string, Array<Record<string, unknown>>>;
@@ -464,7 +498,7 @@ async function callProfileProcedure(
         }>;
         error?: {errorMessage?: string};
     };
-    if (result?.error) throw new Error(result.error.errorMessage ?? 'procedure failed');
+    if (result?.error) throw procedureError(result.error.errorMessage ?? 'procedure failed');
     let main: Record<string, unknown> | undefined;
     const details: Record<string, Array<Record<string, unknown>>> = {};
     for (const set of result?.resultSets ?? []) {
@@ -503,7 +537,8 @@ async function applyRelated(
     tables: IRelatedTable[],
     params: Record<string, unknown>,
     keys: IKeyLib,
-    $meta?: Meta,
+    $meta: Meta | undefined,
+    fail: DetailError,
 ): Promise<void> {
     if (!tables.length) return;
     const hostKey = asBinary(hostId);
@@ -511,26 +546,27 @@ async function applyRelated(
         const raw = params[table.object];
         if (raw === undefined) continue;
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-            throw new Error(`${table.object} change envelope must be an object`);
+            throw fail(`${table.object} change envelope must be an object`);
         }
         const envelope = raw as Record<string, unknown>;
         for (const key of Object.keys(envelope)) {
             if (!['added', 'edited', 'deleted'].includes(key)) {
-                throw new Error(`unknown change envelope key: ${key}`);
+                throw fail(`unknown change envelope key: ${key}`);
             }
         }
-        const added = requireArray(envelope.added, `${table.object}.added`) as Array<
+        const added = requireArray(envelope.added, `${table.object}.added`, fail) as Array<
             Record<string, unknown>
         >;
-        const edited = requireArray(envelope.edited, `${table.object}.edited`) as Array<
+        const edited = requireArray(envelope.edited, `${table.object}.edited`, fail) as Array<
             Record<string, unknown>
         >;
-        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`);
+        const deleted = requireArray(envelope.deleted, `${table.object}.deleted`, fail);
 
         for (const item of added) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
-                throw new Error(`an added ${table.object} row must be an object`);
+                throw fail(`an added ${table.object} row must be an object`);
             }
+            requireAddedColumns(table, item, fail);
             const row = toDbRow(table.properties, item);
             delete row[table.keyField];
             delete row[table.foreignKey];
@@ -544,11 +580,11 @@ async function applyRelated(
 
         for (const item of edited) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
-                throw new Error(`an edited ${table.object} row must be an object`);
+                throw fail(`an edited ${table.object} row must be an object`);
             }
             const keyValue = item[table.keyField];
             if (keyValue === undefined || keyValue === null || keyValue === '') {
-                throw new Error(`an edited ${table.object} row needs ${table.keyField}`);
+                throw fail(`an edited ${table.object} row needs ${table.keyField}`);
             }
             const keyBuffer = asBinary(keyValue);
             const row = toDbRow(table.properties, item);
@@ -558,7 +594,7 @@ async function applyRelated(
                 .where({[table.keyField]: keyBuffer, [table.foreignKey]: hostKey})
                 .first(table.keyField);
             if (!owned) {
-                throw new Error(
+                throw fail(
                     `${table.object} ${String(keyValue)} does not belong to this ${spec.object}`,
                 );
             }
@@ -716,15 +752,20 @@ async function profileGet(
     object: string,
     params: Record<string, unknown> = {},
     related?: IProfileRelated,
+    procedureError: ProcedureError = errorMessage => new Error(errorMessage),
 ): Promise<Record<string, unknown> | undefined> {
     const spec = profileSpec(object);
     const id = params[spec.key];
     const tables = relatedTables(spec, related);
     let result: Record<string, unknown>;
     if (spec.procedureName) {
-        const {main, details} = await callProfileProcedure(qb, spec, 'get', {
-            [spec.object]: {[spec.key]: procedureKey(id)},
-        });
+        const {main, details} = await callProfileProcedure(
+            qb,
+            spec,
+            'get',
+            {[spec.object]: {[spec.key]: procedureKey(id)}},
+            procedureError,
+        );
         if (!main) return undefined;
         const party = await qb(spec.partyTable)
             .where(spec.partyKey, asBinary(id))
@@ -812,6 +853,8 @@ async function profileCreate(
     $meta: Meta,
     related?: IProfileRelated,
     keys?: IKeyLib,
+    fail: DetailError = reason => new Error(reason),
+    procedureError: ProcedureError = errorMessage => new Error(errorMessage),
 ): Promise<unknown> {
     const spec = profileSpec(object);
     const tables = relatedTables(spec, related);
@@ -840,11 +883,17 @@ async function profileCreate(
         const hostKey = procedureKey(id);
         const payload = {
             [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
-            ...procedureEnvelopes(tables, hostKey, params, keys!),
+            ...procedureEnvelopes(tables, hostKey, params, keys!, fail),
             $audit: {actorId: procedureActor($meta, keys)},
         };
         details = (
-            await callProfileProcedure(qb, spec, 'add', payload as Record<string, unknown>)
+            await callProfileProcedure(
+                qb,
+                spec,
+                'add',
+                payload as Record<string, unknown>,
+                procedureError,
+            )
         ).details;
     } else {
         const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
@@ -853,7 +902,7 @@ async function profileCreate(
                 ...record,
                 ...trx.audit($meta, 'create', 'sport', spec.object),
             });
-            await applyRelated(trx, spec, id, tables, params, keys!, $meta);
+            await applyRelated(trx, spec, id, tables, params, keys!, $meta, fail);
         });
     }
 
@@ -878,6 +927,8 @@ async function profileUpdate(
     $meta: Meta,
     related?: IProfileRelated,
     keys?: IKeyLib,
+    fail: DetailError = reason => new Error(reason),
+    procedureError: ProcedureError = errorMessage => new Error(errorMessage),
 ): Promise<unknown> {
     const spec = profileSpec(object);
     const tables = relatedTables(spec, related);
@@ -904,11 +955,17 @@ async function profileUpdate(
         const hostKey = procedureKey(id);
         const payload = {
             [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
-            ...procedureEnvelopes(tables, hostKey, params, keys!),
+            ...procedureEnvelopes(tables, hostKey, params, keys!, fail),
             $audit: {actorId: procedureActor($meta, keys)},
         };
         details = (
-            await callProfileProcedure(qb, spec, 'edit', payload as Record<string, unknown>)
+            await callProfileProcedure(
+                qb,
+                spec,
+                'edit',
+                payload as Record<string, unknown>,
+                procedureError,
+            )
         ).details;
     } else {
         await qb.transaction(async (trx: KnexQb) => {
@@ -918,7 +975,7 @@ async function profileUpdate(
                     .where(spec.key, asBinary(id))
                     .update({...toBinaryRecord(own), ...audit});
             }
-            await applyRelated(trx, spec, id, tables, params, keys!, $meta);
+            await applyRelated(trx, spec, id, tables, params, keys!, $meta, fail);
         });
     }
 
@@ -979,12 +1036,23 @@ async function profileRemove(
     return {[spec.object]: {...payload, [spec.key]: id}};
 }
 
-export default library(({lib}) => {
+export default library(({lib, errors}) => {
     const keys = lib as unknown as IKeyLib;
+    /** `sport.invalidDetail` — a malformed related-detail envelope or added row. */
+    const fail: DetailError = reason =>
+        (errors.sportInvalidDetail as (params: unknown) => Error)({params: {reason}});
+    /** `knex.procedure` — a failure row returned by the generated procedure. */
+    const procedureError: ProcedureError = errorMessage =>
+        (errors['knex.procedure'] as (params: unknown) => Error)({params: {errorMessage}});
     return {
         profileSpec,
         profileFind,
-        profileGet,
+        profileGet: (
+            qb: KnexQb,
+            object: string,
+            params: Record<string, unknown>,
+            related?: IProfileRelated,
+        ) => profileGet(qb, object, params, related, procedureError),
         profileCreate: (
             qb: KnexQb,
             object: string,
@@ -992,7 +1060,8 @@ export default library(({lib}) => {
             partyAdd: (params: unknown, meta: Meta) => Promise<unknown>,
             $meta: Meta,
             related?: IProfileRelated,
-        ) => profileCreate(qb, object, params, partyAdd, $meta, related, keys),
+        ) =>
+            profileCreate(qb, object, params, partyAdd, $meta, related, keys, fail, procedureError),
         profileUpdate: (
             qb: KnexQb,
             object: string,
@@ -1000,7 +1069,18 @@ export default library(({lib}) => {
             partyEdit: (params: unknown, meta: Meta) => Promise<unknown>,
             $meta: Meta,
             related?: IProfileRelated,
-        ) => profileUpdate(qb, object, params, partyEdit, $meta, related, keys),
+        ) =>
+            profileUpdate(
+                qb,
+                object,
+                params,
+                partyEdit,
+                $meta,
+                related,
+                keys,
+                fail,
+                procedureError,
+            ),
         profileRemove,
     };
 });
