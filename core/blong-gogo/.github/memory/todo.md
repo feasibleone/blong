@@ -748,6 +748,157 @@ hot-reload design separately if it needs a new lifecycle hook.
 - verify: a test mutates a schema and the check reports the stale artifact; generated files stay
   deterministic.
 
+### T-1431 — Add loader tests that prove invalid rc and source config cannot pass silently
+
+> _2026-12-20 · core/blong-gogo · open · sha256:0a663e809dc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Create `core/blong-gogo/src/configValidation.load.test.ts` with temporary suite/realm fixtures
+(following `frameworkRealms.test.ts`): loading with an invalid rc/source key or wrong type must
+reject with the path, while today's argv-only path would have passed. Include the root case —
+`.blong_devrc` carrying an unmarked absent realm key rejects; the same key with `?` succeeds; a
+present realm's `agent?:` block is applied and validated (a bad field fails, a good one reaches the
+realm). Include the same-source rule: one rc file or source config block holding both `agent:` and
+`agent?:` rejects with an issue naming both keys (top level and nested), while `agent:` in the
+realm's source block and `agent?:` in `.blong_devrc` succeed and merge with the explicit block
+winning. `- verify: cd core/blong-gogo && blong-dev test src/configValidation.load.test.ts`.
+
+### T-1432 — Add adapter and orchestration optional-key tests
+
+> _2026-12-20 · core/blong-gogo · open · sha256:15b22d6d6bd4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Extend the loader fixture with a module that exposes an adapter file and an orchestrator file with a
+declared `validation` schema. Assert: absent member with `member?:` is ignored; active member with
+`member?:` receives the block and passes its schema; active member with an invalid field fails at
+`AdapterBase`; absent member with a plain `member:` is an unknown key.
+`- verify: cd core/blong-gogo && blong-dev test src/configValidation.load.test.ts`.
+
+### T-1435 — Update the config validation decision and memory references
+
+> _2026-12-20 · core/blong-gogo · open · sha256:467f841a50b8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Record the new decision through `blong-dev memory` (under the plan), supersede or amend `D-547`'s
+root argv-only/exemption description, and update comments in `configValidation.ts`/`load.ts` that
+cite the old rule. Keep `T-340` for required/nested enforcement.
+`- verify: blong-dev memory check --refs` and `blong-dev memory comply`.
+
+### T-1424 — Compute unknown config keys directly and drop TypeBox false-schema errors
+
+> _2026-12-20 · core/blong-gogo · open · sha256:60e43a7a45fd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+In `core/blong-gogo/src/configValidation.ts`, detect unknown top-level keys by comparing the block's
+own enumerable keys against `Object.keys(schema.properties)` instead of parsing the
+`additionalProperties` error, preserving the `onlyUnknownKeys` filter for callers that still use it.
+Filter out `Value.Errors` entries produced by a false schema (`keyword: 'boolean'` with `schemaPath`
+ending in `/additionalProperties`, and the nested equivalents) while keeping type errors and
+explicit `explain` messages. Keep nested objects open and `required` ignored per `D-547`/`T-340`.
+Verify from `core/blong-gogo` with `blong-dev test src/configValidation.test.ts`.
+
+### T-1425 — Resolve `?` config keys only for present, active components
+
+> _2026-12-20 · core/blong-gogo · open · sha256:f1d97caffd59_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Add a shared optional-key resolver in `core/blong-gogo/src/configValidation.ts` (or a small sibling
+module) that parses `name?`, detects active components from a supplied set, rejects an object
+holding both `name` and `name?` at the same level (returning an issue naming both keys and the
+level), merges optional under explicit only when they came from different sources
+(`merge({}, optional, explicit)`), and drops optional keys for absent components. Wire it into
+`load.ts` child resolution for realms/layers/framework children, into `childBlockOf` for reload
+snapshots, and into `AdapterBase.init`/`layerProxy` config slices for adapter and orchestrator
+ports. Make validation run on the resolved view while leaving raw snapshots reusable by reload.
+Verify from `core/blong-gogo` with `blong-dev test src/configValidation.test.ts`.
+
+### T-1426 — Reject `name` and `name?` in the same configuration source
+
+> _2026-12-20 · core/blong-gogo · open · sha256:222a17b86627_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Detect the contradictory pair before merge, where provenance still exists: add a recursive
+per-source check in `core/blong-config/index.ts` (and call it for source config blocks and loader
+parameters in `load.ts`/`ConfigRuntime.ts`) that rejects any object containing a key `k` and its
+optional sibling `k?`, naming the source, dotted path and both keys. The check runs at startup and
+on reload candidates. Ensure this is distinct from the resolver's cross-source merge, so `agent:` in
+a realm's source and `agent?:` in `.blong_devrc` remain valid while `agent:` and `agent?:` in the
+same file fail. Verify from `core/blong-gogo` with
+`blong-dev test src/configValidation.test.ts src/configValidation.load.test.ts`.
+
+### T-1427 — Judge every config key at the platform root, with `?` as the shared-rc opt-in
+
+> _2026-12-20 · core/blong-gogo · open · sha256:724557085652_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Remove the `rootKeys`/argv-only narrowing in `load.ts`'s validation block so rc and source keys at
+the platform root are judged like every other module's keys. Keep the `cli` intent's empty set and
+the existing allow-list composition. Optional `name?` keys are accepted and resolved only when their
+component is active; unmarked unknown keys for absent realms fail with the path and `unknown key`
+message. Update the comments in `load.ts` and `configValidation.ts` that currently describe the root
+narrowing (`D-547`, `D-555`). Verify from `core/blong-gogo` with
+`blong-dev test src/configValidation.test.ts src/configValidation.load.test.ts`.
+
+### T-1428 — Allow `?` keys for adapters and orchestrators present in a realm
+
+> _2026-12-20 · core/blong-gogo · open · sha256:231c40708620_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Discover layer-member names from `adapter/` and `orchestrator/` folders (excluding
+`layer.*`, `config.*`, test/play files and libs) and add them to the realm/module allow-list;
+resolve `workspace?:`/`agentDispatch?:` through the same helper and pass the resolved block to the
+port. An absent member's optional key is ignored; an active member's block is validated by its
+`validation` schema in `AdapterBase.init`; an unmarked member key with no member stays an unknown
+key. Keep handler-group `config.ts` keys working as before. Verify from `core/blong-gogo` with
+`blong-dev test src/configValidation.test.ts src/configValidation.load.test.ts`.
+
+### T-1429 — Keep optional-key handling consistent when a config reload is validated
+
+> _2026-12-20 · core/blong-gogo · open · sha256:57f829ca29d9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Ensure `ConfigRuntime.reload()`'s candidate snapshot goes through the same optional-key resolution
+at the root validator (without mutating the snapshot installed after acceptance), so a reload whose
+rc introduces `agent?:` succeeds while one introducing an unmarked unknown key is rejected. Cover
+the path in `ConfigRuntime.test.ts` or the new loader test with a temp rc file. Verify from
+`core/blong-gogo` with `blong-dev test src/ConfigRuntime.test.ts src/configValidation.load.test.ts`.
+
+### T-1433 — Add reload tests for optional keys and rejected invalid configs
+
+> _2026-12-20 · core/blong-gogo · open · sha256:dab6329db0b8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Drive `ConfigRuntime.reload()` (or the root validator via the fixture) with a temp rc file:
+candidate snapshot with `foo?:` for an absent component is accepted; candidate snapshot with an
+unmarked unknown key or a declared type mismatch is rejected and the previous config remains
+installed. Verify from `core/blong-gogo` with
+`blong-dev test src/ConfigRuntime.test.ts src/configValidation.load.test.ts`.
+
+### T-1430 — Pin the typebox 1.4 error-shape regression in configValidation unit tests
+
+> _2026-12-20 · core/blong-gogo · open · sha256:68910d351c0c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Extend `core/blong-gogo/src/configValidation.test.ts` with cases for the 1.4.x error stream: a
+sealed schema with several unknown keys reports one unknown-key issue (not `schema is false`),
+`onlyUnknownKeys` still narrows additional keys, a nested sealed schema does not leak a `boolean`
+error, and type mismatches still report expected/actual. Add resolver unit cases for a single source
+object holding both `agent` and `agent?` (top level and nested) — the issue names both keys — and
+for the same pair from two different sources, which merges. Assert the exact issue count and paths
+so a future typebox upgrade that changes the error vocabulary fails here. Verify from
+`core/blong-gogo` with `blong-dev test src/configValidation.test.ts`.
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

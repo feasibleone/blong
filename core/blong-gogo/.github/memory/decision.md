@@ -3370,6 +3370,86 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
 A second dialect proves the boundary. It may be a compile-level spike first (no live server) before
 a full runtime implementation.
 
+### D-1419 — Unknown-key checking is computed directly from the block and composed schema
+
+> _2026-12-20 · core/blong-gogo · active · sha256:151fbf24a782_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Relying on `params.additionalProperties` and keyword discrimination ties validation to a typebox
+implementation detail that changed in 1.4.10. `validateConfigBlock` will enumerate the block's own
+keys against the allowed property names (including the composed child, port, parent, source and
+framework keys) and produce the same `unknown key '…'` issues itself. Type errors still come from
+`Value.Errors`, with errors that are consequences of `additionalProperties: false` (`boolean` /
+`schema is false`, nested sealed objects) ignored so they cannot leak into the issue list.
+Unknown-key enforcement remains top-level only and `required` remains deferred per `T-340`.
+
+### D-1420 — A trailing `?` on a config key marks an optional, conditionally-resolved component key
+
+> _2026-12-20 · core/blong-gogo · active · sha256:76ccc8547dd7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+`agent?:` means "apply this block to `agent` when `agent` is present and active in this load;
+otherwise ignore the key". Presence is structural (the realm is named in the suite's children,
+including framework realms, or the layer member exists in the module's layer folders); active means
+the loader will load the component for the active intents and its config is not `false`. Resolved
+optional blocks are merged under an explicit `name` block, with the explicit block winning field by
+field, then delivered as `name`; absent/inactive optional keys are dropped before validation. This
+is what lets one workspace-root `.blong_devrc` configure the same realm for every package that
+happens to load it.
+
+### D-1421 — An optional key and its non-optional twin may not share one configuration source
+
+> _2026-12-20 · core/blong-gogo · active · sha256:a2e54104609b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+A source that holds both `name` and `name?` at the same level — `agent:` beside `agent?:` in one rc
+file or one source config block — is contradictory: it asks for a component to be both unconditional
+and conditional. It is rejected as a validation issue naming both keys, not resolved by precedence.
+Merging loses which source a key came from, so the pair is detected per source before the merge (in
+`blong-config` and at the source-config/loader-parameter boundary), recursively over each object
+level; a pair contributed by two _different_ sources still merges with the explicit key winning
+field by field.
+
+### D-1422 — The platform root judges rc keys, while `cli` still judges no command flags
+
+> _2026-12-20 · core/blong-gogo · active · sha256:969c12d9cd6b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+The blanket `onlyUnknownKeys` filter built from `argv` is the silent-validation bug: it hides every
+unknown key that comes from `.blong_devrc` or a source config block. The root will judge every key
+against its allow-list plus optional `?` keys, so an unmarked key for an absent realm fails. The
+`cli` intent keeps the empty exception because its positional/flag arguments are the command's
+interface rather than configuration (`D-555`). The existing `onlyUnknownKeys` option remains
+available for the narrow cases it still serves, but the platform root stops using the argv set.
+
+### D-1423 — The `?` convention extends to adapters and orchestrators as layer members
+
+> _2026-12-20 · core/blong-gogo · active · sha256:d9bee80f7b10_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+The same workspace-root file configures a realm's adapter (`workspace?:`) or orchestrator
+(`agentDispatch?:`) that may be absent or inactive in another package that carries the realm.
+Layer-member discovery supplies the member names to the module allow-list and the optional-key
+resolver; an active member's block is delivered to the port and validated by its declared schema in
+`AdapterBase.init`, while an absent/inactive member's optional key is ignored. A member name without
+`?` that does not exist remains an unknown key.
+
+### D-1424 — Validation must fail loudly when its own assumptions change
+
+> _2026-12-20 · core/blong-gogo · active · sha256:f033aad4532f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+The validator will not silently map an unrecognised typebox error keyword to a generic message
+without a test covering the new shape; the unit tests pin the exact 1.4.x error stream and the
+loader tests assert an invalid block throws from `load`, not merely that the helper returns an
+array. A regression that makes validation a no-op therefore fails a test.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

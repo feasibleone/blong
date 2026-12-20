@@ -2348,6 +2348,18 @@ entries are recorded through `blong-dev memory add rationale` whenever the work 
 and its design intent — in ordinary sessions, not only during plan init — and name the
 `--plan`/`--no-plan` rule so an agent outside a plan records one instead of leaving it in prose.
 
+### D-1418 — Upgrade typebox to the latest 1.4.x everywhere, through the Rush lockfile
+
+> _2026-12-20 · cross-cutting · active · sha256:42f89c19c9df_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Typebox 1.4.10 changed the error stream for sealed objects; staying on 1.1.x keeps the validator
+untested against the representation the ecosystem now produces. Every package currently pins
+`^1.1.5`, so the version is bumped together and `common/config/rush/pnpm-lock.yaml` is refreshed
+with `rush update`; dependent packages are type-checked because the error and value types are part
+of the upgrade.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci
