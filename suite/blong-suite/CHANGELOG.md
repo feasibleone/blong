@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.2](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.1...blong-suite-v1.24.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* CI failure ([7a66e5b](https://github.com/feasibleone/blong/commit/7a66e5bf631cbea1553409da2b19daba05aa479f))
+
 ## [1.24.1](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.0...blong-suite-v1.24.1) (2026-12-19)
 
 

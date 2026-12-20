@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/feasibleone/blong/compare/blong-gateway-v1.13.0...blong-gateway-v1.14.0) (2026-12-20)
+
+
+### Features
+
+* narrow the framework boundary and artifact surface ([eb8c429](https://github.com/feasibleone/blong/commit/eb8c4292ac59970d9d47a5cee7db28d8f8de4894))
+
 ## [1.13.0](https://github.com/feasibleone/blong/compare/blong-gateway-v1.12.0...blong-gateway-v1.13.0) (2026-12-20)
 
 

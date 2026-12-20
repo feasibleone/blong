@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.17.1...blong-kustomize-v0.18.0) (2026-12-20)
+
+
+### Features
+
+* **artifact:** exclude dev paths and browser-only deps from deploy trees ([e87dc0d](https://github.com/feasibleone/blong/commit/e87dc0d2398249e02e8134a71017c4a143ecec92))
+* narrow the framework boundary and artifact surface ([eb8c429](https://github.com/feasibleone/blong/commit/eb8c4292ac59970d9d47a5cee7db28d8f8de4894))
+
+
+### Bug Fixes
+
+* CI failure ([7a66e5b](https://github.com/feasibleone/blong/commit/7a66e5bf631cbea1553409da2b19daba05aa479f))
+
 ## [0.17.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.17.0...blong-kustomize-v0.17.1) (2026-12-19)
 
 
