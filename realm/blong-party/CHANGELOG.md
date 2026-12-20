@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/feasibleone/blong/compare/blong-party-v1.23.1...blong-party-v1.24.0) (2026-12-20)
+
+
+### Features
+
+* **audit:** prefixed audit columns, migration user and qb.audit helper ([0d8f4b9](https://github.com/feasibleone/blong/commit/0d8f4b95f00f167a37c19ad28128635196acb4c5))
+
 ## [1.23.1](https://github.com/feasibleone/blong/compare/blong-party-v1.23.0...blong-party-v1.23.1) (2026-12-19)
 
 

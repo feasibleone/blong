@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.71.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.70.0...blong-gogo-v1.71.0) (2026-12-20)
+
+
+### Features
+
+* **audit:** prefixed audit columns, migration user and qb.audit helper ([0d8f4b9](https://github.com/feasibleone/blong/commit/0d8f4b95f00f167a37c19ad28128635196acb4c5))
+
+
+### Bug Fixes
+
+* **audit:** strip caller round-tripped audit columns from generic writes ([c2eb386](https://github.com/feasibleone/blong/commit/c2eb38677bc0c1777139a09d7e1c602ee1a9302e))
+
 ## [1.70.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.69.0...blong-gogo-v1.70.0) (2026-12-19)
 
 
