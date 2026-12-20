@@ -18,6 +18,18 @@ rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
 
 - verify: `cd core/blong && node --run ci-lint`
 
+### T-1421 — Make `storedProcedure` extensible for dialect/version options
+
+> _2026-12-20 · core/blong · open · sha256:7a5177413bb4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Allow the boolean to remain a shorthand and add an object form only when a concrete option exists
+(dialect, procedure name, version header). Keep the resolved default and browser-safe model
+contract.
+
+- verify: model defaults and kukum/kopi template tests cover both forms.
+
 ## Done
 
 ### T-460 — Define the feedback payload types

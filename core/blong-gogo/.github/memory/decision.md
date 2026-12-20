@@ -3333,6 +3333,43 @@ the separate subject and object (subject_object on MySQL, subject.object on MSSQ
 uses the builder's fn.now and the discovered audit columns. Handlers pass a separate subject and
 object only for exception tables; the lib.auditStamp and context.auditStamp injection is removed.
 
+### D-1413 — The dialect boundary owns SQL syntax, the builder owns the chain
+
+> _2026-12-20 · core/blong-gogo · active · sha256:a49340d131d1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+The builder records knex builders, resolves parameters and wraps the transaction/error envelope; the
+dialect backend provides literal escaping, identifier quoting, JSON row sourcing, procedure DDL and
+resultset/error emission. That keeps the generator and payload contracts portable.
+
+### D-1415 — Procedure errors are typed and structured
+
+> _2026-12-20 · core/blong-gogo · active · sha256:43b91a1ebb30_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+The reserved `__error` pair is the transport; the adapter should map it to a domain/typed error that
+carries the operation, table, SQL state and error number instead of one generic message.
+
+### D-1416 — Audit detection comes from the audit contract, not the column name suffix
+
+> _2026-12-20 · core/blong-gogo · active · sha256:8d75d1b593b4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+The suffix rule is convenient but can misclassify a user column. Reuse the adapter's discovered
+audit columns where possible and keep the fallback explicit.
+
+### D-1417 — The next dialect is a backend, not a fork of the generator
+
+> _2026-12-20 · core/blong-gogo · active · sha256:d08bb3f908c2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+A second dialect proves the boundary. It may be a compile-level spike first (no live server) before
+a full runtime implementation.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

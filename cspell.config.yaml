@@ -54,7 +54,6 @@ words:
   - behavior
   - behavioral
   - behaviour
-  - Béziers
   - bge
   - binhex
   - binlog
@@ -68,6 +67,7 @@ words:
   - buildx
   - bullnose
   - BYOK
+  - Béziers
   - cacache
   - cainjector
   - callrc
@@ -170,7 +170,6 @@ words:
   - ENOENT
   - ENOTEMPTY
   - ENOTFOUND
-  - Épée
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -306,6 +305,7 @@ words:
   - Millisec
   - Minipass
   - minisforum
+  - misclassify
   - Misdeclared
   - misordered
   - Mistral
@@ -623,6 +623,7 @@ words:
   - zoomin
   - zstd
   - Zustand
+  - Épée
   - Активен
   - Бащино
   - биология

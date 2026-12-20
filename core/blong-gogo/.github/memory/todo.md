@@ -678,6 +678,76 @@ must still validate the config that names the watch block if it appears in a sui
   (`cd realm/blong-sport && npm run build`, `cd realm/blong-agent && npm run build`) and assert no
   `typebox-codegen-*` or `Watch-*` asset exists in either `dist/assets`
 
+### T-1413 — Define the procedure dialect interface and move MySQL syntax behind it
+
+> _2026-12-20 · core/blong-gogo · open · sha256:a6b65c942910_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Split literal quoting, identifier quoting, JSON row source rendering, procedure header/body and
+error-pair emission out of `procedure.ts`/`multiCrud.ts`. Keep the chain recording, parameter
+declaration and payload normalisation shared. Add golden SQL tests proving the MySQL output is
+unchanged.
+
+- verify: `blong-dev test -- core/blong-gogo` and the golden fixtures still match.
+
+### T-1414 — Decouple the recording compiler from a hardcoded `mysql2` knex instance
+
+> _2026-12-20 · core/blong-gogo · open · sha256:6f3b19d02932_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Let the dialect supply the compiling knex client (or a compile-only client) so the builder does not
+embed one dialect; cover with a unit test that builds a chain through a second client stub.
+
+- verify: `core/blong-gogo/src/adapter/schema/knex/procedure.test.ts` covers the injected dialect.
+
+### T-1415 — Add a second-dialect compile spike or full backend
+
+> _2026-12-20 · core/blong-gogo · open · sha256:ae0ba026be2f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Choose either a compile-level spike (prove generated SQL shape for PostgreSQL/MSSQL) or a full
+backend with a real integration test. Record the decision before coding.
+
+- verify: the chosen spike/backend test runs and fails cleanly for unsupported features.
+
+### T-1417 — Map procedure errors to typed errors with SQL state and error number
+
+> _2026-12-20 · core/blong-gogo · open · sha256:8d83fcfcf5c8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Extend the error row handling so `sqlState`, `mysqlErrno`, operation and table reach the
+`knex.procedure` error (or a dedicated typed error); keep the reserved `__error` pair contract.
+
+- verify: `procedure.test.ts` and a real-MySQL failure test assert the typed error fields.
+
+### T-1418 — Use the adapter audit contract for multi-crud audit-column detection
+
+> _2026-12-20 · core/blong-gogo · open · sha256:aaa09d663dc3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Replace or back the suffix heuristic with the audit discovery result; add tests for columns whose
+names end in `CreatedAt`/`UpdatedAt` but are not audit columns.
+
+- verify: audit tests and `multiCrudExec.test.ts` pass, including a false-positive case.
+
+### T-1420 — Add a generated-procedure drift check and regeneration loop
+
+> _2026-12-20 · core/blong-gogo · open · sha256:ee801b625ea9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Decide whether drift is checked in CI (`blong-dev`) and how hot reload regenerates changed
+model/table schemas without a full migration restart. Start with the drift check; record the
+hot-reload design separately if it needs a new lifecycle hook.
+
+- verify: a test mutates a schema and the check reports the stale artifact; generated files stay
+  deterministic.
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

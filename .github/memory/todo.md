@@ -1337,6 +1337,32 @@ standing rule. Run the repository's memory/reference checks and markdown lint on
 - verify: `blong-dev lint --files .github/copilot-instructions.md`; `blong-dev memory check --refs`;
   `blong-dev memory refs --dangling`
 
+### T-1419 — Record and prioritise the next operations and shapes
+
+> _2026-12-20 · cross-cutting · open · sha256:2b3437635a2e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Write a short design note covering `remove` (with resource/graph helpers), `find`/`report`,
+`merge`/bulk, composite keys, multiple FKs per detail, keyed-by-PK maps, nested details and
+cross-realm composition. Split the chosen items into implementation plans; do not start them in this
+plan beyond the boundary.
+
+- verify: note listed in `plans/multi-crud-follow-ups/` and linked from the rationale or pattern
+  doc.
+
+### T-1422 — Sweep remaining skill and doc references for multi-crud phase wording
+
+> _2026-12-20 · docs · open · sha256:f6a06589452f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Check `.github/skills/{blong-adapter,blong-model,blong-model-dev,blong-schema,blong-realm}` and the
+schema-sync pages against the concept/rationale/pattern split; update links and remove stale
+phase-history wording.
+
+- verify: `blong-dev lint --fix --files <changed markdown>` and `blong-dev docs check`.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

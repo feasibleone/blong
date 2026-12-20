@@ -194,6 +194,18 @@ profile transaction after the party call succeeds can leave an orphan `party_per
 row. Close the gap when the party handlers accept the caller's transaction (or the profile helper
 compensates by removing the party row), and cite the decision that records the chosen boundary.
 
+### T-1416 — Share multi-crud payload preparation and result assembly with the profile helper
+
+> _2026-12-20 · realm/blong-sport · open · sha256:875d5ba110c3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Remove the duplicate key generation/envelope filtering in `realm/blong-sport/adapter/db/profile.ts`;
+have both entry points call the shared preparation and result-reading helpers. Keep the party half
+outside the procedure.
+
+- verify: athlete tap and Playwright multi-crud tests pass.
+
 ## Done
 
 ### T-374 — Scaffold realm/blong-sport and boot it

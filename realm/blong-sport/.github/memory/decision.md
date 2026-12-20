@@ -561,6 +561,16 @@ or emit MySQL stored procedures. Other shared-PK profile manual gateway override
 details; the generated validation capability is general, the persistence specialization is the
 phase-2 scope. Phase 3 implements this handoff (`@@D-1363`).
 
+### D-1414 — The profile helper shares payload preparation with the generic adapter
+
+> _2026-12-20 · realm/blong-sport · active · sha256:eae6908bffa8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/570).
+
+Two implementations of key generation, binary/date normalisation and envelope filtering will drift.
+Extract the common preparation and result assembly so the profile path and the generic `exec` path
+feed the same procedure contract.
+
 ## Superseded
 
 ### D-735 — Sport's logo is a neutral torch mark, not the Olympic rings
