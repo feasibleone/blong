@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-lib",
-    "version": "1.15.1",
+    "version": "1.16.0",
     "description": "Blong utility functions",
     "type": "module",
     "exports": {

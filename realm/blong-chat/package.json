@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-chat",
-    "version": "0.12.2",
+    "version": "0.13.0",
     "description": "Chat realm — Slack and Viber as one interaction surface",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
