@@ -160,10 +160,11 @@ concurrent loads and caches results for the browser session.
 
 ## Preview and Testing
 
-The mock adapter (the `@feasibleone/blong-mock` package, whose `withDefaults` the model system also
-uses) activates in `storybook` and `integration` environments and auto-generates all CRUD handlers
-from `.model` and `.fixture` handlers. No manual mock setup is needed — add a fixture handler named
-`{subject}Fixture` that returns sample data keyed by `'{subject}.{object}'`.
+The mock adapter (the `@feasibleone/blong-mock` package, which re-exports `withDefaults` from
+`@feasibleone/blong-fn/model`) activates in `storybook` and `integration` environments and
+auto-generates all CRUD handlers from `.model` and `.fixture` handlers. No manual mock setup is
+needed — add a fixture handler named `{subject}Fixture` that returns sample data keyed by
+`'{subject}.{object}'`.
 
 The `Model` React component (exported from `@feasibleone/blong-browser`) is the canonical way to
 render model pages in Storybook stories. It uses the full blong platform (loaded by

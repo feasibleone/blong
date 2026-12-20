@@ -10,7 +10,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 
-import {copilotSessionMarkdown} from '@feasibleone/blong-lib/copilotSession';
+import {copilotSessionMarkdown} from '@feasibleone/blong-fn/copilotSession';
 
 import {helpText, usageHint} from '../usage.ts';
 import {UsageError} from '../utils/usageError.ts';

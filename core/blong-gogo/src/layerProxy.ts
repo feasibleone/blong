@@ -33,7 +33,7 @@ function createHandlerClosure(
     name: string,
     namespace: string,
     source: string,
-    target: {result: {error: unknown; schema: unknown; vocabulary?: object[]}; error?: unknown},
+    target: {result: {error: unknown; schema: unknown; lukaot?: object[]}; error?: unknown},
     apiSchema: IApiSchema | undefined,
     configRuntime: IConfigRuntime | undefined,
     attachSignals?: () => Promise<
@@ -80,7 +80,7 @@ function createHandlerClosure(
         // A layer that only declares — `lukaot/` has no port and no handlers — has nowhere to attach
         // the proxy: the realm hands its array to every layer's result, and the port that answers those
         // names is an adapter or orchestrator beside it (`@@T-718`).
-        if (target.result.vocabulary?.length && attachSignals && port) {
+        if (target.result.lukaot?.length && attachSignals && port) {
             const attach = await attachSignals();
             // The realm's own `lukaot.policy` block, read from the config this layer was handed: an
             // operator raises one identifier to `debug` or switches one off there, and nothing in the
@@ -88,7 +88,7 @@ function createHandlerClosure(
             // types — it is on the browser loader's path.
             const policy = (mergedConfig as {lukaot?: {policy?: Record<string, object>}})?.lukaot
                 ?.policy;
-            attach?.(port, target.result.vocabulary, policy);
+            attach?.(port, target.result.lukaot, policy);
             // A `library()` function has no port, so the same vocabulary reaches it through the lib it
             // is handed: `lib.signal.x()` and `this.signal?.x?.()` are then one mechanism, not two.
             const vocabulary = (port as {signal?: unknown})?.signal;
@@ -157,14 +157,14 @@ function createHandlerClosure(
                 /**
                  * The declared vocabulary (`@@T-711` `@@T-712`).
                  *
-                 * A declaration is a plain object carrying the framework's kind symbol, and it is
-                 * *not* a handler, a lib or a schema — it is the list of names the layer's own code may
-                 * call, so the only thing to do with it is register it: the error half with the error
-                 * factory (so `errors.<name>` answers the declared message and status rather than a
-                 * generated default), and the whole vocabulary on the layer's result, where the port
-                 * reads it to build the `signal` proxy a handler calls.
+                 * A declaration is a plain object carrying the framework's `lukaot` kind symbol, and
+                 * it is *not* a handler, a lib or a schema — it is the list of names the layer's own
+                 * code may call, so the only thing to do with it is register it: the error half with
+                 * the error factory (so `errors.<name>` answers the declared message and status rather
+                 * than a generated default), and the whole declaration on the layer's result, where
+                 * the port reads it to build the `signal` proxy a handler calls.
                  */
-                case 'object:vocabulary': {
+                case 'object:lukaot': {
                     const declaration = what as {
                         declared?: {error?: Record<string, unknown>};
                         signal?: Record<string, unknown>;
@@ -172,8 +172,8 @@ function createHandlerClosure(
                     if (declaration.declared?.error && target.error) {
                         (target.error as (map: object) => unknown)(declaration.declared.error);
                     }
-                    const vocabulary = target.result as {vocabulary?: object[]};
-                    (vocabulary.vocabulary ??= []).push(declaration);
+                    const collected = target.result as {lukaot?: object[]};
+                    (collected.lukaot ??= []).push(declaration);
                     break;
                 }
                 /**
@@ -323,7 +323,7 @@ export default function layerProxy(
                             // declares nothing but a vocabulary with no registration at all — the
                             // closure carrying it is only run while a layer's methods are registered,
                             // and `lukaot/` has no methods of its own (`@@T-717`).
-                            if (kind(fn as never) === 'vocabulary') {
+                            if (kind(fn as never) === 'lukaot') {
                                 const declaration = fn as {
                                     declared?: {error?: Record<string, unknown>};
                                 };
@@ -332,8 +332,8 @@ export default function layerProxy(
                                         declaration.declared.error,
                                     );
                                 }
-                                const collected = target.result as {vocabulary?: object[]};
-                                (collected.vocabulary ??= []).push(fn as object);
+                                const collected = target.result as {lukaot?: object[]};
+                                (collected.lukaot ??= []).push(fn as object);
                                 return;
                             }
                             type Where = {

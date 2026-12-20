@@ -34,5 +34,6 @@
     "realm/blong-access-mock": "1.1.2",
     "realm/blong-commander": "1.11.0",
     "realm/blong-kustomize": "0.17.1",
-    "realm/blong-analytics": "0.2.0"
+    "realm/blong-analytics": "0.2.0",
+    "core/blong-fn": "0.1.0"
 }

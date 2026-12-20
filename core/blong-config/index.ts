@@ -1,4 +1,4 @@
-import {secretRenderContext} from '@feasibleone/blong-lib/secret';
+import {secretRenderContext} from '@feasibleone/blong-fn/secret';
 import {renderAll} from '@feasibleone/blong-template';
 import minimist from 'minimist';
 import rc from 'rc';

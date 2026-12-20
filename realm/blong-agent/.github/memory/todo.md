@@ -480,20 +480,6 @@ intent and the plan-channel workspace rule.
 
 - verify: `blong-dev lint --files realm/blong-agent/README.md`
 
-### T-1483 — Point the agent session export at the blong copilotSession subpath
-
-> _2026-12-20 · realm/blong-agent · open · sha256:56230ecf44f9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Update `realm/blong-agent/orchestrator/session/agentSessionExport.ts` to import
-`copilotSessionFilename`/`copilotSessionMarkdown` from `@feasibleone/blong/copilotSession`, and
-update `tools/blong-dev/src/commands/session.ts` to the same helper if it consumes the moved module.
-Remove `blong-lib` from the agent's runtime dependencies when no other source imports it.
-
-- verify: `cd realm/blong-agent && blong-dev test && blong-dev lint`;
-  `cd tools/blong-dev && blong-dev test -- session`
-
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2485,3 +2471,20 @@ the database's clock and the legacy columns keep being filled while they exist.
 
 Agent tables declare type.audit beside legacy timestamps and custom add/edit handlers call the
 context auditStamp.
+
+### T-1483 — Point the agent session export at the blong copilotSession subpath
+
+> _2026-12-20 · realm/blong-agent · done · sha256:55613a476b67_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Update `realm/blong-agent/orchestrator/session/agentSessionExport.ts` to import
+`copilotSessionFilename`/`copilotSessionMarkdown` from `@feasibleone/blong/copilotSession`, and
+update `tools/blong-dev/src/commands/session.ts` to the same helper if it consumes the moved module.
+Remove `blong-lib` from the agent's runtime dependencies when no other source imports it.
+
+- verify: `cd realm/blong-agent && blong-dev test && blong-dev lint`;
+  `cd tools/blong-dev && blong-dev test -- session`
+
+agentSessionExport imports @feasibleone/blong/copilotSession; blong-dev session CLI uses the same
+subpath; blong-lib removed from agent runtime deps; session tests pass.

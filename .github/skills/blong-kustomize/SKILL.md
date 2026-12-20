@@ -307,17 +307,31 @@ a local run had already reported the fix.
 
 The artifact is filtered to what the run needs. Every scenario excludes development paths (`.tap`,
 `.ci-report`, `.playwright`, `.github`, `.rush`, tests and stories); every scenario except
-`deploy.json` (the image) also excludes browser-only dependencies on the projects that pull them and
-keeps `dist/**` only on the main portal. Those `projectSettings` are generated from
-`tools/blong-dev/src/artifact/artifactPolicy.ts` — never hand-edit them:
+`deploy.json` (the image) also excludes browser-only dependencies on the projects that pull them,
+excludes the platform closure from its deployed project set and dependency walks, and keeps
+`dist/**` only on the main portal. A project's `dependenciesToExclude` names only packages its own
+manifest declares — Rush filters declared direct dependencies only. Those `projectSettings` are
+generated from `tools/blong-dev/src/artifact/artifactPolicy.ts` — never hand-edit them:
 
 - `blong-dev artifact sync` regenerates every `common/config/rush/deploy*.json` from the policy;
-  `blong-dev artifact sync --check` is the drift gate. A new suite scenario is added to the policy,
-  not copied by hand.
+  `blong-dev artifact sync --check` is the drift gate — the pre-commit hook runs it, the `blong-dev`
+  test suite runs it on every pull request, and the deploy and kustomize workflows run it before
+  deploying. A new suite scenario is added to the policy, not copied by hand.
 - After `rush deploy --scenario <name>` into a tree, run `blong-dev artifact normalize --tree <dir>`
   (strips `devDependencies`) and `blong-dev artifact check --tree <dir>` (audits dev paths,
-  browser-only packages, stray `dist` trees and `devDependencies`) before zipping. The deploy and
-  kustomize workflows run both steps before upload; a finding fails the job.
+  browser-only packages, platform projects, stray `dist` trees and `devDependencies`) before
+  zipping. `check --tree` reads the framework root from `BLONG_FRAMEWORK_ROOT` (default
+  `/opt/blong/common/deploy`) for `extractor-metadata.json`; the deploy and kustomize workflows
+  create a temporary framework root and run both steps before upload, and a finding fails the job.
+- A filtered artifact resolves only `@feasibleone/blong` and `@feasibleone/blong-fn` from the
+  framework image. `fill.ts` reads `<frameworkRoot>/extractor-metadata.json` and links both into
+  `<artifact>/node_modules` after relativizing the artifact's other links; the framework links stay
+  absolute into the image. A filtered artifact whose framework metadata is missing fails the fill.
+  Realm and suite source, plus the carried `core/blong-browser`, `core/blong-server`,
+  `core/blong-realm` and `tools/blong-log` packages, may import no other `@feasibleone/*` package
+  (published `blong`/`blong-fn` subpaths allowed); `tools/blong-dev/src/repo/runtimeImportGuard.test.ts`
+  enforces that boundary. `tools/blong-log` keeps its own copy of the batch wire format because a
+  suite artifact excludes lukaot; `pipeline.test.ts` proves it against lukaot's writer.
 - When `realm/blong-kustomize/fill.ts` changes, regenerate the committed minified module with
   `npm run sync-fill-module` in `realm/blong-kustomize`.
 
@@ -369,10 +383,11 @@ volume a reader is attached to.
 - `nodeLocal` (default) — one **fill Job per node** fills `/var/lib/blong/suites/<suite>/<identity>`
   on that node; a deployment mounts it read-only at `/opt/deploy/suite`. No storage class. The Job
   stages the artifact beside the directory it will occupy, unpacks it, links it and **rewrites those
-  links as relative ones**, then moves it into place in one rename. The links then name a path
-  inside the tree, so the artifact reads from wherever it is mounted, and a reader still sees either
-  nothing or a whole tree (D-476). The Job then keeps the newest `retention` directories by
-  modification time (D-468, D-470).
+  links as relative ones**, links `@feasibleone/blong` and `@feasibleone/blong-fn` from
+  `BLONG_FRAMEWORK_ROOT` (default `/opt/blong/common/deploy`) when the artifact was filtered, then
+  moves it into place in one rename. The links then name a path inside the tree, so the artifact
+  reads from wherever it is mounted, and a reader still sees either nothing or a whole tree (D-476).
+  The Job then keeps the newest `retention` directories by modification time (D-468, D-470).
 - `shared` — one `ReadWriteMany` PVC per identity, seeded by a Job; `rwxProvider: openebs` +
   `rwxManifest` installs an RWX provider.
 

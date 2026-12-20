@@ -11,9 +11,66 @@
  * that works — a deployment, a Service, and two `kubectl cp` calls.
  */
 import {createHash} from 'node:crypto';
-import {createReadStream, existsSync, readdirSync} from 'node:fs';
+import {
+    createReadStream,
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
+import {join} from 'node:path';
 
 import {fail, type IStepIo} from './exec.ts';
+
+const stripJsonComments = (text: string): string =>
+    text
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split('\n')
+        .filter(line => !line.trimStart().startsWith('//'))
+        .join('\n');
+
+/**
+ * A framework root over the workspace, for `artifact check --tree` and a local fill.
+ *
+ * The metadata names the image's platform projects and the category folders are symlinks into the
+ * checkout, so linking `@feasibleone/blong` resolves the workspace copy.
+ */
+export const workspaceFrameworkRoot = (root: string, directory = '/tmp'): string => {
+    const rush = JSON.parse(stripJsonComments(readFileSync(join(root, 'rush.json'), 'utf8'))) as {
+        projects?: Array<{packageName?: string; projectFolder?: string}>;
+    };
+    const folders = new Map(
+        (rush.projects ?? []).map(project => [project.packageName ?? '', project.projectFolder ?? '']),
+    );
+    const deploy = JSON.parse(
+        stripJsonComments(readFileSync(join(root, 'common/config/rush/deploy.json'), 'utf8')),
+    ) as {projectSettings?: Array<{projectName?: string}>};
+    const platform = (deploy.projectSettings ?? [])
+        .map(setting => setting.projectName ?? '')
+        .filter(Boolean);
+    const frameworkRoot = join(directory, 'blong-workspace-framework-root');
+    mkdirSync(frameworkRoot, {recursive: true});
+    const projects = platform.map(projectName => ({
+        projectName,
+        path: folders.get(projectName) || projectName,
+    }));
+    writeFileSync(
+        join(frameworkRoot, 'extractor-metadata.json'),
+        `${JSON.stringify(
+            {mainProjectName: '@feasibleone/blong-gogo', projects},
+            null,
+            4,
+        )}\n`,
+    );
+    const categories = new Set(projects.map(project => project.path.split('/')[0]!));
+    for (const category of categories) {
+        const link = join(frameworkRoot, category);
+        if (!existsSync(link)) symlinkSync(join(root, category), link);
+    }
+    return frameworkRoot;
+};
 
 /** Deploy one Rush scenario into a folder. The two scenarios are the operator's and the suite's. */
 export const rushDeploy = async (

@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What `ticket` reports while it works.
@@ -7,11 +7,11 @@ import {declare} from '@feasibleone/lukaot';
  * orchestrator reports a mirror it could not reach with this one, because a ticket that is stored
  * and not mirrored is a warning rather than a failure.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         ticketSyncPending: {
             level: 'warn',
             message: 'Ticket {ticketId} is not synced to {mirrorId}: {reason}',
         },
     },
-});
+}));

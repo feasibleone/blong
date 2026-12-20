@@ -31,10 +31,10 @@
  * ```
  */
 
-import {sendBatch} from '@feasibleone/lukaot/node';
 import dgram from 'node:dgram';
 import {Transform} from 'node:stream';
 import build from 'pino-abstract-transport';
+import {sendBatch} from './wire.ts';
 
 export interface TransportOptions {
     /** UDP target host (default: '127.0.0.1') */

@@ -13,6 +13,7 @@
         "declaration": false,
         "declarationMap": false,
         "resolveJsonModule": true,
+        "rewriteRelativeImportExtensions": true,
         "strict": true,
         "types": ["node"]
     },

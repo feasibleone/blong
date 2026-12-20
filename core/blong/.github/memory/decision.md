@@ -332,18 +332,15 @@ framing helpers are exported from `@feasibleone/blong/node`. `lukaot` stays an i
 package and never appears in realm imports. Rejected: injecting writers through a new runtime
 service or duplicating the UDP frame layout in `blong-log`.
 
-### D-1441 — Pure `apiDocs` and `copilotSession` helpers move behind `@feasibleone/blong` subpaths
+### D-1444 — core/blong runtime source imports use .ts with rewriteRelativeImportExtensions
 
-> _2026-12-20 · core/blong · active · sha256:3553eee02aeb_
+> _2026-12-20 · core/blong · active · sha256:eafd213612e8_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-`apiDocs` is a small JSON inventory reader/writer shared by `blong-realm` and `blong-kustomize`;
-`copilotSession` is a pure renderer shared by `blong-agent` and `blong-dev`. Both have no dependency
-on the realm layer and become `@feasibleone/blong/apiDocs` and `@feasibleone/blong/copilotSession`;
-`blong-lib` may keep a compatibility re-export until callers move, then the runtime dependency is
-removed. Rejected: duplicating the helpers in each realm and leaving `blong-lib` importable by
-realms.
+`core/blong`'s runtime source entry (`types.ts`) is imported directly under the `blong-dev`/`types`
+conditions, so its new relative runtime re-exports use `.ts` extensions and
+`core/blong/tsconfig.json` sets `rewriteRelativeImportExtensions: true`; the emitted `dist` still
+carries `.js` specifiers. Rejected: inlining the model helpers into `types.ts` or adding runtime
+files under a build-only condition.
 
 ## Superseded
 
@@ -363,6 +360,23 @@ perf run is not one; the tag `perf` is what groups them in the report.
 the module moved to @feasibleone/blong-lib/perf so that blong stays the type surface
 
 Superseded by `D-1016`.
+
+### D-1441 — Pure `apiDocs` and `copilotSession` helpers move behind `@feasibleone/blong` subpaths
+
+> _2026-12-20 · core/blong · superseded · sha256:2c4ddf4b10f2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`apiDocs` is a small JSON inventory reader/writer shared by `blong-realm` and `blong-kustomize`;
+`copilotSession` is a pure renderer shared by `blong-agent` and `blong-dev`. Both have no dependency
+on the realm layer and become `@feasibleone/blong/apiDocs` and `@feasibleone/blong/copilotSession`;
+`blong-lib` may keep a compatibility re-export until callers move, then the runtime dependency is
+removed. Rejected: duplicating the helpers in each realm and leaving `blong-lib` importable by
+realms.
+
+Superseded by `D-1446`.
+
+apiDocs and copilotSession moved on to @feasibleone/blong-fn subpaths.
 
 ## Retired
 

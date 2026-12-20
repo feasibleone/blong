@@ -1,5 +1,4 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorTagOf, mirrorTags} from '../../mirrorTag.ts';
 import {isTicketStateId, stateIdOf} from '../../stateStatus.ts';
@@ -85,6 +84,7 @@ const iso = (value: unknown): string | undefined => {
 
 export default handler(
     ({
+        lib: {sqlDateTime},
         handler: {
             'db/ticketTicketGet': ticketTicketGet,
             'db/ticketTicketFind': ticketTicketFind,

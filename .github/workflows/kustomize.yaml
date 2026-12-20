@@ -86,6 +86,8 @@ jobs:
         # the artifacts are built by `rush deploy`, and the only build this job needs is the suite's
         # own — which the step below does, with its dependency chain.
         run: node common/scripts/install-run-rush.js install
+      - name: Check the artifact scenarios are in sync
+        run: node tools/blong-dev/bin/blong-dev.ts artifact sync --check
       - uses: AbsaOSS/k3d-action@v2
         with:
           cluster-name: kustomize
@@ -224,8 +226,12 @@ jobs:
         # HTTP, by name, from inside the cluster. Two artifacts, because the operator runs the
         # deployment realm and fetches what it runs the way every process does — and a CI run has no
         # egress, so the URL its install tree names has to be served from here (T-240).
+        env:
+          BLONG_FRAMEWORK_ROOT: ${{ runner.temp }}/framework-root
         run: |
           set -euo pipefail
+          mkdir -p "$BLONG_FRAMEWORK_ROOT"
+          node -e 'const fs=require("node:fs"); const raw=fs.readFileSync("common/config/rush/deploy.json","utf8").replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,""); const names=JSON.parse(raw).projectSettings.map(s=>s.projectName); fs.writeFileSync(process.argv[1]+"/extractor-metadata.json", JSON.stringify({mainProjectName:"@feasibleone/blong-gogo", projects:names.map(projectName=>({projectName,path:projectName}))}, null, 2));' "$BLONG_FRAMEWORK_ROOT"
           node common/scripts/install-run-rush.js deploy --scenario suite --target-folder "$RUNNER_TEMP/deploy-suite" --overwrite
           node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy-suite"
           node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy-suite"

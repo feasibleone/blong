@@ -1,8 +1,8 @@
-import {library} from '@feasibleone/blong';
-import {cipherPair, type ICipher} from '@feasibleone/blong-lib/secret';
+import {library, type ICipher} from '@feasibleone/blong';
 
 export default library<{keys: {refresh: string; refreshCbc: ICipher}}>(
     ({
+        lib: {cipherPair},
         config: {
             keys: {refresh, refreshCbc = cipherPair(refresh)},
         },

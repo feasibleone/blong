@@ -29,12 +29,15 @@ For using the model in realm development, use the **blong-model** skill.
 ## File Map
 
 ```text
+core/blong-fn/model/
+  defaults.ts             ← withDefaults() + modelWarnings() — fills in standard values for partial specs
+  validation.ts           ← Multi-crud model validation against table schemas
+  index.ts                ← Public re-exports
+
 core/blong-browser/src/model/
-  defaults.ts             ← withDefaults() + deepMerge() — fills in standard values for partial specs
   dropdownRegistry.ts     ← On-demand dropdown load + deduplication + cache
   menu.ts                 ← Where a model's page sits in the menubar (placement, classifier root)
   index.ts                ← Public re-exports
-  defaults.test.ts        ← Unit tests for withDefaults
   Model.tsx               ← <Model> React component for Storybook / standalone usage
   component/
     subjectObjectComponent.ts  ← Aggregator — called by portal.ts to build the components map
@@ -103,7 +106,7 @@ interface IDropdownOption {
 
 ---
 
-## `withDefaults()` (`defaults.ts`)
+## `withDefaults()` (`core/blong-fn/model/defaults.ts`)
 
 Fills in standard values for every optional field. Key defaults:
 
@@ -133,7 +136,7 @@ models from the loader source path and generates their procedures during schema 
 ### The derivation rules
 
 `withDefaults()` fills two things by _inference_ rather than by a literal default, and both are
-worth reading before changing the model system (`defaults.ts`):
+worth reading before changing the model system (`core/blong-fn/model/defaults.ts`):
 
 - **Navigator from `parent`.** `resolveParent()` turns one declaration into the navigator widget
   (`listAction`, `keyField`, `labelField`, and `parentField` when a tree was declared) and the
@@ -158,8 +161,8 @@ the pages are built.
 > whose `permission` the session does not hold, so a gate naming a method nobody is granted would
 > hide the page from everybody.
 
-The `deepMerge()` helper in `defaults.ts` deeply merges plain objects, overwriting arrays and
-primitives. It is also exported for use elsewhere in the model system.
+The merge helper in `defaults.ts` deeply merges plain objects, overwriting arrays and primitives. It
+is also exported for use elsewhere in the model system.
 
 ---
 
@@ -448,6 +451,7 @@ Unit tests live alongside the source files:
 cd core/blong-browser && npx vitest run src/model
 ```
 
-The `defaults.test.ts` file tests `withDefaults()` using plain spec objects. Tests use `vi.fn()` and
-`vi.spyOn()` for mock assertions. When testing entry factories, pass a mock `blong.handler` proxy
-that resolves `{subject}.{object}.schema` calls with `{}`.
+The `defaults.test.ts` file (in `core/blong-mock`, covering the re-exported helpers) tests
+`withDefaults()` using plain spec objects. Tests use `vi.fn()` and `vi.spyOn()` for mock assertions.
+When testing entry factories, pass a mock `blong.handler` proxy that resolves
+`{subject}.{object}.schema` calls with `{}`.

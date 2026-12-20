@@ -18,7 +18,7 @@ const lukaot: PrimitiveDescriptor = {
         return [
             {
                 path: 'lukaot/error.ts',
-                content: `import {declare} from '@feasibleone/lukaot';
+                content: `import {lukaot} from '@feasibleone/blong';
 
 /**
  * ${ctx.subject} domain errors.
@@ -28,19 +28,19 @@ const lukaot: PrimitiveDescriptor = {
  * keep in step. A value that a message interpolates is supplied by the call, and a call that omits
  * it is refused at compile time rather than printed with a hole in it.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     error: {
         ${ctx.subject}${name}NotFound: {
             message: '${name} {${name}Id} not found',
             statusCode: 404,
         },
     },
-});
+}));
 `,
             },
             {
                 path: 'lukaot/signal.ts',
-                content: `import {declare} from '@feasibleone/lukaot';
+                content: `import {lukaot} from '@feasibleone/blong';
 
 /**
  * What ${ctx.subject} reports while it works.
@@ -49,14 +49,14 @@ export default declare({
  * it interpolates are the ones the call supplies, and a signal that is not declared has no level
  * to raise and no message to render, so the code cannot call one by accident.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         ${ctx.subject}${name}Skipped: {
             level: 'warn',
             message: '${name} {${name}Id} was skipped: {reason}',
         },
     },
-});
+}));
 `,
             },
         ];

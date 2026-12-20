@@ -359,22 +359,6 @@ the database layer as last. Until then `browser.config` is the rc file alone.
 - verify: a suite that names the method answers the served document's database half in
   `browser.config.get`, and one that does not names nothing and makes no call
 
-### T-1482 — Use injected model helpers in server validation and browser model composition
-
-> _2026-12-20 · core/blong-browser · open · sha256:fe4904b05c1f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Read `validation` from the injected lib in `core/blong-server/orchestrator/subject/validation.ts`;
-read `withDefaults` and `modelWarnings` from the `blong` proxy/lib in
-`core/blong-browser/src/model/component/subjectObjectComponent.ts` and pass them into `compose.ts`
-rather than importing `@feasibleone/blong-mock`. Keep the Storybook-only dynamic mock import out of
-deployed server code (or behind a Storybook entry) and remove `blong-mock` from runtime dependencies
-where it becomes unnecessary.
-
-- verify: `cd core/blong-server && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model && blong-dev lint`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1663,6 +1647,26 @@ count and JavaScript size difference in the plan's measurement file for the docs
 
 Full browser vitest suite 989 tests pass and lint passes; both sport and agent portals build clean
 (45 MB/1143 files and 44 MB/1024 files, no typebox-codegen or Watch assets); measurements recorded.
+
+### T-1482 — Use injected model helpers in server validation and browser model composition
+
+> _2026-12-20 · core/blong-browser · done · sha256:b80ac339dd05_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Read `validation` from the injected lib in `core/blong-server/orchestrator/subject/validation.ts`;
+read `withDefaults` and `modelWarnings` from the `blong` proxy/lib in
+`core/blong-browser/src/model/component/subjectObjectComponent.ts` and pass them into `compose.ts`
+rather than importing `@feasibleone/blong-mock`. Keep the Storybook-only dynamic mock import out of
+deployed server code (or behind a Storybook entry) and remove `blong-mock` from runtime dependencies
+where it becomes unnecessary.
+
+- verify: `cd core/blong-server && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model && blong-dev lint`
+
+subject.validation reads lib.validation; browser model composition reads withDefaults/modelWarnings
+from blong.lib and passes them into compose; Storybook mock moved behind storybookMock entry;
+browser model tests 36 pass, lint green.
 
 ## Retired
 

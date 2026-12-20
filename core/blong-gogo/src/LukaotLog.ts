@@ -827,6 +827,21 @@ export default class LukaotLog extends Internal implements ILog {
         return face;
     }
 
+    /**
+     * Add a destination to the process writer, configured as `log.destination` is (`@@D-1447`).
+     *
+     * The sink and the fan-out are built here, where lukaot is already imported, so a realm that
+     * wants its collector as a destination passes an address and never names lukaot's writers.
+     */
+    public async addDestination(entry: unknown): Promise<void> {
+        const {installDestination} = await import('./destination.ts');
+        const destination = await installDestination(entry, (message, reason) => {
+            const warn = this.logger('warn', {name: 'log', context: 'destination'});
+            warn.warn?.({reason}, message);
+        });
+        if (destination !== undefined) process.once?.('beforeExit', () => destination.close());
+    }
+
     public setLevel(level: Level | 'silent'): void {
         const name = levelOf(level);
         this.#config.level = name;

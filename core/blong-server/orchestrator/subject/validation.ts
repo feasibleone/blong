@@ -41,7 +41,7 @@ function cloneSchema<T>(value: T): T {
  */
 export default validation<{
     validations?: boolean | Record<string, boolean | RegExp>;
-}>(async ({lib: {type, mergeWithSymbols}, config: {validations}, handler, schema}) => {
+}>(async ({lib: {type, mergeWithSymbols, validation}, config: {validations}, handler, schema}) => {
     const result = {
         'subject.object.schema': () => ({
             params: type.Object({
@@ -51,7 +51,6 @@ export default validation<{
             result: type.Unknown(),
         }),
     };
-    const {validation} = await import('@feasibleone/blong-mock');
     // Public models are exposed by default; a suite opts out only in rare
     // cases (e.g. `validations: false` until the DB schema is defined).
     const enabled = (validations ?? true) as boolean | Record<string, boolean | RegExp>;

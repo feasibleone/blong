@@ -13,10 +13,10 @@
 import {render} from '@feasibleone/lukaot';
 import {test} from 'tap';
 
-import vocabulary from '../lukaot/error.ts';
+import {agentErrorVocabulary as vocabulary} from '../lukaot/error.ts';
 
 /** The declared entries, by identifier. */
-const declared = vocabulary.declared.error as Record<
+const declared = vocabulary.error as Record<
     string,
     {message: string; statusCode?: number}
 >;

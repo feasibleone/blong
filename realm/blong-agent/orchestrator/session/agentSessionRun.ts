@@ -2,9 +2,8 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 import type {IAgentSessionResult, IAgentStepResult} from '@feasibleone/blong/types';
-import {decide} from '@feasibleone/lukaot';
 
-import vocabulary from '../../lukaot/signal.ts';
+import {agentSignalVocabulary} from '../../lukaot/signal.ts';
 import {
     AGENT_ASK_TAG,
     AGENT_PROMPT_TAG,
@@ -184,6 +183,7 @@ const loginOf = async (
 
 export default handler(
     ({
+        lib,
         handler: {
             'db/agentSessionGet': agentSessionGet,
             'db/agentSessionEdit': agentSessionEdit,
@@ -726,10 +726,14 @@ export default handler(
                 // unexpectedly is answered by reading the rationale rather than by reproducing it. The two
                 // arms are the declaration's, so an arm name that stopped existing is a compile error
                 // (`@@D-933`).
-                const driving = decide(vocabulary.decision.agentEngineMode, {mode}, [
-                    {name: 'native', when: values => values.mode === 'native', run: () => 'native'},
-                    {name: 'step', when: () => true, run: () => 'step'},
-                ]);
+                const driving = lib.decide(
+                    {id: 'agentEngineMode', ...agentSignalVocabulary.decision.agentEngineMode},
+                    {mode},
+                    [
+                        {name: 'native', when: values => values.mode === 'native', run: () => 'native'},
+                        {name: 'step', when: () => true, run: () => 'step'},
+                    ],
+                );
                 port.signal?.agentSessionEngineChosen?.({
                     sessionId: params.sessionId,
                     mode: driving ?? mode,

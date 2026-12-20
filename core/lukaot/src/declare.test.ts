@@ -111,10 +111,10 @@ test('a call supplies every placeholder, and the compiler enforces it', async t 
 
 test('a declaration announces its kind to the loader', async t => {
     // The marker is the framework's own: `Symbol.for('blong:kind')` is one symbol across every copy
-    // of every package, so the loader classifies a declaration as `object:vocabulary` and registers
+    // of every package, so the loader classifies a declaration as `object:lukaot` and registers
     // it — without lukaot importing anything from `blong`, which would reverse the dependency.
     const marker = Symbol.for('blong:kind');
-    t.equal((declaration as unknown as Record<symbol, unknown>)[marker], 'vocabulary');
+    t.equal((declaration as unknown as Record<symbol, unknown>)[marker], 'lukaot');
     t.notOk(
         Object.keys(declaration).includes(String(marker)),
         'and it is not enumerable, so it never reaches a JSON payload or a snapshot',

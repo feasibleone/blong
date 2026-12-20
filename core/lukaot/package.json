@@ -45,10 +45,10 @@
     ],
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
-        "ci-lint": "blong-dev lint",
+        "ci-lint": "node ../../tools/blong-dev/bin/blong-dev.ts lint",
         "ci-publish": "node ../../common/scripts/install-run-rush-pnpm.js publish --access public --provenance",
-        "ci-test": "blong-dev test --jobs=1",
-        "test": "blong-dev test"
+        "ci-test": "node ../../tools/blong-dev/bin/blong-dev.ts test --jobs=1",
+        "test": "node ../../tools/blong-dev/bin/blong-dev.ts test"
     },
     "dependencies": {
         "cacache": "^20.0.4",
@@ -59,7 +59,6 @@
         "ulidx": "^2.4.1"
     },
     "devDependencies": {
-        "@feasibleone/blong-dev": "workspace:*",
         "@types/cacache": "^20.0.1",
         "@types/node": "^24",
         "tap": "^21.6.3",

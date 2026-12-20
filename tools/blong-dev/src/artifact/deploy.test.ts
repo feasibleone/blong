@@ -10,19 +10,22 @@
 import {spawnSync} from 'node:child_process';
 import {
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     rmSync,
     statSync,
+    writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {test} from 'tap';
 
 import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
-import {artifactPolicy, readRepoProjects} from './artifactPolicy.ts';
+import {artifactPolicy, platformClosure, readRepoProjects} from './artifactPolicy.ts';
 import {
+    EXTRACTOR_METADATA,
     nodeModulesPackages,
     normalizeTree,
     readExtractorMetadata,
@@ -68,6 +71,20 @@ test(
             readRepoProjects(root).map(project => [project.packageName, project.projectFolder]),
         );
         const scratch = mkdtempSync(join(tmpdir(), 'blong-artifact-deploy-'));
+        const platform = platformClosure(readRepoProjects(root));
+        const frameworkRoot = join(scratch, 'framework');
+        mkdirSync(frameworkRoot, {recursive: true});
+        writeFileSync(
+            join(frameworkRoot, EXTRACTOR_METADATA),
+            `${JSON.stringify(
+                {
+                    mainProjectName: '@feasibleone/blong-gogo',
+                    projects: [...platform].map(name => ({projectName: name, path: name})),
+                },
+                null,
+                4,
+            )}\n`,
+        );
 
         for (const scenario of ['sport', 'agent']) {
             const tree = join(scratch, scenario);
@@ -97,14 +114,15 @@ test(
 
             // The tree check runs after normalization, exactly as the workflow does.
             normalizeTree(tree);
-            const findings = validateArtifactTree(tree);
+            const findings = validateArtifactTree(tree, {frameworkRoot});
             t.same(findings, [], `${scenario} passes the artifact tree checks`);
 
             const metadata = readExtractorMetadata(tree).metadata!;
             const projectNames = metadata.projects.map(project => project.projectName);
-            t.ok(
-                projectNames.includes('@feasibleone/blong'),
-                `${scenario} still carries @feasibleone/blong so the artifact can boot`,
+            t.same(
+                projectNames.filter(name => platform.has(name)),
+                [],
+                `${scenario} carries no platform project; fill links @feasibleone/blong and @feasibleone/blong-fn from the image`,
             );
             const mainFolder = projectFolders.get(metadata.mainProjectName) ?? '';
             t.ok(

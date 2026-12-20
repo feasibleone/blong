@@ -41,7 +41,7 @@ import {
     API_DOCS_MOUNT_DIR,
     buildApiDocsDocument,
     parseApiDocs,
-} from '@feasibleone/blong-lib/apiDocs';
+} from '@feasibleone/blong-fn/apiDocs';
 import {materializeGeneratedTree, materializeSplitTree} from '../../../materialize.ts';
 import {
     appliesUpdate,

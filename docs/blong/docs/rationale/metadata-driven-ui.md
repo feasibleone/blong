@@ -270,8 +270,8 @@ server-side inter-realm communication.
 For the common 80 % of CRUD screens, one component — `subjectObjectComponent` in
 `core/blong-browser/src/model/`, the realm's default `component/` export — accepts an array of
 `IModelSpec` objects and registers Browse / New / Open / Report pages for each entity, usually with
-`withDefaults` from `@feasibleone/blong-mock` filling in the declaration. This eliminates the need
-to write individual page components for standard list/edit workflows.
+`withDefaults` from `@feasibleone/blong-fn/model` filling in the declaration. This eliminates the
+need to write individual page components for standard list/edit workflows.
 
 ## Trade-offs
 

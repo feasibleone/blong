@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * `ticket` domain errors — the vocabulary every handler throws through.
@@ -13,7 +13,7 @@ import {declare} from '@feasibleone/lukaot';
  * mirror that refused the write is a 502 — the ticket is stored either way, and its `syncState`
  * says so.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     error: {
         ticketNotFound: {
             message: 'Ticket {ticketId} does not exist',
@@ -36,4 +36,4 @@ export default declare({
             statusCode: 502,
         },
     },
-});
+}));

@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 
 import {library} from '@feasibleone/blong';
-import {crockfordDecode, crockfordEncode, ulid} from '@feasibleone/blong-lib';
 
 /**
  * adapter/db/core.ts — the helpers the `feedback.db` handlers share (`@@T-469`).
@@ -48,7 +47,10 @@ function bufToUuid(buf: Buffer | string): string {
  * tests and internal callers. `crockfordEncode` reverses the bytes, so decoding
  * round-trips to the DB order `core_resource.resourceId` uses (`@@F-623`).
  */
-function actorBuf(actorId: string | undefined): Buffer | null {
+function actorBuf(
+    actorId: string | undefined,
+    crockfordDecode: (data: string) => Uint8Array,
+): Buffer | null {
     if (!actorId) return null;
     const dashed = actorId.replaceAll('-', '');
     if (/^[0-9a-f]{32}$/i.test(dashed)) return Buffer.from(dashed, 'hex');
@@ -68,18 +70,21 @@ function newUuid(): string {
 }
 
 /** A fresh item id, as the BINARY(16) its `ulid` primary key stores. */
-function newItemId(): Buffer {
+function newItemId(ulid: () => string, crockfordDecode: (data: string) => Uint8Array): Buffer {
     return Buffer.from(crockfordDecode(ulid()));
 }
 
 /** A BINARY(16) item id back to the ULID string the wire carries. */
-function itemIdOf(id: Buffer | string): string {
+function itemIdOf(
+    id: Buffer | string,
+    crockfordEncode: (data: Uint8Array) => string,
+): string {
     if (typeof id === 'string') return id;
     return crockfordEncode(new Uint8Array(id));
 }
 
 /** A ULID string — as the wire and the review page carry it — back to its BINARY(16). */
-function itemBuf(id: string): Buffer {
+function itemBuf(id: string, crockfordDecode: (data: string) => Uint8Array): Buffer {
     return Buffer.from(crockfordDecode(String(id).trim().toUpperCase()));
 }
 
@@ -91,25 +96,25 @@ function sessionResourceName(sessionId: string): string {
 export type FeedbackLib = {
     limits: typeof LIMITS;
     uuidBuf: typeof uuidBuf;
-    actorBuf: typeof actorBuf;
+    actorBuf: (actorId: string | undefined) => Buffer | null;
     bufToUuid: typeof bufToUuid;
     newUuid: typeof newUuid;
-    newItemId: typeof newItemId;
-    itemBuf: typeof itemBuf;
-    itemIdOf: typeof itemIdOf;
+    newItemId: () => Buffer;
+    itemBuf: (id: string) => Buffer;
+    itemIdOf: (id: Buffer | string) => string;
     sessionResourceName: typeof sessionResourceName;
 };
 
 export default library(
-    (): FeedbackLib => ({
+    ({lib: {crockfordDecode, crockfordEncode, ulid}}): FeedbackLib => ({
         limits: LIMITS,
         uuidBuf,
-        actorBuf,
+        actorBuf: (actorId: string | undefined) => actorBuf(actorId, crockfordDecode),
         bufToUuid,
         newUuid,
-        newItemId,
-        itemBuf,
-        itemIdOf,
+        newItemId: () => newItemId(ulid, crockfordDecode),
+        itemBuf: (id: string) => itemBuf(id, crockfordDecode),
+        itemIdOf: (id: Buffer | string) => itemIdOf(id, crockfordEncode),
         sessionResourceName,
     }),
 );

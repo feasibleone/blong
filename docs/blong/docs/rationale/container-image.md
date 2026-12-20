@@ -28,26 +28,45 @@ files — while keeping `includeNpmIgnoreFiles: true` because a package's `.npmi
 it means to deploy. `deploy.json` is the framework image scenario and keeps its `dist/` trees; every
 other `deploy*.json` excludes browser-only dependencies on the projects that pull them
 (`blong-browser`, `blong-realm`, `blong-suite`, `blong-log`) and keeps `dist/**` only on the main
-portal. The platform projects still travel in a suite artifact for now; narrowing the artifact to the
-platform API alone is separate work.
+portal. The platform closure — the dependency closure of `@feasibleone/blong-gogo`, including
+`@feasibleone/blong` and `@feasibleone/blong-fn` — is excluded from every non-image scenario's
+deployed project set and each project's dependency walk; a suite artifact carries only its own
+realms, the framework realms it loads and the portal bundle. Each project's `dependenciesToExclude`
+lists only packages its own manifest declares, since Rush filters declared direct dependencies only.
+At fill time `fill.ts` links `@feasibleone/blong` and `@feasibleone/blong-fn` from the framework root
+(`BLONG_FRAMEWORK_ROOT`, default `/opt/blong/common/deploy`), after relativizing the artifact's own
+links and keeping the framework links absolute into the image. Those two are the framework packages
+realm and suite source (and the carried `core/blong-browser`, `core/blong-server`,
+`core/blong-realm` and `tools/blong-log` packages) may import, plus their published subpaths; the
+runtime injects the helpers realms used to borrow from `blong-lib`/`blong-mock`/`lukaot` through
+`lib`, and a source guard (`tools/blong-dev/src/repo/runtimeImportGuard.test.ts`) fails any other
+`@feasibleone/*` import in deployed source. `tools/blong-log` keeps its own copy of the batch wire
+format because a suite artifact excludes lukaot, and `pipeline.test.ts` proves the two agree.
 
 `blong-dev artifact sync` writes the `projectSettings` into every `common/config/rush/deploy*.json`
-(and `--check` fails when one drifts), `blong-dev artifact normalize` strips `devDependencies` from
-deployed manifests, and `blong-dev artifact check --tree <dir>` audits an assembled tree for
-development paths, browser-only packages, stray `dist` trees, missing portal output and
-`devDependencies` left in a manifest. The deploy and kustomize workflows run `normalize` and `check`
+(and `--check` fails when one drifts — it runs in the pre-commit hook, in the `blong-dev` test suite
+and as an explicit step in the deploy and kustomize workflows before deploying),
+`blong-dev artifact normalize` strips
+`devDependencies` from deployed manifests, and `blong-dev artifact check --tree <dir>` audits an
+assembled tree for development paths, browser-only packages, stray `dist` trees, missing portal
+output and `devDependencies` left in a manifest. The deploy and kustomize workflows run `normalize`
+and `check`
 before zipping tenant and operator artifacts, so a policy regression fails CI instead of publishing
 a larger zip.
 
 The result, measured on 2026-12-20 in the development checkout: after removing test output and
 browser-only dependencies, the sport deploy tree went from 1.9 GB to about 93 MB and the agent tree
-from 1.6 GB to about 76 MB. The sport portal bundle dropped from 58 MB to 45 MB and the agent's from
-57 MB to 44 MB, with the 10.7 MB `typebox-codegen` chunk and the `Watch` chunk gone. The framework
-image's own deploy tree is about 1.3 GB, almost all of it the npm closure the platform resolves, and
-it no longer carries `.tap`, `.ci-report`, `.github` or test folders. Browser bundles are held to the
-same boundary by the Vite bundle guard: the browser platform no longer constructs `watch`, and
-`typebox-codegen`, `Watch` and the server-only stack fail a portal build if a browser import reaches
-them.
+from 1.6 GB to about 76 MB. Excluding the platform closure and filling with the workspace framework
+root leaves the sport artifact at about 66 MB (5,207 files, 11 services) and the agent artifact at
+about 65 MB (5,035 files, 12 services), each with the framework packages linked into the framework
+root and no platform project; both filled artifacts loaded their server entry and generated their
+`k8s` base tree through the framework CLI. The sport portal bundle dropped from 58 MB to 45 MB and
+the agent's from 57 MB to 44 MB, with the 10.7 MB `typebox-codegen` chunk and the `Watch` chunk
+gone. The framework image's own deploy tree is about 1.3 GB, almost all of it the npm closure the
+platform resolves, and it no longer carries `.tap`, `.ci-report`, `.github` or test folders. Browser
+bundles are held to the same boundary by the Vite bundle guard: the browser platform no longer
+constructs `watch`, and `typebox-codegen`, `Watch` and the server-only stack fail a portal build if
+a browser import reaches them.
 
 ## `.dockerignore` is not `.gitignore`
 
@@ -90,10 +109,10 @@ which is a trade the next person to debug a container deserves to know about bef
 
 The framework image is built on the release-please pull request from the PR merge tree (the bumped
 tree that includes the release's changes from `main`), so its `package.json` files already carry the
-release versions. The build pushes a staging tag keyed by
-the checkout tree (`:tree-<tree>`), scans that exact digest, and records the tree, digest, version
-and scan verdict in an `image-release` metadata artifact. The run summary always names the critical
-vulnerabilities, or says explicitly that the scan found none.
+release versions. The build pushes a staging tag keyed by the checkout tree (`:tree-<tree>`), scans
+that exact digest, and records the tree, digest, version and scan verdict in an `image-release`
+metadata artifact. The run summary always names the critical vulnerabilities, or says explicitly
+that the scan found none.
 
 On merge, Release compares the released tag commit's tree, the metadata version and the passing scan
 verdict; when they agree it retags the same digest to `v<version>` with
@@ -115,11 +134,11 @@ the process that was running has to be restarted, because the volume keeps servi
 unpacked.
 
 Sizes to keep in view, measured beside the tree they describe rather than remembered: the framework
-image's deploy tree is about 1.3 GB, almost all of it the platform's npm closure; the sport suite
-deploy tree is about 93 MB and the agent tree about 76 MB, and both zip smaller because they no
-longer carry test output or browser-only dependencies. The policy, the `blong-dev artifact` commands
-and the workflow checks are what keep those numbers from drifting while new suites and scenarios are
-added.
+image's deploy tree is about 1.3 GB, almost all of it the platform's npm closure; after the
+platform-closure exclusion the sport and agent suite artifacts carry only their own packages and the
+browser bundle, and both zip smaller because they no longer carry test output, browser-only
+dependencies or platform projects. The policy, the `blong-dev artifact` commands and the workflow
+checks are what keep those numbers from drifting while new suites and scenarios are added.
 
 See the [kustomize pattern](../patterns/kustomize.md) for the operational version of the same list —
 the layout, the volume and the artifact fields a reader sets — and

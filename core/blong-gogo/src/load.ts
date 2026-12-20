@@ -13,10 +13,12 @@ import {
     type IModuleConfig,
     type IPlatformApi,
     type IRegistry,
+    type ILukaotHelpers,
     type Kind,
     type Kinds,
     type SolutionFactory,
 } from '@feasibleone/blong/types';
+import {contribute as contributeLukaot, declare as declareLukaot} from '@feasibleone/lukaot';
 
 import {SLOW_STEP_MS, withProgress} from '@feasibleone/blong-lib';
 import {WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
@@ -44,6 +46,12 @@ import type {IWatch} from './Watch.ts';
  * from this module's own url keeps the meaning while leaving those specifiers opaque.
  */
 const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+
+/** The lukaot declaration helpers wired to every `lukaot/` file the loader processes. */
+const LUKAOT_HELPERS: ILukaotHelpers = {
+    declare: declareLukaot,
+    contribute: contributeLukaot,
+};
 
 /**
  * A module url as it is compared: the `file://` scheme is not part of a file's
@@ -424,6 +432,8 @@ export default async function loadRealm<T extends TSchema>(
          * Filled for the platform root and inherited by every load beneath it.
          */
         loadedRealmUrls?: Set<string>;
+        /** The declaration helpers a `lukaot/` file's factory receives (`@@D-1447`). */
+        lukaot?: ILukaotHelpers;
         /**
          * The reload validators, one per module, filled as each module validates
          * its own config block and read by the root's validator hook, which
@@ -590,6 +600,7 @@ export default async function loadRealm<T extends TSchema>(
                 apiSchema: api?.apiSchema,
                 objectSchema: api?.registry?.objectSchema,
                 platform: platformApi,
+                lukaot: api?.lukaot ?? LUKAOT_HELPERS,
             },
         );
         return browserLoader.load<T>(...args);
@@ -633,6 +644,7 @@ export default async function loadRealm<T extends TSchema>(
         api = {
             platform: platformApi,
             manifest,
+            lukaot: LUKAOT_HELPERS,
             // One reload validator per module, filled as each module validates its
             // own config block and read by the root's validator hook (@@D-548).
             configValidators: [],

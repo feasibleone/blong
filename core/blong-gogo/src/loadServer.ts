@@ -1,5 +1,5 @@
 import type {IPlatformApi} from '@feasibleone/blong';
-import {secretRenderContext} from '@feasibleone/blong-lib/secret';
+import {secretRenderContext} from '@feasibleone/blong-fn/secret';
 import * as lukaotVocabulary from '@feasibleone/lukaot';
 import {watch} from 'chokidar';
 import type {Dirent} from 'fs';

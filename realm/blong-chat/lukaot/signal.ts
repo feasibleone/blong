@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the `chat` realm reports while it carries a conversation (`@@D-896`).
@@ -9,7 +9,7 @@ import {declare} from '@feasibleone/lukaot';
  * posted still leaves the question. None of them fails the ask, so the record is the only trace, and an
  * operator needs to tell them apart to know which message a person is looking at.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         /** A message arrived on an account no consumer is configured for, so it was dropped. */
         chatInboundUnconsumed: {
@@ -51,4 +51,4 @@ export default declare({
             message: 'the name of {conversationId} on {platform}/{account} could not be read: {error}',
         },
     },
-});
+}));

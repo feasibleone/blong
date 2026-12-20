@@ -2817,6 +2817,17 @@ selection sends `namespace` to `kustomize.deployment.find` through the table wid
 and the page shows the selected namespace's Deployments. The login answer reports both
 `kustomize.deployment.find` and `kustomize.instance.find` so both menu entries are visible.
 
+### D-1445 — fill links the framework only for an artifact whose metadata omits blong
+
+> _2026-12-20 · realm/blong-kustomize · active · sha256:33de8e9daa91_
+
+Filtered-artifact detection in `realm/blong-kustomize/fill.ts` is derived from the artifact's own
+`extractor-metadata.json`: an artifact whose project list names no `@feasibleone/blong` is filtered
+and gets the absolute framework-root link after `relativizeLinks`; an unfiltered or image artifact
+is left untouched. Rejected: an environment flag or linking unconditionally, because the image
+scenario already carries the package and a path artifact run locally should fill identically to a
+Job.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

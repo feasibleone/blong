@@ -30,8 +30,7 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-realm": "workspace:^1.0.0",
-        "typebox": "^1.1.5"
+        "@feasibleone/blong-realm": "workspace:^1.0.0"
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",

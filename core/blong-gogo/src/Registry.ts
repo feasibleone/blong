@@ -26,6 +26,8 @@ import PQueue from 'p-queue';
 import merge from 'ut-function.merge';
 
 import * as blongLib from '@feasibleone/blong-lib';
+import {cipherPair} from '@feasibleone/blong-fn/secret';
+import {modelWarnings, validation, withDefaults} from '@feasibleone/blong-fn/model';
 import {renderAll} from '@feasibleone/blong-template';
 import {vocabulary} from '@feasibleone/lukaot/context';
 import {createAttachCheckpoint} from './checkpoint.ts';
@@ -243,6 +245,7 @@ export default class Registry extends Internal implements IRegistry {
             attachHandlers: undefined!,
             attach: undefined!,
             createLog: (level, bindings) => this.#log?.logger(level, bindings) || {},
+            log: this.#log,
             metrics: this.#metrics,
             // The captures a component may take, answered by the log the registry holds — the same
             // seam as `createLog`, spread rather than re-typed because the factory's parameters are
@@ -450,6 +453,11 @@ export default class Registry extends Internal implements IRegistry {
             // overwritten by a name it happens to share: `blongLib` exports `checkpoint`
             // for the snapshot marker, and the spread used to sit *after* these members.
             ...blongLib,
+            sqlDateTime: blongLib.sqlDateTime,
+            cipherPair,
+            validation,
+            withDefaults,
+            modelWarnings,
             error: this.#error.register.bind(this.#error),
             assert: recording ? nodeAssert : undefined,
             // The progress-point pair (PRD R26). `checkpoint` reports a milestone from code that

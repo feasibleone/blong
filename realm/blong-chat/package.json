@@ -1,7 +1,7 @@
 {
     "name": "@feasibleone/blong-chat",
     "version": "0.13.0",
-    "description": "Chat realm — Slack and Viber as one interaction surface",
+    "description": "Chat realm - Slack and Viber as one interaction surface",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
     },
@@ -38,9 +38,7 @@
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-realm": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
-        "@feasibleone/blong-viewer": "workspace:^0.1.0",
-        "@feasibleone/lukaot": "workspace:^",
-        "typebox": "^1.1.5"
+        "@feasibleone/blong-viewer": "workspace:^0.1.0"
     },
     "devDependencies": {
         "@feasibleone/blong-browser": "workspace:^1.0.0",

@@ -16,6 +16,7 @@ import {
     type IModuleConfig,
     type IObjectSchema,
     type IPlatformApi,
+    type ILukaotHelpers,
     withSource,
 } from '@feasibleone/blong/types';
 import type {Dirent} from 'node:fs';
@@ -59,6 +60,8 @@ export interface ILayerLoaderDeps {
     apiSchema?: IApiSchema;
     objectSchema?: IObjectSchema;
     platform: IPlatformApi;
+    /** The lukaot declaration helpers a `lukaot/` file's factory receives (`@@D-1447`). */
+    lukaot?: ILukaotHelpers;
 }
 
 export default class LayerLoader<
@@ -83,6 +86,7 @@ export default class LayerLoader<
     protected objectSchema: IObjectSchema;
     protected apiSchema?: IApiSchema;
     protected platform: IPlatformApi;
+    protected lukaot?: ILukaotHelpers;
 
     public constructor(defaults: C, config: C, deps: ILayerLoaderDeps) {
         super({log: deps.log});
@@ -92,6 +96,7 @@ export default class LayerLoader<
         this.apiSchema = deps.apiSchema;
         this.objectSchema = deps.objectSchema ?? {};
         this.platform = deps.platform;
+        this.lukaot = deps.lukaot;
     }
 
     /** Attach the registry objectSchema so hot-reload paths can pass it to layerProxy */
@@ -367,17 +372,31 @@ export default class LayerLoader<
                 // the group's handlers (e.g. `account.ts`, `accessModel.ts`), not
                 // a handler — the loader ignores it.
                 if (!item) return (api: T) => api;
-                withSource(item, filename);
+                // A vocabulary primitive (`lukaot(...)`) is a factory like any other layer
+                // definition: the loader recognises it by its kind, hands it the lukaot declaration
+                // helpers the runtime wired in, and routes the declaration it returns to the
+                // `vocabulary` slot below (`@@D-1447`).
+                let resolved = item;
+                if (kind(item) === 'lukaot' && typeof item === 'function') {
+                    if (!this.lukaot)
+                        throw new Error(
+                            `lukaot file '${filename}' needs the loader's lukaot helpers, ` +
+                                'but none were wired in',
+                        );
+                    resolved = await (item as (helpers: ILukaotHelpers) => unknown)(this.lukaot);
+                    if (!resolved) return (api: T) => api;
+                }
+                withSource(resolved, filename);
                 const expectedName = this.platform
                     .basename(filename, this.platform.extname(filename))
                     .match(prefixRE)?.[1];
-                const itemName = this._validateAndSetHandlerName(item, filename, expectedName);
-                if (kind(item) === 'handler') {
+                const itemName = this._validateAndSetHandlerName(resolved, filename, expectedName);
+                if (kind(resolved) === 'handler') {
                     this.handlerFiles.set(filename, config);
                     return Object.defineProperty(
                         (api: T) => {
                             (api as Record<string, (...args: unknown[]) => unknown>)[itemName](
-                                [item],
+                                [resolved],
                                 config.name + '.' + itemName,
                                 this.platform.relative('.', filename),
                             );
@@ -395,7 +414,7 @@ export default class LayerLoader<
                             // is an error map, so keying off the file name alone handed the declaration
                             // to the error factory, which read its `signal` member as an error type and
                             // demanded a message for it (`@@T-717`).
-                            const route = kind(item) === 'vocabulary' ? 'vocabulary' : itemName;
+                            const route = kind(resolved) === 'lukaot' ? 'lukaot' : itemName;
                             (api as Record<string, (...args: unknown[]) => unknown>)[route](
                                 // A few definitions are *called by the layer proxy*, not here: an
                                 // adapter and an orchestrator build their instance from the port api,
@@ -403,10 +422,10 @@ export default class LayerLoader<
                                 // calling it first would hand the proxy a plain result object and lose
                                 // the kind it routes on — which is why an `api()` layer silently
                                 // produced no schemas and generated no handlers (`@@F-815`).
-                                typeof item === 'function' &&
-                                    !['adapter', 'orchestrator', 'api'].includes(kind(item))
-                                    ? item(api)
-                                    : item,
+                                typeof resolved === 'function' &&
+                                    !['adapter', 'orchestrator', 'api'].includes(kind(resolved))
+                                    ? resolved(api)
+                                    : resolved,
                                 config.name + '.' + itemName,
                                 this.platform.relative('.', filename),
                             );

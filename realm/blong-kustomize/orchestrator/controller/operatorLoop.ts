@@ -1,6 +1,6 @@
 import {OPERATOR_ENV} from '../../operator.ts';
 import type {IPlanConfig} from '../../plan.ts';
-import type {VocabularyProxy} from '@feasibleone/lukaot';
+import type {VocabularyProxy} from '@feasibleone/blong';
 
 /**
  * operatorLoop.ts — the operator's loop: started by config or by the generated Deployment, resyncing

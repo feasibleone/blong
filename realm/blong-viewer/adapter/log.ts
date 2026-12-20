@@ -1,12 +1,5 @@
 import {adapter} from '@feasibleone/blong';
 import type {Adapter, AdapterContext, IComponentK8sContribution} from '@feasibleone/blong/types';
-import {
-    createFanoutWriter,
-    createUdpWriter,
-    getWriter,
-    setWriter,
-    stdoutWriter,
-} from '@feasibleone/lukaot/node';
 
 import {viewerUdpPort} from '../devPort.ts';
 import {closeReceiver, openReceiver, storeOf} from './log/store.ts';
@@ -105,17 +98,12 @@ export default adapter<IViewerLogConfig>((api) => ({
         const told = (api.manifest as {logDestination?: unknown} | undefined)?.logDestination;
         if (config.destinationWhenUnset !== false && told !== true) {
             const port = config.udpPort ?? 9999;
-            setWriter(
-                createFanoutWriter([
-                    getWriter() ?? stdoutWriter,
-                    createUdpWriter({
-                        // A receiver that binds every interface is still reached on the loopback:
-                        // the address is the one this process sends *to*, not the one it answers on.
-                        host: !config.host || config.host === '0.0.0.0' ? '127.0.0.1' : config.host,
-                        port,
-                    }),
-                ]),
-            );
+            await api.log?.addDestination?.({
+                // A receiver that binds every interface is still reached on the loopback:
+                // the address is the one this process sends *to*, not the one it answers on.
+                host: !config.host || config.host === '0.0.0.0' ? '127.0.0.1' : config.host,
+                port,
+            });
         }
         return result;
     },

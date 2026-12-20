@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * The `agent` realm's typed errors, as one declarative vocabulary (`@@T-717`).
@@ -18,7 +18,7 @@ import {declare} from '@feasibleone/lukaot';
  * these moved out of a `?name?` map: a placeholder the factory could not check was a message nobody had
  * verified.
  */
-export default declare({
+export const agentErrorVocabulary = {
     error: {
         agentTaskUnavailable: {
             message: 'The ticket pool is not reachable: {reason}',
@@ -98,4 +98,6 @@ export default declare({
             statusCode: 429,
         },
     },
-});
+};
+
+export default lukaot(({declare}) => declare(agentErrorVocabulary));

@@ -7,9 +7,11 @@ errors it throws, the payloads it captures, and the choices it makes. A name is 
 file beside the code, and a call site reaches it as a function instead of composing a sentence.
 
 ```ts
-export default declare({
-    log: {fxpRateDeclined: {level: 'warn', message: 'rate declined: {rate} above {rateLimit}'}},
-});
+export default lukaot(({declare}) =>
+    declare({
+        log: {fxpRateDeclined: {level: 'warn', message: 'rate declined: {rate} above {rateLimit}'}},
+    }),
+);
 ```
 
 ```ts

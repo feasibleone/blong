@@ -219,12 +219,15 @@ moving it is a change to both.
 ## The artifact boundary
 
 A suite artifact carries the suite's realms, the portal bundle and the generated deployment tree,
-without the development output and browser-only dependencies the build needs as an input. The Rush
-deploy scenarios are generated from the artifact policy in `tools/blong-dev`
+without the development output, browser-only dependencies or platform projects the build needs as an
+input. The Rush deploy scenarios are generated from the artifact policy in `tools/blong-dev`
 (`src/artifact/artifactPolicy.ts`): every scenario excludes development paths (`.tap`, `.ci-report`,
-`.playwright`, `.github`, `.rush`, tests, stories), every scenario except `deploy.json` excludes
-browser-only dependencies on the projects that pull them and keeps `dist/**` only on the main portal.
-Do not edit the generated `projectSettings` by hand:
+`.playwright`, `.github`, `.rush`, tests, stories), and every scenario except `deploy.json` (the
+framework image) excludes browser-only dependencies on the projects that pull them, excludes the
+platform closure from its deployed project set and dependency walks, and keeps `dist/**` only on the
+main portal. A project's `dependenciesToExclude` lists only packages its own manifest declares,
+because Rush filters declared direct dependencies only. Do not edit the generated `projectSettings`
+by hand:
 
 ```bash
 blong-dev artifact sync             # regenerate common/config/rush/deploy*.json
@@ -233,11 +236,29 @@ blong-dev artifact normalize --tree /tmp/deploy-sport
 blong-dev artifact check --tree /tmp/deploy-sport
 ```
 
+`blong-dev artifact sync --check` runs in the pre-commit hook, in the `blong-dev` test suite and as
+an explicit step in the deploy and kustomize workflows before either builds an artifact.
+
 `normalize` strips `devDependencies` from deployed manifests, and `check` audits an assembled tree
-before it is zipped. The deploy and kustomize workflows run both steps, so a planted `.tap` folder
-or a browser-only package fails CI before publication. A new suite scenario is added to the policy
-and generated, not copied from an existing scenario. `realm/blong-kustomize/fill.ts` is bundled into
-the committed `fill.min.mts`; after editing it, run `npm run sync-fill-module`.
+before it is zipped. `check --tree` needs the framework root (`BLONG_FRAMEWORK_ROOT`, default
+`/opt/blong/common/deploy`) so it can name the image's platform projects; a platform project or
+missing framework metadata is a finding. The deploy and kustomize workflows create a temporary
+framework root, normalize and check both artifacts, so a planted `.tap` folder, a browser-only
+package or a platform project fails CI before publication. A new suite scenario is added to the
+policy and generated, not copied from an existing scenario.
+
+`realm/blong-kustomize/fill.ts` is bundled into the committed `fill.min.mts`; after editing it, run
+`npm run sync-fill-module`. When a filtered artifact is filled, `fill.ts` links `@feasibleone/blong`
+and `@feasibleone/blong-fn` from the framework root into the artifact's `node_modules` after
+relativizing the artifact's own links; the framework links stay absolute into the image. A filtered
+artifact whose framework metadata is missing fails the fill. Those two are the framework packages
+realm and suite source (and the carried `core/blong-browser`, `core/blong-server`,
+`core/blong-realm` and `tools/blong-log` packages) may import, plus their published subpaths: the
+runtime injects the remaining helpers through `lib`, and
+`tools/blong-dev/src/repo/runtimeImportGuard.test.ts` fails a deployed source import of any other
+`@feasibleone/*` package. `tools/blong-log` keeps its own copy of the batch wire format because a
+suite artifact excludes lukaot; lukaot stays a devDependency there and `pipeline.test.ts` proves the
+two copies agree.
 
 ## The suite volume
 
@@ -710,14 +731,14 @@ makes it work on an empty cluster and on one that is already running a revision 
 Two artifacts and the image are published separately, and all three have to be what the repository
 says they are — the image carries the framework (`core/blong-gogo`), the artifacts carry the realm
 and the suite, and a pod runs the realm through the artifact it fetched, not through the working
-copy. Before zipping, the local runbook runs `blong-dev artifact normalize` and `blong-dev artifact
-check --tree` on the deploy folder, so a local cycle publishes the same filtered, checked artifact
-the workflows do. Republishing is the case the _digest_ exists for: the run hashes each zip it
-publishes and passes it as the artifact's identity, so a rebuilt artifact under an unchanged version
-is a new directory and a new fill Job — the tree's apply is what fetches it — while a run that
-published nothing falls back to the version and reuses what the cluster has. The operator's cache is
-keyed by the same identity, so a republished artifact is fetched there as well rather than planned
-from the one it saw before (@@F-452):
+copy. Before zipping, the local runbook runs `blong-dev artifact normalize` and
+`blong-dev artifact check --tree` on the deploy folder, so a local cycle publishes the same
+filtered, checked artifact the workflows do. Republishing is the case the _digest_ exists for: the
+run hashes each zip it publishes and passes it as the artifact's identity, so a rebuilt artifact
+under an unchanged version is a new directory and a new fill Job — the tree's apply is what fetches
+it — while a run that published nothing falls back to the version and reuses what the cluster has.
+The operator's cache is keyed by the same identity, so a republished artifact is fetched there as
+well rather than planned from the one it saw before (@@F-452):
 
 ```bash
 kubectl -n blong-system rollout restart deployment/blong-operator

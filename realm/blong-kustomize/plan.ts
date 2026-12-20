@@ -9,7 +9,7 @@
  * `kustomize.plan.find` handler.
  */
 import {posix} from 'node:path';
-import {type IApiDocEntry, sortApiDocEntries} from '@feasibleone/blong-lib/apiDocs';
+import {type IApiDocEntry, sortApiDocEntries} from '@feasibleone/blong-fn/apiDocs';
 import {
     type IBackingService,
     type IBackingServiceRequest,

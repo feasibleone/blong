@@ -1,5 +1,5 @@
 import {orchestrator} from '@feasibleone/blong';
-import type {VocabularyProxy} from '@feasibleone/lukaot';
+import type {VocabularyProxy} from '@feasibleone/blong';
 import {DEFAULT_OUTPUT_DIR} from '../generator.ts';
 import type {IPlanConfig} from '../plan.ts';
 import {stopWatch} from './controller/kustomizeWatchRun.ts';

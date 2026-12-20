@@ -74,7 +74,7 @@ names both fingerprints, and a value that was changed after sealing fails its au
 instead of opening. The earlier form, `${decrypt('<hex>')}`, is an unauthenticated CBC ciphertext
 and is still opened, because files in the field hold it — but nothing seals in it any more. A wrong
 key on an old value produces bytes rather than an error, which is why the new form exists. Both are
-implemented in `core/blong-lib/secret.ts`, with no cipher package behind them. The CBC pair
+implemented in `core/blong-fn/secret.ts`, with no cipher package behind them. The CBC pair
 reproduces `ut-function.cbc`'s layout byte for byte — a random 16-byte prefix, space padding to a
 block boundary, and a reader that discards the block the IV touches — so a value sealed before that
 package was dropped still opens. Four details are worth stating because each of them costs an

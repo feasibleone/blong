@@ -163,6 +163,21 @@ export async function lintStaged(): Promise<void> {
         }
     }
 
+    // Generated deploy scenario settings drift as soon as a package.json is added, renamed or
+    // loses a dependency. The check is a handful of file reads, so it runs on every commit with
+    // staged work rather than only when a scenario file itself is staged.
+    process.stderr.write('\nblong-dev lint-staged: artifact scenarios\n');
+    const artifactCode = await runTool(process.execPath, [blongDevCli, 'artifact', 'sync', '--check'], {
+        cwd: repoRoot,
+        env: process.env,
+    });
+    if (artifactCode !== 0) {
+        process.stderr.write(
+            `blong-dev lint-staged: FAILED artifact scenarios (exit ${artifactCode})\n`,
+        );
+        failed = true;
+    }
+
     for (const [projectFolder, files] of byProject) {
         // The staged set is whatever the author touched, and a committed path is not a lint
         // argument: a `Dockerfile` or a `package.json` is something no tool here reads, and

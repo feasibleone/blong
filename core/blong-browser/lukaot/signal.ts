@@ -1,4 +1,4 @@
-import {contribute, type IVocabulary} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the `browser` realm reports while a page works.
@@ -14,7 +14,7 @@ import {contribute, type IVocabulary} from '@feasibleone/lukaot';
  * what the packages in the process contributed, and the port's own attacher composes the same list
  * first — so one declaration reaches a handler and a component alike (@@D-918).
  */
-const vocabulary: IVocabulary = contribute({
+export default lukaot(({contribute}) => contribute({
     log: {
         /** The login endpoint answered without a token, so nothing can be signed in. */
         browserLoginTokenMissing: {
@@ -36,6 +36,4 @@ const vocabulary: IVocabulary = contribute({
             message: 'model warning: {warning}',
         },
     },
-});
-
-export default vocabulary;
+}));

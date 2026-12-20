@@ -8,7 +8,7 @@
  * `?.` simply records nothing. These three assertions are the cheap stand-in (`@@D-920`).
  */
 
-import {contributedVocabularies} from '@feasibleone/lukaot';
+import {contribute, contributedVocabularies, declare} from '@feasibleone/lukaot';
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -17,9 +17,16 @@ import {describe, expect, it} from 'vitest';
 const here = dirname(fileURLToPath(import.meta.url));
 const realmRoot = dirname(here);
 
+/** Invoke the vocabulary factory the loader would invoke, once for the whole file. */
+let loaded: Promise<unknown> | undefined;
+const loadVocabulary = () =>
+    (loaded ??= import('../lukaot/signal.ts').then(({default: factory}) =>
+        factory({contribute, declare}),
+    ));
+
 describe('the browser realm vocabulary', () => {
     it('contributes its names to the process when the layer loads', async () => {
-        await import('../lukaot/signal.ts');
+        await loadVocabulary();
         const names = contributedVocabularies().flatMap(vocabulary =>
             Object.keys((vocabulary as {signal?: Record<string, unknown>}).signal ?? {}),
         );
@@ -44,7 +51,7 @@ describe('the browser realm vocabulary', () => {
     });
 
     it('declares the three names as log signals at warn', async () => {
-        const {default: vocabulary} = await import('../lukaot/signal.ts');
+        const vocabulary = await loadVocabulary();
         const signals = (vocabulary as {signal: Record<string, {kind: string; level: string}>})
             .signal;
         for (const name of Object.keys(signals))

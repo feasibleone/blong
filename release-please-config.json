@@ -38,6 +38,7 @@
         "demo/marine-data": {},
         "docs/blong": {},
         "ext/rest-fs": {},
-        "realm/blong-analytics": {}
+        "realm/blong-analytics": {},
+        "core/blong-fn": {}
     }
 }

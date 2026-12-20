@@ -1,5 +1,4 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorLabels, mirrorTagOf} from '../../mirrorTag.ts';
 import {issueStateOf, statusNameOf} from '../../stateStatus.ts';
@@ -67,6 +66,7 @@ const externalStateOf = (stateId: string): 'open' | 'closed' => issueStateOf(sta
 
 export default handler(
     ({
+        lib: {sqlDateTime},
         handler: {
             'db/ticketTicketGet': ticketTicketGet,
             'db/ticketMirrorGet': ticketMirrorGet,

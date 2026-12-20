@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the shared subject orchestrator reports while it assembles a realm's models (`@@D-896`).
@@ -11,7 +11,7 @@ import {declare} from '@feasibleone/lukaot';
  * The realm this file sits in is `srv` (`@@T-238`): a port of a realm it serves reads the whole
  * realm's vocabulary, whichever layer the declaration was written in (`@@T-718`).
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         serverModelHandlerMismatch: {
             level: 'warn',
@@ -20,4 +20,4 @@ export default declare({
             method: 'subject.subjectModelList',
         },
     },
-});
+}));

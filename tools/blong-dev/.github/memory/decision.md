@@ -1543,21 +1543,6 @@ meaningful lever is explicit `entities` on the retain item, derived from the ent
 and the memory ids it cites; the pilot compares grouping with and without them and with graph
 retrieval on and off, and the path stays disabled unless it earns its latency.
 
-### D-1408 — One artifact policy generates every deploy scenario's filters
-
-> _2026-12-20 · tools/blong-dev · active · sha256:630786c76c3c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-The dev path globs, browser-only dependency names, dist rule and platform closure live in one policy
-module in `tools/blong-dev`; a `sync` verb recomputes the `projectSettings` of `deploy.json`,
-`deploy-suite.json`, `deploy-sport.json`, `deploy-agent.json`, `deploy-chat.json` and
-`deploy-operator.json`, and a `check` verb fails when a scenario drifts or when a project in a
-closure has no filters. This mirrors the generated Dockerfile manifest block
-(`manifests.mjs --write/--check`). Rejected: hand-editing lists in six scenarios (stale as soon as a
-realm or platform package is added) and pruning a completed deploy tree (has to rewrite Rush's
-`create-links.js` and metadata).
-
 ### D-1410 — Deployed manifests carry runtime dependencies only
 
 > _2026-12-20 · tools/blong-dev · active · sha256:964005206078_
@@ -1585,16 +1570,38 @@ making them runtime platform dependencies.
 
 ### D-1443 — A source guard is the executable statement of the boundary
 
-> _2026-12-20 · tools/blong-dev · active · sha256:a104bbabdc35_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+> _2026-12-20 · tools/blong-dev · active · sha256:e6ab9fe4b91d_
 
 The existing runtime-import guard is extended to reject deployed source imports of any
-`@feasibleone/*` package other than `@feasibleone/blong` (including its published subpaths), and to
-catch `require.resolve`/`import.meta.resolve` spellings as well as static and dynamic imports. Build
-and test entries (`index.html.ts`, `bin/`, tests, Storybook) stay exempt, as does a type-only import
-erased before runtime. Rejected: relying on review alone; the missing module only shows in a
+`@feasibleone/*` package other than `@feasibleone/blong` and `@feasibleone/blong-fn` (including
+their published subpaths), and to catch `require.resolve`/`import.meta.resolve` spellings as well as
+static and dynamic imports. Build and test entries (`index.html.ts`, `bin/`, tests, Storybook) stay
+exempt, as does a type-only import erased before runtime. The scan covers the carried core and tool
+packages a suite artifact deploys (`core/blong-browser`, `core/blong-server`, `core/blong-realm`,
+`tools/blong-log`) as well as `realm/`, `suite/` and `demo/`; `src/components` and `src/widgets` of
+`blong-browser` stay exempt because they are Vite client inputs bundled at build time, not modules
+resolved from the artifact. Rejected: relying on review alone; the missing module only shows in a
 deployed pod.
+
+### D-1408 — One artifact policy generates every deploy scenario's filters
+
+> _2026-12-20 · tools/blong-dev · active · sha256:5b27738b272d_
+
+The dev path globs, browser-only dependency names, dist rule and platform closure live in one policy
+module in `tools/blong-dev`; a `sync` verb recomputes the `projectSettings` of `deploy.json`,
+`deploy-suite.json`, `deploy-sport.json`, `deploy-agent.json`, `deploy-chat.json` and
+`deploy-operator.json`, and a `check` verb fails when a scenario drifts or when a project in a
+closure has no filters. Rush's deploy schema has no inheritance or include, so each scenario file is
+still self-contained; the generator keeps them in step and `artifactPolicy.test.ts` fails when one
+drifts. `artifact sync --check` runs in the pre-commit hook (`lint-staged`), in the `blong-dev` test
+suite (so the Build's pull-request test run gates it) and is an explicit step in deploy.yaml (both
+the tenant and operator artifact jobs) and kustomize.yaml before an artifact is deployed. A
+project's `dependenciesToExclude` names only entries its own manifest declares, because Rush filters
+declared direct dependencies only and listing the rest was dead repetition. This mirrors the
+generated Dockerfile manifest block (`manifests.mjs --write/--check`). Rejected: hand-editing lists
+in six scenarios (stale as soon as a realm or platform package is added), generating files only at
+deploy time (raw `rush deploy` would silently run unfiltered), and pruning a completed deploy tree
+(has to rewrite Rush's `create-links.js` and metadata).
 
 ## Superseded
 

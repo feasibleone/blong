@@ -66,6 +66,16 @@ Two things came out of it: `core/blong-browser/src/browserBundle.test.ts` report
 before it named `ut-function.cbc`; and the test's message identifies the module but not the shape of
 the import — the frame in the Vite log (`secret.ts:1:54`) is what did.
 
+### F-1007 — blong-lib compatibility re-export closed a blong-dev workspace cycle
+
+> _2026-12-20 · core/blong-lib · open · sha256:a531cbdef96a_
+
+Setting `core/blong-lib` to depend on `@feasibleone/blong` for the compatibility re-exports closed a
+workspace cycle through `blong-dev`: `blong -> lukaot -> blong-dev -> blong-lib -> blong`. The cycle
+is broken by removing the `@feasibleone/blong-dev` devDependency from `core/blong` and `core/lukaot`
+and invoking the workspace CLI script (`node ../../tools/blong-dev/bin/blong-dev.ts`) in their
+`ci-lint`/`ci-test`/`test` scripts, so `blong-lib` can keep a proper package dependency on `blong`.
+
 ## Resolved
 
 ### F-857 — A cipher that answers an empty string for the wrong input

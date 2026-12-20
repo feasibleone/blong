@@ -1,5 +1,4 @@
 import {library} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 import type {IMeta} from '@feasibleone/blong/types';
 
 import {EXPIRED_TAG} from '../../queueTag.ts';
@@ -34,6 +33,7 @@ export interface IExpireLeasesParams {
 async function expireExpiredLeases(
     qb: KnexQb,
     params: IExpireLeasesParams,
+    ulid: () => string,
 ): Promise<IExpiredLease[]> {
     return qb.transaction(async (trx: KnexQb) => {
         const rows = (await trx('ticket_ticket')
@@ -98,6 +98,7 @@ export type ExpireLeasesLib = {
     expireExpiredLeases: (qb: KnexQb, params: IExpireLeasesParams) => Promise<IExpiredLease[]>;
 };
 
-export default library(() => ({
-    expireExpiredLeases,
+export default library(({lib: {ulid}}) => ({
+    expireExpiredLeases: (qb: KnexQb, params: IExpireLeasesParams) =>
+        expireExpiredLeases(qb, params, ulid),
 }));

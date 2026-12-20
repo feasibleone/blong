@@ -66,6 +66,15 @@ t.test('a handler is handed the framework branch helper, not a name the library 
     );
     t.notOk('decide' in blongLib, 'nor the branch helper');
     t.notOk('assert' in blongLib, 'nor the assertion handle');
+    for (const name of [
+        'sqlDateTime',
+        'cipherPair',
+        'validation',
+        'withDefaults',
+        'modelWarnings',
+    ] as const) {
+        t.type(lib[name], 'function', `${name} is injected through lib`);
+    }
     t.end();
 });
 

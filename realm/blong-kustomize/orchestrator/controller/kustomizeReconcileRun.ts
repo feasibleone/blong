@@ -1,5 +1,5 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import type {VocabularyProxy} from '@feasibleone/lukaot';
+import type {VocabularyProxy} from '@feasibleone/blong';
 import {
     GENERATED_CREDENTIALS_LABEL,
     INSTANCE_LABEL,

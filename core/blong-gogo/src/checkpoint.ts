@@ -62,9 +62,17 @@ const checkpoint: CheckpointFn = function (this: IMeta, name: string, data?: unk
  * records nothing — the entry is withdrawn before the throw propagates, because a decision
  * that never completed is not a decision.
  */
-const decide: DecideFn = function <T>(
+const decide = function <T>(
     this: IMeta,
-    discriminator: string,
+    declared:
+        | string
+        | {
+              id: string;
+              kind?: string;
+              message?: string;
+              enabled?: boolean;
+              branch: Record<string, string>;
+          },
     values: Record<string, unknown>,
     branches: ReadonlyArray<{
         name: string;
@@ -72,6 +80,7 @@ const decide: DecideFn = function <T>(
         run: () => T;
     }>,
 ): T | undefined {
+    const discriminator = typeof declared === 'string' ? declared : declared.id;
     let chosen: string | undefined;
     const wrapped = branches.map(branch => ({
         ...branch,
@@ -97,7 +106,15 @@ const decide: DecideFn = function <T>(
     const progress = (this.progress ??= []);
     progress.push(entry);
     try {
-        const result = vocabulary.decide<T>(discriminator, values, wrapped);
+        const decideDeclared = vocabulary.decide as unknown as <R>(
+            decision: object,
+            values: Record<string, unknown>,
+            branches: typeof wrapped,
+        ) => R | undefined;
+        const result =
+            typeof declared === 'string'
+                ? vocabulary.decide<T>(declared, values, wrapped)
+                : decideDeclared<T>(declared, values, wrapped);
         entry.chosen = chosen ?? 'none';
         return result;
     } catch (error) {
@@ -111,7 +128,7 @@ const decide: DecideFn = function <T>(
         if (held === undefined && progress.length === 0) delete this.progress;
         throw error;
     }
-};
+} as DecideFn;
 
 /**
  * Attach the framework's progress-point handles to a dispatch's `$meta`.

@@ -1,5 +1,4 @@
 import {type IMeta} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 
 import {CLAIM_CLEARED_TAGS} from '../../queueTag.ts';
 import {handler} from './handlerGroup.ts';
@@ -42,7 +41,7 @@ export interface ITicketNextClaimParams {
 }
 
 export default handler(
-    ({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases}}) => ({
+    ({lib: {ulid, sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases}}) => ({
     async ticketNextClaim(
         params: ITicketNextClaimParams,
         $meta: IMeta,

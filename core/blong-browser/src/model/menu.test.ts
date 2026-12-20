@@ -1,5 +1,5 @@
+import {withDefaults} from '@feasibleone/blong-fn/model';
 import type {IModelSpec} from '@feasibleone/blong';
-import {withDefaults} from '@feasibleone/blong-mock';
 import {describe, expect, it} from 'vitest';
 import {mergePortalConfigs} from '../portalConfig.js';
 import {addMenuEntry, CLASSIFIER_ROOT, menuGroups, menuLeaf, menuPlacement} from './menu.js';

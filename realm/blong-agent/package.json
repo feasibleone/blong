@@ -35,17 +35,14 @@
         "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-chat": "workspace:^1.0.0",
         "@feasibleone/blong-core": "workspace:^1.0.0",
+        "@feasibleone/blong-fn": "workspace:^0.1.0",
         "@feasibleone/blong-gateway": "workspace:^1.0.0",
         "@feasibleone/blong-kustomize": "workspace:^0.1.0",
-        "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-realm": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
         "@feasibleone/blong-ticket": "workspace:^0.1.0",
-        "@feasibleone/blong-viewer": "workspace:^0.1.0",
-        "@feasibleone/lukaot": "workspace:^",
-        "@speed-highlight/core": "^2.1.0",
-        "typebox": "^1.1.5"
+        "@feasibleone/blong-viewer": "workspace:^0.1.0"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",
@@ -61,6 +58,7 @@
         "react-dom": "^19.1.0",
         "tap": "^21.6.3",
         "typescript": "^6.0.3",
-        "vite": "^8.3.5"
+        "vite": "^8.3.5",
+        "@feasibleone/lukaot": "workspace:^"
     }
 }

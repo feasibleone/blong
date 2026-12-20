@@ -670,6 +670,7 @@ export default async function adapter<T, C extends IContext>(
         type,
         schema: registry.objectSchema,
         manifest: api.manifest,
+        log: api.log,
     });
     /**
      * The base an instance names, from the process or from the realm that ships it.

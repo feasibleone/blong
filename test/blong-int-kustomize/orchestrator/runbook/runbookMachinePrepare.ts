@@ -22,6 +22,7 @@ import {
     rushDeploy,
     SCENARIO_ARCHIVE,
     SCENARIO_FOLDER,
+    workspaceFrameworkRoot,
     zipFolder,
 } from '../../lib/artifacts.ts';
 import {clusterEnsure, clusterExists, nodeNames} from '../../lib/cluster.ts';
@@ -111,6 +112,7 @@ const fileServer = async (options: ICycleOptions, nodes: string[], io: IStepIo):
 const artifacts = async (options: ICycleOptions, io: IStepIo): Promise<void> => {
     if (!options.publishArtifacts) return;
     io.say('artifacts');
+    const frameworkRoot = workspaceFrameworkRoot(root);
     const pod = await artifactServerPod(
         {service: options.artifactService, namespace: options.artifactNamespace},
         io,
@@ -124,7 +126,10 @@ const artifacts = async (options: ICycleOptions, io: IStepIo): Promise<void> => 
         const folder = SCENARIO_FOLDER(scenario);
         await rushDeploy({root, scenario, targetFolder: folder}, io);
         await io.run('blong-dev', ['artifact', 'normalize', folder], {cwd: root});
-        await io.run('blong-dev', ['artifact', 'check', '--tree', folder], {cwd: root});
+        await io.run('blong-dev', ['artifact', 'check', '--tree', folder], {
+            cwd: root,
+            env: {BLONG_FRAMEWORK_ROOT: frameworkRoot},
+        });
         const digest = await zipFolder(
             {folder, archive: SCENARIO_ARCHIVE(scenario)},
             io,

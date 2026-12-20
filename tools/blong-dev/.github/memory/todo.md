@@ -642,40 +642,6 @@ changes nothing. Ensure the file and the semantic index stay green under `memory
 
 - verify: `cd tools/blong-dev && node --run ci-test`
 
-### T-1485 — Guard deployed source against imports of other platform packages
-
-> _2026-12-20 · tools/blong-dev · open · sha256:25ffca4de918_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Extend the runtime-import guard (or add a sibling source guard under `src/repo/`) to inspect
-deployed source in the artifact packages and reject imports/resolve calls naming any
-`@feasibleone/*` package other than `@feasibleone/blong` and its published subpaths. Allow the
-existing build/test exemptions and type-only imports; report the file, line, and package in the
-finding. Add fixture cases for a forbidden static import, dynamic import, `require.resolve` and
-`import.meta.resolve`, and an allowed blong subpath.
-
-- verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`
-
-### T-1487 — Exclude the platform closure and browser-only platform packages from suite artifacts
-
-> _2026-12-20 · tools/blong-dev · open · sha256:a4df3f1464b9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Restore the platform closure calculation in `artifactPolicy.ts` and make every non-image scenario
-exclude platform projects from its deployed project set and platform package names from each
-project's `dependenciesToExclude`; keep `deploy.json` carrying its closure. Add
-`@feasibleone/blong-chain`, `@feasibleone/blong-template`, and `@feasibleone/blong-mle` (plus
-`blong-mock` where no server runtime import remains) to the browser/build-only exclusion set for the
-projects that pull them. Reintroduce the platform-project and framework-metadata checks in
-`validateTree.ts`, driven by `extractor-metadata.json` from `BLONG_FRAMEWORK_ROOT`/the image
-default, and update `artifactPolicy.test.ts`, `validateTree.test.ts`, and `deploy.test.ts` so a
-fresh sport/agent deploy passes with no platform project and only the main portal's `dist`.
-
-- verify: `cd tools/blong-dev && blong-dev test -- src/artifact && blong-dev lint`;
-  `blong-dev artifact sync && blong-dev artifact sync --check`
-
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report
@@ -1808,6 +1774,49 @@ Ran lint/test for tools/blong-dev (artifact tests pass; one pre-existing env hin
 failure), core/blong-gogo (2450 pass), core/blong-browser (vitest 989 pass, lint pass),
 realm/blong-kustomize (188 pass, lint pass), realm/blong-sport (26 pass), realm/blong-agent (385
 pass) and test/blong-int-kustomize (17 pass); artifact sync --check clean.
+
+### T-1485 — Guard deployed source against imports of other platform packages
+
+> _2026-12-20 · tools/blong-dev · done · sha256:d6c60006ba54_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Extend the runtime-import guard (or add a sibling source guard under `src/repo/`) to inspect
+deployed source in the artifact packages and reject imports/resolve calls naming any
+`@feasibleone/*` package other than `@feasibleone/blong` and its published subpaths. Allow the
+existing build/test exemptions and type-only imports; report the file, line, and package in the
+finding. Add fixture cases for a forbidden static import, dynamic import, `require.resolve` and
+`import.meta.resolve`, and an allowed blong subpath.
+
+- verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`
+
+runtimeImportGuard checks deployed realm/suite/demo source for any @feasibleone/* import other than
+blong subpaths, catching static/dynamic/require.resolve/import.meta.resolve and allowing type-only
+imports and self-carried packages; fixtures and repo scan green.
+
+### T-1487 — Exclude the platform closure and browser-only platform packages from suite artifacts
+
+> _2026-12-20 · tools/blong-dev · done · sha256:bd3bd9448db5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Restore the platform closure calculation in `artifactPolicy.ts` and make every non-image scenario
+exclude platform projects from its deployed project set and platform package names from each
+project's `dependenciesToExclude`; keep `deploy.json` carrying its closure. Add
+`@feasibleone/blong-chain`, `@feasibleone/blong-template`, and `@feasibleone/blong-mle` (plus
+`blong-mock` where no server runtime import remains) to the browser/build-only exclusion set for the
+projects that pull them. Reintroduce the platform-project and framework-metadata checks in
+`validateTree.ts`, driven by `extractor-metadata.json` from `BLONG_FRAMEWORK_ROOT`/the image
+default, and update `artifactPolicy.test.ts`, `validateTree.test.ts`, and `deploy.test.ts` so a
+fresh sport/agent deploy passes with no platform project and only the main portal's `dist`.
+
+- verify: `cd tools/blong-dev && blong-dev test -- src/artifact && blong-dev lint`;
+  `blong-dev artifact sync && blong-dev artifact sync --check`
+
+artifactPolicy computes platformClosure from blong-gogo, excludes platform projects from non-image
+scenarios and platform package names from dependency walk, adds browser/build-only platform deps;
+validateTree checks framework metadata/platform projects; scenarios synced; artifact tests 91 pass
+and deploy test passes.
 
 ## Retired
 

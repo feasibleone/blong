@@ -1,5 +1,4 @@
 import {type IMeta} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
@@ -23,7 +22,7 @@ export interface ITicketEventAddParams {
 }
 
 export default handler(
-    ({lib: {sqlDateTime, actorBuf, idBuf, idStr}, errors: {ticketNotFound}}) => ({
+    ({lib: {ulid, sqlDateTime, actorBuf, idBuf, idStr}, errors: {ticketNotFound}}) => ({
         async ticketEventAdd(
             params: ITicketEventAddParams,
             $meta: IMeta,

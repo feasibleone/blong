@@ -18,9 +18,6 @@ importers:
 
   ../../core/blong:
     dependencies:
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../lukaot
       openapi-types:
         specifier: ^12.1.3
         version: 12.1.3
@@ -34,9 +31,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1037.0
         version: 3.1037.0
-      '@feasibleone/blong-dev':
-        specifier: workspace:*
-        version: link:../../tools/blong-dev
+      '@feasibleone/lukaot':
+        specifier: workspace:^
+        version: link:../lukaot
       '@keycloak/keycloak-admin-client':
         specifier: ^26.6.2
         version: 26.6.2
@@ -170,15 +167,9 @@ importers:
       '@feasibleone/blong-chain':
         specifier: workspace:^1.0.0
         version: link:../blong-chain
-      '@feasibleone/blong-mock':
-        specifier: workspace:^1.0.0
-        version: link:../blong-mock
       '@feasibleone/blong-template':
         specifier: workspace:*
         version: link:../blong-template
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../lukaot
       '@speed-highlight/core':
         specifier: ^2.1.0
         version: 2.1.0
@@ -198,12 +189,21 @@ importers:
       '@feasibleone/blong-dev':
         specifier: workspace:*
         version: link:../../tools/blong-dev
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       '@feasibleone/blong-gogo':
         specifier: workspace:^1.0.0
         version: link:../blong-gogo
       '@feasibleone/blong-mle':
         specifier: workspace:^1.0.0
         version: link:../blong-mle
+      '@feasibleone/blong-mock':
+        specifier: workspace:^1.0.0
+        version: link:../blong-mock
+      '@feasibleone/lukaot':
+        specifier: workspace:^
+        version: link:../lukaot
       '@feasibleone/marine-data':
         specifier: workspace:^1.0.0
         version: link:../../demo/marine-data
@@ -322,6 +322,9 @@ importers:
 
   ../../core/blong-config:
     dependencies:
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       '@feasibleone/blong-lib':
         specifier: workspace:^1.0.0
         version: link:../blong-lib
@@ -409,6 +412,25 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  ../../core/blong-fn:
+    dependencies:
+      typebox:
+        specifier: ^1.1.5
+        version: 1.1.8
+    devDependencies:
+      '@feasibleone/blong':
+        specifier: workspace:^1.0.0
+        version: link:../blong
+      '@types/node':
+        specifier: ^24
+        version: 24.12.0
+      tap:
+        specifier: 21.8.0
+        version: 21.8.0(@swc/core@1.15.21)(@types/node@24.12.0)(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(supports-color@10.2.2)(typescript@6.0.3)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   ../../core/blong-gogo:
     dependencies:
       '@ai-sdk/anthropic':
@@ -477,6 +499,9 @@ importers:
       '@feasibleone/blong-config':
         specifier: workspace:^1.0.0
         version: link:../blong-config
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       '@feasibleone/blong-lib':
         specifier: workspace:^1.0.0
         version: link:../blong-lib
@@ -789,6 +814,12 @@ importers:
 
   ../../core/blong-lib:
     dependencies:
+      '@feasibleone/blong':
+        specifier: workspace:^1.0.0
+        version: link:../blong
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       tinyglobby:
         specifier: ^0.2.17
         version: 0.2.17
@@ -867,9 +898,9 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../blong
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../blong-lib
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       '@feasibleone/lukaot':
         specifier: workspace:^
         version: link:../lukaot
@@ -932,18 +963,12 @@ importers:
       '@feasibleone/blong-browser':
         specifier: workspace:^1.0.0
         version: link:../blong-browser
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../blong-lib
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../blong-fn
       primereact:
         specifier: ^10.9.7
         version: 10.9.7(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -993,6 +1018,9 @@ importers:
       tap:
         specifier: 21.8.0
         version: 21.8.0(@swc/core@1.15.21)(@types/node@24.12.0)(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(supports-color@10.2.2)(typescript@6.0.3)
+      typebox:
+        specifier: ^1.1.5
+        version: 1.1.8
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1005,12 +1033,6 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../blong
-      '@feasibleone/blong-mock':
-        specifier: workspace:^1.0.0
-        version: link:../blong-mock
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../lukaot
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1099,9 +1121,6 @@ importers:
         specifier: ^2.4.1
         version: 2.4.1
     devDependencies:
-      '@feasibleone/blong-dev':
-        specifier: workspace:*
-        version: link:../../tools/blong-dev
       '@types/cacache':
         specifier: ^20.0.1
         version: 20.0.1
@@ -1452,9 +1471,6 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-browser':
         specifier: workspace:^1.0.0
@@ -1519,10 +1535,10 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
+    devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
         version: link:../../tools/blong-dev
-    devDependencies:
       '@types/node':
         specifier: ^24
         version: 24.12.0
@@ -1550,15 +1566,15 @@ importers:
       '@feasibleone/blong-core':
         specifier: workspace:^1.0.0
         version: link:../blong-core
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../../core/blong-fn
       '@feasibleone/blong-gateway':
         specifier: workspace:^1.0.0
         version: link:../blong-gateway
       '@feasibleone/blong-kustomize':
         specifier: workspace:^0.1.0
         version: link:../blong-kustomize
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-lib
       '@feasibleone/blong-login':
         specifier: workspace:^1.0.0
         version: link:../blong-login
@@ -1574,15 +1590,6 @@ importers:
       '@feasibleone/blong-viewer':
         specifier: workspace:^0.1.0
         version: link:../blong-viewer
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      '@speed-highlight/core':
-        specifier: ^2.1.0
-        version: 2.1.0
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1596,6 +1603,9 @@ importers:
       '@feasibleone/blong-test':
         specifier: workspace:^1.0.0
         version: link:../blong-test
+      '@feasibleone/lukaot':
+        specifier: workspace:^
+        version: link:../../core/lukaot
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.63.0
@@ -1632,15 +1642,6 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      '@feasibleone/blong-realm':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-realm
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -1723,12 +1724,6 @@ importers:
       sharp:
         specifier: ^0.34.4
         version: 0.34.5
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -1829,12 +1824,6 @@ importers:
       '@feasibleone/blong-viewer':
         specifier: workspace:^0.1.0
         version: link:../blong-viewer
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-browser':
         specifier: workspace:^1.0.0
@@ -1899,9 +1888,6 @@ importers:
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -1960,12 +1946,6 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1997,18 +1977,9 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-lib
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2085,9 +2056,6 @@ importers:
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2155,21 +2123,15 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-lib
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../../core/blong-fn
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
       '@feasibleone/blong-server':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-server
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
       typebox:
         specifier: ^1.1.5
         version: 1.1.8
@@ -2234,15 +2196,9 @@ importers:
 
   ../../realm/blong-login:
     dependencies:
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-lib
       jose:
         specifier: ^6.2.1
         version: 6.2.2
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
@@ -2277,9 +2233,6 @@ importers:
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2389,15 +2342,6 @@ importers:
       '@feasibleone/blong-viewer':
         specifier: workspace:^0.1.0
         version: link:../blong-viewer
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -2496,21 +2440,9 @@ importers:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../../core/blong
-      '@feasibleone/blong-lib':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong-lib
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
-      tinyglobby:
-        specifier: ^0.2.17
-        version: 0.2.17
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2590,9 +2522,6 @@ importers:
       '@feasibleone/blong-realm':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-realm
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2621,6 +2550,9 @@ importers:
       '@feasibleone/blong-test':
         specifier: workspace:^1.0.0
         version: link:../blong-test
+      '@feasibleone/lukaot':
+        specifier: workspace:^
+        version: link:../../core/lukaot
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.63.0
@@ -3036,6 +2968,12 @@ importers:
 
   ../../tools/blong-dev:
     dependencies:
+      '@feasibleone/blong':
+        specifier: workspace:^1.0.0
+        version: link:../../core/blong
+      '@feasibleone/blong-fn':
+        specifier: workspace:^0.1.0
+        version: link:../../core/blong-fn
       '@feasibleone/blong-lib':
         specifier: workspace:^1.0.0
         version: link:../../core/blong-lib
@@ -3140,12 +3078,6 @@ importers:
 
   ../../tools/blong-log:
     dependencies:
-      '@feasibleone/blong':
-        specifier: workspace:^1.0.0
-        version: link:../../core/blong
-      '@feasibleone/lukaot':
-        specifier: workspace:^
-        version: link:../../core/lukaot
       pino:
         specifier: ^10.3.1
         version: 10.3.1
@@ -3155,9 +3087,6 @@ importers:
       primeicons:
         specifier: ^7.0.0
         version: 7.0.0
-      typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
       ulidx:
         specifier: ^2.4.1
         version: 2.4.1
@@ -3168,6 +3097,9 @@ importers:
       '@feasibleone/blong-dev':
         specifier: workspace:*
         version: link:../blong-dev
+      '@feasibleone/lukaot':
+        specifier: workspace:^
+        version: link:../../core/lukaot
       '@rushstack/heft':
         specifier: ^1.2.6
         version: 1.2.7(@types/node@24.12.0)

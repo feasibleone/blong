@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the resource realm reports while it seeds the data a deployment ships (`@@D-896`).
@@ -7,7 +7,7 @@ import {declare} from '@feasibleone/lukaot';
  * edited: a seed that left a hand edit alone is not a failure, but it is a fact an operator needs to
  * see, and it is the only record that says which language or which resource was kept.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         coreLabelSeedKeptEdits: {
             level: 'warn',
@@ -23,4 +23,4 @@ export default declare({
             method: 'core.translation.seed',
         },
     },
-});
+}));

@@ -282,6 +282,11 @@ jobs:
             - name: Install
               run: node common/scripts/install-run-rush.js install
 
+            # A stale deploy scenario is a wrong artifact: fail before deploying rather than let
+            # `artifact check --tree` catch only what the tree checks know how to name.
+            - name: Check the artifact scenarios are in sync
+              run: node tools/blong-dev/bin/blong-dev.ts artifact sync --check
+
             # The first deploy answers what the zip carries — its project list is
             # `extractor-metadata.json` — and costs two seconds; the second one, after the build,
             # is what puts the fresh `dist` trees in it (@@D-830).
@@ -346,9 +351,15 @@ jobs:
               run: |
                   set -euo pipefail
                   mapfile -t projects < <(jq -r '.projects[].projectName' "$RUNNER_TEMP/deploy/extractor-metadata.json")
+                  mapfile -t platform < <(node -e 'const fs=require("node:fs"); const raw=fs.readFileSync("common/config/rush/deploy.json","utf8").replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,""); for (const s of JSON.parse(raw).projectSettings) console.log(s.projectName)' )
                   args=()
-                  for project in "${projects[@]}"; do args+=("--only=$project"); done
-                  echo "building ${#projects[@]} project(s): ${projects[*]}"
+                  declare -A seen=()
+                  for project in "${projects[@]}" "${platform[@]}"; do
+                      [[ -n "${seen[$project]:-}" ]] && continue
+                      seen[$project]=1
+                      args+=("--only=$project")
+                  done
+                  echo "building ${#args[@]} project(s)"
                   node common/scripts/install-run-rush.js build "${args[@]}"
 
             - name: Deploy the scenario
@@ -361,8 +372,12 @@ jobs:
                       --overwrite
 
             - name: Normalize and check the artifact
+              env:
+                  BLONG_FRAMEWORK_ROOT: ${{ runner.temp }}/framework-root
               run: |
                   set -euo pipefail
+                  mkdir -p "$BLONG_FRAMEWORK_ROOT"
+                  node -e 'const fs=require("node:fs"); const raw=fs.readFileSync("common/config/rush/deploy.json","utf8").replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,""); const names=JSON.parse(raw).projectSettings.map(s=>s.projectName); fs.writeFileSync(process.argv[1]+"/extractor-metadata.json", JSON.stringify({mainProjectName:"@feasibleone/blong-gogo", projects:names.map(projectName=>({projectName,path:projectName}))}, null, 2));' "$BLONG_FRAMEWORK_ROOT"
                   node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy"
                   node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy"
 
@@ -641,6 +656,9 @@ jobs:
             - name: Install
               run: node common/scripts/install-run-rush.js install
 
+            - name: Check the artifact scenarios are in sync
+              run: node tools/blong-dev/bin/blong-dev.ts artifact sync --check
+
             # The coordinates live in `.github/deployments.json`, beside the deployments, because that
             # is the one place a release reads them from — and `deploy.sh` reads the same record, so
             # the two cannot disagree about the release prefix or the artifact's name.
@@ -690,9 +708,15 @@ jobs:
               run: |
                   set -euo pipefail
                   mapfile -t projects < <(jq -r '.projects[].projectName' "$RUNNER_TEMP/deploy-operator/extractor-metadata.json")
+                  mapfile -t platform < <(node -e 'const fs=require("node:fs"); const raw=fs.readFileSync("common/config/rush/deploy.json","utf8").replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,""); for (const s of JSON.parse(raw).projectSettings) console.log(s.projectName)' )
                   args=()
-                  for project in "${projects[@]}"; do args+=("--only=$project"); done
-                  echo "building ${#projects[@]} project(s): ${projects[*]}"
+                  declare -A seen=()
+                  for project in "${projects[@]}" "${platform[@]}"; do
+                      [[ -n "${seen[$project]:-}" ]] && continue
+                      seen[$project]=1
+                      args+=("--only=$project")
+                  done
+                  echo "building ${#args[@]} project(s)"
                   node common/scripts/install-run-rush.js build "${args[@]}"
 
             - name: Deploy the operator scenario
@@ -705,8 +729,12 @@ jobs:
                       --overwrite
 
             - name: Normalize and check the operator artifact
+              env:
+                  BLONG_FRAMEWORK_ROOT: ${{ runner.temp }}/framework-root
               run: |
                   set -euo pipefail
+                  mkdir -p "$BLONG_FRAMEWORK_ROOT"
+                  node -e 'const fs=require("node:fs"); const raw=fs.readFileSync("common/config/rush/deploy.json","utf8").replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,""); const names=JSON.parse(raw).projectSettings.map(s=>s.projectName); fs.writeFileSync(process.argv[1]+"/extractor-metadata.json", JSON.stringify({mainProjectName:"@feasibleone/blong-gogo", projects:names.map(projectName=>({projectName,path:projectName}))}, null, 2));' "$BLONG_FRAMEWORK_ROOT"
                   node tools/blong-dev/bin/blong-dev.ts artifact normalize "$RUNNER_TEMP/deploy-operator"
                   node tools/blong-dev/bin/blong-dev.ts artifact check --tree "$RUNNER_TEMP/deploy-operator"
 

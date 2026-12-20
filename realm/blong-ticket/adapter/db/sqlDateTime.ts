@@ -1,5 +1,4 @@
 import {library} from '@feasibleone/blong';
-import {sqlDateTime} from '@feasibleone/blong-lib';
 
 /**
  * `adapter/db/sqlDateTime.ts` — the one conversion the db handlers share.
@@ -12,4 +11,4 @@ import {sqlDateTime} from '@feasibleone/blong-lib';
  * revision with a stored one needs the same answer and may not reach into a group's libraries
  * (`@@F-916`). This file stays as the injection seam the db handlers destructure.
  */
-export default library(() => ({sqlDateTime}));
+export default library(({lib: {sqlDateTime}}) => ({sqlDateTime}));

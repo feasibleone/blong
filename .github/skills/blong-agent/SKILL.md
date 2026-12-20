@@ -37,7 +37,7 @@ skill is the map of where each idea lives and what to check before changing it.
 | The gateway surface                   | `gateway/agent/*.ts` (authenticated by default; `auth: false` opts out)                       |
 | Session export                        | `orchestrator/session/agentSessionExport.ts`, `gateway/agent/agent.session.export.ts`         |
 | Engine event read (SDK)               | `core/blong-gogo/src/agent/agentCopilot.ts` (`copilotSessionEvents`), `engine.session.events` |
-| Renderer (shared server + CLI)        | `core/blong-lib/copilotSession.ts` (`@@D-1263`)                                               |
+| Renderer (shared server + CLI)        | `core/blong/copilotSession.ts` (`@@D-1263`)                                                   |
 | Export CLI and state directory        | `tools/blong-dev/src/commands/session.ts`, `tools/blong-dev/src/session/stateDir.ts`          |
 | Portal download button                | `meta/model/agentSessionModel.ts` (`selectionMode: 'single'`, `download: true`)               |
 
@@ -162,7 +162,7 @@ the runtime's event log through the Copilot SDK (`engine.session.events` → `co
 reusing an open session or resuming only to observe), while `blong-dev session list|export` runs on
 the host that holds `COPILOT_HOME/session-state/<engineSessionId>/` and reads `events.jsonl` and
 `workspace.yaml` directly. Both call `copilotSessionMarkdown` from
-`@feasibleone/blong-lib/copilotSession`. Only native `copilot` sessions have that JSONL log;
+`@feasibleone/blong-fn/copilotSession`. Only native `copilot` sessions have that JSONL log;
 step-engine sessions are refused with `agentSessionExportUnsupported` (400) and a missing row is
 `agentSessionNotFound` (404). The Agent sessions browse table selects a row and enables the
 `Download markdown` toolbar button (granted as `agentSessionExport` in `agentManage`,

@@ -17,6 +17,8 @@
         "test": "node bin/blong-dev.ts test"
     },
     "dependencies": {
+        "@feasibleone/blong": "workspace:^1.0.0",
+        "@feasibleone/blong-fn": "workspace:^0.1.0",
         "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-lint": "workspace:*",
         "@feasibleone/blong-mle": "workspace:^1.0.0",

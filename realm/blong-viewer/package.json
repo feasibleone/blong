@@ -1,7 +1,7 @@
 {
     "name": "@feasibleone/blong-viewer",
     "version": "0.1.0",
-    "description": "Log viewer realm — the records the processes wrote, read through the gateway",
+    "description": "Log viewer realm - the records the processes wrote, read through the gateway",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
     },
@@ -32,8 +32,7 @@
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
         "@feasibleone/blong-log": "workspace:^1.8.0",
-        "@feasibleone/blong-realm": "workspace:^1.0.0",
-        "@feasibleone/lukaot": "workspace:^"
+        "@feasibleone/blong-realm": "workspace:^1.0.0"
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",
@@ -45,6 +44,7 @@
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
         "@feasibleone/blong-test": "workspace:^1.0.0",
+        "@feasibleone/lukaot": "workspace:^",
         "@playwright/test": "^1.63.0",
         "@types/node": "^24",
         "@types/react": "^19.1.2",

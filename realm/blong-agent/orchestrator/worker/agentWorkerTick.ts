@@ -1,8 +1,7 @@
 import type {IAgentPeakHours} from '@feasibleone/blong';
 import {handler, type IMeta} from '@feasibleone/blong';
-import {decide} from '@feasibleone/lukaot';
 
-import vocabulary from '../../lukaot/signal.ts';
+import {agentSignalVocabulary} from '../../lukaot/signal.ts';
 import {inPeakWindow} from '../peakWindow.ts';
 import {isWorkerReserved} from './workerPool.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
@@ -391,14 +390,18 @@ export default handler(
                  * that says what the worker decided (`@@D-933`).
                  */
                 const decideClaim = (): boolean | undefined =>
-                    decide(vocabulary.decision.agentClaim, {account: account.length > 0}, [
-                        {
-                            name: 'noAccount',
-                            when: values => values.account === false,
-                            run: () => false,
-                        },
-                        {name: 'claim', when: () => true, run: () => true},
-                    ]);
+                    lib.decide(
+                        {id: 'agentClaim', ...agentSignalVocabulary.decision.agentClaim},
+                        {account: account.length > 0},
+                        [
+                            {
+                                name: 'noAccount',
+                                when: values => values.account === false,
+                                run: () => false,
+                            },
+                            {name: 'claim', when: () => true, run: () => true},
+                        ],
+                    );
                 const answer = (
                     result: Omit<IWorkerTickResult, 'workerId' | 'engineAccount' | 'resumed'>,
                 ) => ({

@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the `kustomize` realm reports while it renders and reconciles a suite (`@@D-896`).
@@ -13,7 +13,7 @@ import {declare} from '@feasibleone/lukaot';
  * The three pairs — pass, watch, tree — are separate names rather than one with a status, because an
  * operator alarm belongs on the failure and not on the success beside it.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         /** A reconcile pass says what it was asked to do, before it does it. */
         kustomizeReconcileListing: {
@@ -114,4 +114,4 @@ export default declare({
             method: 'login.token.create',
         },
     },
-});
+}));

@@ -30,7 +30,7 @@ import {
     type IApiDocEntry,
     buildApiDocsDocument,
     sortApiDocEntries,
-} from '@feasibleone/blong-lib/apiDocs';
+} from '@feasibleone/blong-fn/apiDocs';
 import {GENERATED_CREDENTIALS_LABEL, isClusterResource, stampSpecHash} from './apply.ts';
 import {
     FILL_ENV,

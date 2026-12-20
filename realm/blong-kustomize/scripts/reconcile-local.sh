@@ -57,6 +57,41 @@ if [[ -f "${ARTIFACT}/create-links.js" ]]; then
     (cd "${ARTIFACT}" && node create-links.js create >/dev/null)
 fi
 
+# A filtered artifact resolves `@feasibleone/blong` from the framework root, as fill.ts does; make a
+# workspace root when the caller did not name one, then link only that package (`@@D-1438`).
+if [[ -z "${BLONG_FRAMEWORK_ROOT:-}" ]]; then
+    BLONG_FRAMEWORK_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/blong-workspace-framework-root.XXXXXX")"
+    export BLONG_FRAMEWORK_ROOT
+    node - "${ROOT}" "${BLONG_FRAMEWORK_ROOT}" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const [root, out] = process.argv.slice(2);
+const strip = text => text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter(line => !line.trimStart().startsWith('//'))
+    .join('\n');
+const rush = JSON.parse(strip(fs.readFileSync(path.join(root, 'rush.json'), 'utf8')));
+const folders = new Map((rush.projects || []).map(p => [p.packageName, p.projectFolder]));
+const deploy = JSON.parse(strip(fs.readFileSync(path.join(root, 'common/config/rush/deploy.json'), 'utf8')));
+const projects = (deploy.projectSettings || []).map(s => ({
+    projectName: s.projectName,
+    path: folders.get(s.projectName) || s.projectName,
+}));
+fs.writeFileSync(path.join(out, 'extractor-metadata.json'), JSON.stringify({mainProjectName: '@feasibleone/blong-gogo', projects}, null, 4));
+for (const category of new Set(projects.map(p => p.path.split('/')[0]))) {
+    const link = path.join(out, category);
+    if (!fs.existsSync(link)) fs.symlinkSync(path.join(root, category), link);
+}
+NODE
+fi
+node --conditions=development --input-type=module - "${ROOT}" "${ARTIFACT}" <<'NODE'
+import {isFilteredArtifact, linkFramework} from './realm/blong-kustomize/fill.ts';
+const [root, artifact] = process.argv.slice(2);
+process.chdir(root);
+if (isFilteredArtifact(artifact)) linkFramework(artifact, process.env.BLONG_FRAMEWORK_ROOT);
+NODE
+
 CR="$(kubectl -n "${NS}" get blongdeployment -o name 2>/dev/null | head -1 || true)"
 if [[ -z "${CR}" && -n "${NAME}" ]]; then
     CR="blongdeployment/${NAME}"

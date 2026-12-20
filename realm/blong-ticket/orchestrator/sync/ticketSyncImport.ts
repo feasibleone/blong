@@ -1,5 +1,4 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import {sqlDateTime} from '@feasibleone/blong-lib';
 
 import {mirrorTagOf, mirrorTags} from '../../mirrorTag.ts';
 import {stateIdOf} from '../../stateStatus.ts';
@@ -36,6 +35,7 @@ export interface ITicketImportAnswer {
 
 export default handler(
     ({
+        lib: {sqlDateTime},
         handler: {
             'db/ticketTicketFind': ticketTicketFind,
             'db/ticketTicketStore': ticketTicketStore,

@@ -19,6 +19,8 @@ import {
 import {removeTopLevelProperty} from './jsonc.ts';
 
 export const EXTRACTOR_METADATA = 'extractor-metadata.json';
+export const FRAMEWORK_ROOT_ENV = 'BLONG_FRAMEWORK_ROOT';
+export const DEFAULT_FRAMEWORK_ROOT = '/opt/blong/common/deploy';
 
 export interface IMetadataProject {
     projectName: string;
@@ -36,7 +38,9 @@ export type FindingKind =
     | 'forbidden-package'
     | 'extra-dist'
     | 'missing-dist'
-    | 'dev-dependency';
+    | 'dev-dependency'
+    | 'platform-project'
+    | 'framework-metadata';
 
 export interface ITreeFinding {
     kind: FindingKind;
@@ -184,11 +188,49 @@ export function nodeModulesPackages(nodeModules: string): Set<string> {
  * Returns every finding rather than throwing on the first, so a CI log names all the leaks in one
  * pass.
  */
-export function validateArtifactTree(treeRoot: string): ITreeFinding[] {
+export function validateArtifactTree(
+    treeRoot: string,
+    options: {frameworkRoot?: string} = {},
+): ITreeFinding[] {
     const findings: ITreeFinding[] = [];
     const {metadata, finding} = readExtractorMetadata(treeRoot);
     if (finding) findings.push(finding);
     if (!metadata) return findings;
+
+    const frameworkRoot =
+        options.frameworkRoot ?? process.env[FRAMEWORK_ROOT_ENV] ?? DEFAULT_FRAMEWORK_ROOT;
+    const framework = readExtractorMetadata(frameworkRoot);
+    const isImage = metadata.mainProjectName === IMAGE_PROJECT;
+    if (framework.finding) {
+        const frameworkPath = framework.finding.path ?? join(frameworkRoot, EXTRACTOR_METADATA);
+        findings.push({
+            kind: 'framework-metadata',
+            path: framework.finding.path ?? frameworkPath,
+            message: `framework metadata is required at ${frameworkPath} to check platform projects; set ${FRAMEWORK_ROOT_ENV} (default ${DEFAULT_FRAMEWORK_ROOT}): ${framework.finding.message}`,
+        });
+    } else if (framework.metadata) {
+        const frameworkProjects = framework.metadata.projects ?? [];
+        for (const required of ['@feasibleone/blong', '@feasibleone/blong-fn']) {
+            if (!frameworkProjects.some(project => project.projectName === required)) {
+                findings.push({
+                    kind: 'framework-metadata',
+                    path: join(frameworkRoot, EXTRACTOR_METADATA),
+                    message: `${join(frameworkRoot, EXTRACTOR_METADATA)} does not list ${required}`,
+                });
+            }
+        }
+        if (!isImage) {
+            const platform = new Set(frameworkProjects.map(project => project.projectName));
+            for (const project of metadata.projects) {
+                if (!platform.has(project.projectName)) continue;
+                findings.push({
+                    kind: 'platform-project',
+                    path: project.path,
+                    message: `platform project ${project.projectName} must come from the framework image, not the artifact`,
+                });
+            }
+        }
+    }
 
     for (const project of metadata.projects) {
         const path = join(treeRoot, project.path);

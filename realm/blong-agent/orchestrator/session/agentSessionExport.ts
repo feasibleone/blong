@@ -2,7 +2,7 @@ import {
     copilotSessionFilename,
     copilotSessionMarkdown,
     type ICopilotEvent,
-} from '@feasibleone/blong-lib/copilotSession';
+} from '@feasibleone/blong-fn/copilotSession';
 import {handler, type IMeta} from '@feasibleone/blong';
 
 /**

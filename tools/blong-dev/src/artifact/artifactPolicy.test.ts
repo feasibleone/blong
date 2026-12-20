@@ -7,6 +7,7 @@ import {
     DEV_PATH_GLOBS,
     IMAGE_PROJECT,
     artifactPolicy,
+    platformClosure,
     readRepoProjects,
     readScenarioJson,
     renderScenario,
@@ -60,6 +61,34 @@ test('an artifact scenario excludes dev paths, browser-only deps and non-main di
     t.ok(
         browser!.patternsToExclude?.includes('dist/**') === true,
         'every other project excludes dist/**',
+    );
+    const platform = platformClosure(projects);
+    t.ok(
+        !settings.some(setting => platform.has(setting.projectName)),
+        'no platform project travels in a suite artifact',
+    );
+    t.ok(
+        settings.every(setting => {
+            const project = projects.find(entry => entry.packageName === setting.projectName);
+            if (!project) return false;
+            const declared = new Set([
+                ...Object.keys(project.manifest.dependencies ?? {}),
+                ...Object.keys(project.manifest.peerDependencies ?? {}),
+                ...Object.keys(project.manifest.optionalDependencies ?? {}),
+            ]);
+            return (setting.dependenciesToExclude ?? []).every(name => declared.has(name));
+        }),
+        'every project excludes only dependencies its own manifest declares',
+    );
+    t.ok(
+        settings
+            .find(setting => setting.projectName === '@feasibleone/blong-server')
+            ?.dependenciesToExclude?.includes('@feasibleone/blong') === true,
+        'a project that declares a platform package excludes it',
+    );
+    t.ok(
+        browser!.dependenciesToExclude?.includes('@feasibleone/blong-chain') === true,
+        'browser-only platform packages are excluded where a project pulls them',
     );
     t.end();
 });

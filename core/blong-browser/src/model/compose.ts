@@ -12,7 +12,6 @@ import type {
     LayoutConfig,
     LayoutRow,
 } from '@feasibleone/blong';
-import {withDefaults} from '@feasibleone/blong-mock';
 
 type ModelsByKey = Record<string, IModelSpec | undefined>;
 
@@ -258,6 +257,7 @@ interface IDetailResolutionState {
     cards: Record<string, ICardConfig>;
     layouts: Record<string, LayoutConfig>;
     warnings: string[];
+    withDefaults: (spec: IModelSpec) => IResolvedModelSpec;
 }
 
 /** Resolve one related-model detail and merge its schema/UI under the detail key. */
@@ -285,7 +285,7 @@ function resolveDetail(state: IDetailResolutionState, detail: IModelDetailResolv
     }
     detail.modelFound = true;
 
-    const related = withDefaults(rawRelated);
+    const related = state.withDefaults(rawRelated);
     const relatedProperty = related.schema?.properties?.[detail.relatedObject];
     const relatedFields = relatedProperty?.properties ?? {};
     const detailOverrideProperty =
@@ -439,6 +439,7 @@ export function resolveModelReferences(
     raw: IModelSpec,
     resolved: IResolvedModelSpec,
     models: ModelsByKey,
+    withDefaults: (spec: IModelSpec) => IResolvedModelSpec,
 ): IResolvedModelSpec {
     const state: IResolutionState = {
         models,
@@ -458,6 +459,7 @@ export function resolveModelReferences(
             cards: state.cards,
             layouts,
             warnings: detailWarnings,
+            withDefaults,
         };
         for (const detail of resolved.details) resolveDetail(detailState, detail);
     }

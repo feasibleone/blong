@@ -72,7 +72,8 @@ blong-dev playwright --coverage
 `lint` bundles its own cspell, eslint and tsc, so it works from any package without that package
 declaring them. Passed files narrow the spell and lint work; the type check still covers the
 package, because a file cannot be type-checked in isolation. `lint-staged` is the same command
-applied per-package over `git diff --cached`.
+applied per-package over `git diff --cached`; it also runs `artifact sync --check` on every commit
+with staged work, because generated deploy scenario settings drift as soon as a manifest changes.
 
 `--fix` is the markdown repair, and it is the same one the editor performs on save: prettier, then
 `markdownlint --fix`, then prettier again — the order that leaves a paragraph wrapped at 100 columns

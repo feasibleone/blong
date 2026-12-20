@@ -296,14 +296,14 @@ function signalOf(
  * `Symbol.for` gives one symbol for one string across every copy of every package, which is why this
  * needs no import from `blong`: the loader classifies a module by
  * `${typeof what}:${what[Symbol.for('blong:kind')]}`, and a declaration set here is a
- * `object:vocabulary` there. Without it a declaration would arrive as a bare object, which is exactly
+ * `object:lukaot` there. Without it a declaration would arrive as a bare object, which is exactly
  * the shape the loader has no case for — and the reason a realm's `error/error.ts` map has been
  * silently dropped.
  */
 const Kind: symbol = Symbol.for('blong:kind');
 
-/** What the loader calls a declaration. */
-export const VOCABULARY_KIND = 'vocabulary';
+/** What the loader calls a lukaot definition. */
+export const LUKAOT_KIND = 'lukaot';
 
 /**
  * What a declaration hands back: the vocabulary, the literal it was written as, and the decisions as
@@ -382,7 +382,7 @@ export function declare<const D extends IVocabularyDeclaration>(
             origin: captureSite(),
         } as unknown as DeclaredVocabulary<D>,
         Kind,
-        {value: VOCABULARY_KIND, enumerable: false},
+        {value: LUKAOT_KIND, enumerable: false},
     );
 }
 

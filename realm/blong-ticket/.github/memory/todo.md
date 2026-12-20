@@ -37,21 +37,6 @@ read/write capabilities in `realm/blong-ticket/meta/db/accessAuthorizationMerge.
 
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-ticket`
 
-### T-1480 — Use injected lib helpers for ticket and feedback IDs and dates
-
-> _2026-12-20 · realm/blong-ticket · open · sha256:9ad33cf55f30_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Replace `@feasibleone/blong-lib` imports in the ticket db and sync handlers with `lib.ulid`,
-`lib.crockfordDecode`, `lib.crockfordEncode`, and `lib.sqlDateTime`; make `actorBuf.ts` and
-`realm/blong-feedback/adapter/db/core.ts` library factories take `{lib}` rather than importing
-helpers. Remove the `@feasibleone/blong-lib` runtime dependency from both packages when no source
-file still imports it. Keep the binary-id behavior and tests unchanged.
-
-- verify: `cd realm/blong-ticket && blong-dev test && blong-dev lint`;
-  `cd realm/blong-feedback && blong-dev test && blong-dev lint`
-
 ## Done
 
 ### T-857 — Scaffold the ticket realm from kukum and register the package
@@ -842,3 +827,21 @@ stamps the new columns.
 
 Ticket lookup and ticket tables declare type.audit; lookup merges delegate to the generic merge so
 created/updated pairs are stamped.
+
+### T-1480 — Use injected lib helpers for ticket and feedback IDs and dates
+
+> _2026-12-20 · realm/blong-ticket · done · sha256:6aa75438b7d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Replace `@feasibleone/blong-lib` imports in the ticket db and sync handlers with `lib.ulid`,
+`lib.crockfordDecode`, `lib.crockfordEncode`, and `lib.sqlDateTime`; make `actorBuf.ts` and
+`realm/blong-feedback/adapter/db/core.ts` library factories take `{lib}` rather than importing
+helpers. Remove the `@feasibleone/blong-lib` runtime dependency from both packages when no source
+file still imports it. Keep the binary-id behavior and tests unchanged.
+
+- verify: `cd realm/blong-ticket && blong-dev test && blong-dev lint`;
+  `cd realm/blong-feedback && blong-dev test && blong-dev lint`
+
+Ticket db/sync handlers use lib.ulid/sqlDateTime/crockford helpers; actorBuf and feedback core take
+{lib}; removed blong-lib runtime deps; ticket 100 tests and feedback 16 tests pass.

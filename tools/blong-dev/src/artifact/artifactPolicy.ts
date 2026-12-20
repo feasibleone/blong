@@ -53,6 +53,8 @@ export const BROWSER_ONLY_DEPENDENCIES: Readonly<Record<string, readonly string[
         '@dnd-kit/core',
         '@dnd-kit/sortable',
         '@dnd-kit/utilities',
+        '@feasibleone/blong-chain',
+        '@feasibleone/blong-template',
         '@speed-highlight/core',
         '@tanstack/react-query',
         '@types/react',
@@ -68,6 +70,14 @@ export const BROWSER_ONLY_DEPENDENCIES: Readonly<Record<string, readonly string[
         'zustand',
     ],
     '@feasibleone/blong-realm': ['primereact'],
+    '@feasibleone/blong-config': ['@feasibleone/blong-template'],
+    '@feasibleone/blong-gogo': [
+        '@feasibleone/blong-chain',
+        '@feasibleone/blong-mle',
+        '@feasibleone/blong-mock',
+        '@feasibleone/blong-template',
+    ],
+    '@feasibleone/blong-test': ['@feasibleone/blong-chain'],
     // The suite's own portal is built from the same UI stack; its server entry imports none of it.
     '@feasibleone/blong-suite': ['react', 'react-dom'],
     // The log viewer's client is built ahead of the deploy; its server exports import no icon assets.
@@ -90,7 +100,7 @@ export const FORBIDDEN_ARTIFACT_PACKAGES: readonly string[] = [
         'react-dom',
         'react-hook-form',
     ]),
-].filter(name => name !== '@speed-highlight/core');
+];
 
 export interface IRepoManifest {
     name?: string;
@@ -171,6 +181,11 @@ export function localClosure(
     return seen;
 }
 
+/** The framework image's dependency closure: every platform project, including `@feasibleone/blong`. */
+export function platformClosure(projects: readonly IRepoProject[]): Set<string> {
+    return localClosure(projects, IMAGE_PROJECT);
+}
+
 /** Build the policy from the repository's manifests. */
 export function artifactPolicy(root: string): IArtifactPolicy {
     return {
@@ -229,12 +244,23 @@ export function scenarioSettings(
     }
     const isImage = file === 'deploy.json' || mainProjectName === IMAGE_PROJECT;
     const deployed = localClosure(projects, mainProjectName);
+    const platform = platformClosure(projects);
+    const platformPackages = [...platform].sort();
     const settings: IProjectSetting[] = [];
     for (const project of projects) {
         if (!deployed.has(project.packageName)) continue;
+        if (!isImage && platform.has(project.packageName)) continue;
         const setting: IProjectSetting = {projectName: project.packageName};
         if (!isImage) {
-            const excluded = [...(policy.browserOnlyDependencies[project.packageName] ?? [])].sort();
+            const declared = new Set(dependencyNamesOf(project.manifest));
+            const excluded = [
+                ...new Set([
+                    ...(policy.browserOnlyDependencies[project.packageName] ?? []),
+                    ...platformPackages,
+                ]),
+            ]
+                .filter(name => declared.has(name))
+                .sort();
             if (excluded.length) setting.dependenciesToExclude = excluded;
         }
         setting.patternsToExclude = [

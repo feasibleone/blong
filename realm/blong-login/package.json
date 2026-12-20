@@ -27,9 +27,7 @@
         "ci-publish": "node ../../common/scripts/install-run-rush-pnpm.js publish --access public --provenance"
     },
     "dependencies": {
-        "@feasibleone/blong-lib": "workspace:^1.0.0",
-        "jose": "^6.2.1",
-        "typebox": "^1.1.5"
+        "jose": "^6.2.1"
     },
     "devDependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",

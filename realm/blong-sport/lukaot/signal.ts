@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the `sport` realm reports while it seeds and answers.
@@ -11,7 +11,7 @@ import {declare} from '@feasibleone/lukaot';
  * record), which is the reason this signal exists rather than a bare `info`: a classification that
  * silently leaves a column empty is indistinguishable from one that was never meant to fill it.
  */
-export default declare({
+export default lukaot(({declare}) => declare({
     log: {
         /** A seed run says how much it wrote, in the counts a person checking the seed adds up. */
         sportSeedMerged: {
@@ -47,4 +47,4 @@ export default declare({
             },
         },
     },
-});
+}));

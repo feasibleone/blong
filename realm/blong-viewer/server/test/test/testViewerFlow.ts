@@ -1,6 +1,6 @@
 /* spell-checker: disable */
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
-import {getWriter, type LogRecord} from '@feasibleone/lukaot/node';
+import type {LogRecord} from '@feasibleone/lukaot/node';
 
 /**
  * server/test/test/testViewerFlow.ts — a record reaches the reader (`@@D-946`).
@@ -39,7 +39,7 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
             // 1. A record written by this process reaches the buffer.
             async function writeRecord(assert: IAssert) {
                 const marker = `viewer-flow-${Date.now()}`;
-                emit(marker, 'a record the viewer should hold');
+                await emit(marker, 'a record the viewer should hold');
                 const answer = await waitFor(async () => {
                     const found = await viewerEntryFind<{entries: Array<{id: string}>}>(
                         {search: marker},
@@ -59,7 +59,7 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
             ) {
                 const {id} = (await writeRecord) as {id: string};
                 const marker = `viewer-cursor-${Date.now()}`;
-                emit(marker, 'a record written after the cursor');
+                await emit(marker, 'a record written after the cursor');
                 await waitFor(async () => {
                     const found = await viewerEntryFind<{entries: Array<{id: string}>}>(
                         {search: marker},
@@ -80,7 +80,7 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
             // 3. The search reads the whole buffer, and narrows on its own words.
             async function searchNarrows(assert: IAssert, {$meta}: {$meta: IMeta}) {
                 const marker = `viewer-search-${Date.now()}`;
-                emit(marker, 'a record only a search should find');
+                await emit(marker, 'a record only a search should find');
                 const answer = await waitFor(async () => {
                     const found = await viewerEntrySearch<{entries: Array<{id: string}>}>(
                         {search: marker},
@@ -144,7 +144,7 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
 
                 const before = first.value!.last;
                 const marker = `viewer-watch-${Date.now()}`;
-                emit(marker, 'a record the woken reader is told about');
+                await emit(marker, 'a record the woken reader is told about');
                 const woken = await within(iterator, 'a wake');
                 assert.ok(!woken.done, 'a record wakes the reader');
                 assert.ok(woken.value!.last !== before, 'and the wake carries a cursor that moved');
@@ -178,7 +178,7 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
                     'and it carries the cursor and the size and no record',
                 );
                 const known = opening.value!.last;
-                emit(`${marker}-cursor`, 'a record the cursor reader is only told about');
+                await emit(`${marker}-cursor`, 'a record the cursor reader is only told about');
                 const moved = await within(cursorIterator, 'a moved cursor');
                 assert.ok(moved.value!.last !== known, 'a record moves the cursor');
                 assert.deepEqual(
@@ -224,7 +224,10 @@ export default handler(({lib: {group}, handler: {viewerEntryFind, viewerEntrySea
  * the record as it arrived, and a marker only in the line would prove nothing
  * about what the page can find.
  */
-function emit(marker: string, message: string): void {
+async function emit(marker: string, message: string): Promise<void> {
+    // Imported where the test runs, not at module load: every release pod evaluates this test
+    // group's file even though it never runs, and the artifact carries no lukaot to resolve.
+    const {getWriter} = await import('@feasibleone/lukaot/node');
     getWriter()?.write(message, {
         level: 30,
         msg: message,

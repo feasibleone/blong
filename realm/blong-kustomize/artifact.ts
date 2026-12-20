@@ -65,7 +65,18 @@ export const fillModuleData = (): Record<string, string> => ({
  * tree and the operator both ask this module for them — and because the mounted copy is that same file
  * (@@D-518).
  */
-export {ARTIFACT_READY, FILL_ENV, fillArtifact, keepNewest, type IFillRequest} from './fill.ts';
+export {
+    ARTIFACT_READY,
+    DEFAULT_FRAMEWORK_ROOT,
+    FILL_ENV,
+    FRAMEWORK_LINK_PACKAGES,
+    FRAMEWORK_ROOT_ENV,
+    fillArtifact,
+    isFilteredArtifact,
+    keepNewest,
+    linkFramework,
+    type IFillRequest,
+} from './fill.ts';
 
 /**
  * The short token one artifact's directories carry: eight characters of its digest, or a digest of the

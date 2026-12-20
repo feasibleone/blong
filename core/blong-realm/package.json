@@ -30,11 +30,9 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-lib": "workspace:^1.0.0",
         "@feasibleone/blong-browser": "workspace:^1.0.0",
-        "primereact": "^10.9.7",
-        "tinyglobby": "^0.2.17",
-        "typebox": "^1.1.5"
+        "@feasibleone/blong-fn": "workspace:^0.1.0",
+        "primereact": "^10.9.7"
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",
@@ -53,6 +51,7 @@
         "react": "^19.1.0",
         "react-dom": "^19.1.0",
         "tap": "^21.6.3",
+        "typebox": "^1.1.5",
         "typescript": "^6.0.3",
         "vite": "^8.3.5"
     }

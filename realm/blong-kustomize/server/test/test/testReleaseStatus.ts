@@ -1,9 +1,17 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
 import {
+    frameworkManifestPath,
+    frameworkRootOf,
     readReleaseStatus,
+    resolveFrameworkManifest,
     type IReleaseStatusErrors,
 } from '../../../orchestrator/controller/kustomizeReleaseStatus.ts';
+import {DEFAULT_FRAMEWORK_ROOT} from '../../../artifact.ts';
 
 /**
  * server/test/test/testReleaseStatus.ts — the release read-back, without a cluster.
@@ -209,6 +217,60 @@ export default handler(({lib: {group}}) => ({
                     'kustomize.release.tokenMismatch',
                     'the operator-self answer is token-gated like the tenant one',
                 );
+            },
+
+            async function theFrameworkVersionComesFromTheConfiguredRoot(assert: IAssert) {
+                const root = mkdtempSync(join(tmpdir(), 'kustomize-framework-root-'));
+                try {
+                    const manifestPath = frameworkManifestPath(root);
+                    mkdirSync(join(manifestPath, '..'), {recursive: true});
+                    writeFileSync(
+                        manifestPath,
+                        JSON.stringify({name: '@feasibleone/blong-gogo', version: '1.67.0'}),
+                    );
+                    assert.equal(
+                        frameworkRootOf({BLONG_FRAMEWORK_ROOT: root}),
+                        root,
+                        'the override names the framework root',
+                    );
+                    assert.equal(
+                        resolveFrameworkManifest({env: {BLONG_FRAMEWORK_ROOT: root}, starts: []})
+                            ?.version,
+                        '1.67.0',
+                        'and its core/blong-gogo/package.json answers the version',
+                    );
+                    assert.equal(
+                        frameworkRootOf({}),
+                        DEFAULT_FRAMEWORK_ROOT,
+                        'with no override the image default is /opt/blong/common/deploy',
+                    );
+                } finally {
+                    rmSync(root, {recursive: true, force: true});
+                }
+            },
+
+            async function theFrameworkVersionFallsBackToTheProcessManifest(assert: IAssert) {
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-framework-fallback-'));
+                try {
+                    const owner = join(dir, 'framework');
+                    mkdirSync(owner, {recursive: true});
+                    writeFileSync(
+                        join(owner, 'package.json'),
+                        JSON.stringify({name: '@feasibleone/blong-gogo', version: '2.3.4'}),
+                    );
+                    const start = join(owner, 'bin', 'operator.ts');
+                    mkdirSync(join(owner, 'bin'), {recursive: true});
+                    assert.equal(
+                        resolveFrameworkManifest({
+                            env: {BLONG_FRAMEWORK_ROOT: join(dir, 'absent')},
+                            starts: [start],
+                        })?.version,
+                        '2.3.4',
+                        'the manifest walk from the argv path answers when the root has none',
+                    );
+                } finally {
+                    rmSync(dir, {recursive: true, force: true});
+                }
             },
 
             async function aClusterFailureIsReportedAsMissing(assert: IAssert) {

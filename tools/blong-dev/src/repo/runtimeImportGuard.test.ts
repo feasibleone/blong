@@ -1,20 +1,14 @@
 /**
- * The gate over the framework's first law: realm code does not depend on the runtime.
- *
- * `blong-gogo` ships as a Docker image (production) or the global `blong` CLI (development) and is
- * never a dependency of realm or suite code. An import of it therefore resolves in every checkout and
- * in every unit test — the module is right there in `node_modules` — and fails only in the one place
- * the runtime is a binary: `realm/blong-blob/orchestrator/upload/blobUploadWrite.ts` imported
- * `limitBytes` from `@feasibleone/blong-gogo/rawBody`, and the suite's migration Job died with
- * `Cannot find package '@feasibleone/blong-gogo'` while every pod carrying the realm crashlooped,
- * 31 minutes into an e2e run that had already built an image and published an artifact (`@@F-750`).
+ * The gate over the framework boundary: deployed realm, suite and demo source imports only
+ * `@feasibleone/blong` and `@feasibleone/blong-fn` (and their published subpaths) among the framework
+ * image's packages (`@@D-1443`).
  *
  * The rule is checked here because nothing inside the tree could see it: the import is valid
- * TypeScript, the package resolves, and the tests pass. What it is not is deployable.
+ * TypeScript, the package resolves in the workspace, and the tests pass — then a deployed pod dies
+ * on a missing module after the platform closure is excluded from the artifact (`@@F-750`).
  *
- * What is exempt is what no deployed process ever imports: a `*.test.ts`, a package-root `test.ts`
- * (commander's spelling of the same bootstrap), `index.html.ts` (a vite dev entry), and `bin/` (a
- * command a developer runs from the repository).
+ * Exempt is what no deployed process ever imports: tests, `index.html.ts`, `bin/`, Storybook entries,
+ * and type-only imports erased before runtime.
  */
 
 import type {Dirent} from 'node:fs';
@@ -23,27 +17,89 @@ import {dirname, join, relative} from 'node:path';
 
 import {test} from 'tap';
 
+import {
+    IMAGE_PROJECT,
+    localClosure,
+    readRepoProjects,
+} from '../artifact/artifactPolicy.ts';
 import {findUp} from '@feasibleone/blong-lib/ci/utils/findConfig';
 
 /** The folders whose code a deployment runs. */
 const DEPLOYED = ['realm', 'suite', 'demo'];
 
-/** An import of the runtime, however it is spelled: a static import or a dynamic one. */
-const RUNTIME = /(?:from\s*|import\s*\(\s*)['"]@feasibleone\/blong-gogo(?:\/[^'"]*)?['"]/;
+/** Carried core/tool packages a suite artifact deploys from outside those folders. */
+const CARRIED_CORE = [
+    'core/blong-browser',
+    'core/blong-server',
+    'core/blong-realm',
+    'tools/blong-log',
+];
 
 /** What a deployed artifact never loads, so an import there costs nothing. */
 const EXEMPT =
-    /(^|\/)(bin|test)\/|\/[^/]*\.test\.tsx?$|(^|\/)(index\.html\.ts|test\.ts)$|(^|\/)generate\.tool\.ts/;
+    /(^|\/)(bin|test|tests)\/|\/[^/]*\.test\.tsx?$|(^|\/)(index\.html\.ts|test\.ts)$|(^|\/)generate\.tool\.ts|(^|\/)storybook[^/]*\.(ts|tsx)$|\.stories\.tsx?$|(^|\/)core\/blong-browser\/src\/(components|widgets)\//;
+
+/** An import or resolve of a scoped package, however it is spelled. */
+const SPECIFIER =
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|\brequire\s*\.\s*resolve\s*\(\s*|\bimport\s*\.\s*meta\s*\.\s*resolve\s*\(\s*)['"](@feasibleone\/[^'"]+)['"]/g;
 
 /** Whether a path is source a deployment runs. */
 export function isDeployedSource(path: string): boolean {
     return /\.(ts|tsx|mts|cts|js|mjs)$/.test(path) && !EXEMPT.test(path);
 }
 
-/** The line that imports the runtime, 1-based, or `undefined` when the file imports none. */
-export function runtimeImportLine(text: string): number | undefined {
-    const index = text.split('\n').findIndex(line => RUNTIME.test(line));
-    return index < 0 ? undefined : index + 1;
+/** One forbidden import found on a line. */
+export interface IImportFinding {
+    line: number;
+    package: string;
+}
+
+/** The package name of a specifier (`@scope/name/subpath` → `@scope/name`). */
+export function packageNameOf(specifier: string): string {
+    return specifier.startsWith('@')
+        ? specifier.split('/').slice(0, 2).join('/')
+        : specifier.split('/')[0]!;
+}
+
+/** Whether a specifier is the public runtime API or a package the artifact carries itself. */
+export function isAllowedSpecifier(specifier: string, allowedArtifactPackages: Set<string>): boolean {
+    if (
+        specifier === '@feasibleone/blong' ||
+        specifier.startsWith('@feasibleone/blong/') ||
+        specifier === '@feasibleone/blong-fn' ||
+        specifier.startsWith('@feasibleone/blong-fn/')
+    ) {
+        return true;
+    }
+    return allowedArtifactPackages.has(packageNameOf(specifier));
+}
+
+/** Mask type-only import/export statements while preserving line numbers. */
+function maskTypeOnly(text: string): string {
+    return text.replace(
+        /(^|\n)([ \t]*)(?:import|export)\s+type\b[\s\S]*?from\s*['"][^'"]+['"];?/g,
+        (match, prefix: string, indent: string) =>
+            prefix + indent + match.slice((prefix + indent).length).replace(/[^\n]/g, ' '),
+    );
+}
+
+/** The forbidden `@feasibleone/*` imports in one source file. */
+export function analyzeSource(
+    text: string,
+    allowedArtifactPackages: Set<string> = new Set(),
+): IImportFinding[] {
+    const findings: IImportFinding[] = [];
+    const lines = maskTypeOnly(text).split('\n');
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index]!;
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+        for (const match of line.matchAll(SPECIFIER)) {
+            const specifier = match[1]!;
+            if (isAllowedSpecifier(specifier, allowedArtifactPackages)) continue;
+            findings.push({line: index + 1, package: specifier});
+        }
+    }
+    return findings;
 }
 
 /** Every source file under a folder, as paths relative to the repository root. */
@@ -59,7 +115,13 @@ function sources(root: string, folder: string): string[] {
         for (const entry of entries) {
             const path = join(current, entry.name);
             if (entry.isDirectory()) {
-                if (entry.name === 'node_modules' || entry.name === 'dist') continue;
+                if (
+                    entry.name === 'node_modules' ||
+                    entry.name === 'dist' ||
+                    entry.name === '.tap' ||
+                    entry.name === '.ci-report'
+                )
+                    continue;
                 walk(path);
                 continue;
             }
@@ -70,14 +132,33 @@ function sources(root: string, folder: string): string[] {
     return found;
 }
 
-/** The imports of the runtime that a deployment would fail to resolve. */
-export function runtimeImports(root: string, folders: readonly string[] = DEPLOYED): string[] {
+/** The repository packages an artifact resolves itself (all non-platform projects plus blong). */
+function allowedPackages(root: string): Set<string> {
+    const projects = readRepoProjects(root);
+    const platform = localClosure(projects, IMAGE_PROJECT);
+    return new Set(
+        projects
+            .map(project => project.packageName)
+            .filter(name => name === '@feasibleone/blong' || !platform.has(name)),
+    );
+}
+
+/** The forbidden imports a deployment would fail to resolve, as `path:line:package`. */
+export function runtimeImports(
+    root: string,
+    folders: readonly string[] = [...DEPLOYED, ...CARRIED_CORE],
+): string[] {
+    const allowed = allowedPackages(root);
     const findings: string[] = [];
     for (const folder of folders) {
         for (const path of sources(root, folder)) {
             if (!isDeployedSource(path)) continue;
-            const line = runtimeImportLine(readFileSync(join(root, path), 'utf8'));
-            if (line !== undefined) findings.push(`${path}:${line}`);
+            for (const finding of analyzeSource(
+                readFileSync(join(root, path), 'utf8'),
+                allowed,
+            )) {
+                findings.push(`${path}:${finding.line}:${finding.package}`);
+            }
         }
     }
     return findings;
@@ -89,7 +170,7 @@ function repositoryRoot(): string | undefined {
     return rush === undefined ? undefined : dirname(rush);
 }
 
-test('no realm, suite or demo source imports the runtime', t => {
+test('no deployed source imports another platform package', t => {
     const root = repositoryRoot();
     t.ok(root, 'the repository root is above the working directory');
     if (!root) {
@@ -99,41 +180,59 @@ test('no realm, suite or demo source imports the runtime', t => {
     t.same(
         runtimeImports(root),
         [],
-        'the runtime is a binary, not a dependency — reach a helper through the package a realm ' +
-            'may import (`@feasibleone/blong/…`), and keep the reasoning in memory',
+        'the artifact carries only its own packages and the image supplies @feasibleone/blong and ' +
+            '@feasibleone/blong-fn — inject helpers through lib or reach a published subpath, and ' +
+            'keep the reasoning in memory',
     );
     t.end();
 });
 
-test('the guard reads the shape of a violation, and the files a deployment never loads', t => {
-    t.equal(
-        runtimeImportLine('const x = 1;'),
-        undefined,
-        'a file that imports nothing from the runtime is not a finding',
-    );
-    t.equal(
-        runtimeImportLine(
-            "import {limitBytes} from '@feasibleone/blong-gogo/rawBody';\nimport {handler} from './x.ts';",
+test('the guard catches each import spelling and allows blong/blong-fn subpaths and type-only imports', t => {
+    const findings = (text: string): IImportFinding[] => analyzeSource(text);
+    t.same(findings("import {limitBytes} from '@feasibleone/blong-gogo/rawBody';"), [
+        {line: 1, package: '@feasibleone/blong-gogo/rawBody'},
+    ]);
+    t.same(findings("const load = await import('@feasibleone/blong-mock');"), [
+        {line: 1, package: '@feasibleone/blong-mock'},
+    ]);
+    t.same(findings("const entry = require.resolve('@feasibleone/blong-lib');"), [
+        {line: 1, package: '@feasibleone/blong-lib'},
+    ]);
+    t.same(findings("const url = import.meta.resolve('@feasibleone/blong-gogo/cli.ts');"), [
+        {line: 1, package: '@feasibleone/blong-gogo/cli.ts'},
+    ]);
+    t.same(
+        findings(
+            "import {declare} from '@feasibleone/blong';\n" +
+                "import {readApiDocs} from '@feasibleone/blong-fn/apiDocs';\n" +
+                "import type {IModelSpec} from '@feasibleone/blong-lib';\n" +
+                "const x = 1;",
         ),
-        1,
-        'the subpath form that broke the deployment is a finding on its first line',
+        [],
+        'the public packages, their subpaths and an erased type-only import are allowed',
     );
-    t.equal(
-        runtimeImportLine("const load = await import('@feasibleone/blong-gogo');"),
-        1,
-        'and so is the dynamic form',
+    t.same(
+        analyzeSource(
+            "import {helper} from '@feasibleone/blong-ticket/server.ts';",
+            new Set(['@feasibleone/blong-ticket']),
+        ),
+        [],
+        'a package the artifact carries itself is allowed',
     );
-    t.equal(
-        isDeployedSource('realm/blong-blob/orchestrator/upload/blobUploadWrite.ts'),
-        true,
-        'a handler is deployed source',
-    );
+    t.end();
+});
+
+test('the files a deployment never loads are exempt', t => {
     for (const path of [
         'realm/blong-commander/test.ts',
         'realm/blong-sport/index.html.ts',
         'realm/blong-sport/index.test.ts',
         'realm/blong-sport/server/test/test/testSport.ts',
         'realm/blong-kustomize/bin/kustomize.ts',
+        'realm/blong-demo/storybook.tsx',
+        'realm/blong-demo/src/Thing.stories.tsx',
+        'core/blong-browser/src/widgets/ComponentWidget.tsx',
+        'core/blong-browser/src/components/TestRun/browserTestRunSource.ts',
     ]) {
         t.equal(
             isDeployedSource(path),
@@ -141,5 +240,20 @@ test('the guard reads the shape of a violation, and the files a deployment never
             `${path} is loaded by a runner or a developer, not by a deployment`,
         );
     }
+    t.equal(
+        isDeployedSource('realm/blong-blob/orchestrator/upload/blobUploadWrite.ts'),
+        true,
+        'a handler is deployed source',
+    );
+    t.equal(
+        isDeployedSource('core/blong-server/adapter/db.ts'),
+        true,
+        'a carried core package handler is deployed source',
+    );
+    t.equal(
+        isDeployedSource('tools/blong-log/src/udp-receiver.ts'),
+        true,
+        'the log viewer package is deployed source',
+    );
     t.end();
 });

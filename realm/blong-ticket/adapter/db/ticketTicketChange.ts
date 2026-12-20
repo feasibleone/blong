@@ -1,5 +1,4 @@
 import {type IMeta} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
@@ -118,7 +117,7 @@ const patchOf = (
 
 export default handler(
     ({
-        lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowAllows},
+        lib: {ulid, sqlDateTime, actorBuf, idBuf, idStr, workflowAllows},
         errors: {ticketNotFound, ticketTransitionInvalid},
     }) => ({
         async ticketTicketChange(

@@ -8,9 +8,7 @@
         "ci-lint": "blong-dev lint"
     },
     "dependencies": {
-        "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-mock": "workspace:^1.0.0",
-        "@feasibleone/lukaot": "workspace:^"
+        "@feasibleone/blong": "workspace:^1.0.0"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",

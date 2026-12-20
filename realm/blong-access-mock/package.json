@@ -20,10 +20,10 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
-        "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-dev": "workspace:*"
+        "@feasibleone/blong": "workspace:^1.0.0"
     },
     "devDependencies": {
+        "@feasibleone/blong-dev": "workspace:*",
         "@types/node": "^24",
         "tap": "^21.6.3",
         "typescript": "^6.0.3"

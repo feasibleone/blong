@@ -31,10 +31,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
-        "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-realm": "workspace:^1.0.0",
-        "tinyglobby": "^0.2.17",
-        "typebox": "^1.1.5"
+        "@feasibleone/blong": "workspace:^1.0.0"
     },
     "devDependencies": {
         "@feasibleone/blong-access": "workspace:^1.0.0",

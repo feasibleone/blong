@@ -1,5 +1,4 @@
 import {type IMeta} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
@@ -62,7 +61,7 @@ export interface ITicketStoreParams {
 }
 
 export default handler(
-    ({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInitialState}}) => ({
+    ({lib: {ulid, sqlDateTime, actorBuf, idBuf, idStr, workflowInitialState}}) => ({
     async ticketTicketStore(
         params: ITicketStoreParams,
         $meta: IMeta,

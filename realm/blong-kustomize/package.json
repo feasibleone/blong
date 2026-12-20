@@ -41,11 +41,9 @@
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0",
-        "@feasibleone/blong-lib": "workspace:^1.0.0",
+        "@feasibleone/blong-fn": "workspace:^0.1.0",
         "@feasibleone/blong-realm": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
-        "@feasibleone/lukaot": "workspace:^",
-        "tinyglobby": "^0.2.17",
         "typebox": "^1.1.5",
         "yaml": "^2.8.3"
     },

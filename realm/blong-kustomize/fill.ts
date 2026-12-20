@@ -14,6 +14,7 @@ import {
     openSync,
     readdirSync,
     readlinkSync,
+    readFileSync,
     readSync,
     realpathSync,
     renameSync,
@@ -29,6 +30,10 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 import {createInflateRaw} from 'node:zlib';
+/** The environment variable naming the deployed framework root, and its in-image default. */
+export const FRAMEWORK_ROOT_ENV = 'BLONG_FRAMEWORK_ROOT';
+export const DEFAULT_FRAMEWORK_ROOT = '/opt/blong/common/deploy';
+
 /** The settings the fill reads from its environment: the Job's contract, unchanged by this module. */
 export const FILL_ENV = {
     root: 'BLONG_ARTIFACT_ROOT',
@@ -216,6 +221,78 @@ export const relativizeLinks = (target: string): number => {
 };
 
 /**
+ * The framework packages an artifact resolves from the image after a filtered deploy (`@@D-1438`).
+ *
+ * Only the packages the framework publishes for realm and suite source are linked; the list stays
+ * named so another explicitly published package can be added without changing the linking rule.
+ */
+export const FRAMEWORK_LINK_PACKAGES: readonly string[] = [
+    '@feasibleone/blong',
+    '@feasibleone/blong-fn',
+];
+
+interface IFrameworkMetadata {
+    projects?: Array<{projectName?: string; path?: string}>;
+}
+
+const readJsonFile = <T>(path: string): T | undefined => {
+    try {
+        return JSON.parse(readFileSync(path, 'utf8')) as T;
+    } catch {
+        return undefined;
+    }
+};
+
+const frameworkMetadataAt = (frameworkRoot: string): IFrameworkMetadata | undefined =>
+    readJsonFile<IFrameworkMetadata>(join(frameworkRoot, 'extractor-metadata.json'));
+
+/** Whether an artifact was filtered — it names the framework package nowhere and needs it linked. */
+export const isFilteredArtifact = (target: string): boolean => {
+    const metadata = readJsonFile<{projects?: Array<{projectName?: string}>}>(
+        join(target, 'extractor-metadata.json'),
+    );
+    if (!metadata || !Array.isArray(metadata.projects)) return false;
+    const names = new Set(metadata.projects.map(project => project.projectName));
+    return !FRAMEWORK_LINK_PACKAGES.some(name => names.has(name));
+};
+
+/**
+ * Link the framework's public package(s) from the image into a filtered artifact (`@@D-1438`).
+ *
+ * Runs after relativizeLinks, so these links stay absolute into the image and the artifact's own
+ * links remain portable. A filtered artifact whose framework metadata is missing fails loudly.
+ */
+export const linkFramework = (
+    target: string,
+    frameworkRoot: string = process.env[FRAMEWORK_ROOT_ENV] || DEFAULT_FRAMEWORK_ROOT,
+): string[] => {
+    const metadataPath = join(frameworkRoot, 'extractor-metadata.json');
+    const metadata = frameworkMetadataAt(frameworkRoot);
+    if (!metadata) {
+        throw new Error(
+            `framework metadata not found at ${metadataPath}; set ${FRAMEWORK_ROOT_ENV} to the ` +
+                `deployed framework root (default ${DEFAULT_FRAMEWORK_ROOT})`,
+        );
+    }
+    const linked: string[] = [];
+    for (const packageName of FRAMEWORK_LINK_PACKAGES) {
+        const project = metadata.projects?.find(item => item.projectName === packageName);
+        if (!project?.path) {
+            throw new Error(
+                `framework metadata at ${metadataPath} does not list ${packageName}`,
+            );
+        }
+        const linkPath = join(target, 'node_modules', ...packageName.split('/'));
+        mkdirSync(dirname(linkPath), {recursive: true});
+        rmSync(linkPath, {recursive: true, force: true});
+        const source = join(frameworkRoot, project.path);
+        symlinkSync(source, linkPath);
+        linked.push(`${packageName} -> ${source}`);
+    }
+    return linked;
+};
+
+/**
  * Copy a directory's contents into another, which is what a `path` artifact is.
  *
  * Entry by entry rather than in one call, because the artifact's *contents* are wanted at the target and
@@ -280,6 +357,7 @@ export const fillArtifact = async (request: IFillRequest): Promise<void> => {
     }
     linkAt(target);
     relativizeLinks(target);
+    if (isFilteredArtifact(target)) linkFramework(target);
     writeFileSync(join(target, ARTIFACT_READY), '');
     if (request.keep !== undefined) keepNewest(dirname(target), request.keep);
 };

@@ -1,7 +1,7 @@
 {
     "name": "@feasibleone/blong-core",
     "version": "1.13.0",
-    "description": "Core utility realm — reusable DB schemas for resource, type, property, triple, translation, and path tables",
+    "description": "Core utility realm - reusable DB schemas for resource, type, property, triple, translation, and path tables",
     "type": "module",
     "exports": {
         "./server.ts": "./server.ts",
@@ -22,9 +22,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
-        "@feasibleone/blong": "workspace:^1.0.0",
-        "typebox": "^1.1.5",
-        "@feasibleone/lukaot": "workspace:^"
+        "@feasibleone/blong": "workspace:^1.0.0"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",

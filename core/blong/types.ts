@@ -35,7 +35,12 @@ import type {OpenAPI, OpenAPIV2, OpenAPIV3_1} from 'openapi-types';
 import type {Duplex} from 'stream';
 import merge from 'ut-function.merge';
 import type {Knex} from './knex.ts';
-import type {IMock, IModelSpec} from './model.ts';
+import type {IMock, IModelSpec, IResolvedModelSpec} from './model.ts';
+/** What the renderer spreads into its context: the pair an earlier version took from `cbc`. */
+export interface ICipher {
+    encrypt(data: string | Buffer): Buffer;
+    decrypt(data: string | Buffer): string;
+}
 
 // export {
 //     AppsV1Api,
@@ -252,6 +257,15 @@ export interface ILog {
      * means the change takes effect on the next start.
      */
     setLevel?: (level: Level | 'silent') => void;
+    /**
+     * Add a destination to the process's writer, from the same configuration shape as
+     * `log.destination`.
+     *
+     * A realm that owns a collector — the log viewer's UDP receiver — points the process at it
+     * without importing lukaot's writer functions: it passes the address and the framework builds
+     * and fans out the sink (`@@D-1447`).
+     */
+    addDestination?: (entry: unknown) => void | Promise<void>;
 }
 
 /**
@@ -958,6 +972,7 @@ export interface IApi {
         type: BlongType;
         schema: IObjectSchema;
         manifest?: IManifest;
+        log?: ILog;
     }) => {
         extends?:
             | string
@@ -1274,9 +1289,11 @@ export interface IContext {
  */
 import type {
     CaptureSurface,
+    DeclaredVocabulary,
     IAdapterMetrics,
     IMetrics,
     ISignalError as ITypedError,
+    IVocabularyDeclaration,
     VocabularyProxy,
 } from '@feasibleone/lukaot';
 
@@ -1324,6 +1341,24 @@ export type {
 
 /** The framework's name for a declared failure, which is lukaot's `ISignalError`. */
 export type {ITypedError};
+
+/**
+ * The helpers a `lukaot/` layer file's default factory receives (`@@D-1447`).
+ *
+ * A vocabulary file does not import lukaot — `@feasibleone/blong` is the type surface and lukaot is
+ * wired by the runtime (blong-gogo). The loader passes these helpers to the file's factory, the same
+ * way a handler factory receives its framework api.
+ */
+export interface ILukaotHelpers {
+    /** Declare the layer's vocabulary, attached to the realm's ports. */
+    declare: <const D extends IVocabularyDeclaration>(definition: D) => DeclaredVocabulary<D>;
+    /** Declare a package-level vocabulary every port in the process carries. */
+    contribute: <const D extends IVocabularyDeclaration>(definition: D) => DeclaredVocabulary<D>;
+}
+
+/** The factory a `lukaot/` file passes to {@link lukaot}: it receives the helpers and returns its vocabulary. */
+export type LukaotFactory<V = unknown> = (helpers: ILukaotHelpers) => V;
+
 
 export type Errors<T> = {
     [name in keyof T]: (params?: unknown, $meta?: IMeta) => ITypedError;
@@ -1678,15 +1713,30 @@ export type IProgressEntry = IProgressPoint | IProgressRegion;
  * it *selects*: a missing branch would skip the work, where a missing checkpoint costs
  * only a note. That is the one difference between the two progress-point handles.
  */
-export type DecideFn = <T>(
-    discriminator: string,
-    values: Record<string, unknown>,
-    branches: ReadonlyArray<{
-        name: string;
-        when: (values: Record<string, unknown>) => boolean;
-        run: () => T;
-    }>,
-) => T | undefined;
+type DecideBranch<T, N extends string = string> = {
+    name: N;
+    when: (values: Record<string, unknown>) => boolean;
+    run: () => T;
+};
+
+export type DecideFn = {
+    <T>(
+        discriminator: string,
+        values: Record<string, unknown>,
+        branches: ReadonlyArray<DecideBranch<T>>,
+    ): T | undefined;
+    <T, B extends string>(
+        decision: {
+            id: string;
+            kind?: string;
+            message?: string;
+            enabled?: boolean;
+            branch: Record<B, string>;
+        },
+        values: Record<string, unknown>,
+        branches: ReadonlyArray<DecideBranch<T, B>>,
+    ): T | undefined;
+};
 
 /** Whether a write creates the row or updates an existing one. */
 export type TAuditMode = 'create' | 'update';
@@ -1798,6 +1848,11 @@ export interface ILib {
     render: (what: object[] | object) => object;
     crockfordEncode: (data: Uint8Array) => string;
     crockfordDecode: (data: string) => Uint8Array;
+    sqlDateTime: (value: string | undefined | null) => string | null;
+    cipherPair: (key: string) => ICipher;
+    validation: (models: IModelSpec[], schemas?: IObjectSchema) => Record<string, ValidationFn>;
+    withDefaults: (spec: IModelSpec) => IResolvedModelSpec;
+    modelWarnings: (model: IResolvedModelSpec) => string[];
     /**
      * Run a promise, reporting it while it runs and warning when it was slow.
      *
@@ -2139,6 +2194,19 @@ export const model = <T extends IModelSpec>(
 ): (() => () => Promise<T>) => Object.defineProperty(definition, Kind, {value: 'model'});
 export const fixture = <T extends IMock>(definition: () => T): (() => T) =>
     Object.defineProperty(definition, Kind, {value: 'fixture'});
+/**
+ * Declare a `lukaot/` layer file's vocabulary (`@@D-1447`).
+ *
+ * The function carries the framework's `lukaot` kind — the loader recognises it by that kind, not
+ * by the folder it sits in — and is called with the lukaot declaration helpers the runtime wires
+ * in. A vocabulary file therefore imports no lukaot value, only this primitive.
+ */
+export const lukaot = <V>(
+    definition: LukaotFactory<V>,
+): LukaotFactory<V> & {[Kind]: 'lukaot'} =>
+    Object.defineProperty(definition as LukaotFactory<V> & {[Kind]: 'lukaot'}, Kind, {
+        value: 'lukaot',
+    });
 
 export const validationHandlers: <T>(
     handlers: Record<string, TFunction<[ApiSchema]>>,
@@ -2209,14 +2277,12 @@ export type Kinds =
     | 'model'
     | 'fixture'
     /**
-     * A declared vocabulary (`@@T-711`): the object `declare({log, error, capture})` answers, which the
-     * loader collects for a layer and never tries to call.
-     *
-     * It is a kind of its own rather than an anonymous object because the name a file has no longer
-     * decides what it is: `lukaot/error.ts` is a vocabulary and an `error/error.ts` is an error map, and
-     * reading the kind off the object is what tells them apart.
+     * A lukaot definition (`@@T-711` `@@D-1447`): both the factory a `lukaot/` file exports and
+     * the declaration it returns carry this kind. The loader calls the factory with the lukaot
+     * helpers and routes the declaration it returns; the name of the file does not decide it —
+     * `lukaot/error.ts` is a declaration and an `error/error.ts` is an error map.
      */
-    | 'vocabulary'
+    | 'lukaot'
     | '';
 export const kind = (what: {[Kind]: Kinds | undefined}): Kinds => what[Kind] || '';
 

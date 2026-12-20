@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {test} from 'tap';
 
 import {
+    EXTRACTOR_METADATA,
     globToRegExp,
     nodeModulesPackages,
     normalizeTree,
@@ -41,13 +42,23 @@ const fixture = () => {
         links: [],
         files: [],
     });
-    return {dir, tree};
+    const frameworkRoot = join(dir, 'framework');
+    writeJson(join(frameworkRoot, EXTRACTOR_METADATA), {
+        mainProjectName: '@feasibleone/blong-gogo',
+        projects: [
+            {projectName: '@feasibleone/blong', path: 'core/blong'},
+            {projectName: '@feasibleone/blong-fn', path: 'core/blong-fn'},
+            {projectName: '@feasibleone/blong-gogo', path: 'core/blong-gogo'},
+            {projectName: '@feasibleone/blong-lib', path: 'core/blong-lib'},
+        ],
+    });
+    return {dir, tree, frameworkRoot};
 };
 
 test('a clean artifact tree passes every check', t => {
-    const {dir, tree} = fixture();
+    const {dir, tree, frameworkRoot} = fixture();
     try {
-        t.same(validateArtifactTree(tree), []);
+        t.same(validateArtifactTree(tree, {frameworkRoot}), []);
     } finally {
         rmSync(dir, {recursive: true, force: true});
     }
@@ -55,7 +66,7 @@ test('a clean artifact tree passes every check', t => {
 });
 
 test('dev paths, browser packages, extra dist and devDependencies are findings', t => {
-    const {dir, tree} = fixture();
+    const {dir, tree, frameworkRoot} = fixture();
     try {
         // A deployed project with devDependencies left in its manifest.
         mkdirSync(join(tree, 'core', 'blong'), {recursive: true});
@@ -85,7 +96,7 @@ test('dev paths, browser packages, extra dist and devDependencies are findings',
             recursive: true,
         });
 
-        const findings = validateArtifactTree(tree);
+        const findings = validateArtifactTree(tree, {frameworkRoot});
         const kinds = findings.map(finding => finding.kind);
         t.ok(kinds.includes('dev-path'), 'reports dev output');
         t.ok(kinds.includes('extra-dist'), 'reports the non-main dist tree');
@@ -107,13 +118,49 @@ test('dev paths, browser packages, extra dist and devDependencies are findings',
 });
 
 test('the main project missing dist/index.html is a finding', t => {
-    const {dir, tree} = fixture();
+    const {dir, tree, frameworkRoot} = fixture();
     try {
         rmSync(join(tree, 'realm', 'blong-sport', 'dist', 'index.html'));
-        const findings = validateArtifactTree(tree);
+        const findings = validateArtifactTree(tree, {frameworkRoot});
         t.ok(
             findings.some(finding => finding.kind === 'missing-dist'),
             'the main portal bundle must be present',
+        );
+    } finally {
+        rmSync(dir, {recursive: true, force: true});
+    }
+    t.end();
+});
+
+test('a platform project in a suite tree and missing framework metadata are findings', t => {
+    const {dir, tree} = fixture();
+    try {
+        mkdirSync(join(tree, 'core', 'blong-lib'), {recursive: true});
+        writeJson(join(tree, 'core', 'blong-lib', 'package.json'), {
+            name: '@feasibleone/blong-lib',
+            version: '1.0.0',
+        });
+        const metadata = JSON.parse(
+            readFileSync(join(tree, 'extractor-metadata.json'), 'utf8'),
+        ) as {projects: {projectName: string; path: string}[]};
+        metadata.projects.push({projectName: '@feasibleone/blong-lib', path: 'core/blong-lib'});
+        writeJson(join(tree, 'extractor-metadata.json'), metadata);
+        const missingRoot = validateArtifactTree(tree, {
+            frameworkRoot: join(dir, 'absent-framework'),
+        });
+        t.ok(
+            missingRoot.some(finding => finding.kind === 'framework-metadata'),
+            'a missing framework root is a clear framework-metadata finding',
+        );
+        const frameworkRoot = join(dir, 'framework');
+        const platformFinding = validateArtifactTree(tree, {frameworkRoot});
+        t.ok(
+            platformFinding.some(
+                finding =>
+                    finding.kind === 'platform-project' &&
+                    finding.message.includes('@feasibleone/blong-lib'),
+            ),
+            'a platform project left in a suite artifact is reported',
         );
     } finally {
         rmSync(dir, {recursive: true, force: true});

@@ -19,8 +19,10 @@ import {FILL_MODULE, fillModuleData} from '../../../artifact.ts';
 import {
     ARTIFACT_READY,
     FILL_ENV,
+    FRAMEWORK_ROOT_ENV,
     fillArtifact,
     fillFromEnvironment,
+    linkFramework,
     relativizeLinks,
     unpackZip,
 } from '../../../fill.ts';
@@ -232,6 +234,121 @@ export default handler(({lib: {group}}) => ({
                     assert.ok(
                         existsSync(join(target, ARTIFACT_READY)),
                         'with the marker written last, because that is what says it is whole',
+                    );
+                } finally {
+                    rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function aFilteredArtifactLinksOnlyBlongFromTheFrameworkRoot(
+                assert: IAssert,
+            ) {
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-fill-framework-'));
+                const saved = process.env[FRAMEWORK_ROOT_ENV];
+                try {
+                    const frameworkRoot = join(dir, 'framework');
+                    mkdirSync(join(frameworkRoot, 'core', 'blong'), {recursive: true});
+                    writeFileSync(
+                        join(frameworkRoot, 'core', 'blong', 'package.json'),
+                        JSON.stringify({name: '@feasibleone/blong', version: '1.0.0'}),
+                    );
+                    mkdirSync(join(frameworkRoot, 'core', 'blong-fn'), {recursive: true});
+                    writeFileSync(
+                        join(frameworkRoot, 'core', 'blong-fn', 'package.json'),
+                        JSON.stringify({name: '@feasibleone/blong-fn', version: '0.1.0'}),
+                    );
+                    writeFileSync(
+                        join(frameworkRoot, 'extractor-metadata.json'),
+                        JSON.stringify({
+                            projects: [
+                                {projectName: '@feasibleone/blong', path: 'core/blong'},
+                                {projectName: '@feasibleone/blong-fn', path: 'core/blong-fn'},
+                            ],
+                        }),
+                    );
+                    const source = join(dir, 'artifact');
+                    mkdirSync(join(source, 'packages', 'thing'), {recursive: true});
+                    writeFileSync(join(source, 'packages', 'thing', 'index.js'), 'module.exports=1;\n');
+                    mkdirSync(join(source, 'realm', 'blong-sport'), {recursive: true});
+                    writeFileSync(
+                        join(source, 'extractor-metadata.json'),
+                        JSON.stringify({
+                            mainProjectName: '@feasibleone/blong-sport',
+                            projects: [
+                                {
+                                    projectName: '@feasibleone/blong-sport',
+                                    path: 'realm/blong-sport',
+                                },
+                            ],
+                        }),
+                    );
+                    writeFileSync(
+                        join(source, 'create-links.js'),
+                        "const fs=require('node:fs');const path=require('node:path');" +
+                            "fs.mkdirSync(path.join(process.cwd(),'pkg','node_modules'),{recursive:true});" +
+                            "fs.symlinkSync(path.join(process.cwd(),'packages','thing')," +
+                            "path.join(process.cwd(),'pkg','node_modules','thing'),'dir');\n",
+                    );
+                    process.env[FRAMEWORK_ROOT_ENV] = frameworkRoot;
+                    const target = join(dir, 'target');
+                    await fillArtifact({source: {path: source}, target});
+                    const link = join(target, 'node_modules', '@feasibleone', 'blong');
+                    assert.equal(
+                        readlinkSync(link),
+                        join(frameworkRoot, 'core', 'blong'),
+                        'the public package links absolutely into the framework image',
+                    );
+                    assert.equal(
+                        isAbsolute(readlinkSync(link)),
+                        true,
+                        'the framework link is not relativized',
+                    );
+                    const artifactLink = readlinkSync(join(target, 'pkg', 'node_modules', 'thing'));
+                    assert.equal(
+                        isAbsolute(artifactLink),
+                        false,
+                        'the artifact’s own link stays relative after linking the framework',
+                    );
+                    assert.equal(
+                        existsSync(join(link, 'package.json')),
+                        true,
+                        'and the linked package resolves',
+                    );
+                    const fnLink = join(target, 'node_modules', '@feasibleone', 'blong-fn');
+                    assert.equal(
+                        readlinkSync(fnLink),
+                        join(frameworkRoot, 'core', 'blong-fn'),
+                        'the dependency-free functions package links into the framework image',
+                    );
+                } finally {
+                    if (saved === undefined) delete process.env[FRAMEWORK_ROOT_ENV];
+                    else process.env[FRAMEWORK_ROOT_ENV] = saved;
+                    rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function aFilteredArtifactWithoutFrameworkMetadataFails(assert: IAssert) {
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-fill-missing-root-'));
+                try {
+                    const source = join(dir, 'artifact');
+                    mkdirSync(join(source, 'realm', 'blong-sport'), {recursive: true});
+                    writeFileSync(
+                        join(source, 'extractor-metadata.json'),
+                        JSON.stringify({
+                            mainProjectName: '@feasibleone/blong-sport',
+                            projects: [
+                                {
+                                    projectName: '@feasibleone/blong-sport',
+                                    path: 'realm/blong-sport',
+                                },
+                            ],
+                        }),
+                    );
+                    await assert.rejects(
+                        async () =>
+                            linkFramework(join(dir, 'target'), join(dir, 'missing-framework')),
+                        /framework metadata not found.*BLONG_FRAMEWORK_ROOT/,
+                        'a filtered fill with no framework root names the override it needs',
                     );
                 } finally {
                     rmSync(dir, {recursive: true, force: true});

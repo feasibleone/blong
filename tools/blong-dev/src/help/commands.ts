@@ -1237,13 +1237,18 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'check',
                 summary: 'Check scenario files and, with --tree, an assembled deploy tree',
                 usage:
-                    'blong-dev artifact check [--tree <dir>] [--root <path>] [--json]',
+                    'blong-dev artifact check [--tree <dir>] [--framework-root <dir>] [--root <path>] [--json]',
                 description:
                     'A deploy tree is checked for dev/test paths, browser-only npm packages, dist ' +
                     'trees outside the main project, missing main dist/index.html and ' +
                     'devDependencies left in deployed manifests.',
                 options: [
                     {flag: '--tree <dir>', description: 'an assembled deploy tree to audit'},
+                    {
+                        flag: '--framework-root <dir>',
+                        description:
+                            'deployed framework root whose extractor-metadata.json names platform projects (default: BLONG_FRAMEWORK_ROOT or /opt/blong/common/deploy)',
+                    },
                     {flag: '--root <path>', description: 'repository root (default: above cwd)'},
                     {flag: '--json', description: 'print the findings as JSON'},
                 ],

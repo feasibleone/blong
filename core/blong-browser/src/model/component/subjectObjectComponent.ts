@@ -1,5 +1,4 @@
 import type {IAdapter, IComponent, IHandlerProxy, IModelSpec} from '@feasibleone/blong';
-import {modelWarnings, withDefaults} from '@feasibleone/blong-mock';
 import type {IPortalConfig} from '../../index.js';
 import {mergePortalConfigs} from '../../portalConfig.js';
 import {addMenuEntry, menuGroups, type IMenuNode} from '../menu.js';
@@ -25,6 +24,7 @@ export default async function component(
     models: IModelSpec[],
     blong: IHandlerProxy<unknown>,
 ) {
+    const {withDefaults, modelWarnings} = blong.lib;
     const components: Record<string, () => Promise<IComponent | IPortalConfig>> = {};
     this.config!.context ||= {menus: {}};
     this.config!.context.menus = {};
@@ -33,7 +33,7 @@ export default async function component(
     );
     for (const rawModel of models) {
         const resolved = withDefaults(rawModel);
-        const model = resolveModelReferences(rawModel, resolved, modelsByKey);
+        const model = resolveModelReferences(rawModel, resolved, modelsByKey, withDefaults);
         const {subject, object} = model;
         // A model that promises something it does not state — a paged table with
         // no order, a navigator with nothing to list — is reported once, where the

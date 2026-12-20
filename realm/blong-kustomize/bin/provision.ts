@@ -28,14 +28,10 @@ import {parseAllDocuments, parseDocument} from 'yaml';
 import {
     masterKeyFrom,
     masterKeyGenerate,
-    openYaml,
-    sealedPaths,
-    sealMarked,
-    sealYaml,
     secretFingerprint,
     secretRandom,
     secretSeal,
-} from '@feasibleone/blong-lib/secret';
+} from '@feasibleone/blong-fn/secret';
 import {
     AUTH_REVIEW_ROLE,
     SUITE_JOBS_ROLE,
@@ -52,6 +48,7 @@ import {
 } from '../operator.ts';
 import {MASTER_KEY_ENV, MASTER_KEY_SECRET} from '../plan.ts';
 import {DEFAULT_SERVICES_NAMESPACE} from '../services.ts';
+import {openYaml, sealedPaths, sealMarked, sealYaml} from './secretYaml.ts';
 
 /**
  * Where a tenant keeps what it provisions: ignored whole, and written by `init` (@@D-1025).
@@ -958,7 +955,7 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
             '        port: 3306',
             '# The database, the user and the password are this tenant\u2019s answer, and the commented',
             '# lines below are the three it usually owns. A value here replaces what the suite',
-            '# declared \u2014 the rc file merges *over* it \u2014 so writing `database:` because the',
+            '# declared - the rc file merges *over* it - so writing `database:` because the',
             '# suite is called that dials a database its user may not reach. The installation grants',
             '# a user one database, and a suite already names it (found in CI, @@F-861).',
             '# `--set srv.db.knex.connection.user=<user>` fills one in without an editor.',

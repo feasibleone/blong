@@ -787,6 +787,12 @@
             "projectFolder": "realm/blong-analytics",
             "reviewCategory": "realm",
             "tags": ["realm"]
+        },
+        {
+            "packageName": "@feasibleone/blong-fn",
+            "projectFolder": "core/blong-fn",
+            "reviewCategory": "core",
+            "tags": ["core"]
         }
     ]
 }

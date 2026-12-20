@@ -29,7 +29,7 @@ export default model(
 );
 ```
 
-The default is `{mode: 'prompt'}`, filled in by `withDefaults` (`@feasibleone/blong-mock`), so a
+The default is `{mode: 'prompt'}`, filled in by `withDefaults` (`@feasibleone/blong-fn/model`), so a
 model that declares nothing still asks before it deletes.
 
 | Field          | Type                                               | Effect                                                               |
@@ -184,7 +184,7 @@ Two habits that keep such a spec honest:
 | Concern                              | File                                                              |
 | ------------------------------------ | ----------------------------------------------------------------- |
 | The spec, and the type of each field | `core/blong/widget.ts` (`IDeletionSpec`, `IToolbarButton`)        |
-| The default the model system fills   | `core/blong-mock/defaults.ts`                                     |
+| The default the model system fills   | `core/blong-fn/model/defaults.ts`                                 |
 | The button's four behaviours         | `core/blong-browser/src/components/ActionButton/ActionButton.tsx` |
 | Which button carries the mode        | `core/blong-browser/src/model/component/subjectObjectBrowse.ts`   |
 | The `scan` route                     | `core/blong-mock/index.ts` (`validation`)                         |

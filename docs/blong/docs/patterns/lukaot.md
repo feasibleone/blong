@@ -15,8 +15,8 @@ A realm declares once, in a `lukaot/` folder beside its layers:
 ```text
 realm/blong-agent/
     lukaot/
-        signal.ts      # declare({log: {...}})
-        error.ts       # declare({error: {...}})
+        signal.ts      # factory receiving {declare}
+        error.ts       # factory receiving {declare}
     orchestrator/...
 ```
 
@@ -26,12 +26,22 @@ realm reads the same `signal` proxy. A companion realm's vocabulary composes in 
 layer, and two declarations of one name are refused with both origins named:
 
 ```ts
-export default declare({
-    log: {
-        agentTicketClaimed: {level: 'info', message: 'worker {workerId} claimed ticket {ticketId}'},
-    },
-});
+import {lukaot} from '@feasibleone/blong';
+
+export default lukaot(({declare}) =>
+    declare({
+        log: {
+            agentTicketClaimed: {
+                level: 'info',
+                message: 'worker {workerId} claimed ticket {ticketId}',
+            },
+        },
+    }),
+);
 ```
+
+The loader passes `{declare, contribute}` to the factory; the file itself imports only `lukaot` from
+`@feasibleone/blong` and never imports lukaot directly (`@@D-1447`).
 
 The identifier is an object-literal property, so nothing is quoted, and its grammar is a camelCase
 token (`^[a-z][A-Za-z0-9]*$`): no dots, no spaces, no punctuation. One search finds the declaration,
@@ -141,14 +151,16 @@ breaks both.
 its parameters:
 
 ```ts
-export default declare({
-    error: {
-        agentTicketNotFound: {
-            message: 'ticket {ticketId} is not in the pool',
-            statusCode: 404,
+export default lukaot(({declare}) =>
+    declare({
+        error: {
+            agentTicketNotFound: {
+                message: 'ticket {ticketId} is not in the pool',
+                statusCode: 404,
+            },
         },
-    },
-});
+    }),
+);
 ```
 
 ```ts

@@ -19,7 +19,7 @@ set -euo pipefail
 # issues. GitHub's guidance puts a fine-grained token in GH_TOKEN rather than in a stored login.
 #
 # BLONG_MASTER_KEY is the key the sealed values in a configuration open with (`${open('v1.…')}`,
-# `core/blong-lib/secret.ts`): 64 hex characters, generated here the first time the file is written
+# `core/blong-fn/secret.ts`): 64 hex characters, generated here the first time the file is written
 # and kept from then on. A fresh value would stop every value the host already holds from opening,
 # so it is never replaced — and when this host is meant to read what the realm sealed, its key is
 # the realm's, copied in by hand.

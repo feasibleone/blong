@@ -15,13 +15,13 @@ export default class RealmImpl implements IRealm {
         pkg: {name: string; version: string};
     };
     /**
-     * The vocabularies this realm has declared, shared by reference with every layer's result.
+     * The lukaot declarations this realm has declared, shared by reference with every layer's result.
      *
      * Held on the realm rather than on a layer because a declaration names what the *realm* reports: a
      * port attaches the proxy when it is created, which is after every layer has loaded, so the array
      * it reads has to be the realm's own and still growing (`@@T-718`).
      */
-    #vocabulary: object[] = [];
+    #lukaot: object[] = [];
 
     public constructor(
         config: {
@@ -67,9 +67,9 @@ export default class RealmImpl implements IRealm {
         // layer's result is pointed at this realm's *one* array, so a declaration loaded after a port
         // was assembled is still in it when the port attaches, and a handler in any layer reads the
         // same `signal` proxy (`@@T-718`).
-        const declared = (layer as {vocabulary?: object[]}).vocabulary;
-        if (declared?.length) this.#vocabulary.push(...declared);
-        (layer as {vocabulary?: object[]}).vocabulary = this.#vocabulary;
+        const declared = (layer as {lukaot?: object[]}).lukaot;
+        if (declared?.length) this.#lukaot.push(...declared);
+        (layer as {lukaot?: object[]}).lukaot = this.#lukaot;
         const source: string[] = [];
         Object.entries(layer).forEach(([itemName, item]) => {
             if (item.source) source.push(item.source);

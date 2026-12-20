@@ -9,7 +9,7 @@ import {
     buildApiDocsDocument,
     parseApiDocs,
     readApiDocs,
-} from '@feasibleone/blong-lib/apiDocs';
+} from './apiDocs.ts';
 
 const entries = [
     {

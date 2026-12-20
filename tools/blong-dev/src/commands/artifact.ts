@@ -20,12 +20,13 @@ import {normalizeTree, validateArtifactTree, type ITreeFinding} from '../artifac
 import {usageHint} from '../usage.ts';
 
 const USAGE =
-    'blong-dev artifact <sync|check|normalize> [--root <path>] [--tree <dir>] [--json]';
+    'blong-dev artifact <sync|check|normalize> [--root <path>] [--tree <dir>] [--framework-root <dir>] [--json]';
 
 interface IOptions {
     verb?: string;
     root?: string;
     tree?: string;
+    frameworkRoot?: string;
     json: boolean;
     check: boolean;
     positional: string[];
@@ -41,6 +42,8 @@ function parseArgs(args: string[]): IOptions {
         else if (arg.startsWith('--root=')) options.root = arg.slice('--root='.length);
         else if (arg === '--tree') options.tree = args[++index];
         else if (arg.startsWith('--tree=')) options.tree = arg.slice('--tree='.length);
+        else if (arg === '--framework-root') options.frameworkRoot = args[++index];
+        else if (arg.startsWith('--framework-root=')) options.frameworkRoot = arg.slice('--framework-root='.length);
         else if (arg.startsWith('-')) {
             // Unknown flags are refused rather than ignored.
             throw new Error(`unknown option "${arg}"`);
@@ -121,7 +124,11 @@ function checkCommand(options: IOptions): void {
                 message: `tree ${tree} does not exist`,
             });
         } else {
-            findings.push(...validateArtifactTree(tree));
+            findings.push(
+                ...validateArtifactTree(tree, {
+                    ...(options.frameworkRoot ? {frameworkRoot: resolve(options.frameworkRoot)} : {}),
+                }),
+            );
         }
     }
     const ok = missing.length === 0 && stale.length === 0 && findings.length === 0;

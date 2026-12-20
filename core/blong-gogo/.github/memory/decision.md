@@ -3563,18 +3563,31 @@ groups through watch.start and watch.test, so load.ts keeps the watch item when 
 is server and drops it for the browser platform, while Registry.test tolerates an absent watcher. A
 browser load falls back to LayerLoader for schema-free module loading.
 
-### D-1439 — Runtime `lib` injection carries the helpers realms used to import
+### D-1447 — Vocabulary files receive lukaot helpers from the loader; blong/node removed
 
-> _2026-12-20 · core/blong-gogo · active · sha256:7597219ab247_
+> _2026-12-20 · core/blong-gogo · active · sha256:57d1c2741801_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+A `lukaot/` vocabulary file is a layer primitive like a handler: it must not import lukaot directly.
+Its default export is `lukaot(({declare}) => declare({...}))` — a `lukaot` primitive marked with the
+`lukaot` kind (`Kinds` has no separate generic `vocabulary` kind). `blong-gogo` wires the helpers:
+`load.ts` owns `LUKAOT_HELPERS` (lukaot's `declare` and `contribute`) and passes them through
+`LayerLoader` and `Watch`; the loader recognises the factory by `kind(item) === 'lukaot'`, calls it
+with `ILukaotHelpers`, and routes the declaration (also kind `lukaot`) to the layer's `lukaot` slot.
+`@feasibleone/blong` exports the `ILukaotHelpers` / `LukaotFactory` type surface and the `lukaot`
+primitive, and has no runtime dependency on lukaot (lukaot is a devDependency of `blong`).
 
-`ulid`, `crockfordEncode`/`crockfordDecode`, `sqlDateTime`, `cipherPair`, and the three model
-helpers (`validation`, `withDefaults`, `modelWarnings`) are injected through `lib`. The model
-helpers move out of `blong-mock` into `core/blong` and `blong-mock` re-exports them for its own mock
-generation; realm and framework code reads them through the handler/component proxy. The `ILib` type
-carries the added names. Rejected: adding those helpers to a second framework package or keeping
-`blong-lib`/`blong-mock` as realm dependencies.
+The log viewer's writer wiring follows the same rule: `realm/blong-viewer/adapter/log.ts` no longer
+imports `createUdpWriter`/`setWriter`/`getWriter`. It calls `api.log.addDestination(...)`, backed by
+`LukaotLog.addDestination` and `installDestination`, which builds and fans out the sink from the
+`log.destination` configuration shape. `@feasibleone/blong/node` is removed. `tools/blong-log` is
+carried in suite artifacts and cannot import lukaot (a platform package excluded from the artifact
+walk); it keeps its own copy of the batch wire format in `src/wire.ts` and `pipeline.test.ts` proves
+it against lukaot's writer, with lukaot as a devDependency for that test only. `Registry.createPort`
+hands the running `ILog` to adapter factories as `api.log`.
+
+Rejected: keeping lukaot re-exports on `@feasibleone/blong`, having vocabulary files import lukaot
+directly, naming the primitive kind `vocabulary` beside `lukaot`, making the viewer depend on
+lukaot's writer functions, and linking lukaot into suite artifacts just for the log viewer.
 
 ## Superseded
 
@@ -3701,6 +3714,23 @@ was rejected for now because custom writes include merges and hand-built filters
 carries no meta.
 
 Superseded by `D-1406`.
+
+### D-1439 — Runtime `lib` injection carries the helpers realms used to import
+
+> _2026-12-20 · core/blong-gogo · superseded · sha256:d5ada52002e4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`ulid`, `crockfordEncode`/`crockfordDecode`, `sqlDateTime`, `cipherPair`, and the three model
+helpers (`validation`, `withDefaults`, `modelWarnings`) are injected through `lib`. The model
+helpers move out of `blong-mock` into `core/blong` and `blong-mock` re-exports them for its own mock
+generation; realm and framework code reads them through the handler/component proxy. The `ILib` type
+carries the added names. Rejected: adding those helpers to a second framework package or keeping
+`blong-lib`/`blong-mock` as realm dependencies.
+
+Superseded by `D-1446`.
+
+Model helpers moved on to @feasibleone/blong-fn/model; lib injection remains as D-1446 says.
 
 ## Retired
 

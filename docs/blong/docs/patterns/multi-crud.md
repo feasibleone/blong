@@ -137,10 +137,10 @@ multi-crud action names are introduced.
 
 ## Generated gateway validation
 
-`core/blong-mock/validation.ts` builds multi-crud validation for every model whose related detail
-verifies against the table schemas; `core/blong-server/orchestrator/subject/validation.ts` passes
-the collected table-schema map to it. Verification checks that the related table schema exists,
-`keyField` is a property, and `foreignKey` appears in `constraints.foreign` pointing at
+`core/blong-fn/model/validation.ts` builds multi-crud validation for every model whose related
+detail verifies against the table schemas; `core/blong-server/orchestrator/subject/validation.ts`
+passes the collected table-schema map to it. Verification checks that the related table schema
+exists, `keyField` is a property, and `foreignKey` appears in `constraints.foreign` pointing at
 `${host.subject}.${host.object}.${host.keyField}`.
 
 For a verified related detail:

@@ -1172,37 +1172,6 @@ overrides are unchanged; revert accidental churn before hand-off.
 - verify: `node common/scripts/install-run-rush.js install`
 - verify: `git diff --stat common/config/rush/pnpm-lock.yaml`
 
-### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
-
-> _2026-12-20 · core/blong-gogo · open · sha256:22c45bc85faf_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
-model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
-generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
-`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
-registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
-Keep the helpers pure enough for the browser platform.
-
-- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
-### T-1478 — Verify the runtime helper surface and lib injection
-
-> _2026-12-20 · core/blong-gogo · open · sha256:e7f8d0b92a84_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
-`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
-exports are declared for packaging and that the browser build pulls no server-only helper.
-
-- verify: `cd core/blong && blong-dev test && blong-dev lint`;
-  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-mock && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders
@@ -3246,6 +3215,44 @@ must still validate the config that names the watch block if it appears in a sui
 Removed watch from the browser platform (kept on server transport for tap), extracted browser-safe
 LayerLoader and opaque Watch import, and verified portal builds contain no Watch or typebox-codegen
 assets; gogo tests pass.
+
+### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
+
+> _2026-12-20 · core/blong-gogo · done · sha256:e695aa5d6dc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
+model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
+generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
+`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
+registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
+Keep the helpers pure enough for the browser platform.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+Moved validation/withDefaults/modelWarnings into core/blong; blong-mock re-exports them; Registry
+lib injects sqlDateTime, cipherPair and the three model helpers; ILib extended; registry.lib tests
+cover them.
+
+### T-1478 — Verify the runtime helper surface and lib injection
+
+> _2026-12-20 · core/blong-gogo · done · sha256:529012720d89_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
+`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
+exports are declared for packaging and that the browser build pulls no server-only helper.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-mock && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+core/blong 207 tests pass, core/blong-gogo registry tests pass, blong-mock and blong-lib tests pass,
+browser model vitest 36 pass; lint green; publish-able subpaths declared.
 
 ## Retired
 

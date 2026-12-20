@@ -1,5 +1,4 @@
 import {library} from '@feasibleone/blong';
-import {crockfordDecode, crockfordEncode} from '@feasibleone/blong-lib';
 
 /**
  * `adapter/db/actorBuf.ts` — the two id conversions the db handlers need.
@@ -14,7 +13,7 @@ import {crockfordDecode, crockfordEncode} from '@feasibleone/blong-lib';
  * actor that is none of these has no resource row, so the column stays null and the ticket keeps
  * the `external*` identity alone (`@@D-1075`).
  */
-function toBuffer(value: unknown): Buffer | null {
+function toBuffer(value: unknown, crockfordDecode: (data: string) => Uint8Array): Buffer | null {
     if (value === null || value === undefined) return null;
     if (Buffer.isBuffer(value)) return value;
     if (typeof value === 'object') {
@@ -47,10 +46,10 @@ function toBuffer(value: unknown): Buffer | null {
     }
 }
 
-export default library(() => ({
-    actorBuf: (actorId: unknown): Buffer | null => toBuffer(actorId),
+export default library(({lib: {crockfordDecode, crockfordEncode}}) => ({
+    actorBuf: (actorId: unknown): Buffer | null => toBuffer(actorId, crockfordDecode),
     idBuf: (id: unknown): Buffer => {
-        const buf = toBuffer(id);
+        const buf = toBuffer(id, crockfordDecode);
         if (!buf) {
             let shown = '';
             try {

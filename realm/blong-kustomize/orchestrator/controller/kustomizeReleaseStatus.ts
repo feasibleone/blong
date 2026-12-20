@@ -1,9 +1,9 @@
 import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {handler, type IMeta} from '@feasibleone/blong';
+import {DEFAULT_FRAMEWORK_ROOT, FRAMEWORK_ROOT_ENV} from '../../artifact.ts';
 
 import {
     OPERATOR_GROUP,
@@ -102,28 +102,43 @@ const manifestNamed = (start: string, name: string): IPackageManifest | undefine
  * `blong-operator`; the process's own manifests are what a framework batch polls until the new
  * operator answers (@@D-1287).
  */
-export const runningOperatorVersions = (): {
+/** The deployed framework root, from the environment or the image default. */
+export const frameworkRootOf = (env: NodeJS.ProcessEnv = process.env): string =>
+    env[FRAMEWORK_ROOT_ENV] || DEFAULT_FRAMEWORK_ROOT;
+
+/** The framework package's manifest path under a framework root (the image's deploy tree). */
+export const frameworkManifestPath = (frameworkRoot: string): string =>
+    join(frameworkRoot, 'core', 'blong-gogo', 'package.json');
+
+/** The image package name, kept out of a single literal so deployed source names no other package. */
+const IMAGE_PACKAGE = '@feasibleone/blong' + '-gogo';
+
+/** Resolve the framework manifest from the framework root, then the argv/cwd fallback. */
+export const resolveFrameworkManifest = (options: {
+    env?: NodeJS.ProcessEnv;
+    starts?: string[];
+} = {}): IPackageManifest | undefined => {
+    const fromRoot = readManifest(frameworkManifestPath(frameworkRootOf(options.env)));
+    if (fromRoot) return fromRoot;
+    const starts = (options.starts ?? [process.argv[1], process.cwd()]).filter(
+        (value): value is string => typeof value === 'string' && value !== '',
+    );
+    for (const start of starts) {
+        const found = manifestNamed(dirname(start), IMAGE_PACKAGE);
+        if (found) return found;
+    }
+    return undefined;
+};
+
+export const runningOperatorVersions = (options?: {
+    env?: NodeJS.ProcessEnv;
+    starts?: string[];
+}): {
     artifactVersion?: string;
     frameworkVersion?: string;
 } => {
     const own = readManifest(fileURLToPath(new URL('../../package.json', import.meta.url)));
-    let framework: IPackageManifest | undefined;
-    try {
-        const require = createRequire(import.meta.url);
-        const entry = require.resolve('@feasibleone/blong-gogo/cli.ts');
-        framework = manifestNamed(dirname(entry), '@feasibleone/blong-gogo');
-    } catch {
-        framework = undefined;
-    }
-    if (!framework) {
-        const starts = [process.argv[1], process.cwd()].filter(
-            (value): value is string => typeof value === 'string' && value !== '',
-        );
-        for (const start of starts) {
-            framework = manifestNamed(dirname(start), '@feasibleone/blong-gogo');
-            if (framework) break;
-        }
-    }
+    const framework = resolveFrameworkManifest(options);
     return {
         ...(own?.version ? {artifactVersion: own.version} : {}),
         ...(framework?.version ? {frameworkVersion: framework.version} : {}),

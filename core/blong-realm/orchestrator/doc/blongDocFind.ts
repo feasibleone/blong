@@ -1,5 +1,5 @@
 import {handler, type IMeta} from '@feasibleone/blong';
-import {API_DOCS_PATH, readApiDocs} from '@feasibleone/blong-lib/apiDocs';
+import {API_DOCS_PATH, readApiDocs} from '@feasibleone/blong-fn/apiDocs';
 
 /** One card on the API docs page. */
 export interface IBlongDocRow {

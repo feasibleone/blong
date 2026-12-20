@@ -1,5 +1,5 @@
+import {modelWarnings, withDefaults} from '@feasibleone/blong-fn/model';
 import type {IModelSpec, IResolvedModelSpec} from '@feasibleone/blong';
-import {modelWarnings, withDefaults} from '@feasibleone/blong-mock';
 import {renderHook} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 import {useLayout} from '../hooks/useLayout.js';
@@ -118,7 +118,7 @@ function resolvingModel(): IModelSpec {
 
 function resolve(raw: IModelSpec, models: IModelSpec[]): IResolvedModelSpec {
     const byKey = Object.fromEntries(models.map(model => [`${model.subject}.${model.object}`, model]));
-    return resolveModelReferences(raw, withDefaults(raw), byKey);
+    return resolveModelReferences(raw, withDefaults(raw), byKey, withDefaults);
 }
 
 describe('resolveModelReferences', () => {
@@ -239,7 +239,11 @@ describe('subjectObjectComponent references', () => {
             handler: {
                 subjectObjectSchema: vi.fn(async () => ({})),
             },
-            lib: {merge: (_: unknown, ...parts: object[]) => Object.assign({}, ...parts)},
+            lib: {
+                merge: (_: unknown, ...parts: object[]) => Object.assign({}, ...parts),
+                withDefaults,
+                modelWarnings,
+            },
         };
     }
 

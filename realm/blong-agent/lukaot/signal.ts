@@ -1,4 +1,4 @@
-import {declare} from '@feasibleone/lukaot';
+import {lukaot} from '@feasibleone/blong';
 
 /**
  * What the `agent` realm reports while it works (`@@T-717`).
@@ -9,7 +9,7 @@ import {declare} from '@feasibleone/lukaot';
  * could not be published is not the same event as a suspended session that had no checkpoint, even though
  * both used to be one `warn` line.
  */
-export default declare({
+export const agentSignalVocabulary = {
     log: {
         /** A wake for another host's session was not published; that host's tick will pick it up. */
         agentAnswerWakeUnpublished: {
@@ -123,4 +123,6 @@ export default declare({
             },
         },
     },
-});
+} as const;
+
+export default lukaot(({declare}) => declare(agentSignalVocabulary));

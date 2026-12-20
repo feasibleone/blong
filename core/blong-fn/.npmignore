@@ -1,0 +1,9 @@
+# THIS IS A STANDARD TEMPLATE FOR .npmignore FILES IN THIS REPO.
+
+*
+
+# Allow only the source entry points this package exports (@@F-488).
+!/apiDocs.ts
+!/copilotSession.ts
+!/model/**
+!/secret.ts

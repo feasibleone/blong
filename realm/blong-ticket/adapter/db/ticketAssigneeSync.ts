@@ -1,5 +1,4 @@
 import {type IMeta} from '@feasibleone/blong';
-import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
@@ -24,7 +23,7 @@ export interface ITicketAssigneeSyncParams {
     assignee: Array<{externalAssigneeId?: string; assigneeName?: string}>;
 }
 
-export default handler(({lib: {sqlDateTime, idBuf}, errors: {ticketNotFound}}) => ({
+export default handler(({lib: {ulid, sqlDateTime, idBuf}, errors: {ticketNotFound}}) => ({
     async ticketAssigneeSync(
         params: ITicketAssigneeSyncParams,
         $meta: IMeta,
