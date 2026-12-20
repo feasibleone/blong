@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.64.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.63.0...blong-docs-v1.64.0) (2026-12-20)
+
+
+### Features
+
+* **artifact:** exclude dev paths and browser-only deps from deploy trees ([e87dc0d](https://github.com/feasibleone/blong/commit/e87dc0d2398249e02e8134a71017c4a143ecec92))
+* narrow the framework boundary and artifact surface ([eb8c429](https://github.com/feasibleone/blong/commit/eb8c4292ac59970d9d47a5cee7db28d8f8de4894))
+
 ## [1.63.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.62.0...blong-docs-v1.63.0) (2026-12-20)
 
 

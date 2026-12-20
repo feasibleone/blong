@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.22.0...blong-sport-v0.23.0) (2026-12-20)
+
+
+### Features
+
+* narrow the framework boundary and artifact surface ([eb8c429](https://github.com/feasibleone/blong/commit/eb8c4292ac59970d9d47a5cee7db28d8f8de4894))
+
+
+### Bug Fixes
+
+* CI failure ([7a66e5b](https://github.com/feasibleone/blong/commit/7a66e5bf631cbea1553409da2b19daba05aa479f))
+
 ## [0.22.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.21.0...blong-sport-v0.22.0) (2026-12-20)
 
 

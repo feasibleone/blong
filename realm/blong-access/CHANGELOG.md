@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.0](https://github.com/feasibleone/blong/compare/blong-access-v1.32.0...blong-access-v1.33.0) (2026-12-20)
+
+
+### Features
+
+* narrow the framework boundary and artifact surface ([eb8c429](https://github.com/feasibleone/blong/commit/eb8c4292ac59970d9d47a5cee7db28d8f8de4894))
+
 ## [1.32.0](https://github.com/feasibleone/blong/compare/blong-access-v1.31.0...blong-access-v1.32.0) (2026-12-20)
 
 

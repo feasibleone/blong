@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.1](https://github.com/feasibleone/blong/compare/blong-marine-v1.17.0...blong-marine-v1.17.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* CI failure ([7a66e5b](https://github.com/feasibleone/blong/commit/7a66e5bf631cbea1553409da2b19daba05aa479f))
+
 ## [1.17.0](https://github.com/feasibleone/blong/compare/blong-marine-v1.16.1...blong-marine-v1.17.0) (2026-12-20)
 
 
