@@ -38,3 +38,21 @@ access integration file: the login token create and authorization flow groups pa
 3600 flowing through the handler proxy. A seam worth adding later is a recording wrapper around
 access.session.cleanup wired through login.methods.sessionCleanup, which would assert the params
 without changing the shipped path.
+
+### T-1481 — Use injected secret and blong apiDocs helpers in login, kustomize, and doc realm
+
+> _2026-12-20 · realm/blong-login · open · sha256:94734f4880f9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move `realm/blong-login/orchestrator/login/refresh.ts` to the injected `cipherPair`/`ICipher`
+helpers (from `lib`), change `core/blong-realm/orchestrator/doc/blongDocFind.ts` and
+`realm/blong-kustomize/generator.ts`/`plan.ts` to `@feasibleone/blong/apiDocs`, and remove
+`blong-lib` runtime imports from those packages. Keep `realm/blong-kustomize/bin/provision.ts`
+working through the same blong subpath if it still needs secret helpers; `bin/` remains outside
+deployed source.
+
+- verify: `cd realm/blong-login && blong-dev test && blong-dev lint`;
+  `cd core/blong-realm && blong-dev test && blong-dev lint`;
+  `cd realm/blong-kustomize && blong-dev test && blong-dev lint`
+

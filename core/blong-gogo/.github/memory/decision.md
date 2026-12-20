@@ -3563,6 +3563,19 @@ groups through watch.start and watch.test, so load.ts keeps the watch item when 
 is server and drops it for the browser platform, while Registry.test tolerates an absent watcher. A
 browser load falls back to LayerLoader for schema-free module loading.
 
+### D-1439 — Runtime `lib` injection carries the helpers realms used to import
+
+> _2026-12-20 · core/blong-gogo · active · sha256:7597219ab247_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`ulid`, `crockfordEncode`/`crockfordDecode`, `sqlDateTime`, `cipherPair`, and the three model
+helpers (`validation`, `withDefaults`, `modelWarnings`) are injected through `lib`. The model
+helpers move out of `blong-mock` into `core/blong` and `blong-mock` re-exports them for its own mock
+generation; realm and framework code reads them through the handler/component proxy. The `ILib` type
+carries the added names. Rejected: adding those helpers to a second framework package or keeping
+`blong-lib`/`blong-mock` as realm dependencies.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

@@ -30,6 +30,37 @@ contract.
 
 - verify: model defaults and kukum/kopi template tests cover both forms.
 
+### T-1475 — Expose vocabulary and server log helpers from `@feasibleone/blong`
+
+> _2026-12-20 · core/blong · open · sha256:f68d0f50fd86_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Re-export `declare`, `contribute`, and the vocabulary type surface from `lukaot`'s browser-safe root
+in `core/blong/types.ts`, and add a `./node` export that re-exports the server-only log writer/UDP
+helpers (`createFanoutWriter`, `createUdpWriter`, `getWriter`, `setWriter`, `stdoutWriter`,
+`HEADER_SIZE`, `sendBatch`). Update `core/blong/package.json` exports and declaration build so both
+subpaths resolve in source and built modes; keep `lukaot` an internal dependency of `blong`. Verify
+no server-only module enters the browser bundle.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`; an import from `@feasibleone/blong`
+  resolves `declare` and an import from `@feasibleone/blong/node` resolves the writer/UDP helpers
+
+### T-1476 — Move `apiDocs` and `copilotSession` helpers into `@feasibleone/blong`
+
+> _2026-12-20 · core/blong · open · sha256:14d0cc23319c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move the pure `apiDocs.ts` and `copilotSession.ts` implementations from `core/blong-lib` to
+`core/blong` and publish them as `./apiDocs` and `./copilotSession` subpaths. Keep a compatibility
+re-export in `blong-lib` only while callers migrate; the realm packages must not keep a runtime
+dependency on `blong-lib`. Cover the helper tests in `core/blong` and remove the duplicate test
+coverage once moved.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`;
+  `cd tools/blong-dev && blong-dev test -- publish`
+
 ## Done
 
 ### T-460 — Define the feedback payload types

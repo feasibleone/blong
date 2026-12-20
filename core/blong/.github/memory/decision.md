@@ -307,6 +307,44 @@ silently generating a wrong procedure. The generated `.sql` is an artifact named
 next to the model, deterministic with no timestamps, and regenerated during migration when it
 differs.
 
+### D-1438 — `@feasibleone/blong` is the only framework package an artifact imports
+
+> _2026-12-20 · core/blong · active · sha256:56d588a4445f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+A realm or suite imports `@feasibleone/blong` or one of its published subpaths; no other
+`@feasibleone/*` package is a runtime dependency of artifact code. The image supplies that one
+package at fill time, and the artifact excludes the rest of the platform closure. Rejected: carrying
+the platform closure in every artifact (duplicates the framework and hides accidental internals) and
+linking the whole closure (the current `D-1407` approach, which made every runtime package
+resolvable from realm code).
+
+### D-1440 — Vocabulary and server log primitives travel through `@feasibleone/blong` subpaths
+
+> _2026-12-20 · core/blong · active · sha256:8a056d90d679_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`declare` and `contribute` are re-exported from `@feasibleone/blong`'s browser-safe root so realm
+`lukaot/signal.ts` and `lukaot/error.ts` files stop naming `lukaot`; the server-only writer and UDP
+framing helpers are exported from `@feasibleone/blong/node`. `lukaot` stays an image-internal
+package and never appears in realm imports. Rejected: injecting writers through a new runtime
+service or duplicating the UDP frame layout in `blong-log`.
+
+### D-1441 — Pure `apiDocs` and `copilotSession` helpers move behind `@feasibleone/blong` subpaths
+
+> _2026-12-20 · core/blong · active · sha256:3553eee02aeb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`apiDocs` is a small JSON inventory reader/writer shared by `blong-realm` and `blong-kustomize`;
+`copilotSession` is a pure renderer shared by `blong-agent` and `blong-dev`. Both have no dependency
+on the realm layer and become `@feasibleone/blong/apiDocs` and `@feasibleone/blong/copilotSession`;
+`blong-lib` may keep a compatibility re-export until callers move, then the runtime dependency is
+removed. Rejected: duplicating the helpers in each realm and leaving `blong-lib` importable by
+realms.
+
 ## Superseded
 
 ### D-1006 — A perf run reports a distribution and attaches it through five separable pieces

@@ -1172,6 +1172,37 @@ overrides are unchanged; revert accidental churn before hand-off.
 - verify: `node common/scripts/install-run-rush.js install`
 - verify: `git diff --stat common/config/rush/pnpm-lock.yaml`
 
+### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
+
+> _2026-12-20 · core/blong-gogo · open · sha256:22c45bc85faf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
+model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
+generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
+`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
+registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
+Keep the helpers pure enough for the browser platform.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+### T-1478 — Verify the runtime helper surface and lib injection
+
+> _2026-12-20 · core/blong-gogo · open · sha256:e7f8d0b92a84_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
+`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
+exports are declared for packaging and that the browser build pulls no server-only helper.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-mock && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

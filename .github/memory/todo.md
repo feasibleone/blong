@@ -1372,6 +1372,77 @@ importer may drift (`@@F-827`). If either happens, revert the lockfile and re-ru
   `dependency-audit.md`, and a search for typebox resolutions in the lockfile still reports 1.1.8
   only.
 
+### T-1479 — Use the public vocabulary helpers in realm signal and error files
+
+> _2026-12-20 · cross-cutting · open · sha256:d6945805baf1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Update `lukaot/signal.ts` and `lukaot/error.ts` in `realm/blong-core`, `realm/blong-sport`,
+`realm/blong-chat`, `realm/blong-ticket`, `realm/blong-kustomize`, `realm/blong-agent`,
+`core/blong-server`, and `core/blong-browser` to import `declare`/`contribute` from
+`@feasibleone/blong`. Change agent `decide()` calls to the injected `lib.decide`; change kustomize
+`VocabularyProxy` type imports to `@feasibleone/blong`; change `realm/blong-viewer/adapter/log.ts`
+and `tools/blong-log` to import the writer/UDP helpers from `@feasibleone/blong/node`. Remove
+`@feasibleone/lukaot` from runtime `dependencies` where the file no longer names it, keeping test
+dependencies where tests still use it.
+
+- verify: `grep -rn "@feasibleone/lukaot" <touched deployed source>` returns nothing;
+  `cd realm/blong-agent && blong-dev test && blong-dev lint`;
+  `cd realm/blong-kustomize && blong-dev test && blong-dev lint`;
+  `cd tools/blong-log && blong-dev test && blong-dev lint`
+
+### T-1486 — Verify realm and suite source depends only on `@feasibleone/blong`
+
+> _2026-12-20 · cross-cutting · open · sha256:a2de6b943790_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Run the new source guard together with the test and lint lanes of the packages changed in this
+group, confirm artifact scenarios remain in sync, and check that no deployed file still names a
+platform package other than blong. This group is done when the guard is green and the touched realm
+packages pass their suites.
+
+- verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`;
+  `blong-dev artifact sync --check`; `cd realm/blong-ticket && blong-dev test`;
+  `cd realm/blong-feedback && blong-dev test`; `cd realm/blong-login && blong-dev test`;
+  `cd realm/blong-agent && blong-dev test`; `cd core/blong-realm && blong-dev test`;
+  `cd core/blong-server && blong-dev test`
+
+### T-1489 — Restore framework metadata and artifact checks in the workflows and local runbook
+
+> _2026-12-20 · ci · open · sha256:bdfb23e2a526_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+In `.github/workflows/deploy.yaml` and `.github/workflows/kustomize.yaml`, create the temporary
+framework metadata root (all platform projects, for check), pass `BLONG_FRAMEWORK_ROOT` to
+`artifact check --tree`, and restore any build-step project list expansion needed to compile the
+browser packages against the workspace. Update `test/blong-int-kustomize`'s runbook to generate the
+workspace framework root and normalize/check each published artifact, while keep the digest computed
+after normalization.
+
+- verify: `cd test/blong-int-kustomize && blong-dev test && blong-dev lint`;
+  `blong-dev artifact sync --check`;
+  `blong-dev lint --files .github/workflows/deploy.yaml .github/workflows/kustomize.yaml` (or YAML
+  syntax check)
+
+### T-1491 — Document the single-import boundary and framework-root linking
+
+> _2026-12-20 · docs · open · sha256:bc72cfbcd335_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Update `docs/blong/docs/rationale/container-image.md` with the new boundary and measured after
+figures, and update `.github/skills/blong-kustomize/SKILL.md` and `realm/blong-kustomize/README.md`
+for the `BLONG_FRAMEWORK_ROOT` fill link, platform-closure exclusions, and `blong-dev artifact`
+workflow. Update any relevant skill/instruction sentence that still says realms may import
+`lukaot`/`blong-lib`, and cite the measurements from a support file rather than a table in the plan.
+
+- verify: `blong-dev lint --files docs/blong/docs/rationale/container-image.md`;
+  `blong-dev lint --files .github/skills/blong-kustomize/SKILL.md realm/blong-kustomize/README.md`;
+  `blong-dev memory refs --dangling`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

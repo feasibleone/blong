@@ -395,6 +395,56 @@ still lists whatever managed namespaces the developer's cluster holds, including
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
 
+### T-1484 — Resolve the framework version from the framework root in kustomize
+
+> _2026-12-20 · realm/blong-kustomize · open · sha256:b8c138edf0fc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+In `orchestrator/controller/kustomizeReleaseStatus.ts`, stop calling
+`require.resolve('@feasibleone/blong-gogo/cli.ts')`. Read `core/blong-gogo/package.json` from
+`BLONG_FRAMEWORK_ROOT`/the image default `/opt/blong/common/deploy`, keep the existing
+`process.argv[1]`/cwd manifest fallback, and add tests for the override, the image default path, and
+the fallback. No `blong-gogo` reference remains in deployed source.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`;
+  `grep -rn "@feasibleone/blong-gogo" realm/blong-kustomize --exclude-dir=node_modules`
+  lists only test, bin, and index.html entries
+
+### T-1488 — Link only `@feasibleone/blong` from the framework image when filling an artifact
+
+> _2026-12-20 · realm/blong-kustomize · open · sha256:a69c5969df20_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Add `BLONG_FRAMEWORK_ROOT`/`DEFAULT_FRAMEWORK_ROOT` back to `fill.ts`, read the framework's
+`extractor-metadata.json`, and create the absolute symlink only for `@feasibleone/blong` (kept in
+one named list for any explicitly allowed small subpackage). Run it after `relativizeLinks` and fail
+loudly when framework metadata is missing for a filtered artifact. Regenerate `fill.min.mts`, update
+`artifact.ts` exports, extend `testFill.ts` for the single link, relative-link preservation, and
+missing-root failure, and restore the workspace framework-root helper in
+`scripts/reconcile-local.sh` and `test/blong-int-kustomize/lib/artifacts.ts`.
+
+- verify: `cd realm/blong-kustomize && npm run sync-fill-module && blong-dev test -- Fill`;
+  `cd realm/blong-kustomize && blong-dev lint`;
+  `cd test/blong-int-kustomize && blong-dev test && blong-dev lint`
+
+### T-1490 — Verify filled filtered artifacts boot and generate trees from the image
+
+> _2026-12-20 · realm/blong-kustomize · open · sha256:f99f3b276c63_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Deploy the sport and agent scenarios into fresh trees, normalize and check them, fill each with a
+workspace framework root, and assert that only the `@feasibleone/blong` link is created and that the
+filled artifact loads its server entry, resolves the runtime API, finds the framework realms, and
+generates its `k8s` base/local trees through the framework CLI. Run the kustomize package tests and
+lint, and record the resulting tree size and file/service counts for the docs task.
+
+- verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`; the filled `sport` and
+  `agent` artifacts generate both trees; `blong-dev artifact check --tree` passes after
+  normalization
+
 ## Done
 
 ### T-277 — The plan resolves no databases, so the init script creates none

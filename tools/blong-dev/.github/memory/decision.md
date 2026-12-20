@@ -1570,6 +1570,32 @@ framework realms (D-1183), so a dev-only realm name left in the manifest is a si
 artifact cannot keep. Rejected: teaching the loader to distinguish artifact and workspace manifests
 (two rules in one code path) and leaving the field (the leak the plan removes).
 
+### D-1442 — Browser-only framework packages are build inputs, not server artifact contents
+
+> _2026-12-20 · tools/blong-dev · active · sha256:a9d593679b33_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+`blong-chain`, `blong-template`, `blong-mle`, and `blong-mock` remain available to workspace portal
+and Storybook builds but are excluded from the server artifact dependency walk (through
+package-manifest devDependency placement where only tests/build use them and the browser-only
+exclusion map where the same package also publishes for browser consumers). They are never linked
+from the image and never appear in a server artifact. Rejected: moving them into the artifact or
+making them runtime platform dependencies.
+
+### D-1443 — A source guard is the executable statement of the boundary
+
+> _2026-12-20 · tools/blong-dev · active · sha256:a104bbabdc35_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+The existing runtime-import guard is extended to reject deployed source imports of any
+`@feasibleone/*` package other than `@feasibleone/blong` (including its published subpaths), and to
+catch `require.resolve`/`import.meta.resolve` spellings as well as static and dynamic imports. Build
+and test entries (`index.html.ts`, `bin/`, tests, Storybook) stay exempt, as does a type-only import
+erased before runtime. Rejected: relying on review alone; the missing module only shows in a
+deployed pod.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not
