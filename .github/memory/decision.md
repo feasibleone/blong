@@ -2335,18 +2335,18 @@ open entries proves the mission, bounds, token budgets and group command first; 
 old per-kind observations deleted — they are not needed if the new themes and groups are better —
 and the full bank re-indexed and consolidated as the last step.
 
-### D-1412 — The coding instructions make memory entries a standing practice, not a plan-init artefact
+### D-1412 — The coding instructions document rationale entries outside plan init
 
-> _2026-12-20 · skills · active · sha256:47f7838adcbb_
+> _2026-12-20 · skills · active · sha256:528720f0718a_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
 
-`.github/copilot-instructions.md` (and the shared conventions it points at) currently describe
-memory entries chiefly as what `plan init` creates from a plan. The instruction must say that
-rationale, decisions, frictions and todos are recorded through `blong-dev memory add` whenever the
-work discovers them — in ordinary sessions and not only while executing a plan — and name the
-`--plan`/`--no-plan` rule, so an agent outside a plan still records a decision or friction instead
-of leaving it in prose.
+The new `rationale` (`R-`) memory kind is introduced by this plan, and today the only way it is
+created is `plan init` writing the draft's two overview paragraphs.
+`.github/copilot-instructions.md` and the shared conventions must also tell agents that rationale
+entries are recorded through `blong-dev memory add rationale` whenever the work records a problem
+and its design intent — in ordinary sessions, not only during plan init — and name the
+`--plan`/`--no-plan` rule so an agent outside a plan records one instead of leaving it in prose.
 
 ## Superseded
 

@@ -1286,24 +1286,6 @@ computed after normalization.
 - verify: a manual or PR deploy run shows `artifact normalize` and `artifact check` steps green
   before `zip`, and a deliberately planted `.tap` directory fails the check before upload
 
-### T-1412 — Document memory entries outside plan init in the coding instructions
-
-> _2026-12-20 · skills · open · sha256:e7d2ec6c56b5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-In `.github/copilot-instructions.md` `[CRITICAL_OBSERVABILITY]`, state explicitly that memory
-entries — rationale and decisions, frictions, todos and answers — are recorded through
-`blong-dev memory add` whenever the work discovers them, in ordinary sessions and not only by
-`plan init`; name the `--plan <slug>` / `--no-plan` rule for an active plan and point to the
-relevant skill/commands so the standing practice is discoverable. Keep
-`.github/skills/_shared/ conventions.md` consistent (link to the instruction rather than duplicating
-it), and check that the blong-plan skill's description of plan-init entries does not contradict the
-standing rule. Run the repository's memory/reference checks and markdown lint on the changed files.
-
-- verify: `blong-dev lint --files .github/copilot-instructions.md`; `blong-dev memory check --refs`;
-  `blong-dev memory refs --dangling`
-
 ### T-1402 — Exclude platform and browser-only packages from deploy scenarios
 
 > _2026-12-20 · cross-cutting · open · sha256:4177b011dc2e_
@@ -1337,6 +1319,23 @@ numbers in `measurements.md` and cite the conclusion in the doc, not a table.
 - verify: `blong-dev lint --files docs/blong/docs/rationale/container-image.md`;
   `blong-dev lint --files .github/skills/blong-kustomize/SKILL.md realm/blong-kustomize/README.md`;
   and `blong-dev memory refs --dangling`
+
+### T-1412 — Document rationale entries outside plan init in the coding instructions
+
+> _2026-12-20 · skills · open · sha256:6c9a028711cf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+In `.github/copilot-instructions.md` `[CRITICAL_OBSERVABILITY]`, document the new `rationale` (`R-`)
+memory entries: state explicitly that they are added with `blong-dev memory add rationale` whenever
+the work records a problem and its design intent, in ordinary sessions and not only by `plan init`,
+and name the `--plan <slug>` / `--no-plan` rule for an active plan. Keep
+`.github/skills/_shared/conventions.md` consistent (link to the instruction rather than duplicating
+it), and check that the blong-plan skill's description of rationale creation does not contradict the
+standing rule. Run the repository's memory/reference checks and markdown lint on the changed files.
+
+- verify: `blong-dev lint --files .github/copilot-instructions.md`; `blong-dev memory check --refs`;
+  `blong-dev memory refs --dangling`
 
 ## Done
 
