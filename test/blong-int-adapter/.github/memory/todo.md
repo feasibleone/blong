@@ -28,6 +28,19 @@ nothing fails.
 
 - verify: the group's tap log shows recorded assertions, and a deliberately empty answer fails it.
 
+### T-1456 — Verify HTTP and Kubernetes integration adapters against local backends
+
+> _2026-12-20 · test/blong-int-adapter · open · sha256:1f9a4a019ace_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Run the HTTP adapter tests (sim-backed) and the Kubernetes adapter test (uses the local k3d cluster)
+after all upgrades. If Keycloak is reachable, include `keycloak.test.ts` because its server adapter
+also uses `got`; if a required backend is unavailable, report the skipped case with the missing
+service rather than claiming it passed.
+
+- verify: `cd test/blong-int-adapter && blong-dev test http.test.ts k8s.test.ts`
+
 ## Done
 
 ### T-667 — The MinIO integration test in the harness

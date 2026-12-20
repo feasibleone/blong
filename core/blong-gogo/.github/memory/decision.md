@@ -3484,6 +3484,75 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
 exact peer on `@rushstack/heft` 1.4.2. Upgrading heft alone would leave both plugins with an
 unsatisfied exact peer; the TypeScript plugin's patch move is part of the heft upgrade.
 
+### D-1430 — Upgrade in risk-ordered batches with one manifest edit per dependency family
+
+> _2026-12-20 · core/blong-gogo · active · sha256:77354c881321_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Each batch changes one dependency family, its sibling declarations and the lockfile, then runs the
+affected checks. A failure after a batch points at that batch rather than at ten upgrades at once,
+and the lockfile diff stays reviewable.
+
+### D-1431 — Keep the Node runtime target at 24 and exclude TypeScript 7 and `@types/node` 26
+
+> _2026-12-20 · core/blong-gogo · active · sha256:5cf03989c83d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+The repository runs Node 24.22.3 locally and in every workflow. TypeScript is excluded by the
+request. `@types/node` 26 describes Node 26 APIs and would let TypeScript accept calls that do not
+exist on Node 24, so both keep the 6.x / 24.x ranges that `upgrade-minor` (#574) leaves. All ten
+target majors support Node 24: `got`, `ky` and `p-queue` require Node 22+, `swagger-parser`
+requires 22.19+, `uuid` requires 20+, `@kubernetes/client-node` 2 supports Node 22/24/26, and
+`@fastify/deepmerge` 4 drops 20 and 22 so Node 24 is its supported baseline.
+
+### D-1432 — Land after `upgrade-minor` (#574) and preserve its lockfile invariants
+
+> _2026-12-20 · core/blong-gogo · active · sha256:f37b50974f9c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Both plans edit `core/blong-gogo/package.json` and `common/config/rush/pnpm-lock.yaml`; #574 lands
+first and owns the minor/patch ranges, TypeBox staying at 1.1.8 and the workspace Playwright/tap
+overrides. This plan rebases its ten range changes onto that state, refreshes with plain
+`rush update` (never `--full`, which re-resolves unrelated ranges and broke the deployed suite,
+`@@F-424`), and treats any drift in typebox or unrelated importers as a revert-and-rerun
+(`@@F-827`). Verification waits for #574's manifest/lockfile state rather than racing it.
+
+### D-1433 — Move shared major declarations with blong-gogo so `rush check` keeps one version
+
+> _2026-12-20 · core/blong-gogo · active · sha256:a022f6f48777_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+`rush check` currently reports no mismatched dependencies, and the repository's earlier upgrades
+(`tinyglobby`, `pino`) moved every declaration together. Leaving a sibling package on the old major
+makes `rush check` fail and installs two copies in the lockfile. If review prefers strict
+`blong-gogo` scope, the alternative is listing the old ranges in `allowedAlternativeVersions` in
+`common/config/rush/common-versions.json`; the plan assumes the aligned path.
+
+### D-1434 — Adopt the safer dotfile default in `@fastify/static` 11
+
+> _2026-12-20 · core/blong-gogo · active · sha256:406138120d8b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+`/s` serves a built browser bundle, which contains no dotfiles. Serving `.env` or `.git/config` from
+the static root by accident was the old default; keeping it with `dotfiles: 'allow'` would preserve
+a leak. The new `ignore` default is pinned with a test instead.
+
+### D-1435 — Verify with the browser bundle and a live cluster, not only type-checking
+
+> _2026-12-20 · core/blong-gogo · active · sha256:2404b7759edf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+TypeScript cannot prove that `ky` 2 works in a browser bundle, that `uuid` 14 finds global `crypto`,
+or that `@kubernetes/client-node` 2 talks to the API server over `undici`. The final gate therefore
+builds the real browser graph, runs the browser check, and runs the k8s integration adapter against
+the local cluster.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs
