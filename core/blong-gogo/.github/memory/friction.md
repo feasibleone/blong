@@ -1006,6 +1006,15 @@ charts drew there; against the deployed operator the same handler returned histo
 operator and reading the release config block next to the dev block showed the omission; the release
 defaults now carry the rings and the operator entry names them too.
 
+### F-1003 — Caller round-tripped audit columns broke resource-backed edits
+
+> _2026-12-20 · core/blong-gogo · open · sha256:546380404057_
+
+The audit read joins core_resource audit columns into resource-backed rows, so an edit form posts
+resourceCreatedAt/By and resourceUpdated/By back. The generic edit wrote them to the entity table
+and MySQL rejected them as unknown columns. stripAuditFields now removes own-table and
+resource-backed audit columns from write payloads before the stamp.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

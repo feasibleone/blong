@@ -33,6 +33,7 @@ import {
 } from '../impl/acl.ts';
 import {createPathRefresh, type IPathRefresh} from '../impl/pathRefresh.ts';
 import {
+    auditColumnNames,
     auditStamp,
     auditUpdateColumns,
     discoverAuditColumns,
@@ -136,6 +137,30 @@ function setAuditCols(ctx: object, map: AuditColumnMap): void {
 
 function auditKey(ctx: object, subject: string, object: string): string {
     return qualifiedTableName(subject, object, tableDialect((ctx as {queryBuilder?: unknown}).queryBuilder));
+}
+
+/**
+ * Drop the audit columns a caller sent from a write payload.
+ *
+ * A read of a resource-backed row returns the `core_resource` audit columns
+ * (`resourceCreatedAt`, …), and a form posts the row it loaded back; writing
+ * those to the entity table is an unknown column. An adopted table's own audit
+ * columns are also overwritten by the stamp rather than trusted from the caller.
+ */
+export function stripAuditFields(
+    ctx: object,
+    subject: string,
+    object: string,
+    resourceBacked: boolean,
+    row: Record<string, unknown>,
+): Record<string, unknown> {
+    const map = getAuditCols(ctx);
+    const names = auditColumnNames(
+        map?.get(auditKey(ctx, subject, object)),
+        resourceBacked ? map?.get(auditKey(ctx, 'core', 'resource')) : undefined,
+    );
+    for (const name of names) delete row[name];
+    return row;
 }
 
 function stampAudit(
@@ -1488,6 +1513,13 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     const binaryCols = getBinaryCols(this.config.context);
                     const opts = tableOptions(objectSchema, this.config, subject, object);
                     const cols = columns as Record<string, unknown>;
+                    stripAuditFields(
+                        this.config.context,
+                        subject,
+                        object,
+                        opts.resource || isResourceBackedTable(objectSchema, subject, object),
+                        cols,
+                    );
                     // Resource-backed: the display name lives in
                     // `core_resource.resourceName`.  By default it is the virtual
                     // `${object}Name` field — captured for the resource row and
@@ -1721,6 +1753,13 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     if (opts.resource && !opts.nameColumn) {
                         delete update[`${object}Name`];
                     }
+                    stripAuditFields(
+                        this.config.context,
+                        subject,
+                        object,
+                        opts.resource || isResourceBackedTable(objectSchema, subject, object),
+                        update,
+                    );
                     // The whole edit is ONE transaction: the entity row, the resource
                     // rename, the detail rows and the graph edges (whose own sync
                     // already runs in one).  A failure between those statements left
@@ -2070,6 +2109,8 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     const {key = `${object}Id`, [object]: objectRows, resourceType} = params;
                     let rows = objectRows as Array<Record<string, unknown>>;
                     const opts = tableOptions(objectSchema, this.config, subject, object);
+                    const resourceBacked =
+                        opts.resource || isResourceBackedTable(objectSchema, subject, object);
                     // One transaction, for the same reason the add and edit cases
                     // have one: the resources this merge creates and the rows it
                     // writes commit together or not at all.
@@ -2164,8 +2205,15 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                             rows = rows.map(({name: _, ...row}) => row);
                         }
                         // Convert string values for binary columns to Buffer before insert
-                        const preparedRows = rows.map(row =>
-                            prepareParams(this.config.context, table, {
+                        const preparedRows = rows.map(row => {
+                            stripAuditFields(
+                                this.config.context,
+                                subject,
+                                object,
+                                resourceBacked,
+                                row,
+                            );
+                            return prepareParams(this.config.context, table, {
                                 ...row,
                                 ...stampAudit(
                                     this.config.context,
@@ -2175,8 +2223,8 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     $meta,
                                     qb.fn.now(),
                                 ),
-                            }),
-                        );
+                            });
+                        });
                         if (preparedRows.length === 0)
                             return qb(table).insert(preparedRows).onConflict(key).merge();
                         const auditEntry = getAuditCols(this.config.context)?.get(
@@ -2194,18 +2242,29 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 }
                 case 'insert': {
                     const qb = this.config.context.queryBuilder!;
+                    const resourceBacked = isResourceBackedTable(objectSchema, subject, object);
                     const stampRow = (row: Record<string, unknown>) =>
-                        prepareParams(this.config.context, table, {
-                            ...row,
-                            ...stampAudit(
-                                this.config.context,
-                                subject,
-                                object,
-                                'update',
-                                $meta,
-                                qb.fn.now(),
-                            ),
-                        });
+                        prepareParams(
+                            this.config.context,
+                            table,
+                            {
+                                ...stripAuditFields(
+                                    this.config.context,
+                                    subject,
+                                    object,
+                                    resourceBacked,
+                                    row,
+                                ),
+                                ...stampAudit(
+                                    this.config.context,
+                                    subject,
+                                    object,
+                                    'update',
+                                    $meta,
+                                    qb.fn.now(),
+                                ),
+                            },
+                        );
                     return qb(table).insert(
                         Array.isArray(params)
                             ? params.map(row => stampRow(row as Record<string, unknown>))
@@ -2216,7 +2275,13 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     const {select: _select, ...where} = params;
                     const qb = this.config.context.queryBuilder!;
                     const values = {
-                        ...((_select ?? {}) as Record<string, unknown>),
+                        ...stripAuditFields(
+                            this.config.context,
+                            subject,
+                            object,
+                            isResourceBackedTable(objectSchema, subject, object),
+                            {...((_select ?? {}) as Record<string, unknown>)},
+                        ),
                         ...stampAudit(
                             this.config.context,
                             subject,

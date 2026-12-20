@@ -156,6 +156,30 @@ export function auditStamp(
 }
 
 /**
+ * Every audit column name an entry declares, prefixed and legacy.
+ *
+ * A caller may round-trip a row it read back — which carries the joined
+ * `core_resource` audit columns on a resource-backed table — and an edit must
+ * discard those rather than write them to the entity table.
+ */
+export function auditColumnNames(...entries: Array<IAuditColumns | undefined>): string[] {
+    const names = new Set<string>();
+    for (const entry of entries) {
+        if (!entry) continue;
+        for (const column of [
+            entry.createdAt,
+            entry.createdBy,
+            entry.updatedAt,
+            entry.updatedBy,
+            ...Object.values(entry.legacy),
+        ]) {
+            if (column) names.add(column);
+        }
+    }
+    return [...names];
+}
+
+/**
  * The columns an upsert may refresh on conflict: every inserted column except
  * the created pair (and the legacy created timestamp mirror), so a re-run keeps
  * who and when created the row (`@@D-1155`).

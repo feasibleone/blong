@@ -7,6 +7,7 @@ import type {AuditColumnMap} from '../schema/knex/audit.ts';
 import {
     attachAuditSelection,
     isResourceBackedTable,
+    stripAuditFields,
     type IResolvedTableOptions,
 } from './knex.ts';
 
@@ -285,4 +286,57 @@ tap.test('every seeded schema declares the prefixed contract or is resource-back
             }
         }
     }
+});
+
+
+tap.test('stripAuditFields drops round-tripped resource audit columns from an entity edit', t => {
+    const ownMap: AuditColumnMap = new Map([
+        ...auditMap,
+        [
+            'core_thing',
+            {
+                createdAt: 'thingCreatedAt',
+                createdBy: 'thingCreatedBy',
+                updatedAt: 'thingUpdatedAt',
+                updatedBy: 'thingUpdatedBy',
+                legacy: {createdAt: 'createdAt', updatedAt: 'updatedAt'},
+            },
+        ],
+    ]);
+    const ctx = {
+        queryBuilder: {client: {dialect: 'mysql'}},
+        auditColumns: ownMap,
+    };
+    const row = {
+        roleId: 'x',
+        description: 'edited',
+        resourceCreatedAt: '2026-12-20T11:33:18.000Z',
+        resourceCreatedBy: 'actor',
+        resourceUpdatedAt: '2026-12-20T11:33:20.000Z',
+        resourceUpdatedBy: 'actor',
+    };
+    const stripped = stripAuditFields(ctx, 'access', 'role', true, row);
+    t.same(
+        stripped,
+        {roleId: 'x', description: 'edited'},
+        'the resource audit pair joined into the read never reaches the entity update',
+    );
+
+    const own = {
+        thingId: 1,
+        thingName: 't',
+        thingCreatedAt: 'forged',
+        thingCreatedBy: 'forged',
+        thingUpdatedAt: 'forged',
+        thingUpdatedBy: 'forged',
+        createdAt: 'forged',
+        updatedAt: 'forged',
+    };
+    stripAuditFields(ctx, 'core', 'thing', false, own);
+    t.same(
+        own,
+        {thingId: 1, thingName: 't'},
+        'the table own audit columns are stripped before the stamp writes them',
+    );
+    t.end();
 });
