@@ -140,7 +140,9 @@ Stored procedures make sense for:
 But they are harder to test, version, and refactor than TypeScript code. The framework therefore
 supports a **gradual spectrum**: start with auto-bound CRUD (no SQL at all), add `.sql` procedure
 files for complex queries, and override with TypeScript handlers when the logic outgrows a
-procedure. The calling code does not change — only the backing implementation.
+procedure. The calling code does not change — only the backing implementation. Generated multi-crud
+procedures are the next point on that spectrum: declared from the same table schemas rather than
+maintained by hand — see the [multi-crud rationale](multi-crud.md).
 
 Three implementations, one caller:
 

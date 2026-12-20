@@ -55,7 +55,8 @@ for it, which in the `dev` intent means on every startup:
    `<procedure>.sql` artifact beside the model (`meta/model/`) when content differs and syncs the
    generated definition; core `_core_*` helper procedures are synced first. `upgrade` loads model
    handlers so migration can generate procedures, while release/microservice runs verify they exist
-   and fall back to the inline CRUD path when one is missing.
+   and fall back to the inline CRUD path when one is missing. See the
+   [multi-crud concept](multi-crud.md) for the model opt-in and procedure contract.
 
 A table's `order` is local to the realm that declares it, and the suite's `children` decide the
 order between realms — see [Order across realms](../patterns/schema-sync.md#order-across-realms).
