@@ -2308,6 +2308,33 @@ the reasons (joined, with `%` and newlines escaped for workflow commands), which
 GitHub's per-step annotation cap; the existing `::notice` lines in the previous-build step stay as
 they are.
 
+### D-1402 — Hindsight bank settings live in hindsight.sh; the recall budget is CLI config
+
+> _2026-12-20 · cross-cutting · active · sha256:eeaee5ed92fc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Observation toggles, mission, strategies, limits and consolidation token budgets are per-bank and
+must be applied together by `common/hindsight.sh`. The live bank was configured directly and
+Hindsight has not been re-provisioned recently, so the script has not regressed it yet, but the
+script holds only five of the overrides the bank carries and sets `enable_observations: false`, so
+the next provisioning would. The script therefore owns the full override set idempotently, while the
+CLI keeps only `url`, `bank` and the recall token budget in `hindsightConfig.ts` (environment then
+`.blong_devrc`). Reranking and text search stay on as `@@D-336` and `@@D-337` decided, and the
+consolidation model and budgets stay overrideable script settings.
+
+### D-1403 — Observations are piloted on a small bank before the full rebuild, and old ones are discarded
+
+> _2026-12-20 · cross-cutting · active · sha256:ae76b2892334_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Observation consolidation is slow and the full bank is large, so a full run before the settings are
+proven would cost hours and tell nothing new. A separate pilot bank with a representative sample of
+open entries proves the mission, bounds, token budgets and group command first; only then are the
+old per-kind observations deleted — they are not needed if the new themes and groups are better —
+and the full bank re-indexed and consolidated as the last step.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

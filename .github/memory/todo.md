@@ -1239,6 +1239,102 @@ runtime requirement. Keep any new memory references resolvable.
 
 - verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
 
+### T-1388 — Make the provisioning script own the bank's observation configuration
+
+> _2026-12-20 · cross-cutting · open · sha256:998a3ed9b2cc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Capture the live overrides from `http://ms-02:9999/api/banks/blong/config` as the baseline and
+change `common/hindsight.sh` to PUT the complete set: `enable_observations: true` with an
+`OBSERVATIONS` opt-out (the script currently writes `false`), the planning mission, the per-scope
+limit, `consolidation_strategies` (work scopes and docs/skills), `consolidation_llm_batch_size`,
+both source-fact token budgets, `recall_max_tokens`, text search and reranking on, temporal and
+graph retrieval off, extraction in `chunks`. Make each value an environment override and keep the
+JSON idempotent so a fresh bank and the running bank converge on the same settings. Update the
+script header for the observation and consolidation settings and fix its stale
+`plans/memory-index/hindsight.sh` usage paths.
+
+- verify: `bash -n common/hindsight.sh`; after provisioning,
+  `curl -fsS http://ms-02:9999/api/banks/blong/config` shows `enable_observations:true` and the
+  configured mission, strategies and limits
+
+### T-1393 — Run the focused observation pilot on a sample bank
+
+> _2026-12-20 · cross-cutting · open · sha256:a8eebd63b937_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Provision the script into a separate `BANK=blong-pilot` with the same settings, ingest roughly
+twenty representative entries (open todos and frictions across two or three areas, a decision, a
+rationale, one implemented entry and one closed entry) using
+`HINDSIGHT_BANK=blong-pilot   blong-dev memory index --semantic --ids <…>`, and trigger one
+consolidation. Measure the wall-clock time (the LLM is slow), the observation count per scope and
+the quality of sample themes; run `memory group` against the pilot and iterate the mission, bounds
+and token budgets. Repeat the run with `HINDSIGHT_ENTITIES=1` and with graph retrieval on and off,
+and keep the entity path only if it improves grouping without unacceptable recall latency. Record
+the settings, timings and a sample of themes and groups in `plans/hindsight/pilot.md`.
+
+- verify: `plans/hindsight/pilot.md` records a passing pilot; pilot scopes are bounded and
+  `memory group` returns usable groups from the pilot
+
+### T-1395 — Write the plan-from-memory skill and route it from the planner
+
+> _2026-12-20 · skills · open · sha256:80fed7dff89e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Create `.github/skills/plan-from-memory/SKILL.md` describing when to plan from memory and the flow:
+discover a group with `memory group` or `memory search` over open tasks and frictions (and context
+rationales/decisions), pull the full entries with `memory show`, choose the problem, scaffold with
+`plan from-memory` or draft `plans/<slug>/plan.md`, write the Overview's problem and design
+paragraphs, set `primaryArea`, cite `@@T-`, `@@D-`, `@@F-` and `@@R-` entries, run `plan check`, and
+hand off to `blong-plan` so `plan init` turns the overview into a rationale entry. Add a
+`[SKILLS_DELEGATOR]` row in `.github/copilot-instructions.md`, link it from `blong-plan` and
+`blong-planner`, and update the plan format sections for the rationale link and `primaryArea`.
+
+- verify:
+
+  ```bash
+  blong-dev lint --files .github/skills/plan-from-memory/SKILL.md .github/skills/blong-plan/SKILL.md .github/skills/blong-planner/SKILL.md .github/copilot-instructions.md
+  ```
+
+### T-1396 — Document rationale entries, memory groups and the plan-from-memory flow
+
+> _2026-12-20 · docs · open · sha256:9f07ef7d6ca5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Update `docs/blong/docs/patterns/memory.md` for the `rationale` kind and its two dated states, the
+`memory group` and multi-kind search commands, the recall token budget and the observation settings
+and rebuild. Update `docs/blong/docs/patterns/planning.md` for the overview-to-rationale link at
+`plan init`, `primaryArea`, `plan rationale --tickets`, the implemented transition and
+`plan from-memory`. Keep CLI usage in `tools/blong-dev/src/help/commands.ts` in step with the new
+verbs and flags.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/memory.md docs/blong/docs/patterns/planning.md`
+
+### T-1398 — Discard old observations and rebuild the full bank after the pilot passes
+
+> _2026-12-20 · cross-cutting · open · sha256:96aee842e293_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Only after `plans/hindsight/pilot.md` records a passing pilot and the settings it settled: apply the
+final tuned values to `common/hindsight.sh` (including the entity/graph decision), delete the old
+per-kind observations with `DELETE /v1/default/banks/blong/observations` — they are not preserved
+because the new themes replace them — re-ingest every entry with
+`blong-dev memory   index --semantic` (with `HINDSIGHT_ENTITIES=1` only if the pilot kept it), and
+trigger consolidation. The run is expected to take a long time on the slow LLM, so start it once the
+pilot has proved the outcome, and wait for it before checking that
+`/v1/default/banks/blong/observations/scopes` lists bounded `work:open` and `work:closed` scopes and
+that `blong-dev memory group` returns useful groups from the full bank.
+
+- verify: `curl -fsS http://localhost:8888/v1/default/banks/blong/observations/scopes` lists bounded
+  `work:open`/`work:closed` scopes; `blong-dev memory group` returns useful groups;
+  `blong-dev memory index --semantic --stats` reports the entries present
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

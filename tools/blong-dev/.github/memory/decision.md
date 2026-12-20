@@ -358,11 +358,11 @@ mandatory reason, and a refusal while any file still cites the id.
 
 ### D-563 — Allure's application bundle is externalized by blong-dev
 
-> _2026-10-17 · tools/blong-dev · active · sha256:fe40c7a19984_
+> _2026-10-17 · tools/blong-dev · active · sha256:95444ffeeb86_
 
-Allure inlines its whole web application into every single-file report as a base64 data URL,
-about 3.5 MB of a 4.8 MB page, while the bundle is byte-for-byte identical across reports built by
-one Allure version. The upstream change that would write it as a separate file was declined
+Allure inlines its whole web application into every single-file report as a base64 data URL, about
+3.5 MB of a 4.8 MB page, while the bundle is byte-for-byte identical across reports built by one
+Allure version. The upstream change that would write it as a separate file was declined
 (allure-framework/allure3#353), so blong-dev patches the generated page: every base64 JavaScript
 data URL is decoded into `allure-main-<sha256-16>.js` and the tag is pointed at it. Content
 addressing makes the file shared rather than merely external. The CI workflow sets
@@ -897,14 +897,14 @@ one round trip instead of nine deletions nobody reviewed.
 
 ### D-1012 — A paraphrase is folded on the bank's ranking, and shown with its answer when it is not
 
-> _2026-11-25 · tools/blong-dev · active · sha256:e8b280d010e7_
+> _2026-11-25 · tools/blong-dev · active · sha256:6b1347a4bd4a_
 
 A search records the question it asked, so a question asked twice used to be recorded twice unless
 the two spellings shared a word key. Three signals were measured on this repository's bank before a
-rule was chosen. The title comparison is deterministic but blind: Jaccard over stemmed words
-gives 0.20 for "what highlighter library do we use for code blocks" against the entry that answers
-it, and 0.50 for "code colouring dependency" against the same title, because a terse title and a
-wordy question share little vocabulary even when they mean one thing. The bank does understand the
+rule was chosen. The title comparison is deterministic but blind: Jaccard over stemmed words gives
+0.20 for "what highlighter library do we use for code blocks" against the entry that answers it, and
+0.50 for "code colouring dependency" against the same title, because a terse title and a wordy
+question share little vocabulary even when they mean one thing. The bank does understand the
 paraphrase, but its similarity measures shared words: with the tree's entries alone, three
 paraphrases scored 0.73, 0.75 and 0.76 against the answered question while four unrelated questions
 peaked at 0.55–0.64; a fresh, unanswered duplicate of the same words scores 0.83, higher than the
@@ -1080,7 +1080,7 @@ hold but whose assignee was taken off is assigned again without the labels being
 
 ### D-1163 — A plan is reviewed as a draft issue, reused between plans
 
-> _2026-12-11 · tools/blong-dev · active · sha256:de06a67ecb3a_
+> _2026-12-11 · tools/blong-dev · active · sha256:d5f04875cf5b_
 
 A plan written in a chat channel is reviewed before it is approved, and the reviewer has no access
 to the host that wrote it, so `blong-dev plan draft` copies the plan into a GitHub issue and the
@@ -1088,13 +1088,13 @@ review happens in its comments. The body is the whole plan — every section and
 task — because `plan init` is what later moves that detail into memory entries and leaves titles
 behind; a reviewer shown the trimmed form would be approving a list of headings.
 
-The draft is an issue rather than a ticket: it carries the `draft` label
-and **no status label at all**, because a draft is a document and not work — the `status:backlog` it
-used to carry put it in the same column as planned work, and a reviewer of the deployed run asked
-why a plan under review wore a backlog badge. It is claimed with the same labels a plan is —
-`plan-claimed` and `plan-host:<host>`, plus the body marker — so the claim is the one mechanism both
-readers already understand. The plan keeps `draft` and `draftUrl` in its front matter, which is the
-handle used to release it.
+The draft is an issue rather than a ticket: it carries the `draft` label and **no status label at
+all**, because a draft is a document and not work — the `status:backlog` it used to carry put it in
+the same column as planned work, and a reviewer of the deployed run asked why a plan under review
+wore a backlog badge. It is claimed with the same labels a plan is — `plan-claimed` and
+`plan-host:<host>`, plus the body marker — so the claim is the one mechanism both readers already
+understand. The plan keeps `draft` and `draftUrl` in its front matter, which is the handle used to
+release it.
 
 Drafts are reused rather than accumulated: the command rewrites the draft the plan already records,
 else takes over the newest released `draft` issue nobody holds, else creates one. `plan init`
@@ -1460,6 +1460,88 @@ The report is rendered once from the repository tree and must also render locall
 memory files in `ciReport` keeps one renderer and no job-order dependency on the parallel `memory`
 job. Counts remain derived from entries and are never stored (`@@D-1298`). The memory job's only job
 becomes the `memory check --refs` gate.
+
+### D-1396 — Rationale is an R- memory kind whose body is the plan's problem and design
+
+> _2026-12-20 · tools/blong-dev · active · sha256:9fcb7fdc0465_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+A rationale outlives the plan folder and the ticket it was born in. Making it an `R-` entry gives it
+an id, a lifecycle status, a package scope, reference resolution and a place in the semantic index;
+storing it in plan front matter or the ticket description leaves it out of all of those.
+
+### D-1397 — A rationale records its planned date in the meta line and its implemented date in the body
+
+> _2026-12-20 · tools/blong-dev · active · sha256:84235b906d10_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+The meta date of a memory entry is the day it was written, which is when a rationale is `planned`;
+the transition to `implemented` adds one `Implemented: YYYY-MM-DD` line at the top of the body and
+keeps the original date. Both state dates stay visible without changing the meta-line grammar every
+existing file and parser relies on.
+
+### D-1398 — The plan's primaryArea names the package that owns its rationale
+
+> _2026-12-20 · tools/blong-dev · active · sha256:d5982d3a129b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+A plan changes several packages, but its rationale belongs in the package that carries the work, not
+in the root `cross-cutting` scope. `primaryArea` is reviewable in the draft; `plan init` derives it
+from the first non-reserved task or decision area when the draft omits it and writes it back; the
+backfill has the same explicit override for old tickets.
+
+### D-1399 — Hindsight groups open work through observations scoped by lifecycle, not by kind
+
+> _2026-12-20 · tools/blong-dev · active · sha256:1683313a8a84_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+The live bank already enables observations, but with per-kind/area/status scopes,
+`observations_mission: null` and `max_observations_per_scope: -1`; the result is hundreds of
+unthemed observations and no grouping across kinds. An entry is retained under a scope that includes
+`memory` and `work:open` or `work:closed` (derived from status) instead of kind, area and status,
+and the consolidation strategy names a bounded mission for those scopes. That lets a todo, a
+friction and a decision consolidate into one theme while kind, area and status stay as recall tags.
+Seeded budgeted recall is the fallback when observations are unavailable or empty, so the command is
+useful before consolidation catches up.
+
+### D-1400 — Memory grouping is a read command with JSON output; the skill makes the plan
+
+> _2026-12-20 · tools/blong-dev · active · sha256:992db40b8260_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+`memory group` discovers candidate groups and prints ids, titles, statuses and areas; it does not
+decide what work to do or write a plan. The `plan-from-memory` skill reads the entries, chooses the
+group and drafts the plan; `plan from-memory` only scaffolds front matter and links to existing
+entries. Separating discovery from judgement keeps the CLI predictable and the plan reviewable.
+
+### D-1401 — The ticket backfill reads and rewrites through the plan ticket client, not SQL
+
+> _2026-12-20 · tools/blong-dev · active · sha256:eae78fcb56f6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+The tickets live in the blong-agent deployment's database. `planTicket.ts` already reaches the
+ticket realm through `blong-dev call` and `.blong_callrc`, so the backfill adds find, mirror and
+event reads there and edits descriptions through `ticket.ticket.edit`. It filters to plan tickets
+whose mirror row has kind `github` and an external id, includes every state and skips a ticket whose
+description already links an `R-` entry.
+
+### D-1404 — Explicit entities are attached to retained entries only when the pilot shows they aid grouping
+
+> _2026-12-20 · tools/blong-dev · active · sha256:33f81944d44e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+With `retain_extraction_mode: chunks` Hindsight extracts no entities and the bank currently has
+none, and `entity_labels` is a vocabulary for LLM extraction rather than a source of entities. The
+meaningful lever is explicit `entities` on the retain item, derived from the entry's area package
+and the memory ids it cites; the pilot compares grouping with and without them and with graph
+retrieval on and off, and the path stays disabled unless it earns its latency.
 
 ## Superseded
 

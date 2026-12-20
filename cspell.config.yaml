@@ -54,6 +54,7 @@ words:
   - behavior
   - behavioral
   - behaviour
+  - Béziers
   - bge
   - binhex
   - binlog
@@ -67,7 +68,6 @@ words:
   - buildx
   - bullnose
   - BYOK
-  - Béziers
   - cacache
   - cainjector
   - callrc
@@ -170,6 +170,7 @@ words:
   - ENOENT
   - ENOTEMPTY
   - ENOTFOUND
+  - Épée
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -585,6 +586,7 @@ words:
   - unstate
   - unsuffixed
   - unswept
+  - unthemed
   - Upserted
   - upserts
   - uroot
@@ -621,7 +623,6 @@ words:
   - zoomin
   - zstd
   - Zustand
-  - Épée
   - Активен
   - Бащино
   - биология
