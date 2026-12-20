@@ -24,12 +24,12 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
                 touch?: boolean;
             };
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{updated: boolean; channel?: Record<string, unknown>}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const patch = params.patch ?? {};
-        const row: Record<string, unknown> = {updatedAt: new Date()};
+        const row: Record<string, unknown> = {...qb.audit($meta)};
         for (const key of [
             'conversationTitle',
             'consumerMethod',

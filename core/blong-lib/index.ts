@@ -117,6 +117,9 @@ const _date = () =>
         .Decode(value => new Date(value))
         .Encode(value => value.toISOString().split('T')[0]);
 
+const _dateTimeNull = () => Type.Optional(Type.Union([Type.Null(), _dateTime()]));
+const _uidNull = () => Type.Optional(Type.Union([Type.Null(), Type.String({format: 'uid'})]));
+
 export const type = {
     ...Type,
     // Convenience functions for common SQL column types
@@ -160,12 +163,19 @@ export const type = {
         Type.Union([Type.Null(), Type.Boolean(options), type.Literal(0), type.Literal(1)]),
     dateNull: () => Type.Optional(Type.Union([Type.Null(), _date()])),
     dateNotNull: () => _date(),
-    dateTimeNull: () => Type.Optional(Type.Union([Type.Null(), _dateTime()])),
+    dateTimeNull: _dateTimeNull,
     dateTimeNotNull: () => _dateTime(),
     ulid: () => Type.Optional(Type.Union([Type.Null(), Type.String({default: 'ulid'})])),
     uuid: () => Type.Optional(Type.Union([Type.Null(), Type.String({default: 'uuid'})])),
-    uidNull: () => Type.Optional(Type.Union([Type.Null(), Type.String({format: 'uid'})])),
+    uidNull: _uidNull,
     uidNotNull: () => Type.String({format: 'uid'}),
+    /** The prefixed audit columns a table spreads into its definition (`@@D-1147`). */
+    audit: (object: string) => ({
+        [`${object}CreatedAt`]: _dateTimeNull(),
+        [`${object}CreatedBy`]: _uidNull(),
+        [`${object}UpdatedAt`]: _dateTimeNull(),
+        [`${object}UpdatedBy`]: _uidNull(),
+    }),
 };
 
 export const rename = (object: object, value: string) =>

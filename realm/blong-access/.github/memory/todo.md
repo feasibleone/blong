@@ -109,48 +109,6 @@ button on the user's own profile screen, wired to that method. Check first wheth
 core/blong-browser's profile page pattern already has a slot for it, and add a Playwright capture of
 the flow so the page is proven to reach the handler.
 
-### T-971 — Seed the credential-less migration user
-
-> _2026-12-10 · realm/blong-access · open · sha256:1de5881db5b9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A TS seed handler `adapter/db/accessMigrationUserMerge.ts` (`access.migrationUser.merge`) that
-ensures the `core_resource` with `MIGRATION_ACTOR_ID`, type `access.user`, name `migration`, and the
-`access_user` row (`isActive: 1`, `emailAddress: null`), idempotently, in one transaction. It
-writes **no** `access_credential` and no `hasRole` edge. Wire it as
-`meta/db/0-accessMigrationUserMerge.yaml` with an empty body, sorted before `0-coreTypeMerge.yaml`
-so it runs first in the access realm, which is an early child of every seeded process.
-
-- verify: `cd realm/blong-access && node --run ci-test -- server/test/test/testMigrationUser.ts`
-
-### T-972 — Verify the migration user cannot log in
-
-> _2026-12-10 · realm/blong-access · open · sha256:caacba683225_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Extend the new test: the user exists after a seed run with the fixed id; `access_credential` has no
-row for it; `access.credential.check` refuses it; a second seed run changes no column but keeps the
-row. Assert that no role grants it `accessLogin`.
-
-- verify: `cd realm/blong-access && node --run ci-test -- server/test/test/testMigrationUser.ts`
-
-### T-974 — Add the audit columns to the access tables the seeds write
-
-> _2026-12-10 · realm/blong-access · open · sha256:9802f4e15aca_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`access.capability`, `access.action`, `access.access`, `access.policy`, `access.flow`, `access.acl`
-and `access.audit` in `realm/blong-access/meta/type/schema.ts` take `...type.audit('<object>')`.
-`access.user` and `access.role` are resource-backed — they declare nothing and reuse
-`core_resource`'s `resource*` columns; `access.audit` is append-only and already carries
-`occurredAt`, so it takes only the actor pair if anything. Assert the final set per table in the
-realm's test.
-
-- verify: `cd realm/blong-access && node --run ci-test`
-
 ### T-1146 — Stop browse-only access models publishing generated CRUD writes
 
 > _2026-12-14 · realm/blong-access · open · sha256:da2243c7d6f2_
@@ -350,3 +308,54 @@ permission will name the same dotted method, so a role with the Observe reads ge
 blong.doc.find added to blongRealmRead capability in
 realm/blong-access/meta/db/accessAuthorizationMerge.yaml; capability flow test asserts it reaches
 the paths
+
+### T-971 — Seed the credential-less migration user
+
+> _2026-12-10 · realm/blong-access · done · sha256:94c334cbffee_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A TS seed handler `adapter/db/accessMigrationUserMerge.ts` (`access.migrationUser.merge`) that
+ensures the `core_resource` with `MIGRATION_ACTOR_ID`, type `access.user`, name `migration`, and the
+`access_user` row (`isActive: 1`, `emailAddress: null`), idempotently, in one transaction. It
+writes **no** `access_credential` and no `hasRole` edge. Wire it as
+`meta/db/0-accessMigrationUserMerge.yaml` with an empty body, sorted before `0-coreTypeMerge.yaml`
+so it runs first in the access realm, which is an early child of every seeded process.
+
+- verify: `cd realm/blong-access && node --run ci-test -- server/test/test/testMigrationUser.ts`
+
+Added accessMigrationUserMerge handler and 0-accessMigrationUserMerge.yaml seed with the fixed id,
+no credential and no role edge.
+
+### T-972 — Verify the migration user cannot log in
+
+> _2026-12-10 · realm/blong-access · done · sha256:4820bdb21e42_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Extend the new test: the user exists after a seed run with the fixed id; `access_credential` has no
+row for it; `access.credential.check` refuses it; a second seed run changes no column but keeps the
+row. Assert that no role grants it `accessLogin`.
+
+- verify: `cd realm/blong-access && node --run ci-test -- server/test/test/testMigrationUser.ts`
+
+test.migration.user verifies the fixed user exists, has no credential or role grant,
+access.credential.check refuses it and re-seeding keeps the row and its provenance.
+
+### T-974 — Add the audit columns to the access tables the seeds write
+
+> _2026-12-10 · realm/blong-access · done · sha256:b0ff34903b89_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`access.capability`, `access.action`, `access.access`, `access.policy`, `access.flow`, `access.acl`
+and `access.audit` in `realm/blong-access/meta/type/schema.ts` take `...type.audit('<object>')`.
+`access.user` and `access.role` are resource-backed — they declare nothing and reuse
+`core_resource`'s `resource*` columns; `access.audit` is append-only and already carries
+`occurredAt`, so it takes only the actor pair if anything. Assert the final set per table in the
+realm's test.
+
+- verify: `cd realm/blong-access && node --run ci-test`
+
+Access seed tables declare type.audit and custom ACL/profile/registration writes stamp their audit
+columns.

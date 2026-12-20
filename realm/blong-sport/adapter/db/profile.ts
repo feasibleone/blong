@@ -1,11 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the knex builder and the
    flat profile payload are intentionally untyped here, as in the other realms'
    db handlers; the spec map above is what gives the columns their names. */
-import {
-    library,
-    type IModelDetail,
-    type IObjectSchema,
-} from '@feasibleone/blong';
+import {library, type IModelDetail, type IObjectSchema} from '@feasibleone/blong';
 
 /**
  * adapter/db/profile.ts — the read/write half of a shared-PK profile table.
@@ -362,6 +358,23 @@ function procedureKey(value: unknown): unknown {
     return Buffer.isBuffer(binary) ? binary.toString('base64') : value;
 }
 
+/** The caller's actor as the base64 binary key the procedure stamps. */
+function procedureActor($meta: Meta, keys?: IKeyLib): string | null {
+    const actor = ($meta?.auth as {actorId?: unknown} | undefined)?.actorId;
+    if (typeof actor !== 'string' || !actor) return null;
+    try {
+        let bytes: Buffer | undefined;
+        const hex = actor.replaceAll('-', '');
+        if (/^[0-9a-f]{32}$/i.test(hex)) bytes = Buffer.from(hex, 'hex');
+        else if (actor.length === 26 && keys) bytes = Buffer.from(keys.crockfordDecode(actor));
+        else if (/^[A-Za-z0-9+/]{22}(={2})?$/.test(actor) || /^[A-Za-z0-9+/]{24}$/.test(actor))
+            bytes = Buffer.from(actor, 'base64');
+        return bytes?.length === 16 ? bytes.toString('base64') : null;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Normalize the related change envelopes into the JSON aggregate the generated
  * procedure consumes: server-generated keys for added rows, host FK and base64
@@ -490,6 +503,7 @@ async function applyRelated(
     tables: IRelatedTable[],
     params: Record<string, unknown>,
     keys: IKeyLib,
+    $meta?: Meta,
 ): Promise<void> {
     if (!tables.length) return;
     const hostKey = asBinary(hostId);
@@ -522,7 +536,10 @@ async function applyRelated(
             delete row[table.foreignKey];
             row[table.keyField] = generateKey(table.properties, table.keyField, keys);
             row[table.foreignKey] = hostKey;
-            await trx(table.table).insert(row);
+            await trx(table.table).insert({
+                ...row,
+                ...trx.audit($meta ?? {}, 'create', 'sport', table.object),
+            });
         }
 
         for (const item of edited) {
@@ -545,10 +562,11 @@ async function applyRelated(
                     `${table.object} ${String(keyValue)} does not belong to this ${spec.object}`,
                 );
             }
-            if (Object.keys(row).length) {
+            const audit = trx.audit($meta ?? {}, 'update', 'sport', table.object);
+            if (Object.keys(row).length || Object.keys(audit).length) {
                 await trx(table.table)
                     .where({[table.keyField]: keyBuffer, [table.foreignKey]: hostKey})
-                    .update(row);
+                    .update({...row, ...audit});
             }
         }
 
@@ -823,6 +841,7 @@ async function profileCreate(
         const payload = {
             [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
             ...procedureEnvelopes(tables, hostKey, params, keys!),
+            $audit: {actorId: procedureActor($meta, keys)},
         };
         details = (
             await callProfileProcedure(qb, spec, 'add', payload as Record<string, unknown>)
@@ -830,8 +849,11 @@ async function profileCreate(
     } else {
         const record = {...toBinaryRecord(own), [spec.key]: asBinary(id)};
         await qb.transaction(async (trx: KnexQb) => {
-            await trx(spec.table).insert(record);
-            await applyRelated(trx, spec, id, tables, params, keys!);
+            await trx(spec.table).insert({
+                ...record,
+                ...trx.audit($meta, 'create', 'sport', spec.object),
+            });
+            await applyRelated(trx, spec, id, tables, params, keys!, $meta);
         });
     }
 
@@ -883,18 +905,20 @@ async function profileUpdate(
         const payload = {
             [spec.object]: {...buffersToJson(toBinaryRecord(own)), [spec.key]: hostKey},
             ...procedureEnvelopes(tables, hostKey, params, keys!),
+            $audit: {actorId: procedureActor($meta, keys)},
         };
         details = (
             await callProfileProcedure(qb, spec, 'edit', payload as Record<string, unknown>)
         ).details;
     } else {
         await qb.transaction(async (trx: KnexQb) => {
-            if (Object.keys(own).length) {
+            const audit = trx.audit($meta, 'update', 'sport', spec.object);
+            if (Object.keys(own).length || Object.keys(audit).length) {
                 await trx(spec.table)
                     .where(spec.key, asBinary(id))
-                    .update(toBinaryRecord(own));
+                    .update({...toBinaryRecord(own), ...audit});
             }
-            await applyRelated(trx, spec, id, tables, params, keys!);
+            await applyRelated(trx, spec, id, tables, params, keys!, $meta);
         });
     }
 

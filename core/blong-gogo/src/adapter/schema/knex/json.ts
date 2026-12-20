@@ -24,7 +24,20 @@ import {
     type IProcedureCallResult,
     type IProcedureParameter,
 } from './procedure.ts';
+import {type IMeta} from '@feasibleone/blong/types';
+
 import {type IKnexRetryOptions} from './types.ts';
+
+type TAuditMode = 'create' | 'update';
+
+/** Stamp the audit columns of one table write (`@@D-1148` `@@D-1406`). */
+export type TQbAuditStamp = (
+    subject: string,
+    object: string,
+    mode: TAuditMode,
+    $meta: Partial<IMeta> | undefined,
+    now: unknown,
+) => Record<string, unknown>;
 
 /** Column names ending in `JSON` are treated as JSON documents. */
 const JSON_COLUMN = /JSON$/;
@@ -89,6 +102,14 @@ export interface WrapKnexOptions {
      * default; enable via the `knex.retry` config block (see `srv.db`).
      */
     retry?: IKnexRetryOptions;
+    /**
+     * The adapter's audit stamp, read by `qb.audit($meta, mode?, subject?, object?)`.
+     *
+     * It receives the subject and object resolved from `$meta.method` unless
+     * the caller passed them, the mode resolved from the operation (`add` →
+     * create, `edit` → update), `$meta` and the database clock expression.
+     */
+    audit?: TQbAuditStamp;
 }
 
 /**
@@ -344,6 +365,34 @@ export function wrapKnex<T>(knex: T, options: WrapKnexOptions = {}): T {
                         params,
                         adhocOptions,
                     ) as Promise<IProcedureCallResult>;
+            }
+            if (prop === 'audit') {
+                return (
+                    $meta?: Partial<IMeta>,
+                    mode?: TAuditMode,
+                    subject?: string,
+                    object?: string,
+                ): Record<string, unknown> => {
+                    const method = typeof $meta?.method === 'string' ? $meta.method : '';
+                    const parts = method ? method.split('.') : [];
+                    const operation = parts[parts.length - 1];
+                    const resolvedMode: TAuditMode =
+                        mode ?? (operation === 'edit' || operation === 'update' ? 'update' : 'create');
+                    const resolvedSubject = subject ?? parts[0];
+                    const resolvedObject = object ?? parts[1];
+                    if (!resolvedSubject || !resolvedObject) return {};
+                    const fn = (wrapped as unknown as {fn?: {now?: () => unknown}}).fn;
+                    const now = fn?.now?.() ?? new Date();
+                    return (
+                        options.audit?.(
+                            resolvedSubject,
+                            resolvedObject,
+                            resolvedMode,
+                            $meta,
+                            now,
+                        ) ?? {}
+                    );
+                };
             }
             if (prop === 'raw') {
                 const original = Reflect.get(target, prop, target);

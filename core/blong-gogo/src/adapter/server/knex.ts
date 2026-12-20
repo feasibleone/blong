@@ -1,6 +1,7 @@
 import {ulid, withProgress} from '@feasibleone/blong-lib';
 import {
     adapter,
+    MIGRATION_ACTOR_ID,
     sourceOf,
     type Adapter,
     type Errors,
@@ -10,6 +11,7 @@ import {
     type IModelSpec,
     type IObjectSchema,
     type Knex,
+    type TQueryBuilder,
 } from '@feasibleone/blong/types';
 import KnexLib from 'knex';
 import crypto from 'node:crypto';
@@ -30,6 +32,15 @@ import {
     aclKeyColumn,
 } from '../impl/acl.ts';
 import {createPathRefresh, type IPathRefresh} from '../impl/pathRefresh.ts';
+import {
+    auditStamp,
+    auditUpdateColumns,
+    discoverAuditColumns,
+    qualifiedTableName,
+    tableDialect,
+    type AuditColumnMap,
+    type TAuditMode,
+} from '../schema/knex/audit.ts';
 import {withPublicKeyRetrieval} from '../schema/knex/auth.ts';
 import {
     binaryToStr,
@@ -113,6 +124,47 @@ function getDateCols(ctx: object): DateColumnMap | undefined {
 }
 function setDateCols(ctx: object, map: DateColumnMap): void {
     (ctx as Record<string, unknown>).dateColumns = map;
+}
+
+// Helpers to access the audit-column map stored on the adapter context.
+function getAuditCols(ctx: object): AuditColumnMap | undefined {
+    return (ctx as Record<string, unknown>).auditColumns as AuditColumnMap | undefined;
+}
+function setAuditCols(ctx: object, map: AuditColumnMap): void {
+    (ctx as Record<string, unknown>).auditColumns = map;
+}
+
+function auditKey(ctx: object, subject: string, object: string): string {
+    return qualifiedTableName(subject, object, tableDialect((ctx as {queryBuilder?: unknown}).queryBuilder));
+}
+
+function stampAudit(
+    ctx: object,
+    subject: string,
+    object: string,
+    mode: TAuditMode,
+    $meta: Partial<IMeta> | undefined,
+    now: unknown,
+): Record<string, unknown> {
+    const stamped = auditStamp(
+        getAuditCols(ctx),
+        auditKey(ctx, subject, object),
+        mode,
+        $meta,
+        now,
+    );
+    for (const [key, value] of Object.entries(stamped)) {
+        if (typeof value === 'string' && key.endsWith('By')) {
+            try {
+                stamped[key] = strToBinary(value);
+            } catch {
+                // An actor that is not a 16-byte resource id has no resource row,
+                // so the column stays null rather than holding an unreadable key.
+                stamped[key] = null;
+            }
+        }
+    }
+    return stamped;
 }
 
 /**
@@ -546,8 +598,10 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         onConnectionError: error =>
                             logKnexConnectionError(this.config, this.log, error),
                         retry: this.config.knex.retry,
+                        audit: (subject, object, mode, $meta, now) =>
+                            stampAudit(this.config.context, subject, object, mode, $meta, now),
                     },
-                ) as unknown as Knex,
+                ) as unknown as TQueryBuilder,
                 // The shared rebuild: every edge writer defers through it while the
                 // seed phase is open, which is what keeps the rebuild behind the
                 // last write (`pathRefresh.ts`, T-174). Only a schema that declares
@@ -728,6 +782,10 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 await verifyModelProcedures(knex, collectedModels, this.log);
             }
             if (knex && connecting) setModelProcedures(this.config.context, collectedModels);
+            if (knex && connecting) {
+                const auditCols = await discoverAuditColumns(knex);
+                setAuditCols(this.config.context, auditCols);
+            }
 
             if (schema && knex && connecting) {
                 // Bind all DB procedures as synthetic handlers (skips `_`-prefixed).
@@ -820,7 +878,9 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     onConnectionError: error =>
                         logKnexConnectionError(this.config, this.log, error),
                     retry: (newKnexConfig as IKnexConfig).retry ?? this.config.knex.retry,
-                }) as unknown as Knex,
+                    audit: (subject, object, mode, $meta, now) =>
+                        stampAudit(this.config.context, subject, object, mode, $meta, now),
+                }) as unknown as TQueryBuilder,
                 ...(this.config.schema?.accessPathRefresh
                     ? {pathRefresh: createPathRefresh()}
                     : {}),
@@ -918,7 +978,10 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                     modelProcedure,
                     operation,
                     params as Record<string, unknown>,
-                    {dateCols: getDateCols(this.config.context)},
+                    {
+                        dateCols: getDateCols(this.config.context),
+                        actorId: ($meta as {auth?: {actorId?: string}} | undefined)?.auth?.actorId,
+                    },
                 );
                 if (call.error) {
                     throw this.error(
@@ -1133,10 +1196,24 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         object,
                         language,
                     );
-                    let query = named;
-                    const joinSelections = nameSelection
-                        ? [...labelSelections, nameSelection]
-                        : labelSelections;
+                    const {query: audited, selections: auditSelections} =
+                        attachAuditSelection(
+                            named,
+                            qb.raw,
+                            opts,
+                            objectSchema,
+                            subject,
+                            object,
+                            table,
+                            keyName,
+                            getAuditCols(this.config.context),
+                        );
+                    let query = audited;
+                    const joinSelections = [
+                        ...(nameSelection ? [nameSelection] : []),
+                        ...auditSelections,
+                        ...labelSelections,
+                    ];
                     // A filter on a joined label names the alias that carries it, not
                     // the base table — filtering the Legal Name column of a club sent
                     // `where sport_club.legalName` and the database rejected it
@@ -1169,8 +1246,12 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         'get',
                         Buffer.isBuffer(masterKey) ? masterKey : undefined,
                     );
+                    const preparedRow = prepareResultRow(row, binaryCols, table);
+                    if (opts.resource || isResourceBackedTable(objectSchema, subject, object)) {
+                        prepareResultRow(preparedRow, binaryCols, 'core_resource');
+                    }
                     const result: Record<string, unknown> = {
-                        [object]: prepareResultRow(row, binaryCols, table),
+                        [object]: preparedRow,
                     };
                     // Master-detail: return each FK-constrained detail table's
                     // rows as sibling arrays (e.g. `line`, `payment`) so the
@@ -1250,10 +1331,28 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         object,
                         language,
                     );
-                    const joinSelections = nameSelection
-                        ? [...labelSelections, nameSelection]
-                        : labelSelections;
-                    let query = named;
+                    const {query: audited, selections: auditSelections} =
+                        attachAuditSelection(
+                            named,
+                            qb.raw,
+                            opts,
+                            objectSchema,
+                            subject,
+                            object,
+                            table,
+                            (
+                                objectSchema[subject]?.[object] as
+                                    | {constraints?: {primaryKey?: string}}
+                                    | undefined
+                            )?.constraints?.primaryKey ?? `${object}Id`,
+                            getAuditCols(this.config.context),
+                        );
+                    let query = audited;
+                    const joinSelections = [
+                        ...(nameSelection ? [nameSelection] : []),
+                        ...auditSelections,
+                        ...labelSelections,
+                    ];
                     // A join puts a second table in the statement, so the base
                     // table's own columns are named explicitly: `sportId` exists on
                     // both the row and its target, and an unqualified reference is
@@ -1347,6 +1446,11 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                           ])
                         : query.select(select))) as Record<string, unknown>[];
                     const page = prepareResultRows(rows, binaryCols, table);
+                    if (opts.resource || isResourceBackedTable(objectSchema, subject, object)) {
+                        for (const row of page) {
+                            prepareResultRow(row, binaryCols, 'core_resource');
+                        }
+                    }
                     // Two shapes, chosen by the caller: a bare page, which is what
                     // every caller that did not ask for a count reads, and the page
                     // with its total under the key the list widgets default to
@@ -1449,6 +1553,14 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     resourceId: strToBinary(idStr),
                                     resourceName: name,
                                     typeId,
+                                    ...stampAudit(
+                                        this.config.context,
+                                        'core',
+                                        'resource',
+                                        'create',
+                                        $meta,
+                                        qb.fn.now(),
+                                    ),
                                 })
                                 .onConflict()
                                 .ignore();
@@ -1485,7 +1597,17 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         await aclCheckAdd(opts, cols, rest);
                         // Convert any string values for binary columns to Buffer,
                         // and ISO date strings to the literals MySQL stores.
-                        const insertCols = prepareParams(this.config.context, table, cols);
+                        const insertCols = prepareParams(this.config.context, table, {
+                            ...cols,
+                            ...stampAudit(
+                                this.config.context,
+                                subject,
+                                object,
+                                'create',
+                                $meta,
+                                qb.fn.now(),
+                            ),
+                        });
                         const inserted = await qb(table).insert(insertCols);
                         // Select the inserted row back by the PK. Prefer the explicit
                         // key value (post-conversion) when the caller supplied one
@@ -1514,6 +1636,14 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     prepareParams(this.config.context, detail.table, {
                                         ...(detailRow as Record<string, unknown>),
                                         [detail.fkColumn]: masterKey,
+                                        ...stampAudit(
+                                            this.config.context,
+                                            subject,
+                                            detailName,
+                                            'create',
+                                            $meta,
+                                            qb.fn.now(),
+                                        ),
                                     }),
                                 );
                             }
@@ -1609,7 +1739,17 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                         // Convert any string values for binary columns to Buffer (the
                         // form round-trips them as base64 strings returned by `get`),
                         // and ISO date strings to the literals MySQL stores.
-                        const preparedUpdate = prepareParams(this.config.context, table, update);
+                        const preparedUpdate = prepareParams(this.config.context, table, {
+                            ...update,
+                            ...stampAudit(
+                                this.config.context,
+                                subject,
+                                object,
+                                'update',
+                                $meta,
+                                qb.fn.now(),
+                            ),
+                        });
                         // Update using Buffer for binary keys
                         if (isBinaryKey) {
                             await qb(table).where(keyName, strToBinary(key)).update(preparedUpdate);
@@ -1618,15 +1758,31 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                 .where({[keyName]: key})
                                 .update(preparedUpdate);
                         }
-                        if (
-                            opts.resource &&
-                            isBinaryKey &&
-                            typeof resourceName === 'string' &&
-                            resourceName
-                        ) {
-                            await qb('core_resource')
-                                .where('resourceId', strToBinary(key))
-                                .update({resourceName});
+                        if (opts.resource && isBinaryKey) {
+                            const resourceUpdate: Record<string, unknown> = {
+                                ...(typeof resourceName === 'string' && resourceName
+                                    ? {resourceName}
+                                    : {}),
+                                ...stampAudit(
+                                    this.config.context,
+                                    'core',
+                                    'resource',
+                                    'update',
+                                    $meta,
+                                    qb.fn.now(),
+                                ),
+                            };
+                            if (Object.keys(resourceUpdate).length > 0) {
+                                await qb('core_resource')
+                                    .where('resourceId', strToBinary(key))
+                                    .update(
+                                        prepareParams(
+                                            this.config.context,
+                                            'core_resource',
+                                            resourceUpdate,
+                                        ),
+                                    );
+                            }
                         }
                         // Select back with Buffer → base64 conversion
                         let editQuery = qb(table);
@@ -1653,6 +1809,14 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     prepareParams(this.config.context, detail.table, {
                                         ...(detailRow as Record<string, unknown>),
                                         [detail.fkColumn]: detailKey,
+                                        ...stampAudit(
+                                            this.config.context,
+                                            subject,
+                                            detailName,
+                                            'create',
+                                            $meta,
+                                            qb.fn.now(),
+                                        ),
                                     }),
                                 );
                             }
@@ -1904,7 +2068,8 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                 }
                 case 'merge': {
                     const {key = `${object}Id`, [object]: objectRows, resourceType} = params;
-                    let rows = objectRows as Array<{[key]: string}>;
+                    let rows = objectRows as Array<Record<string, unknown>>;
+                    const opts = tableOptions(objectSchema, this.config, subject, object);
                     // One transaction, for the same reason the add and edit cases
                     // have one: the resources this merge creates and the rows it
                     // writes commit together or not at all.
@@ -1931,7 +2096,12 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     .where('core_type.typeAlias', resourceType)
                                     .whereIn(
                                         'core_resource.resourceName',
-                                        rows.map(r => r.name).filter(Boolean),
+                                        rows
+                                            .map(r => r.name)
+                                            .filter(
+                                                (name): name is string =>
+                                                    typeof name === 'string' && name !== '',
+                                            ),
                                     )
                                     .select('resourceId', 'resourceName')
                             ).reduce(
@@ -1939,45 +2109,124 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                     acc[row.resourceName] = row.resourceId;
                                     return acc;
                                 },
-                                {} as Record<string, string>,
+                                {} as Record<string, Buffer>,
                             );
+                            const existingResourceIds: Buffer[] = [];
                             const newResources = [];
                             for (const row of rows) {
-                                if (row.name) {
-                                    let resourceId = resources[row.name];
-                                    if (!resourceId) {
-                                        resourceId = Buffer.alloc(16);
+                                const name = row.name as string | undefined;
+                                if (name) {
+                                    const found = resources[name];
+                                    if (!found) {
+                                        const resourceId = Buffer.alloc(16);
                                         v4(undefined, resourceId);
                                         newResources.push({
                                             resourceId,
-                                            resourceName: row.name,
+                                            resourceName: name,
                                             typeId,
+                                            ...stampAudit(
+                                                this.config.context,
+                                                'core',
+                                                'resource',
+                                                'create',
+                                                $meta,
+                                                qb.fn.now(),
+                                            ),
                                         });
                                         row[key] = resourceId;
                                     } else {
-                                        row[key] = resourceId;
+                                        row[key] = found;
+                                        existingResourceIds.push(found);
                                     }
                                 }
                             }
                             if (newResources.length > 0)
                                 await qb('core_resource').insert(newResources);
+                            if (opts.resource && existingResourceIds.length > 0) {
+                                const resourceAudit = prepareParams(
+                                    this.config.context,
+                                    'core_resource',
+                                    stampAudit(
+                                        this.config.context,
+                                        'core',
+                                        'resource',
+                                        'update',
+                                        $meta,
+                                        qb.fn.now(),
+                                    ),
+                                );
+                                if (Object.keys(resourceAudit).length > 0) {
+                                    await qb('core_resource')
+                                        .whereIn('resourceId', existingResourceIds)
+                                        .update(resourceAudit);
+                                }
+                            }
                             rows = rows.map(({name: _, ...row}) => row);
                         }
                         // Convert string values for binary columns to Buffer before insert
                         const preparedRows = rows.map(row =>
-                            prepareParams(this.config.context, table, row),
+                            prepareParams(this.config.context, table, {
+                                ...row,
+                                ...stampAudit(
+                                    this.config.context,
+                                    subject,
+                                    object,
+                                    'create',
+                                    $meta,
+                                    qb.fn.now(),
+                                ),
+                            }),
                         );
-                        return qb(table).insert(preparedRows).onConflict(key).merge();
+                        if (preparedRows.length === 0)
+                            return qb(table).insert(preparedRows).onConflict(key).merge();
+                        const auditEntry = getAuditCols(this.config.context)?.get(
+                            auditKey(this.config.context, subject, object),
+                        );
+                        if (!auditEntry) {
+                            return qb(table).insert(preparedRows).onConflict(key).merge();
+                        }
+                        const updateColumns = auditUpdateColumns(
+                            auditEntry,
+                            preparedRows.flatMap(row => Object.keys(row)),
+                        );
+                        return qb(table).insert(preparedRows).onConflict(key).merge(updateColumns);
                     });
                 }
                 case 'insert': {
-                    return this.config.context.queryBuilder!(table).insert(
-                        prepareParams(this.config.context, table, params),
+                    const qb = this.config.context.queryBuilder!;
+                    const stampRow = (row: Record<string, unknown>) =>
+                        prepareParams(this.config.context, table, {
+                            ...row,
+                            ...stampAudit(
+                                this.config.context,
+                                subject,
+                                object,
+                                'update',
+                                $meta,
+                                qb.fn.now(),
+                            ),
+                        });
+                    return qb(table).insert(
+                        Array.isArray(params)
+                            ? params.map(row => stampRow(row as Record<string, unknown>))
+                            : stampRow(params as Record<string, unknown>),
                     );
                 }
                 case 'update': {
                     const {select: _select, ...where} = params;
-                    return this.config.context.queryBuilder!(table)
+                    const qb = this.config.context.queryBuilder!;
+                    const values = {
+                        ...((_select ?? {}) as Record<string, unknown>),
+                        ...stampAudit(
+                            this.config.context,
+                            subject,
+                            object,
+                            'update',
+                            $meta,
+                            qb.fn.now(),
+                        ),
+                    };
+                    return qb(table)
                         .where(
                             prepareParams(
                                 this.config.context,
@@ -1985,7 +2234,7 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                 where as Record<string, unknown>,
                             ),
                         )
-                        .update(_select);
+                        .update(prepareParams(this.config.context, table, values));
                 }
                 case 'delete': {
                     return this.config.context.queryBuilder!(table)
@@ -2393,7 +2642,7 @@ async function processSeedAssets(
                         })
                         .toString('utf-8'),
                 );
-                await ctx.handle!(params, {method});
+                await ctx.handle!(params, {method, auth: {actorId: MIGRATION_ACTOR_ID}});
             } else if (extname === '.json') {
                 const params = JSON.parse(
                     ctx.platform
@@ -2402,7 +2651,7 @@ async function processSeedAssets(
                         })
                         .toString('utf-8'),
                 );
-                await ctx.handle!(params, {method});
+                await ctx.handle!(params, {method, auth: {actorId: MIGRATION_ACTOR_ID}});
             }
         }
     }
@@ -2624,10 +2873,15 @@ function attachResourceName(
 ): {query: Knex.QueryBuilder; selection?: string | Knex.Raw} {
     if (!opts.resource) return {query};
     if (opts.nameColumn) {
+        const withResource = query.leftJoin(
+            'core_resource',
+            'core_resource.resourceId',
+            `${table}.${keyName}`,
+        );
         // Nothing to join for English: the column already holds the stored name.
-        if (!language) return {query};
+        if (!language) return {query: withResource};
         const alias = 'name_translation';
-        const joined = query.leftJoin({[alias]: 'core_translation'}, builder => {
+        const joined = withResource.leftJoin({[alias]: 'core_translation'}, builder => {
             builder.on(`${alias}.resourceId`, '=', `${table}.${keyName}`);
             builder.onVal(`${alias}.languageCode`, '=', language);
         });
@@ -2661,6 +2915,76 @@ function attachResourceName(
         query: joined,
         selection: `core_resource.resourceName as ${object}Name`,
     };
+}
+
+export function isResourceBackedTable(
+    objectSchema: IObjectSchema,
+    subject: string,
+    object: string,
+): boolean {
+    const definition = objectSchema[subject]?.[object] as
+        | {
+              constraints?: {
+                  primaryKey?: string | {columns?: string[]};
+                  foreign?: Record<string, string | {references?: string}>;
+              };
+          }
+        | undefined;
+    const pk =
+        typeof definition?.constraints?.primaryKey === 'string'
+            ? definition.constraints.primaryKey
+            : (definition?.constraints?.primaryKey?.columns?.[0] ?? `${object}Id`);
+    const fk = definition?.constraints?.foreign?.[pk];
+    const reference = typeof fk === 'string' ? fk : fk?.references;
+    return reference === 'core.resource.resourceId';
+}
+
+/**
+ * Select the four audit columns under their prefixed names (`@@D-1146`).
+ *
+ * A resource-backed row takes them from the `core_resource` join; a table that
+ * still carries its legacy bare column reads it as a fallback until the backfill
+ * and drop (`@@D-1156`).
+ */
+export function attachAuditSelection(
+    query: Knex.QueryBuilder,
+    raw: Knex['raw'],
+    opts: IResolvedTableOptions,
+    objectSchema: IObjectSchema,
+    subject: string,
+    object: string,
+    table: string,
+    keyName: string,
+    auditMap: AuditColumnMap | undefined,
+): {query: Knex.QueryBuilder; selections: Array<string | Knex.Raw>} {
+    const resourceBacked =
+        opts.resource || isResourceBackedTable(objectSchema, subject, object);
+    const tableEntry = auditMap?.get(table);
+    const resourceEntry = auditMap?.get('core_resource');
+    const useCoreResource = resourceBacked && !tableEntry && !!resourceEntry;
+    if (useCoreResource && !opts.resource) {
+        query = query.leftJoin(
+            'core_resource',
+            'core_resource.resourceId',
+            `${table}.${keyName}`,
+        );
+    }
+    const source = useCoreResource ? 'core_resource' : table;
+    const entry = useCoreResource ? resourceEntry : tableEntry;
+    if (!entry) return {query, selections: []};
+    const selections: Array<string | Knex.Raw> = [];
+    const fields = ['createdAt', 'createdBy', 'updatedAt', 'updatedBy'] as const;
+    for (const key of fields) {
+        const column = entry[key];
+        if (!column) continue;
+        const legacy = entry.legacy[key];
+        selections.push(
+            legacy
+                ? raw('COALESCE(??.??, ??.??) as ??', [source, column, source, legacy, column])
+                : raw('??.?? as ??', [source, column, column]),
+        );
+    }
+    return {query, selections};
 }
 
 /**

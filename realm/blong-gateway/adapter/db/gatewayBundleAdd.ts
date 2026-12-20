@@ -49,6 +49,7 @@ export default handler(({lib: {newUuid, uuidBuf}}) => ({
             rateLimit: data.rateLimit ?? 0,
             rateWindowSec: data.rateWindowSec ?? 60,
             description: data.description ?? null,
+            ...qb.audit($meta),
         });
 
         return {

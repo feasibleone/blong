@@ -53,19 +53,6 @@ FK needs ON DELETE CASCADE; check the other party objects and the sport realm fo
 Until then, no spec that deletes a person can clean up after itself, and a user removing a person
 with links sees an error.
 
-### T-976 — Add the audit columns to the party tables the seeds and profiles write
-
-> _2026-12-10 · realm/blong-party · open · sha256:3fee586996fc_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`party_person`, `party_organization`, `party_unit`, `party_contact`, `party_address`,
-`party_identifier` and `party_consent` in `realm/blong-party/meta/type/schema.ts`. All are
-resource-backed (PK = FK to `core.resource`), so the declaration is a comment pointing at
-`core_resource` plus the schema test that proves no duplicate column is declared.
-
-- verify: `cd realm/blong-party && node --run ci-test`
-
 ### T-1149 — Add report and dropdown actions to the party capability seed
 
 > _2026-12-14 · realm/blong-party · open · sha256:1128ea1edbb8_
@@ -162,3 +149,19 @@ validation helper and run the package tests.
 
 Validated loopback http(s) redirect_uri and removed error detail from mock response; party tests
 pass with redirect coverage.
+
+### T-976 — Add the audit columns to the party tables the seeds and profiles write
+
+> _2026-12-10 · realm/blong-party · done · sha256:83a2ba782976_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`party_person`, `party_organization`, `party_unit`, `party_contact`, `party_address`,
+`party_identifier` and `party_consent` in `realm/blong-party/meta/type/schema.ts`. All are
+resource-backed (PK = FK to `core.resource`), so the declaration is a comment pointing at
+`core_resource` plus the schema test that proves no duplicate column is declared.
+
+- verify: `cd realm/blong-party && node --run ci-test`
+
+Party schemas document resource-backed audit reuse and non-resource detail tables declare
+type.audit; profile test seed stamps core_triple.

@@ -297,21 +297,6 @@ and plan release counts it before it hands the ticket to review. Close it with b
 close once the file is written; a run that closes the ticket without closing this leaves the plan
 saying the work is unfinished.
 
-### T-979 — Give the agent tables the prefixed pair beside their legacy timestamps
-
-> _2026-12-10 · realm/blong-agent · open · sha256:e855243f010e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`agent_persona`, `agent_session`, `agent_checkpoint`, `agent_event` and `agent_sessionMetric` in
-`realm/blong-agent/meta/type/schema.ts` already declare `createdAt`/`updatedAt`; add
-`...type.audit('<object>')` so each gains the prefixed pair and the actor pair, and replace the
-handlers' hand-written `new Date()` with
-`this.config.context.auditStamp(table, 'create' | 'update', $meta, qb.fn.now())`, so the value is
-the database's clock and the legacy columns keep being filled while they exist.
-
-- verify: `cd realm/blong-agent && node --run ci-test`
-
 ### T-1145 — Grant the four unseeded agent gateway methods
 
 > _2026-12-14 · realm/blong-agent · open · sha256:d925edf91806_
@@ -2468,3 +2453,21 @@ is not selected.
 agentChatReceive.test.ts covers last-sender ordering, legacy fallback, closed candidates, window and
 recordChannelSender; testAgentSession.ts covers announce/ask/reply stamping and inbound, steer and
 queued routing to the execution session; blong-dev test in realm/blong-agent passes (385)
+
+### T-979 — Give the agent tables the prefixed pair beside their legacy timestamps
+
+> _2026-12-10 · realm/blong-agent · done · sha256:90d5a6d7171c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`agent_persona`, `agent_session`, `agent_checkpoint`, `agent_event` and `agent_sessionMetric` in
+`realm/blong-agent/meta/type/schema.ts` already declare `createdAt`/`updatedAt`; add
+`...type.audit('<object>')` so each gains the prefixed pair and the actor pair, and replace the
+handlers' hand-written `new Date()` with
+`this.config.context.auditStamp(table, 'create' | 'update', $meta, qb.fn.now())`, so the value is
+the database's clock and the legacy columns keep being filled while they exist.
+
+- verify: `cd realm/blong-agent && node --run ci-test`
+
+Agent tables declare type.audit beside legacy timestamps and custom add/edit handlers call the
+context auditStamp.

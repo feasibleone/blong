@@ -55,6 +55,10 @@ export default handler(({errors, lib: {crockfordDecode}, handler: {partyPersonAd
             await qb('access_user')
                 .where('userId', userIdBuf)
                 .update({emailAddress: params.emailAddress});
+            const audit = qb.audit($meta, 'update', 'core', 'resource');
+            if (Object.keys(audit).length > 0) {
+                await qb('core_resource').where('resourceId', userIdBuf).update(audit);
+            }
         }
 
         if (params.preferredLanguage !== undefined) {
@@ -63,9 +67,13 @@ export default handler(({errors, lib: {crockfordDecode}, handler: {partyPersonAd
                     resourceId: userIdBuf,
                     propertyName: 'preferredLanguage',
                     propertyValue: params.preferredLanguage,
+                    ...qb.audit($meta, 'create', 'core', 'property'),
                 })
                 .onConflict(['resourceId', 'propertyName'])
-                .merge({propertyValue: params.preferredLanguage});
+                .merge({
+                    propertyValue: params.preferredLanguage,
+                    ...qb.audit($meta, 'update', 'core', 'property'),
+                });
         }
 
         const personPatch: Record<string, string | null> = {};
@@ -100,7 +108,13 @@ export default handler(({errors, lib: {crockfordDecode}, handler: {partyPersonAd
             }
 
             if (partySchema && person) {
-                await updatePerson(qb, person, personPatch, errors.errorProfileNameRequired);
+                await updatePerson(
+                    qb,
+                    person,
+                    personPatch,
+                    errors.errorProfileNameRequired,
+                    $meta,
+                );
             } else if (partySchema) {
                 try {
                     const personId = await createPerson(partyPersonAdd, personPatch, $meta);
@@ -218,6 +232,7 @@ const updatePerson = async (
     person: IPersonRow,
     patch: Record<string, string | null>,
     errorNameRequired: () => Error,
+    $meta: IMeta,
 ): Promise<void> => {
     const supplied = (column: keyof IPersonRow): boolean => patch[column] !== undefined;
     const merged = {
@@ -230,5 +245,11 @@ const updatePerson = async (
         const label = fullNameOf(merged);
         if (label !== (person.personName ?? '')) patch['personName'] = label;
     }
-    await qb('party_person').where('personId', person.objectId).update(patch);
+    await qb('party_person')
+        .where('personId', person.objectId)
+        .update({...patch, ...qb.audit($meta, 'update', 'party', 'person')});
+    const audit = qb.audit($meta, 'update', 'core', 'resource');
+    if (Object.keys(audit).length > 0) {
+        await qb('core_resource').where('resourceId', person.objectId).update(audit);
+    }
 };

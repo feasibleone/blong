@@ -5,33 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-970 — Let core.resource.ensure take a fixed resource id
-
-> _2026-12-10 · realm/blong-core · open · sha256:bf5975c2c992_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Add an optional `resourceId` to the params of `adapter/db/coreResourceEnsure.ts`: when given, the
-insert uses it instead of `newUuid()`, and the existing by-name lookup still runs first so a second
-call finds the row. Refuse an id that is already bound to a different resource name. This is what
-makes the migration actor's identity deterministic across databases.
-
-- verify: `cd realm/blong-core && node --run test`
-
-### T-973 — Give core_resource the audit columns for every resource-backed table
-
-> _2026-12-10 · realm/blong-core · open · sha256:ce377ec82902_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`...type.audit('resource')` on the `resource` table in `realm/blong-core/meta/type/schema.ts` (it is
-the one table the others reuse), and make sure `meta/db/db.ts` still declares it. `core_triple`,
-`core_type`, `core_property`, `core_label` and `core_translation` are written by seeds too: give
-each `...type.audit('<object>')` except `core_path`/`core_counter`, which are derived aggregates
-rebuilt in bulk — record that exception in the decision entry rather than the code.
-
-- verify: `cd realm/blong-core && node --run test`
-
 ## Done
 
 ### T-416 — Add core.label table and extend core.translation
@@ -460,3 +433,35 @@ ensure, rename, empty/full edge reconciliation and the generation bump.
 
 Added _core_typeEnsure, _core_resourceEnsure, _core_resourceRename and _core_tripleSync in
 realm/blong-core/meta/db/schema/ and wired procedurePaths; real-MySQL probe covers helper behavior.
+
+### T-970 — Let core.resource.ensure take a fixed resource id
+
+> _2026-12-10 · realm/blong-core · done · sha256:67ac18662719_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Add an optional `resourceId` to the params of `adapter/db/coreResourceEnsure.ts`: when given, the
+insert uses it instead of `newUuid()`, and the existing by-name lookup still runs first so a second
+call finds the row. Refuse an id that is already bound to a different resource name. This is what
+makes the migration actor's identity deterministic across databases.
+
+- verify: `cd realm/blong-core && node --run test`
+
+core.resource.ensure accepts a fixed resourceId, refuses an id bound to another name and stamps
+core_resource and entity rows when the adapter context provides auditStamp.
+
+### T-973 — Give core_resource the audit columns for every resource-backed table
+
+> _2026-12-10 · realm/blong-core · done · sha256:89c35c64476a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`...type.audit('resource')` on the `resource` table in `realm/blong-core/meta/type/schema.ts` (it is
+the one table the others reuse), and make sure `meta/db/db.ts` still declares it. `core_triple`,
+`core_type`, `core_property`, `core_label` and `core_translation` are written by seeds too: give
+each `...type.audit('<object>')` except `core_path`/`core_counter`, which are derived aggregates
+rebuilt in bulk — record that exception in the decision entry rather than the code.
+
+- verify: `cd realm/blong-core && node --run test`
+
+core_resource declares type.audit('resource') and resource-backed tables reuse it through the join.

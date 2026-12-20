@@ -50,6 +50,12 @@ export default handler(
             // commit one at a time, so a failure in the middle left an edit the caller
             // was told had failed with half of its assignments already stored.
             await qb.transaction(async (trx: KnexQb) => {
+                const audit = trx.audit($meta, 'update', 'core', 'resource');
+                if (Object.keys(audit).length > 0) {
+                    await trx('core_resource')
+                        .where('resourceId', Buffer.from(hex, 'hex'))
+                        .update(audit);
+                }
                 if (Array.isArray(params.credential)) {
                     await syncCredentials(
                         trx,

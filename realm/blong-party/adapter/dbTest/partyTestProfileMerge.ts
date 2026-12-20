@@ -84,6 +84,7 @@ export default handler(() => ({
                 subjectId: userIdBuf,
                 predicateName: 'hasProfile',
                 objectId: Buffer.from(personId.replace(/-/g, ''), 'hex'),
+                ...qb.audit($meta, 'create', 'core', 'triple'),
             })
             .onConflict()
             .ignore();

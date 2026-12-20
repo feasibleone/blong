@@ -38,7 +38,7 @@ export interface ITicketMirrorConfig {
 export default handler(() => ({
     async ticketMirrorMerge(
         params: ITicketMirrorMergeParams,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{merged: number}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -46,7 +46,8 @@ export default handler(() => ({
         const rows = (params?.mirror ?? []).map(row =>
             enabled === undefined ? row : {...row, mirrorEnabled: enabled},
         );
-        if (rows.length > 0) await qb('ticket_mirror').insert(rows).onConflict('mirrorId').merge();
+        if (rows.length > 0)
+            await super.exec({...params, mirror: rows}, {...$meta, method: 'ticket.mirror.merge'});
         return {merged: rows.length};
     },
 }));

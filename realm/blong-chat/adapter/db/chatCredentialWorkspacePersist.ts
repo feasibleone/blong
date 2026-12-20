@@ -12,7 +12,7 @@ import {handler} from '@feasibleone/blong';
 export default handler(({lib: {chatWorkspaceColumns}}) => ({
     async chatCredentialWorkspacePersist(
         params: {platform?: string; workspace?: string} & Record<string, unknown>,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{updated: boolean}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -24,7 +24,7 @@ export default handler(({lib: {chatWorkspaceColumns}}) => ({
         const updated = await qb('chat_workspace')
             .where('platform', platform)
             .where('workspaceName', workspace)
-            .update({...columns, updatedAt: new Date()});
+            .update({...columns, ...qb.audit($meta, 'update', 'chat', 'workspace')});
         return {updated: Boolean(updated)};
     },
 }));

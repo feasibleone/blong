@@ -140,6 +140,80 @@ test('prepareMultiCrudPayload generates a missing main key and validates envelop
     t.end();
 });
 
+test('prepareMultiCrudPayload stamps the actor and discards caller audit values', t => {
+    const auditTables = (key: string) => {
+        if (key === 'sport.thing')
+            return {
+                definition: type.Object({
+                    thingId: type.uidNotNull(),
+                    thingName: type.stringNotNull({maxLength: 100}),
+                    ...type.audit('thing'),
+                }),
+            };
+        if (key === 'sport.thingLine')
+            return {
+                definition: type.Object(
+                    {
+                        thingLineId: type.ulid(),
+                        thingId: type.uidNotNull(),
+                        thingLineName: type.stringNotNull({maxLength: 100}),
+                        ...type.audit('thingLine'),
+                    },
+                    {constraints: {foreign: {thingId: 'sport.thing.thingId'}}},
+                ),
+            };
+        return undefined;
+    };
+    const auditLayout = resolveMultiCrudLayout(
+        {
+            subject: 'sport',
+            object: 'thing',
+            keyField: 'thingId',
+            details: [{object: 'thingLine', keyField: 'thingLineId', foreignKey: 'thingId'}],
+        },
+        auditTables,
+    );
+    const actorId = '01234567-89ab-cdef-0123-456789abcdef';
+    const payload = prepareMultiCrudPayload(
+        auditLayout,
+        'add',
+        {
+            thing: {
+                thingId: athleteId,
+                thingName: 'Thing',
+                thingCreatedAt: '2000-01-01T00:00:00.000Z',
+                thingCreatedBy: 'not-a-key',
+            },
+            thingLine: {
+                added: [
+                    {
+                        thingId: anotherId,
+                        thingLineName: 'Line',
+                        thingLineCreatedBy: 'not-a-key',
+                    },
+                ],
+            },
+        },
+        {actorId},
+    );
+    t.same(
+        payload.$audit,
+        {actorId: strToBinary(actorId).toString('base64')},
+        'the caller actor is normalized to the binary column value',
+    );
+    t.notOk('thingCreatedBy' in (payload.thing as Record<string, unknown>), 'a forged main actor is dropped');
+    const line = (payload.thingLine as {added: Array<Record<string, unknown>>}).added[0];
+    t.notOk('thingLineCreatedBy' in line, 'a forged detail actor is dropped');
+    const unauthenticated = prepareMultiCrudPayload(
+        auditLayout,
+        'edit',
+        {thing: {thingId: athleteId, thingName: 'Thing'}},
+        {actorId: 'not-a-key'},
+    );
+    t.same(unauthenticated.$audit, {actorId: null}, 'an unreadable actor becomes null');
+    t.end();
+});
+
 test('prepareMultiCrudPayload prepares a get payload and requires edit keys', t => {
     const payload = prepareMultiCrudPayload(layout, 'get', {athleteId});
     t.same(payload, {athlete: {athleteId}});

@@ -76,6 +76,7 @@ export default schema(async ({lib: {type}}) => ({
             // stays: closing is a review act, not a delete, and the prose skips it.
             removedAt: type.dateTimeNull(),
             createdAt: type.dateTimeNotNull(),
+            ...type.audit('item'),
         },
         {
             constraints: {

@@ -50,7 +50,14 @@ export default handler(
                     // `ignore` rather than `merge`: a concurrent start may be
                     // inserting the same pair, and the loser must not overwrite.
                     await qb('core_label')
-                        .insert({labelKey, languageCode, labelText, editorId: actor, editedAt: now})
+                        .insert({
+                            labelKey,
+                            languageCode,
+                            labelText,
+                            editorId: actor,
+                            editedAt: now,
+                            ...qb.audit($meta, 'create', 'core', 'label'),
+                        })
                         .onConflict(['labelKey', 'languageCode'])
                         .ignore();
                     inserted++;
@@ -68,7 +75,12 @@ export default handler(
                 }
                 await qb('core_label')
                     .where({labelId: existing.labelId})
-                    .update({labelText, editorId: actor, editedAt: now});
+                    .update({
+                        labelText,
+                        editorId: actor,
+                        editedAt: now,
+                        ...qb.audit($meta, 'update', 'core', 'label'),
+                    });
                 updated++;
             }
 

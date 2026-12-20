@@ -832,7 +832,11 @@ async function syncAclMatrix(
                 .where('targetKind', 'scope')
                 .where('actionId', Buffer.from(rule.actionHex, 'hex'))
                 .where('targetId', Buffer.from(rule.targetHex, 'hex'))
-                .update({effect: rule.effect, isActive: 1});
+                .update({
+                    effect: rule.effect,
+                    isActive: 1,
+                    ...qb.audit($meta, 'update', 'access', 'acl'),
+                });
             continue;
         }
         await qb('access_acl')
@@ -844,6 +848,7 @@ async function syncAclMatrix(
                 targetKind: 'scope',
                 effect: rule.effect,
                 isActive: 1,
+                ...qb.audit($meta, 'create', 'access', 'acl'),
             })
             .onConflict()
             .ignore();

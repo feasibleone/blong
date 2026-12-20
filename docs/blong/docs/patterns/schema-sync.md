@@ -63,6 +63,9 @@ export default adapter(({schema}) => ({
 }));
 ```
 
+Table definitions spread `...type.audit('<object>')` for their provenance columns; see the
+[audit contract](./audit.md).
+
 ### `schema` config fields
 
 | Field            | Type                                    | Default | Description                                                       |

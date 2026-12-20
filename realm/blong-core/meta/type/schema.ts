@@ -6,6 +6,7 @@ export default schema(async ({lib: {type}}) => ({
             resourceId: type.uuid(),
             resourceName: type.stringNotNull(),
             typeId: type.bigIntNotNull(),
+            ...type.audit('resource'),
         },
         {
             constraints: {
@@ -22,6 +23,7 @@ export default schema(async ({lib: {type}}) => ({
         {
             typeId: type.increment(),
             typeAlias: type.stringNotNull(),
+            ...type.audit('type'),
         },
         {
             constraints: {
@@ -36,6 +38,7 @@ export default schema(async ({lib: {type}}) => ({
             resourceId: type.uidNotNull(),
             propertyName: type.stringNotNull(),
             propertyValue: type.stringNull(),
+            ...type.audit('property'),
         },
         {
             constraints: {
@@ -51,6 +54,7 @@ export default schema(async ({lib: {type}}) => ({
             subjectId: type.uidNotNull(),
             predicateName: type.stringNotNull(),
             objectId: type.uidNotNull(),
+            ...type.audit('triple'),
         },
         {
             constraints: {
@@ -72,6 +76,7 @@ export default schema(async ({lib: {type}}) => ({
             /** Who last wrote the row; the seed may replace only its own rows. */
             editorId: type.uidNull(),
             editedAt: type.dateTimeNull(),
+            ...type.audit('translation'),
         },
         {
             constraints: {
@@ -101,6 +106,7 @@ export default schema(async ({lib: {type}}) => ({
             labelText: type.stringNotNull(),
             editorId: type.uidNull(),
             editedAt: type.dateTimeNull(),
+            ...type.audit('label'),
         },
         {
             constraints: {

@@ -309,26 +309,6 @@ exactly those and clear the file once the bank accepts them.
 The file is local state rather than a record, so it belongs in a cache directory outside the tree —
 the memory files stay the source of truth, and a checkout that has never written has none.
 
-### T-984 — Add the guarded backfill script for the legacy audit columns
-
-> _2026-12-10 · tools/blong-dev · open · sha256:67a9a4fa5ef0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`tools/blong-dev/sql/audit-backfill.sql`, one block per table that has a bare audit column:
-`marine_coral`, `marine_family`, `marine_habitat`, `marine_species`, `agent_persona`,
-`agent_session`, `agent_checkpoint`, `agent_event`, `agent_sessionMetric`, `chat_workspace`,
-`chat_account`, `chat_channel`, `feedback_item`, `gateway_subscription`, `ticket_workflow`,
-`ticket_mirror`, `ticket_ticket`, `ticket_event`. Each block reads `information_schema.tables` and
-prepares the `UPDATE` only when the table exists, because a statement naming an absent table fails
-at parse time; the assignment is `COALESCE(<object>CreatedAt, createdAt)` (and the same for
-`UpdatedAt`), so a rerun never overwrites a value written since the deploy. Marine's bare actor
-columns are integers, not resource ids, so only its timestamps are copied. The script is idempotent
-and runs after the release, never before it. The draft is `plans/seed-audit/backfill.sql`; this task
-moves it to `tools/blong-dev/sql/audit-backfill.sql` unchanged.
-
-- verify: `blong-dev lint --files tools/blong-dev/sql/audit-backfill.sql`
-
 ### T-1015 — Resolve a plan's links against its plans folder before publishing
 
 > _2026-12-11 · tools/blong-dev · open · sha256:21a5cb70278b_
@@ -1673,6 +1653,29 @@ with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
 plan.test.ts now requires a sha256 digest and adds a release --remove regression proving re-signed
 entries match entryDigestMatches, memory check passes, and a non-provenance mention stays
 byte-for-byte unchanged
+
+### T-984 — Add the guarded backfill script for the legacy audit columns
+
+> _2026-12-10 · tools/blong-dev · done · sha256:f520efbb128a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`tools/blong-dev/sql/audit-backfill.sql`, one block per table that has a bare audit column:
+`marine_coral`, `marine_family`, `marine_habitat`, `marine_species`, `agent_persona`,
+`agent_session`, `agent_checkpoint`, `agent_event`, `agent_sessionMetric`, `chat_workspace`,
+`chat_account`, `chat_channel`, `feedback_item`, `gateway_subscription`, `ticket_workflow`,
+`ticket_mirror`, `ticket_ticket`, `ticket_event`. Each block reads `information_schema.tables` and
+prepares the `UPDATE` only when the table exists, because a statement naming an absent table fails
+at parse time; the assignment is `COALESCE(<object>CreatedAt, createdAt)` (and the same for
+`UpdatedAt`), so a rerun never overwrites a value written since the deploy. Marine's bare actor
+columns are integers, not resource ids, so only its timestamps are copied. The script is idempotent
+and runs after the release, never before it. The draft is `plans/seed-audit/backfill.sql`; this task
+moves it to `tools/blong-dev/sql/audit-backfill.sql` unchanged.
+
+- verify: `blong-dev lint --files tools/blong-dev/sql/audit-backfill.sql`
+
+Added guarded tools/blong-dev/sql/audit-backfill.sql with one information_schema-guarded COALESCE
+update per historical table.
 
 ## Retired
 

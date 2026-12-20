@@ -29,6 +29,11 @@ description:
 - **Co-locate config** in the layer's `activation` — not the realm `server.ts`.
 - **Name adapters depending on the place** - in blong-gogo they are named after the protocol or
   technology, while their instantiations (e.g. in realms) are named after their role.
+- **The generic write path owns the four audit columns** — `add`/`edit`/`insert`/`update`/`merge`
+  stamp `<object>CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy` from `$meta.auth.actorId` and the
+  database clock; a custom db handler calls `qb.audit($meta)` (passing mode and the separate subject
+  and object for an exception table) rather than writing them by hand, and seeds arrive with the
+  migration actor already in `$meta` (`@@D-1148` `@@D-1150` `@@D-1154` `@@D-1406`).
 
 Canonical framework rules + archetypes: `.github/skills/_shared/conventions.md` →
 `[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: ADAPTER_HTTP]`, `[CONFIG_EXAMPLE]`. For REST client/server see

@@ -105,19 +105,6 @@ in index.ts for every intent block, and when it adds a browser or server group i
 matching catalog entry in `src/pages/<subject>TestRunCatalog.ts`. Keep the names in that catalog in
 step with the group names the page loads.
 
-### T-982 — Generate the audit columns in new scaffolds
-
-> _2026-12-10 · core/blong-kukum · open · sha256:d2c8103a4f1c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-The `schema`/`seed` primitives in `core/blong-kukum` (and the `blong-kopi` template) emit
-`...type.audit('<object>')` in a new table definition (and nothing for a resource-backed one), so a
-scaffolded realm starts consistent instead of adopting the contract later. A generated fixture
-schema in the package's tests is the assertion.
-
-- verify: `cd core/blong-kukum && node --run ci-test`
-
 ### T-1002 — Audit every primitive's folder and shape in kukum
 
 > _2026-12-11 · core/blong-kukum · open · sha256:0182ea0afd56_
@@ -317,3 +304,19 @@ template carries the flag and a kopi-scaffolded model does not.
 
 Kukum model template enables storedProcedure: true while the kopi scaffold leaves it off; kukum
 engine/scaffold tests passed 507 tests pinning both.
+
+### T-982 — Generate the audit columns in new scaffolds
+
+> _2026-12-10 · core/blong-kukum · done · sha256:d3d1bc8e3148_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+The `schema`/`seed` primitives in `core/blong-kukum` (and the `blong-kopi` template) emit
+`...type.audit('<object>')` in a new table definition (and nothing for a resource-backed one), so a
+scaffolded realm starts consistent instead of adopting the contract later. A generated fixture
+schema in the package's tests is the assertion.
+
+- verify: `cd core/blong-kukum && node --run ci-test`
+
+Kukum schema scaffolds and the kopi realm template emit type.audit for new tables; full kukum tests
+pass.

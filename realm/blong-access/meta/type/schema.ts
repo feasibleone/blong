@@ -86,6 +86,7 @@ export default schema(async ({lib: {type}}) => ({
         {
             actionId: type.uidNotNull(),
             description: type.stringNull(),
+            ...type.audit('action'),
         },
         {
             constraints: {
@@ -108,6 +109,7 @@ export default schema(async ({lib: {type}}) => ({
         {
             capabilityId: type.uidNotNull(),
             description: type.stringNull(),
+            ...type.audit('capability'),
         },
         {
             constraints: {
@@ -160,6 +162,7 @@ export default schema(async ({lib: {type}}) => ({
             accessType: type.stringNotNull(),
             accessRule: type.stringNotNull(),
             isActive: type.booleanNotNull(),
+            ...type.audit('access'),
         },
         {
             constraints: {
@@ -199,6 +202,7 @@ export default schema(async ({lib: {type}}) => ({
              */
             credentialParamsJSON: type.stringNull(),
             isActive: type.booleanNotNull(),
+            ...type.audit('policy'),
         },
         {
             constraints: {
@@ -222,6 +226,7 @@ export default schema(async ({lib: {type}}) => ({
             flowId: type.uidNotNull(),
             flowSteps: type.stringNotNull(),
             isActive: type.booleanNotNull(),
+            ...type.audit('flow'),
         },
         {
             constraints: {
@@ -321,6 +326,7 @@ export default schema(async ({lib: {type}}) => ({
          */
         detail: type.stringNull(),
         occurredAt: type.dateTimeNotNull(),
+        ...type.audit('audit'),
     }),
 
     /**
@@ -363,6 +369,7 @@ export default schema(async ({lib: {type}}) => ({
             /** `allow` or `deny`; a deny beats a grant for a record in a scope. */
             effect: type.stringNotNull({maxLength: 8}),
             isActive: type.booleanNotNull(),
+            ...type.audit('acl'),
         },
         {
             constraints: {

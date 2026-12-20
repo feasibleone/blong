@@ -72,6 +72,7 @@ export default server(() => ({
                     'test.path.lag.flow',
                     'test.session.flow',
                     'test.profile.flow',
+                    'test.migration.user',
                 ],
             },
         },

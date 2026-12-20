@@ -11,6 +11,7 @@ export default schema(async ({lib: {type}}) => ({
      */
     person: type.Object(
         {
+            // Audit columns live on core_resource (resource*).
             personId: type.uuid(),
             firstName: type.stringNotNull(),
             middleName: type.stringNull(),
@@ -44,6 +45,7 @@ export default schema(async ({lib: {type}}) => ({
      */
     organization: type.Object(
         {
+            // Audit columns live on core_resource (resource*).
             organizationId: type.uuid(),
             legalName: type.stringNotNull(),
             tradingName: type.stringNull(),
@@ -73,6 +75,7 @@ export default schema(async ({lib: {type}}) => ({
      */
     unit: type.Object(
         {
+            // Audit columns live on core_resource (resource*).
             unitId: type.uuid(),
             unitName: type.stringNotNull(),
             unitType: type.stringNull({maxLength: 20}),
@@ -99,6 +102,7 @@ export default schema(async ({lib: {type}}) => ({
      */
     consent: type.Object(
         {
+            // Audit columns live on core_resource (resource*).
             consentId: type.uuid(),
             consentName: type.stringNotNull(),
             consentType: type.stringNotNull({maxLength: 30}),
@@ -128,6 +132,7 @@ export default schema(async ({lib: {type}}) => ({
             contactType: type.stringNotNull({maxLength: 20}),
             contactValue: type.stringNotNull(),
             isPrimary: type.booleanNotNull(),
+            ...type.audit('contact'),
         },
         {
             constraints: {
@@ -155,6 +160,7 @@ export default schema(async ({lib: {type}}) => ({
             postalCode: type.stringNull(),
             countryId: type.uidNull(),
             isPrimary: type.booleanNotNull(),
+            ...type.audit('address'),
         },
         {
             constraints: {
@@ -180,6 +186,7 @@ export default schema(async ({lib: {type}}) => ({
             issuingAuthority: type.stringNull(),
             issuedDate: type.dateNull(),
             expiryDate: type.dateNull(),
+            ...type.audit('identifier'),
         },
         {
             constraints: {

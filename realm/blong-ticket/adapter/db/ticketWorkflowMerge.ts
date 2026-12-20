@@ -23,13 +23,13 @@ export interface ITicketWorkflowMergeParams {
 export default handler(() => ({
     async ticketWorkflowMerge(
         params: ITicketWorkflowMergeParams,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{merged: number}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const rows = params?.workflow ?? [];
         if (rows.length > 0)
-            await qb('ticket_workflow').insert(rows).onConflict('workflowId').merge();
+            await super.exec(params, {...$meta, method: 'ticket.workflow.merge'});
         return {merged: rows.length};
     },
 }));

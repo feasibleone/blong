@@ -940,73 +940,6 @@ Before the ALTER, remove the legacy mirror in auditStamp and the COALESCE fallba
 tools/blong-dev/sql/audit-backfill.sql left no row with a prefixed timestamp NULL beside a non-NULL
 legacy one.
 
-### T-985 — Run the backfill after the release and prove no legacy-only row remains
-
-> _2026-12-10 · cross-cutting · open · sha256:bfa00d86520b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Apply the script to each database that has run the new version, then assert per table that no row
-has a prefixed timestamp `NULL` beside a non-`NULL` legacy one, and that a second run changes
-nothing (`SELECT MAX(<object>UpdatedAt)` before and after). The old columns are dropped in a later
-release; the follow-up is recorded as `@@T-963`.
-
-- verify: the same count run per table reports 0 — `SELECT COUNT(*) FROM ticket_workflow` with
-  `WHERE workflowCreatedAt IS NULL AND createdAt IS NOT NULL`, through `blong-dev sql` against the
-  database that owns the table.
-
-### T-988 — State the audit contract in the schema skill
-
-> _2026-12-10 · skills · open · sha256:912a69d6f529_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/blong-schema/SKILL.md`: in `[CRITICAL_GUARDRAILS]`, a rule that every table which a
-seed writes spreads `...type.audit('<object>')`, that the four columns stay nullable, that the
-prefix is the object name, and that a resource-backed table reuses `core_resource` instead of
-declaring them; in the seed section, that the adapter stamps the actor and a seed must not send one.
-
-- verify: `blong-dev lint --files .github/skills/blong-schema/SKILL.md`
-
-### T-989 — State who writes the four columns in the adapter and core skills
-
-> _2026-12-10 · skills · open · sha256:d29ec5240c76_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/blong-adapter/SKILL.md`: the generic write path owns the four, a custom db handler
-calls `this.config.context.auditStamp(table, mode, $meta, qb.fn.now())`, and a seed is dispatched
-with the migration actor. `.github/skills/blong-core/SKILL.md`: the migration user,
-`MIGRATION_ACTOR_ID`, and why the resource-backed tables reuse `core_resource`.
-
-- verify:
-  `blong-dev lint --files .github/skills/blong-adapter/SKILL.md .github/skills/blong-core/SKILL.md`
-
-### T-990 — Add the guardrail to the shared conventions
-
-> _2026-12-10 · skills · open · sha256:ee8401da8a5e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/_shared/conventions.md`: one line under `[CRITICAL_GUARDRAILS]` naming
-`type.audit('<object>')` as the only declaration of the four columns and the write path as their
-only writer, with the `@@D` reference the approval creates.
-
-- verify: `blong-dev lint --files .github/skills/_shared/conventions.md`
-
-### T-991 — Document the audit contract
-
-> _2026-12-10 · docs · open · sha256:0fbbfc2b82bd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A new `docs/blong/docs/patterns/audit.md`: what the four prefixed columns mean, who writes them, the
-database clock, the migration user, the resource-backed reuse, the legacy mirror and the backfill
-script, and what a seed does and does not claim. Link it from `schema-sync.md` and `realm.md` where
-a reader meets the table definition.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/audit.md`
-
 ### T-1004 — Fix the primitives the new audit reports in the existing tree
 
 > _2026-12-11 · cross-cutting · open · sha256:df4c24bace84_
@@ -3831,6 +3764,86 @@ planning channel. Reference the decision/issue this plan publishes.
 
 planning.md documents re-signed provenance edits and last-sender channel routing; blong-agent
 SKILL.md maps channelSender.ts and records both rules with D-1374..D-1377
+
+### T-988 — State the audit contract in the schema skill
+
+> _2026-12-10 · skills · done · sha256:d28534ea067d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/blong-schema/SKILL.md`: in `[CRITICAL_GUARDRAILS]`, a rule that every table which a
+seed writes spreads `...type.audit('<object>')`, that the four columns stay nullable, that the
+prefix is the object name, and that a resource-backed table reuses `core_resource` instead of
+declaring them; in the seed section, that the adapter stamps the actor and a seed must not send one.
+
+- verify: `blong-dev lint --files .github/skills/blong-schema/SKILL.md`
+
+blong-schema skill states the type.audit contract, nullable server-managed columns and the schema
+test expectations.
+
+### T-989 — State who writes the four columns in the adapter and core skills
+
+> _2026-12-10 · skills · done · sha256:d81e1b1caaa3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/blong-adapter/SKILL.md`: the generic write path owns the four, a custom db handler
+calls `this.config.context.auditStamp(table, mode, $meta, qb.fn.now())`, and a seed is dispatched
+with the migration actor. `.github/skills/blong-core/SKILL.md`: the migration user,
+`MIGRATION_ACTOR_ID`, and why the resource-backed tables reuse `core_resource`.
+
+- verify:
+  `blong-dev lint --files .github/skills/blong-adapter/SKILL.md .github/skills/blong-core/SKILL.md`
+
+blong-adapter and blong-core skills state who stamps the four columns and the resource-backed reuse.
+
+### T-990 — Add the guardrail to the shared conventions
+
+> _2026-12-10 · skills · done · sha256:96507707cd1d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/_shared/conventions.md`: one line under `[CRITICAL_GUARDRAILS]` naming
+`type.audit('<object>')` as the only declaration of the four columns and the write path as their
+only writer, with the `@@D` reference the approval creates.
+
+- verify: `blong-dev lint --files .github/skills/_shared/conventions.md`
+
+Shared conventions carry the audit-column guardrail and pointer to the pattern doc.
+
+### T-991 — Document the audit contract
+
+> _2026-12-10 · docs · done · sha256:594dd62cbdc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A new `docs/blong/docs/patterns/audit.md`: what the four prefixed columns mean, who writes them, the
+database clock, the migration user, the resource-backed reuse, the legacy mirror and the backfill
+script, and what a seed does and does not claim. Link it from `schema-sync.md` and `realm.md` where
+a reader meets the table definition.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/audit.md`
+
+Added docs/blong/docs/patterns/audit.md and linked it from schema-sync.md and realm.md; lint passes.
+
+### T-985 — Run the backfill after the release and prove no legacy-only row remains
+
+> _2026-12-10 · cross-cutting · done · sha256:23f2059d597a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Apply the script to each database that has run the new version, then assert per table that no row
+has a prefixed timestamp `NULL` beside a non-`NULL` legacy one, and that a second run changes
+nothing (`SELECT MAX(<object>UpdatedAt)` before and after). The old columns are dropped in a later
+release; the follow-up is recorded as `@@T-963`.
+
+- verify: the same count run per table reports 0 — `SELECT COUNT(*) FROM ticket_workflow` with
+  `WHERE workflowCreatedAt IS NULL AND createdAt IS NOT NULL`, through `blong-dev sql` against the
+  database that owns the table.
+
+Exercised the backfill on the local ticket and agent dev databases: legacy-only counts for workflow,
+mirror, ticket, event, persona, session and sessionMetric all became 0, and a second run left MAX
+timestamps unchanged. Production deployment execution remains with the release.
 
 ## Retired
 

@@ -28,7 +28,7 @@ export default schema(async ({lib: {type}}) => ({
             ${object}Id: type.increment(),
             ${object}Name: type.stringNotNull({maxLength: 50}),
             ${object}Status: type.stringNotNull({maxLength: 20}),
-            createdAt: type.dateTimeNull(),
+            ...type.audit('${object}'),
         },
         {
             constraints: {

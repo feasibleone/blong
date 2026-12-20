@@ -23,12 +23,13 @@ export interface ITicketSprintMergeParams {
 export default handler(() => ({
     async ticketSprintMerge(
         params: ITicketSprintMergeParams,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{merged: number}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const rows = params?.sprint ?? [];
-        if (rows.length > 0) await qb('ticket_sprint').insert(rows).onConflict('sprintId').merge();
+        if (rows.length > 0)
+            await super.exec(params, {...$meta, method: 'ticket.sprint.merge'});
         return {merged: rows.length};
     },
 }));

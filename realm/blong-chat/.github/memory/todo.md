@@ -65,19 +65,6 @@ instead of failing; and the card is edited with the message id the send named, w
 parked entry remembers it. The realm's own suite runs against the platform sim, so the case is a
 small server group that asks, closes and reads what the port recorded.
 
-### T-980 — Give the chat and feedback tables the prefixed pair beside their legacy timestamps
-
-> _2026-12-10 · realm/blong-chat · open · sha256:670bd25f126f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`chat_workspace`, `chat_account` and `chat_channel` (`realm/blong-chat/meta/type/schema.ts`) and
-`feedback_item` (`realm/blong-feedback/meta/type/schema.ts`) already declare `createdAt` (and all
-but `feedback_item` also `updatedAt`); add `...type.audit('<object>')` and switch their db handlers
-to the shared stamp helper, which keeps the legacy columns filled until they are dropped.
-
-- verify: `cd realm/blong-chat && node --run ci-test`
-
 ### T-1115 — Reinstall the Slack app with the four read scopes and store the new bot token
 
 > _2026-12-13 · realm/blong-chat · open · sha256:dc46fe672e22_
@@ -510,6 +497,22 @@ Replace the paragraph about being above the framework's numbers.
   `blong-dev lint --files meta/db/db.ts` from realm/blong-chat
 
 All three chat tables 350, no foreign keys declared.
+
+### T-980 — Give the chat and feedback tables the prefixed pair beside their legacy timestamps
+
+> _2026-12-10 · realm/blong-chat · done · sha256:c64a2b94edcb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`chat_workspace`, `chat_account` and `chat_channel` (`realm/blong-chat/meta/type/schema.ts`) and
+`feedback_item` (`realm/blong-feedback/meta/type/schema.ts`) already declare `createdAt` (and all
+but `feedback_item` also `updatedAt`); add `...type.audit('<object>')` and switch their db handlers
+to the shared stamp helper, which keeps the legacy columns filled until they are dropped.
+
+- verify: `cd realm/blong-chat && node --run ci-test`
+
+Chat and feedback tables declare type.audit and their custom handlers stamp audit values through the
+context helper.
 
 ## Retired
 

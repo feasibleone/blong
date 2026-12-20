@@ -52,6 +52,7 @@ export default schema(async ({lib: {type}}) => ({
             greeting: type.stringNull({maxLength: 2000}),
             createdAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('persona'),
         },
         {
             constraints: {
@@ -131,6 +132,7 @@ export default schema(async ({lib: {type}}) => ({
             lastEventAt: type.dateTimeNull(),
             createdAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('session'),
         },
         {
             constraints: {
@@ -159,6 +161,7 @@ export default schema(async ({lib: {type}}) => ({
             pendingQuestionText: type.stringNull({maxLength: 4000}),
             stepCount: type.integerNotNull(),
             createdAt: type.dateTimeNotNull(),
+            ...type.audit('checkpoint'),
         },
         {
             constraints: {
@@ -215,6 +218,7 @@ export default schema(async ({lib: {type}}) => ({
             kind: type.stringNotNull({maxLength: 32}),
             payloadJSON: type.stringNull({maxLength: 8000}),
             createdAt: type.dateTimeNotNull(),
+            ...type.audit('event'),
         },
         {
             constraints: {
@@ -247,6 +251,7 @@ export default schema(async ({lib: {type}}) => ({
             toolsJSON: type.stringNotNull({maxLength: 8000}),
             lastEventAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('sessionMetric'),
         },
         {
             constraints: {

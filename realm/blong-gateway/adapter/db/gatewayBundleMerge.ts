@@ -231,24 +231,29 @@ export default handler(({lib: {splitNames, uuidBuf}}) => ({
                 });
 
                 // 3. Bundle metadata row
+                const bundleRow = {
+                    bundleId: uuidBuf(roleId),
+                    roleId: uuidBuf(roleId),
+                    isActive: bundleDef.isActive ?? 1,
+                    baseMonthlyCredits: bundleDef.baseMonthlyCredits ?? 0,
+                    rateLimit: bundleDef.rateLimit ?? 0,
+                    rateWindowSec: bundleDef.rateWindowSec ?? 60,
+                    description: bundleDef.description ?? null,
+                };
+                const bundleAudit = qb.audit($meta);
+                const bundleInsert = {...bundleRow, ...bundleAudit};
+                const bundleCreated = new Set(
+                    Object.keys(bundleAudit).filter(
+                        key => /Created(At|By)$/.test(key) || /^created(At|By)$/.test(key),
+                    ),
+                );
+                const bundleUpdateColumns = Object.keys(bundleInsert).filter(
+                    key => !bundleCreated.has(key),
+                );
                 await qb('gateway_bundle')
-                    .insert({
-                        bundleId: uuidBuf(roleId),
-                        roleId: uuidBuf(roleId),
-                        isActive: bundleDef.isActive ?? 1,
-                        baseMonthlyCredits: bundleDef.baseMonthlyCredits ?? 0,
-                        rateLimit: bundleDef.rateLimit ?? 0,
-                        rateWindowSec: bundleDef.rateWindowSec ?? 60,
-                        description: bundleDef.description ?? null,
-                    })
+                    .insert(bundleInsert)
                     .onConflict(['bundleId'])
-                    .merge({
-                        isActive: bundleDef.isActive ?? 1,
-                        baseMonthlyCredits: bundleDef.baseMonthlyCredits ?? 0,
-                        rateLimit: bundleDef.rateLimit ?? 0,
-                        rateWindowSec: bundleDef.rateWindowSec ?? 60,
-                        description: bundleDef.description ?? null,
-                    });
+                    .merge(bundleUpdateColumns);
             }
             $meta.checkpoint?.('bundles-merged', {
                 bundles: Object.keys(params.bundle).length,

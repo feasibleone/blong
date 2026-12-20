@@ -53,7 +53,10 @@ export default handler(({lib: {binHex, crudPivotActionIds, syncEdges}}) => ({
                 if (typeof capabilityName === 'string') {
                     await trx('core_resource')
                         .where('resourceId', Buffer.from(hex, 'hex'))
-                        .update({resourceName: capabilityName});
+                        .update({
+                            resourceName: capabilityName,
+                            ...trx.audit($meta, 'update', 'core', 'resource'),
+                        });
                 }
                 if (Array.isArray(action) || Array.isArray(otherAction)) {
                     const crudIds = await crudPivotActionIds(

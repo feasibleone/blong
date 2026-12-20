@@ -123,7 +123,7 @@ renaming the entity (step 1) always re-run `npm run playwright:update`.
   provides all CRUD, including **master-detail**: declaring `details` on the model makes
   `add`/`edit` accept and persist sibling detail arrays, and `get` returns them (a table with a FK
   constraint to the master's PK is treated as a detail of that master).
-- **Server-managed audit fields are nullable** (`createdAt: type.dateTimeNull()`) — the gateway
+- **Server-managed audit fields come from `type.audit('<object>')` and are nullable** — the gateway
   auto-validates CRUD against `NotNull` columns.
 - **FK typing**: `type.increment()` PKs are BIGINT UNSIGNED; FK columns must be
   `type.bigIntNotNull()`. Avoid chained knex FK options.

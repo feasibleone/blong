@@ -12,7 +12,13 @@ import {randomUUID} from 'node:crypto';
 import {strToBinary} from './binary.ts';
 import {normalizeDateValue, type DateColumnMap} from './datetime.ts';
 import {callProcedure, type IProcedureCallResult, type IProcedureErrorRow} from './procedure.ts';
-import {type IColumnLayout, type IDetailLayout, type IMultiCrudLayout} from './multiCrud.ts';
+import {
+    hasAuditColumns,
+    isAuditColumnName,
+    type IColumnLayout,
+    type IDetailLayout,
+    type IMultiCrudLayout,
+} from './multiCrud.ts';
 import {parseJsonRow} from './json.ts';
 
 type Dict = Record<string, unknown>;
@@ -46,6 +52,15 @@ function normalizeValue(
 function generateBinaryKey(column: IColumnLayout): string {
     if (column.marker === 'ulid') return toBase64(strToBinary(ulid())) as string;
     return toBase64(randomUUID()) as string;
+}
+
+/** Caller-supplied audit values are never trusted; the procedure stamps its own. */
+function withoutAudit(input: Dict): Dict {
+    const out: Dict = {};
+    for (const [key, value] of Object.entries(input)) {
+        if (!isAuditColumnName(key)) out[key] = value;
+    }
+    return out;
 }
 
 function normalizeRow(
@@ -126,7 +141,7 @@ function prepareDetailEnvelope(
     if (addedRaw !== undefined) {
         out.added = addedRaw.map(item => {
             if (!isRecord(item)) throw new Error(`an added ${detail.object} row must be an object`);
-            const clean = {...item};
+            const clean = withoutAudit(item);
             delete clean[detail.keyField];
             delete clean[detail.foreignKey];
             const row = normalizeRow(columns, clean, {
@@ -151,7 +166,7 @@ function prepareDetailEnvelope(
     if (editedRaw !== undefined) {
         out.edited = editedRaw.map(item => {
             if (!isRecord(item)) throw new Error(`an edited ${detail.object} row must be an object`);
-            const clean = {...item};
+            const clean = withoutAudit(item);
             delete clean[detail.foreignKey];
             const row = normalizeRow(columns, clean, {
                 dateCols,
@@ -184,7 +199,7 @@ export function prepareMultiCrudPayload(
     layout: IMultiCrudLayout,
     operation: 'get' | 'add' | 'edit',
     params: Dict,
-    options: {dateCols?: DateColumnMap} = {},
+    options: {dateCols?: DateColumnMap; actorId?: string} = {},
 ): Dict {
     const {model, main, details} = layout;
     const rawMain = isRecord(params[model.object]) ? (params[model.object] as Dict) : params;
@@ -204,7 +219,7 @@ export function prepareMultiCrudPayload(
         };
         return payload;
     }
-    const normalizedMain = normalizeRow(main.columns, rawMain, {
+    const normalizedMain = normalizeRow(main.columns, withoutAudit(rawMain), {
         keyField: main.keyField,
         generateKey: operation === 'add',
         allowedExtra,
@@ -253,7 +268,19 @@ export function prepareMultiCrudPayload(
                 return out;
             });
     }
+    if (hasAuditColumns(layout)) {
+        payload.$audit = {actorId: normalizeActor(options.actorId)};
+    }
     return payload;
+}
+
+function normalizeActor(actorId: unknown): string | null {
+    if (actorId === null || actorId === undefined) return null;
+    try {
+        return strToBinary(String(actorId)).toString('base64');
+    } catch {
+        return null;
+    }
 }
 
 /** Execute the generated procedure with the normalized payload. */
@@ -262,7 +289,7 @@ export async function executeMultiCrudProcedure(
     procedure: {name: string; layout: IMultiCrudLayout},
     operation: 'get' | 'add' | 'edit',
     params: Dict,
-    options: {dateCols?: DateColumnMap} = {},
+    options: {dateCols?: DateColumnMap; actorId?: string} = {},
 ): Promise<IProcedureCallResult & {payload: Dict}> {
     const payload = prepareMultiCrudPayload(procedure.layout, operation, params, options);
     const result = await callProcedure(knex, procedure.name, [

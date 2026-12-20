@@ -44,6 +44,7 @@ export default schema(async ({lib: {type}}) => ({
             workspaceStatus: type.stringNotNull({maxLength: 16}),
             createdAt: type.dateTimeNull(),
             updatedAt: type.dateTimeNull(),
+            ...type.audit('workspace'),
         },
         {
             constraints: {
@@ -82,6 +83,7 @@ export default schema(async ({lib: {type}}) => ({
             accountStatus: type.stringNotNull({maxLength: 16}),
             createdAt: type.dateTimeNull(),
             updatedAt: type.dateTimeNull(),
+            ...type.audit('account'),
         },
         {
             constraints: {
@@ -115,6 +117,7 @@ export default schema(async ({lib: {type}}) => ({
             turnCount: type.integerNull(),
             createdAt: type.dateTimeNull(),
             updatedAt: type.dateTimeNull(),
+            ...type.audit('channel'),
         },
         {
             constraints: {

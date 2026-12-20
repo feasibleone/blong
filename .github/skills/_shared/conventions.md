@@ -46,6 +46,9 @@ Framework-level hard rules. Every skill assumes these. Apply first; never contra
   `testDispatch` port rather than the shared `srv.db` one.
 - **Never enable `systemDebug` in production.**
 - **Never commit to `dev/`** (gitignored).
+- **Audit columns are declared once by `type.audit('<object>')` and written only by the write path**
+  (`@@D-1147` `@@D-1148`). A table repeats neither the four columns nor their stamping; a
+  resource-backed table reuses `core_resource` (`@@D-1152`).
 
 ---
 

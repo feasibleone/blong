@@ -100,7 +100,7 @@ export interface IChildLogger {
 }
 
 export type ServerContext = {
-    queryBuilder?: Knex;
+    queryBuilder?: TQueryBuilder;
     // coreV1Api?: CoreV1Api;
     // appsV1Api?: AppsV1Api;
     // networkingV1Api?: NetworkingV1Api;
@@ -878,6 +878,7 @@ type BlongType = typeof Type & {
     uuid: () => TSchema;
     uidNull: () => TSchema;
     uidNotNull: () => TSchema;
+    audit: (object: string) => Record<string, TSchema>;
 };
 
 export interface IApi {
@@ -1687,6 +1688,28 @@ export type DecideFn = <T>(
     }>,
 ) => T | undefined;
 
+/** Whether a write creates the row or updates an existing one. */
+export type TAuditMode = 'create' | 'update';
+
+/**
+ * The audit columns for one write on the wrapped query builder (`@@D-1148` `@@D-1406`).
+ *
+ * The subject and object come from `$meta.method` unless passed separately; the
+ * adapter derives the fully qualified table name from them for the server
+ * (`subject_object` on MySQL, `subject.object` on MSSQL) and fills the columns
+ * from the database clock and `$meta.auth.actorId`. The mode follows the
+ * method's operation (`add`/`merge` → create, `edit` → update) unless given.
+ */
+export type TQbAudit = (
+    $meta: Partial<IMeta> | undefined,
+    mode?: TAuditMode,
+    subject?: string,
+    object?: string,
+) => Record<string, unknown>;
+
+/** The shared query builder: knex plus the adapter's audit helper. */
+export type TQueryBuilder = Knex & {audit: TQbAudit};
+
 /**
  * Manifest — a shared mutable object passed to the `load` function that allows
  * platforms to share information such as effective ports, URLs, or other
@@ -2247,6 +2270,9 @@ export const agentChannelEnv = (channel?: {
     const env = {...named, ...(host && host !== '' && {BLONG_HOST: host})};
     return Object.keys(env).length > 0 ? env : undefined;
 };
+
+/** The fixed actor id a seed writes as (`@@D-1153`). */
+export const MIGRATION_ACTOR_ID = '7f9c2a10-1b2c-4d3e-8f40-5a6b7c8d9e0f';
 
 export default {
     handler,

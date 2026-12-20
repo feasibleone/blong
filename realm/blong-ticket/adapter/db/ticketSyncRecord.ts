@@ -29,7 +29,7 @@ export interface ITicketSyncRecordParams {
     attempt?: boolean;
 }
 
-export default handler(({lib: {sqlDateTime, idBuf, idStr}, errors: {ticketNotFound}}) => ({
+export default handler(({lib: {idBuf, idStr}, errors: {ticketNotFound}}) => ({
     async ticketSyncRecord(
         params: ITicketSyncRecordParams,
         $meta: IMeta,
@@ -37,8 +37,9 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr}, errors: {ticketNotFou
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const key = idBuf(params.ticketId);
-        const now = sqlDateTime(new Date().toISOString())!;
-        const row: Record<string, unknown> = {updatedAt: now};
+        const row: Record<string, unknown> = {
+            ...qb.audit($meta, 'update', 'ticket', 'ticket'),
+        };
         for (const column of [
             'mirrorId',
             'externalId',

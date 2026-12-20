@@ -33,6 +33,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpire
             idBuf,
             idStr,
             actorResourceId: actorBuf($meta?.auth?.actorId as string | undefined),
+            $meta,
             ...(params?.limit !== undefined && {limit: params.limit}),
         });
         return {expired};

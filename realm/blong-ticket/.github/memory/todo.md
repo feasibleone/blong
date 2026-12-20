@@ -26,36 +26,6 @@ it, those edits; or `ticketSyncImport` reads a `plan` label as type `plan`, a `p
 `todo`, and leaves an assignment to another login out of the claim filter, which fixes every future
 handover at the source.
 
-### T-978 — Add the audit columns to the ticket lookup tables the seeds write
-
-> _2026-12-10 · realm/blong-ticket · open · sha256:e8f65281ba37_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`ticket_type`, `ticket_workflow`, `ticket_mirror`, `ticket_sprint` in
-`realm/blong-ticket/meta/type/schema.ts` take `...type.audit('<object>')`: `type` has no timestamp
-today, `workflow`, `mirror` and `sprint` already have both. The bare `createdAt` / `updatedAt` stay
-(they are `NotNull` and the handler writes them), the helper mirrors the same values into them
-during the transition, and they are dropped later. Route
-`ticketTypeMerge`/`ticketWorkflowMerge`/`ticketSprintMerge` through the generic merge so the adapter
-stamps the new columns.
-
-- verify: `cd realm/blong-ticket && node --run ci-test`
-
-### T-981 — Stamp the custom db handlers that write their own rows
-
-> _2026-12-10 · realm/blong-ticket · open · sha256:5ef9f9e28d4d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-The ticket db handlers (`ticketTicketAdd`, `ticketTicketEdit`, `ticketEventAdd`, …) and the sport
-profile handlers (`adapter/db/profile.ts` add/edit, `sportRegisterMerge`) call
-`this.config.context.auditStamp(table, mode, $meta, qb.fn.now())` — the function `ready()` binds on
-the context — rather than copying the four values by hand; where they write a resource-backed row
-they also stamp `core_resource` in the same transaction. No handler reads the clock in Node.
-
-- verify: `cd realm/blong-ticket && node --run ci-test`
-
 ### T-1151 — Add report and dropdown actions to the ticket capability seed
 
 > _2026-12-14 · realm/blong-ticket · open · sha256:09c33b481a50_
@@ -821,3 +791,39 @@ would be 360, but it points at `ticket` (370), so the dependency overrides the b
   and 371; `blong-dev lint --files meta/db/db.ts` from realm/blong-ticket
 
 ticket lookups 350, ticket 370, tag/assignee/event 371 above the target.
+
+### T-981 — Stamp the custom db handlers that write their own rows
+
+> _2026-12-10 · realm/blong-ticket · done · sha256:c02cfca80b4c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+The ticket db handlers (`ticketTicketAdd`, `ticketTicketEdit`, `ticketEventAdd`, …) and the sport
+profile handlers (`adapter/db/profile.ts` add/edit, `sportRegisterMerge`) call
+`this.config.context.auditStamp(table, mode, $meta, qb.fn.now())` — the function `ready()` binds on
+the context — rather than copying the four values by hand; where they write a resource-backed row
+they also stamp `core_resource` in the same transaction. No handler reads the clock in Node.
+
+- verify: `cd realm/blong-ticket && node --run ci-test`
+
+Ticket and sport custom db handlers use the shared auditStamp helper and no longer supply audit
+timestamps by hand.
+
+### T-978 — Add the audit columns to the ticket lookup tables the seeds write
+
+> _2026-12-10 · realm/blong-ticket · done · sha256:325b7ab07017_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`ticket_type`, `ticket_workflow`, `ticket_mirror`, `ticket_sprint` in
+`realm/blong-ticket/meta/type/schema.ts` take `...type.audit('<object>')`: `type` has no timestamp
+today, `workflow`, `mirror` and `sprint` already have both. The bare `createdAt` / `updatedAt` stay
+(they are `NotNull` and the handler writes them), the helper mirrors the same values into them
+during the transition, and they are dropped later. Route
+`ticketTypeMerge`/`ticketWorkflowMerge`/`ticketSprintMerge` through the generic merge so the adapter
+stamps the new columns.
+
+- verify: `cd realm/blong-ticket && node --run ci-test`
+
+Ticket lookup and ticket tables declare type.audit; lookup merges delegate to the generic merge so
+created/updated pairs are stamped.

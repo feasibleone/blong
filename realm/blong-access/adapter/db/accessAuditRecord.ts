@@ -37,7 +37,7 @@ export interface IAuditEntry {
 export default handler(({lib: {binHex, crockfordDecode, ulid}}) => ({
     async accessAuditRecord(
         params: {audit: IAuditEntry[]},
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{inserted: number; auditIds: string[]}> {
         const qb: KnexQb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -59,6 +59,7 @@ export default handler(({lib: {binHex, crockfordDecode, ulid}}) => ({
                 statusCode: entry.statusCode ?? null,
                 detail: entry.detail ? JSON.stringify(entry.detail) : null,
                 occurredAt: entry.occurredAt ? new Date(entry.occurredAt) : new Date(),
+                ...qb.audit($meta, 'create'),
             };
         });
         await qb('access_audit').insert(rows);

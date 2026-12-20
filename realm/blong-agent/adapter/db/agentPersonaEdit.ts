@@ -37,17 +37,17 @@ export default handler(({lib: {uuidBuf}}) => ({
                 greeting?: string | null;
             };
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{updated: boolean}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
-        const row: Record<string, unknown> = {updatedAt: new Date()};
+        const row: Record<string, unknown> = {};
         for (const [key, value] of Object.entries(params.patch ?? {})) {
             if (value !== undefined) row[key] = typeof value === 'boolean' ? Number(value) : value;
         }
         const updated = await qb('agent_persona')
             .where('personaId', uuidBuf(params.personaId))
-            .update(row);
+            .update({...row, ...qb.audit($meta)});
         return {updated: Number(updated) > 0};
     },
 }));

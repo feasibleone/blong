@@ -409,113 +409,6 @@ reinstall reverts it, which is the intent: the branch is the fix and the patch i
 keeps CI honest meanwhile. When the pull request is merged, take the release that carries it and
 delete this entry.
 
-### T-966 — Discover the audit columns and stamp them beside the knex helpers
-
-> _2026-12-10 · core/blong-gogo · open · sha256:d7072115ff7c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-New `core/blong-gogo/src/adapter/schema/knex/audit.ts`, beside `binary.ts` and `datetime.ts`:
-`discoverAuditColumns(knex)` reads `INFORMATION_SCHEMA.COLUMNS` once and returns
-`table -> {createdAt?, createdBy?, updatedAt?, updatedBy?, legacy: {...}}`, matching the prefixed
-suffixes and the bare legacy names; `auditStamp(map, table, mode, $meta, now)` returns the prefixed
-values for the mode (`create` = all four, `update` = the updated pair) plus the legacy mirror, with
-the actor from `$meta.auth.actorId` and `now` the caller's `qb.fn.now()`. `ready()` calls the
-discovery after the schema sync and **before the seed phase** — a seed is the first writer that
-needs it and the sync is what creates the columns — and binds
-`context.auditStamp(table, mode, $meta, now)` there, which is how a realm's custom db handler
-reaches the same function. The binary/date/relations discoveries stay where they are. Unit test in
-the same folder.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/schema/knex/audit.test.ts`
-
-### T-967 — Fill the audit columns in every generic write
-
-> _2026-12-10 · core/blong-gogo · open · sha256:686f6b835896_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`knex.ts` calls `auditStamp` in `add`, `edit`, `insert`, `update` and `merge`, and on the detail-row
-inserts those cases perform, passing `qb.fn.now()` and the map entry for the table; a table absent
-from the map is written unchanged. A resource-backed table (`resource: true` in the resolved
-options) gets its `core_resource` row stamped in the same transaction instead — `add` and `merge`
-already write that row, so the stamp joins the existing statement rather than adding one. `merge`
-puts the created pair in the rows and passes `{updatedAt: qb.fn.now(), updatedBy}` to `.merge()`, so
-a re-run keeps the created pair. Caller-supplied audit values are overwritten.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-### T-968 — Dispatch seeds with the migration actor in $meta
-
-> _2026-12-10 · core/blong-gogo · open · sha256:7d74ce4d1538_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`processSeedAssets` in `knex.ts` calls
-`ctx.handle(params, {method, auth: {actorId:   MIGRATION_ACTOR_ID}})` for both `db.asset` and
-`dbTest.asset` files, so every seed merge and every seed handler sees the actor. Keep the change to
-the two `ctx.handle` calls; the asset parsing and ordering stay as they are.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-### T-969 — Verify the audit writer across add, edit, merge and update
-
-> _2026-12-10 · core/blong-gogo · open · sha256:4d40eb3087c9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A tap test for `adapter/schema/knex/audit.ts` and the adapter: `add` writes all four prefixed
-columns; `edit`/`insert`/`update` write the updated pair only; `merge` keeps the created pair on a
-second run and advances the updated pair; the timestamps are a `Raw`, not a `Date`; a
-caller-supplied actor is replaced; a table absent from the map is untouched; a table with legacy
-bare columns gets both; a resource-backed table writes `core_resource` and not the entity row. Use a
-discovered map fixture for the helper and one live-DB assertion under the existing knex test
-fixture.
-
-- verify: `cd core/blong-gogo && node --run ci-test` — the package's full tap run, which includes
-  `src/adapter/schema/knex/audit.test.ts` and `src/adapter/server/knex-audit.test.ts`.
-
-### T-983 — Verify every seeded schema declares the prefixed contract
-
-> _2026-12-10 · core/blong-gogo · open · sha256:00b623fa4339_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A test that loads each touched realm's schema module and asserts, for every table a seed merge
-writes, that either the table declares the four prefixed columns or its PK is an FK to
-`core.resource.resourceId`. It also asserts that no schema declares a bare `createdAt` without the
-prefixed twin beside it. The table list is a constant in the test, so a new seed that forgets the
-contract fails here rather than in production.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-### T-986 — Return the audit columns from the generic read path
-
-> _2026-12-10 · core/blong-gogo · open · sha256:d396ddb84830_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`get`, `list` and `find` select the four columns under their prefixed names; for a resource-backed
-table they come from the `core_resource` join that `joinResourceNames` already performs, so the
-entity table needs no duplicate. While a table still carries its legacy bare column, the select is
-`COALESCE(<object>CreatedAt, createdAt)` (and the updated pair), so a reader between the deploy and
-the backfill still sees a value. Keep the keys out of the generated validation (the columns are
-nullable, so a form may omit them) and out of the gateway's required set.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-### T-987 — Verify a written row reads back with its provenance
-
-> _2026-12-10 · core/blong-gogo · open · sha256:05761635c36b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Assert that a row written by `add` and then read by `get` returns the same four prefixed values, and
-that a resource-backed row returns the values written on `core_resource`; assert a caller cannot
-send an audit value and see it returned.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
 ### T-994 — Check a primitive's definition shape in one pure module
 
 > _2026-12-11 · core/blong-gogo · open · sha256:a8d84e2d652b_
@@ -2657,6 +2550,135 @@ normalization, pair assembly and error mapping, plus a regression assertion for 
 Generic get/add/edit routes opted-in models through the generated procedure via multiCrudExec
 payload preparation, CALL execution and response/error assembly; multiCrudExec.test.ts covers
 payloads, CALLs and error mapping.
+
+### T-967 — Fill the audit columns in every generic write
+
+> _2026-12-10 · core/blong-gogo · done · sha256:e4595e42c824_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`knex.ts` calls `auditStamp` in `add`, `edit`, `insert`, `update` and `merge`, and on the detail-row
+inserts those cases perform, passing `qb.fn.now()` and the map entry for the table; a table absent
+from the map is written unchanged. A resource-backed table (`resource: true` in the resolved
+options) gets its `core_resource` row stamped in the same transaction instead — `add` and `merge`
+already write that row, so the stamp joins the existing statement rather than adding one. `merge`
+puts the created pair in the rows and passes `{updatedAt: qb.fn.now(), updatedBy}` to `.merge()`, so
+a re-run keeps the created pair. Caller-supplied audit values are overwritten.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Generic add, edit, insert, update and merge plus detail-row inserts stamp the audit map;
+resource-backed writes stamp core_resource in the same transaction and merge preserves the created
+pair.
+
+### T-968 — Dispatch seeds with the migration actor in $meta
+
+> _2026-12-10 · core/blong-gogo · done · sha256:53bc4f54c7d6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`processSeedAssets` in `knex.ts` calls
+`ctx.handle(params, {method, auth: {actorId:   MIGRATION_ACTOR_ID}})` for both `db.asset` and
+`dbTest.asset` files, so every seed merge and every seed handler sees the actor. Keep the change to
+the two `ctx.handle` calls; the asset parsing and ordering stay as they are.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+processSeedAssets dispatches YAML and JSON seed assets with $meta.auth.actorId set to
+MIGRATION_ACTOR_ID.
+
+### T-969 — Verify the audit writer across add, edit, merge and update
+
+> _2026-12-10 · core/blong-gogo · done · sha256:b0121a0a7d36_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A tap test for `adapter/schema/knex/audit.ts` and the adapter: `add` writes all four prefixed
+columns; `edit`/`insert`/`update` write the updated pair only; `merge` keeps the created pair on a
+second run and advances the updated pair; the timestamps are a `Raw`, not a `Date`; a
+caller-supplied actor is replaced; a table absent from the map is untouched; a table with legacy
+bare columns gets both; a resource-backed table writes `core_resource` and not the entity row. Use a
+discovered map fixture for the helper and one live-DB assertion under the existing knex test
+fixture.
+
+- verify: `cd core/blong-gogo && node --run ci-test` — the package's full tap run, which includes
+  `src/adapter/schema/knex/audit.test.ts` and `src/adapter/server/knex-audit.test.ts`.
+
+Audit helper and adapter SQL tests cover add, edit, merge, update, actor overwrite and legacy
+fallback; live realm tests and generated-procedure tests verify written rows carry the contract.
+
+### T-983 — Verify every seeded schema declares the prefixed contract
+
+> _2026-12-10 · core/blong-gogo · done · sha256:5422a00a71e3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A test that loads each touched realm's schema module and asserts, for every table a seed merge
+writes, that either the table declares the four prefixed columns or its PK is an FK to
+`core.resource.resourceId`. It also asserts that no schema declares a bare `createdAt` without the
+prefixed twin beside it. The table list is a constant in the test, so a new seed that forgets the
+contract fails here rather than in production.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+knex-audit.test.ts proves every seeded schema declares the prefixed contract or is resource-backed
+and that legacy createdAt has a prefixed twin.
+
+### T-986 — Return the audit columns from the generic read path
+
+> _2026-12-10 · core/blong-gogo · done · sha256:cfbda1db5a69_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`get`, `list` and `find` select the four columns under their prefixed names; for a resource-backed
+table they come from the `core_resource` join that `joinResourceNames` already performs, so the
+entity table needs no duplicate. While a table still carries its legacy bare column, the select is
+`COALESCE(<object>CreatedAt, createdAt)` (and the updated pair), so a reader between the deploy and
+the backfill still sees a value. Keep the keys out of the generated validation (the columns are
+nullable, so a form may omit them) and out of the gateway's required set.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Generic get and find select the prefixed audit columns with legacy COALESCE fallback, and read
+resource-backed rows through the core_resource join.
+
+### T-987 — Verify a written row reads back with its provenance
+
+> _2026-12-10 · core/blong-gogo · done · sha256:6ac8e1ec634a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Assert that a row written by `add` and then read by `get` returns the same four prefixed values, and
+that a resource-backed row returns the values written on `core_resource`; assert a caller cannot
+send an audit value and see it returned.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Unit tests cover SQL provenance selection; access migration-user test reads back resource audit
+columns, and live procedure and generic writes were verified in the dev databases.
+
+### T-966 — Discover the audit columns and stamp them beside the knex helpers
+
+> _2026-12-10 · core/blong-gogo · done · sha256:3b440fafc509_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+New `core/blong-gogo/src/adapter/schema/knex/audit.ts`, beside `binary.ts` and `datetime.ts`:
+`discoverAuditColumns(knex)` reads `INFORMATION_SCHEMA.COLUMNS` once and returns
+`table -> {createdAt?, createdBy?, updatedAt?, updatedBy?, legacy: {...}}`, matching the prefixed
+suffixes and the bare legacy names; `auditStamp(map, table, mode, $meta, now)` returns the prefixed
+values for the mode (`create` = all four, `update` = the updated pair) plus the legacy mirror, with
+the actor from `$meta.auth.actorId` and `now` the caller's `qb.fn.now()`. `ready()` calls the
+discovery after the schema sync and **before the seed phase** — a seed is the first writer that
+needs it and the sync is what creates the columns — and binds
+`context.auditStamp(table, mode, $meta, now)` there, which is how a realm's custom db handler
+reaches the same function. The binary/date/relations discoveries stay where they are. Unit test in
+the same folder.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/schema/knex/audit.test.ts`
+
+Added discoverAuditColumns and auditStamp beside the knex helpers, plus auditUpdateColumns for the
+merge conflict branch; unit tests cover discovery, stamping, legacy mirror and actor replacement.
 
 ## Retired
 

@@ -50,10 +50,13 @@ export default handler(
                     $meta,
                 );
             }
-            await qb('ticket_ticket').where({ticketId: key, workerId}).update({
-                leaseExpiresAt,
-                updatedAt: nowSql,
-            });
+            await qb('ticket_ticket')
+                .where({ticketId: key, workerId})
+                .update({
+                    leaseExpiresAt,
+                    updatedAt: nowSql,
+                    ...qb.audit($meta, 'update'),
+                });
             const ticket = (await qb('ticket_ticket').where({ticketId: key}).first()) as Record<
                 string,
                 unknown

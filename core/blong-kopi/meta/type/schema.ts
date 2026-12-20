@@ -11,8 +11,8 @@ import {schema} from '@feasibleone/blong';
  * insert; seeds reference them by explicit integer ids. `$objectStatus` is a
  * short code (`draft`, `sent`, `paid`, `void`) validated by the handlers.
  *
- * Server-managed audit fields (e.g. `createdAt`) MUST be nullable
- * (`type.dateTimeNull()`) — the gateway auto-validates CRUD params against the
+ * Server-managed audit fields are declared once with `type.audit('<object>')`
+ * and stay nullable — the gateway auto-validates CRUD params against the
  * table's `NotNull` columns (`subject.validation`).
  */
 export default schema(async ({lib: {type}}) => ({
@@ -21,7 +21,7 @@ export default schema(async ({lib: {type}}) => ({
             $objectId: type.increment(),
             $objectName: type.stringNotNull({maxLength: 50}),
             $objectStatus: type.stringNotNull({maxLength: 20}),
-            createdAt: type.dateTimeNull(),
+            ...type.audit('$object'),
         },
         {
             constraints: {

@@ -16,7 +16,8 @@ type KnexQb = any;
  * scope × CRUD grid of the Access tab, where an empty cell removes the rule and
  * therefore releases whatever the hierarchy granted implicitly.
  */
-export default handler(({errors, lib: {binHex, crockfordDecode, syncAclMatrix, ulid}}) => ({
+export default handler(
+    ({errors, lib: {binHex, crockfordDecode, syncAclMatrix, ulid}}) => ({
     async accessRoleEdit(
         params: {
             role?: {
@@ -65,7 +66,7 @@ export default handler(({errors, lib: {binHex, crockfordDecode, syncAclMatrix, u
         if (typeof roleName === 'string') {
             await qb('core_resource')
                 .where('resourceId', Buffer.from(hex, 'hex'))
-                .update({resourceName: roleName});
+                .update({resourceName: roleName, ...qb.audit($meta, 'update', 'core', 'resource')});
         }
         if (Array.isArray(matrix)) {
             await syncAclMatrix(

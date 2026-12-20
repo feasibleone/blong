@@ -23,11 +23,12 @@ const recordOf = (value: unknown): Record<string, unknown> | undefined =>
 export default handler(({lib: {uuidBuf}}) => ({
     async agentSessionMetricEdit(
         params: {sessionId: string; metric: IAgentSessionMetric},
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{sessionId: string; metric: IAgentSessionMetric}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const metric = params.metric;
+        const audit = qb.audit($meta, 'create', 'agent', 'sessionMetric');
         const row = {
             sessionId: uuidBuf(params.sessionId),
             turnCount: metric.turnCount,
@@ -41,9 +42,18 @@ export default handler(({lib: {uuidBuf}}) => ({
                 open: metric.openStream === true,
             }),
             lastEventAt: new Date(metric.lastEventAt || Date.now()),
-            updatedAt: new Date(),
+            ...audit,
         };
-        await qb('agent_sessionMetric').insert(row).onConflict(['sessionId']).merge();
+        const created = new Set(
+            Object.keys(audit).filter(
+                key => /Created(At|By)$/.test(key) || /^created(At|By)$/.test(key),
+            ),
+        );
+        const updateColumns = Object.keys(row).filter(column => !created.has(column));
+        await qb('agent_sessionMetric')
+            .insert(row)
+            .onConflict(['sessionId'])
+            .merge(updateColumns);
         return {sessionId: params.sessionId, metric};
     },
 

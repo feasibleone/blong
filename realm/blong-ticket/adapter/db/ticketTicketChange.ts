@@ -3,6 +3,9 @@ import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type KnexQb = any;
+
 /**
  * `ticket.ticket.edit` — change what a ticket says, or the state it is in (`@@T-860`).
  *
@@ -133,16 +136,20 @@ export default handler(
             const key = idBuf(ticketId);
             const patch = patchOf(params) as ITicketChangeParams['patch'];
 
-            return qb.transaction(async trx => {
+            return qb.transaction(async (trx: KnexQb) => {
                 const current = (await trx('ticket_ticket').where({ticketId: key}).first()) as
                     | Record<string, unknown>
                     | undefined;
                 if (!current) throw ticketNotFound({ticketId}, $meta);
 
-                const row: Record<string, unknown> = {updatedAt: now};
+                const row: Record<string, unknown> = {};
                 for (const field of PATCH_FIELDS) {
                     if (patch?.[field] !== undefined) row[field] = patch[field];
                 }
+                Object.assign(
+                    row,
+                    trx.audit($meta, 'update'),
+                );
                 await trx('ticket_ticket').where({ticketId: key}).update(row);
 
                 const stateChanged =
@@ -183,6 +190,7 @@ export default handler(
                         syncState: 'local',
                         syncError: null,
                         createdAt: now,
+                        ...trx.audit($meta, 'create', 'ticket', 'event'),
                     });
                 }
 
@@ -210,6 +218,7 @@ export default handler(
                         tagId: idBuf(ulid()),
                         ticketId: key,
                         tagName,
+                        ...trx.audit($meta, 'create', 'ticket', 'tag'),
                     }));
                     if (tagRows.length > 0) await trx('ticket_tag').insert(tagRows);
                 }
@@ -239,6 +248,7 @@ export default handler(
                             assigneeName: String(item.assigneeName).trim(),
                             assigneeKind: item.assigneeKind ?? 'user',
                             assignedAt: now,
+                            ...trx.audit($meta, 'create', 'ticket', 'assignee'),
                         }));
                     if (local.length > 0) await trx('ticket_assignee').insert(local);
                 }

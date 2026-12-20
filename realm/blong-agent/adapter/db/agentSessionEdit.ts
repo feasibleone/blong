@@ -44,13 +44,13 @@ export default handler(({lib: {uuidBuf}}) => ({
              */
             session?: {sessionId?: string; ticketTitle?: string};
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{updated: boolean}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const sessionId = params.sessionId ?? params.session?.sessionId;
         if (!sessionId) throw new Error('agent.session.edit needs a sessionId');
-        const patch: Record<string, unknown> = {updatedAt: new Date()};
+        const patch: Record<string, unknown> = {...qb.audit($meta)};
         if (params.session?.ticketTitle !== undefined)
             patch.ticketTitle = params.session.ticketTitle;
         const given = params.patch ?? {};

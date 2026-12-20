@@ -67,6 +67,45 @@ export interface IMultiCrudTableEntry {
     spec?: ISchemaTable;
 }
 
+export type TAuditRole = 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy';
+
+const AUDIT_SUFFIXES: Array<[string, TAuditRole]> = [
+    ['CreatedAt', 'createdAt'],
+    ['CreatedBy', 'createdBy'],
+    ['UpdatedAt', 'updatedAt'],
+    ['UpdatedBy', 'updatedBy'],
+];
+
+function auditRoleOf(name: string): TAuditRole | undefined {
+    for (const [suffix, role] of AUDIT_SUFFIXES) {
+        if (name.length > suffix.length && name.endsWith(suffix)) return role;
+    }
+    return undefined;
+}
+
+export function isAuditColumnName(name: string): boolean {
+    return auditRoleOf(name) !== undefined;
+}
+
+function auditRolesOf(columns: IColumnLayout[]): Map<string, TAuditRole> {
+    const roles = new Map<string, TAuditRole>();
+    for (const column of columns) {
+        const role = auditRoleOf(column.name);
+        if (role) roles.set(column.name, role);
+    }
+    return roles;
+}
+
+/** Whether any table in the layout declares the prefixed audit contract. */
+export function hasAuditColumns(layout: IMultiCrudLayout): boolean {
+    return (
+        layout.main.columns.some(column => auditRoleOf(column.name) !== undefined) ||
+        layout.details.some(detail =>
+            detail.table.columns.some(column => auditRoleOf(column.name) !== undefined),
+        )
+    );
+}
+
 /** A generated procedure kept on the adapter context for generic CRUD routing. */
 export interface IModelProcedureEntry {
     name: string;
@@ -347,8 +386,12 @@ function insertExpr(
     column: IColumnLayout,
     foreignKey?: string,
     foreignKeyExpr?: string,
+    auditRole?: TAuditRole,
+    actorExpr?: string,
 ): string {
     if (foreignKey && column.name === foreignKey) return foreignKeyExpr!;
+    if (auditRole === 'createdAt' || auditRole === 'updatedAt') return 'CURRENT_TIMESTAMP';
+    if (auditRole === 'createdBy' || auditRole === 'updatedBy') return actorExpr ?? 'NULL';
     const ref = valueExpression(rowAlias, column);
     const present = `${q(rowAlias)}.${q(`has_${column.name}`)}`;
     const def = staticDefault(column);
@@ -393,6 +436,11 @@ export async function generateMultiCrudProcedure(
     const {model, main, details, procedureName} = layout;
     const builder = new ProcedureBuilder(procedureName);
     builder.param('pOperation', 'VARCHAR(16)').param('pPayload', 'JSON');
+    const mainAudit = auditRolesOf(main.columns);
+    const actorPayload = jsonExtract(jsonPath(['$audit', 'actorId']));
+    const actorExpr = `IF(${actorPayload} IS NULL OR ${actorPayload} IN ('', 'null'), NULL, FROM_BASE64(${actorPayload}))`;
+    const isCreatedRole = (role: TAuditRole | undefined): boolean =>
+        role === 'createdAt' || role === 'createdBy';
 
     const mainRowPath = jsonPath([model.object]);
     const mainKeyPath = jsonPath([model.object, main.keyField]);
@@ -438,6 +486,7 @@ export async function generateMultiCrudProcedure(
             const editedPath = jsonPath([detail.object, 'edited'], true);
             const editedAlias = `${detail.object}Edited`;
             const deletedAlias = `${detail.object}Deleted`;
+            const detailAudit = auditRolesOf(detail.table.columns);
 
             statements.push(
                 `IF EXISTS (SELECT 1 FROM JSON_TABLE(pPayload, ${sqlLiteral(addedPath)} COLUMNS (${q(detail.keyField)} VARCHAR(64) PATH ${sqlLiteral(`$."${detail.keyField}"`)})) AS chk WHERE chk.${q(detail.keyField)} IS NULL OR chk.${q(detail.keyField)} = '') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`added ${detail.object} row needs ${detail.keyField}`)}; END IF`,
@@ -450,6 +499,8 @@ export async function generateMultiCrudProcedure(
                             column,
                             detail.foreignKey,
                             hostKeyExpression(),
+                            detailAudit.get(column.name),
+                            actorExpr,
                         ),
                     )
                     .join(', ')} FROM ${jsonTableAliasSql(b, addedAlias)}${hostKeyJoin(b)}`,
@@ -459,16 +510,23 @@ export async function generateMultiCrudProcedure(
                 `IF EXISTS (SELECT 1 FROM JSON_TABLE(pPayload, ${sqlLiteral(editedPath)} COLUMNS (${q(detail.keyField)} VARCHAR(64) PATH ${sqlLiteral(`$."${detail.keyField}"`)})) AS chk LEFT JOIN ${q(detail.table.tableName)} AS d ON d.${q(detail.keyField)} = ${keyValueExpression(`chk.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyExpression()} WHERE chk.${q(detail.keyField)} IS NULL OR chk.${q(detail.keyField)} = '' OR d.${q(detail.keyField)} IS NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = ${sqlLiteral(`edited ${detail.object} row needs ${detail.keyField} or does not belong to this ${model.object}`)}; END IF`,
             );
             const editable = detail.table.columns.filter(
-                column => column.name !== detail.keyField && column.name !== detail.foreignKey,
+                column =>
+                    column.name !== detail.keyField &&
+                    column.name !== detail.foreignKey &&
+                    !isCreatedRole(detailAudit.get(column.name)),
             );
             statements.push(
                 `UPDATE ${q(detail.table.tableName)} AS d JOIN ${jsonTableAliasSql(b, editedAlias)} ON 1 = 1 SET ${
                     editable.length
                         ? editable
-                              .map(
-                                  column =>
-                                      `d.${q(column.name)} = IF(${q(editedAlias)}.${q(`has_${column.name}`)} = 1, ${valueExpression(editedAlias, column)}, d.${q(column.name)})`,
-                              )
+                              .map(column => {
+                                  const role = detailAudit.get(column.name);
+                                  if (role === 'updatedAt')
+                                      return `d.${q(column.name)} = CURRENT_TIMESTAMP`;
+                                  if (role === 'updatedBy')
+                                      return `d.${q(column.name)} = ${actorExpr}`;
+                                  return `d.${q(column.name)} = IF(${q(editedAlias)}.${q(`has_${column.name}`)} = 1, ${valueExpression(editedAlias, column)}, d.${q(column.name)})`;
+                              })
                               .join(', ')
                         : `d.${q(detail.keyField)} = d.${q(detail.keyField)}`
                 } WHERE d.${q(detail.keyField)} = ${keyValueExpression(`${editedAlias}.${q(detail.keyField)}`, detail.keyColumn)} AND d.${q(detail.foreignKey)} = ${hostKeyExpression()}`,
@@ -555,7 +613,16 @@ export async function generateMultiCrudProcedure(
               ]),
         ...resourceBeforeInsert(),
         `INSERT INTO ${q(main.tableName)} (${columnList(main.columns)}) SELECT ${main.columns
-            .map(column => insertExpr('mainRow', column))
+            .map(column =>
+                insertExpr(
+                    'mainRow',
+                    column,
+                    undefined,
+                    undefined,
+                    mainAudit.get(column.name),
+                    actorExpr,
+                ),
+            )
             .join(', ')} FROM ${jsonTableAliasSql(builder, 'mainRow')}`,
         ...(autoIncrementKey ? [mainKeyAssignment()] : []),
         ...coreStatements('add'),
@@ -568,11 +635,17 @@ export async function generateMultiCrudProcedure(
             : []),
         `UPDATE ${q(main.tableName)} AS m JOIN ${jsonTableAliasSql(builder, 'mainRow')} ON 1 = 1 SET ${
             main.columns
-                .filter(column => column.name !== main.keyField)
-                .map(
+                .filter(
                     column =>
-                        `m.${q(column.name)} = IF(${q('mainRow')}.${q(`has_${column.name}`)} = 1, ${valueExpression('mainRow', column)}, m.${q(column.name)})`,
+                        column.name !== main.keyField &&
+                        !isCreatedRole(mainAudit.get(column.name)),
                 )
+                .map(column => {
+                    const role = mainAudit.get(column.name);
+                    if (role === 'updatedAt') return `m.${q(column.name)} = CURRENT_TIMESTAMP`;
+                    if (role === 'updatedBy') return `m.${q(column.name)} = ${actorExpr}`;
+                    return `m.${q(column.name)} = IF(${q('mainRow')}.${q(`has_${column.name}`)} = 1, ${valueExpression('mainRow', column)}, m.${q(column.name)})`;
+                })
                 .join(', ') || `m.${q(main.keyField)} = m.${q(main.keyField)}`
         } WHERE m.${q(main.keyField)} = ${keyValueExpression(`mainRow.${q(main.keyField)}`, main.keyColumn)}`,
         ...coreStatements('edit'),

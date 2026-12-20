@@ -24,7 +24,7 @@ export interface ITicketSprintAddParams {
 export default handler(({lib: {sqlDateTime}}) => ({
     async ticketSprintAdd(
         params: ITicketSprintAddParams,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{sprint: Record<string, unknown>}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -36,7 +36,10 @@ export default handler(({lib: {sqlDateTime}}) => ({
             sprintEndAt: sqlDateTime(params.sprint.sprintEndAt),
             sprintSort: params.sprint.sprintSort ?? 0,
         };
-        await qb('ticket_sprint').insert(sprint);
+        await qb('ticket_sprint').insert({
+            ...sprint,
+            ...qb.audit($meta),
+        });
         return {sprint};
     },
 }));

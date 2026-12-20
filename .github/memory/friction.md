@@ -1269,6 +1269,14 @@ them with --update-snapshots=all, reading the images, and rerunning the suite gr
 failure. The blong-int-adapter kafka timeout is broker flakiness in the integration cluster, as the
 local kafka pod restarts confirm, and it does not follow any code change.
 
+### F-1002 — Playwright realm suites collide on default ports and the kukum e2e database keeps rows
+
+> _2026-12-19 · cross-cutting · open · sha256:460fc5660e2a_
+
+Running realm ci-test suites in parallel reused ports 8080 and 5173 and produced false failures, so
+each suite had to run alone. The kukum e2e fixture also duplicates fixed widget names on a database
+left by a previous run; dropping the e2e dev database before the run makes it deterministic.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms

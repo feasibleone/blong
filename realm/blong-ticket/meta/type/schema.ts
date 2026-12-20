@@ -28,6 +28,7 @@ export default schema(async ({lib: {type}}) => ({
             typeId: type.stringNotNull({maxLength: 40}),
             typeName: type.stringNotNull({maxLength: 100}),
             sortOrder: type.integerNotNull(),
+            ...type.audit('type'),
         },
         {
             constraints: {
@@ -46,6 +47,7 @@ export default schema(async ({lib: {type}}) => ({
             workflowJSON: type.stringNotNull({maxLength: 1_000_000}),
             createdAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('workflow'),
         },
         {
             constraints: {
@@ -67,6 +69,7 @@ export default schema(async ({lib: {type}}) => ({
             mirrorEnabled: type.booleanNotNull(),
             createdAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('mirror'),
         },
         {
             constraints: {
@@ -84,6 +87,7 @@ export default schema(async ({lib: {type}}) => ({
             sprintStartAt: type.dateTimeNull(),
             sprintEndAt: type.dateTimeNull(),
             sprintSort: type.integerNotNull(),
+            ...type.audit('sprint'),
         },
         {
             constraints: {
@@ -144,6 +148,7 @@ export default schema(async ({lib: {type}}) => ({
             attemptCount: type.integerNotNull(),
             createdAt: type.dateTimeNotNull(),
             updatedAt: type.dateTimeNotNull(),
+            ...type.audit('ticket'),
         },
         {
             constraints: {
@@ -175,6 +180,7 @@ export default schema(async ({lib: {type}}) => ({
             ticketId: type.uidNotNull(),
             // What a GitHub label says, and what the agent's claim filter matches.
             tagName: type.stringNotNull({maxLength: 100}),
+            ...type.audit('tag'),
         },
         {
             constraints: {
@@ -204,6 +210,7 @@ export default schema(async ({lib: {type}}) => ({
             // `user`, `agent` or `external` — who the row names.
             assigneeKind: type.stringNull({maxLength: 20}),
             assignedAt: type.dateTimeNotNull(),
+            ...type.audit('assignee'),
         },
         {
             constraints: {
@@ -239,6 +246,7 @@ export default schema(async ({lib: {type}}) => ({
             syncState: type.stringNotNull({maxLength: 20}),
             syncError: type.stringNull({maxLength: 500}),
             createdAt: type.dateTimeNotNull(),
+            ...type.audit('event'),
         },
         {
             constraints: {

@@ -74,18 +74,28 @@ export default handler(({lib: {newUuid, uuidBuf}}) => ({
 
             // Subscription row — upsert on (applicationId, bundleId) so the
             // seed is idempotent across server restarts.
+            const subscriptionRow = {
+                subscriptionId: uuidBuf(newUuid()),
+                applicationId: uuidBuf(applicationId),
+                bundleId: uuidBuf(roleId),
+                status: subDef.status ?? 'active',
+                startsAt: new Date(subDef.startsAt ?? '2000-01-01'),
+                endsAt: subDef.endsAt ? new Date(subDef.endsAt) : null,
+            };
+            const subscriptionAudit = qb.audit($meta);
+            const subscriptionInsert = {...subscriptionRow, ...subscriptionAudit};
+            const subscriptionCreated = new Set(
+                Object.keys(subscriptionAudit).filter(
+                    key => /Created(At|By)$/.test(key) || /^created(At|By)$/.test(key),
+                ),
+            );
+            const subscriptionUpdateColumns = Object.keys(subscriptionInsert).filter(
+                key => !subscriptionCreated.has(key),
+            );
             await qb('gateway_subscription')
-                .insert({
-                    subscriptionId: uuidBuf(newUuid()),
-                    applicationId: uuidBuf(applicationId),
-                    bundleId: uuidBuf(roleId),
-                    status: subDef.status ?? 'active',
-                    startsAt: new Date(subDef.startsAt ?? '2000-01-01'),
-                    endsAt: subDef.endsAt ? new Date(subDef.endsAt) : null,
-                    createdAt: new Date(),
-                })
+                .insert(subscriptionInsert)
                 .onConflict(['applicationId', 'bundleId'])
-                .merge();
+                .merge(subscriptionUpdateColumns);
 
             // Authorization edge: application hasRole bundle role
             triples.push({

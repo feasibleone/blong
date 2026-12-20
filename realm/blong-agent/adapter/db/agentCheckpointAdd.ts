@@ -19,7 +19,7 @@ export default handler(({lib: {uuidBuf}}) => ({
             pendingQuestionText?: string;
             stepCount: number;
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{checkpointId: string; sequence: number}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -32,7 +32,7 @@ export default handler(({lib: {uuidBuf}}) => ({
             pendingToolCallId: params.pendingToolCallId ?? null,
             pendingQuestionText: params.pendingQuestionText ?? null,
             stepCount: params.stepCount,
-            createdAt: new Date(),
+            ...qb.audit($meta),
         });
         return {checkpointId: params.checkpointId, sequence: params.sequence};
     },

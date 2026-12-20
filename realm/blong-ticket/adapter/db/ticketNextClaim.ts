@@ -41,7 +41,8 @@ export interface ITicketNextClaimParams {
     assigneeKey?: string;
 }
 
-export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases}}) => ({
+export default handler(
+    ({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpiredLeases}}) => ({
     async ticketNextClaim(
         params: ITicketNextClaimParams,
         $meta: IMeta,
@@ -62,6 +63,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpire
             idBuf,
             idStr,
             actorResourceId,
+            $meta,
         });
 
         const candidatesQuery = qb('ticket_ticket').select('*').orderBy('updatedAt', 'asc');
@@ -144,6 +146,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpire
                     claimedAt: nowSql,
                     attemptCount: Number(candidate.attemptCount ?? 0) + 1,
                     updatedAt: nowSql,
+                    ...qb.audit($meta, 'update', 'ticket', 'ticket'),
                 });
             if (updated !== 1) continue;
             // The wait is over: the marks a wait or failure left go with the claim.
@@ -167,6 +170,7 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpire
                 syncState: 'local',
                 syncError: null,
                 createdAt: nowSql,
+                ...qb.audit($meta, 'create', 'ticket', 'event'),
             });
             const ticket = (await qb('ticket_ticket').where({ticketId}).first()) as Record<
                 string,
@@ -176,4 +180,5 @@ export default handler(({lib: {sqlDateTime, idBuf, idStr, actorBuf, expireExpire
         }
         return {};
     },
-}));
+}),
+);

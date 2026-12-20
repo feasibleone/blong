@@ -28,19 +28,6 @@ application page can label its rows — by declaring `resource`/`nameColumn` for
 joining the resource name — give `gateway.subscription` a parent so its browse page navigates
 applications, and re-baseline the page.
 
-### T-975 — Add the audit columns to the gateway seed tables
-
-> _2026-12-10 · realm/blong-gateway · open · sha256:825c376cde21_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`gateway_bundle` and `gateway_subscription` take `...type.audit('bundle')` and
-`...type.audit('subscription')` in `realm/blong-gateway/meta/type/schema.ts`. `gateway_application`
-is resource-backed (PK = FK to `core.resource`) and declares nothing; `gateway_subscription` already
-has a bare `createdAt`, which stays and is mirrored until it is dropped.
-
-- verify: `cd realm/blong-gateway && node --run ci-test`
-
 ### T-1152 — Add report actions to the gateway capability seed
 
 > _2026-12-14 · realm/blong-gateway · open · sha256:52a5fd76e522_
@@ -102,6 +89,22 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
   371; `blong-dev lint --files meta/db/db.ts` from realm/blong-gateway
 
 application and bundle 370, subscription 371 above both.
+
+### T-975 — Add the audit columns to the gateway seed tables
+
+> _2026-12-10 · realm/blong-gateway · done · sha256:a6e8a445b079_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`gateway_bundle` and `gateway_subscription` take `...type.audit('bundle')` and
+`...type.audit('subscription')` in `realm/blong-gateway/meta/type/schema.ts`. `gateway_application`
+is resource-backed (PK = FK to `core.resource`) and declares nothing; `gateway_subscription` already
+has a bare `createdAt`, which stays and is mirrored until it is dropped.
+
+- verify: `cd realm/blong-gateway && node --run ci-test`
+
+Gateway bundle and subscription declare type.audit; custom create and merge paths stamp them and
+preserve the created pair.
 
 ## Retired
 

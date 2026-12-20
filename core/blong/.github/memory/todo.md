@@ -5,33 +5,6 @@ anything cross-cutting belongs in the repository-root memory.
 
 ## Open
 
-### T-964 — Expose the prefixed audit column set as type.audit(object)
-
-> _2026-12-10 · core/blong · open · sha256:a69e99f8adf9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Add `audit(object)` to the `type` object in `core/blong-lib/index.ts`. It returns the four prefixed
-columns — `<object>CreatedAt` and `<object>UpdatedAt` as `dateTimeNull()`, `<object>CreatedBy` and
-`<object>UpdatedBy` as `uidNull()` — and is declared on `BlongType` in `core/blong/types.ts`. The
-returned object is spread into `type.Object({...})` beside the table's own columns; the suffix is
-what the adapter looks for, so the prefix is the only thing a schema decides.
-
-- verify: `cd core/blong-lib && node --run ci-test`
-
-### T-965 — Add the migration actor constant to the framework package
-
-> _2026-12-10 · core/blong · open · sha256:a325f89405f6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-In `core/blong/types.ts` (which already carries the runtime exports `handler`, `schema`, …) add
-`MIGRATION_ACTOR_ID` — a fixed v4-shaped UUID — and export it from the package's `.` entry. It is
-the one value a realm needs, because `realm/blong-access` inserts the `migration` user with that
-exact id; everything else about stamping stays in the runtime, which a realm cannot import.
-
-- verify: `cd core/blong && node --run ci-test`
-
 ### T-1008 — Type-check `model()` and `schema()` definitions with `@ts-expect-error` tests
 
 > _2026-12-11 · core/blong · open · sha256:76ce5e6ed4b5_
@@ -220,3 +193,35 @@ the existing model merge path.
 
 Added storedProcedure?: boolean to IModelSpec, defaulted false in blong-mock/defaults.ts and covered
 default/opt-in/merge in defaults.test.ts (67 pass).
+
+### T-964 — Expose the prefixed audit column set as type.audit(object)
+
+> _2026-12-10 · core/blong · done · sha256:90bda5d26b38_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Add `audit(object)` to the `type` object in `core/blong-lib/index.ts`. It returns the four prefixed
+columns — `<object>CreatedAt` and `<object>UpdatedAt` as `dateTimeNull()`, `<object>CreatedBy` and
+`<object>UpdatedBy` as `uidNull()` — and is declared on `BlongType` in `core/blong/types.ts`. The
+returned object is spread into `type.Object({...})` beside the table's own columns; the suffix is
+what the adapter looks for, so the prefix is the only thing a schema decides.
+
+- verify: `cd core/blong-lib && node --run ci-test`
+
+Added type.audit in core/blong-lib with BlongType declaration in core/blong; unit tests cover the
+four nullable prefixed columns.
+
+### T-965 — Add the migration actor constant to the framework package
+
+> _2026-12-10 · core/blong · done · sha256:e126a58210e8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+In `core/blong/types.ts` (which already carries the runtime exports `handler`, `schema`, …) add
+`MIGRATION_ACTOR_ID` — a fixed v4-shaped UUID — and export it from the package's `.` entry. It is
+the one value a realm needs, because `realm/blong-access` inserts the `migration` user with that
+exact id; everything else about stamping stays in the runtime, which a realm cannot import.
+
+- verify: `cd core/blong && node --run ci-test`
+
+Added MIGRATION_ACTOR_ID to core/blong/types.ts and rebuilt the dist entry used by runtime tests.

@@ -3,6 +3,9 @@ import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type KnexQb = any;
+
 /**
  * `ticket.ticket.release` — finish a ticket, or hand it back (`@@T-865`).
  *
@@ -41,7 +44,7 @@ export default handler(
             const target = params.ticketStatus ?? 'done';
             const nowSql = sqlDateTime(new Date().toISOString())!;
 
-            return qb.transaction(async trx => {
+            return qb.transaction(async (trx: KnexQb) => {
                 const current = (await trx('ticket_ticket').where({ticketId: key}).first()) as
                     | Record<string, unknown>
                     | undefined;
@@ -84,6 +87,7 @@ export default handler(
                     workerId: null,
                     leaseExpiresAt: null,
                     updatedAt: nowSql,
+                    ...trx.audit($meta, 'update'),
                 });
                 const workerLogin = String(params.githubLogin ?? '').trim();
                 if (workerLogin)
@@ -107,6 +111,7 @@ export default handler(
                     syncState: 'local',
                     syncError: null,
                     createdAt: nowSql,
+                    ...trx.audit($meta, 'create', 'ticket', 'event'),
                 });
                 if (params.summary && params.summary.trim() !== '') {
                     await trx('ticket_event').insert({
@@ -125,6 +130,7 @@ export default handler(
                         syncState: 'local',
                         syncError: null,
                         createdAt: nowSql,
+                        ...trx.audit($meta, 'create', 'ticket', 'event'),
                     });
                 }
                 const ticket = (await trx('ticket_ticket')

@@ -3,6 +3,9 @@ import {type IMeta} from '@feasibleone/blong';
 
 import {handler} from './handlerGroup.ts';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type KnexQb = any;
+
 /** `subject.object.page` at the very least — three segments, no line breaks. */
 function isTargetId(value: unknown): value is string {
     if (typeof value !== 'string' || !value.trim()) return false;
@@ -72,7 +75,7 @@ export default handler(
             const actorId = $meta?.auth?.actorId;
             const actorKey = actorBuf(typeof actorId === 'string' ? actorId : undefined);
 
-            return qb.transaction(async trx => {
+            return qb.transaction(async (trx: KnexQb) => {
                 const ensured = await super.coreResourceEnsure(
                     {
                         name,
@@ -112,7 +115,7 @@ export default handler(
                         calloutJSON: item.callout ? JSON.stringify(item.callout) : null,
                         commentText: item.commentText ?? '',
                         refinedText: item.refinedText ?? null,
-                        createdAt: submittedAt,
+                        ...trx.audit($meta, 'create', 'feedback', 'item'),
                     })),
                 );
 

@@ -3,6 +3,9 @@ import {ulid} from '@feasibleone/blong-lib';
 
 import {handler} from './handlerGroup.ts';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type KnexQb = any;
+
 /**
  * `ticket.ticket.add` — create a ticket with its tags and assignees (`@@T-860`).
  *
@@ -58,7 +61,8 @@ export interface ITicketStoreParams {
     }>;
 }
 
-export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInitialState}}) => ({
+export default handler(
+    ({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInitialState}}) => ({
     async ticketTicketStore(
         params: ITicketStoreParams,
         $meta: IMeta,
@@ -88,7 +92,7 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
         const authorResourceId = actorBuf($meta?.auth?.actorId as string | undefined);
         const mirrorId = ticket.mirrorId ?? null;
 
-        return qb.transaction(async trx => {
+        return qb.transaction(async (trx: KnexQb) => {
             const stateId = ticket.stateId ?? (await workflowInitialState(trx, workflowId));
             const row = {
                 ticketId,
@@ -123,7 +127,11 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                 createdAt: now,
                 updatedAt: now,
             };
-            await trx('ticket_ticket').insert({...row, ticketId: ticketBuf});
+            await trx('ticket_ticket').insert({
+                ...row,
+                ticketId: ticketBuf,
+                ...trx.audit($meta, 'create'),
+            });
             const tagRows = tag
                 .filter(item => item?.tagName)
                 .map(item => ({tagId: ulid(), ticketId, tagName: item.tagName}));
@@ -133,6 +141,7 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                         ...item,
                         tagId: idBuf(item.tagId),
                         ticketId: ticketBuf,
+                        ...trx.audit($meta, 'create', 'ticket', 'tag'),
                     })),
                 );
             const assigneeRows = assignee.map(item => ({
@@ -151,6 +160,7 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                         ...item,
                         ticketAssigneeId: idBuf(item.ticketAssigneeId),
                         ticketId: ticketBuf,
+                        ...trx.audit($meta, 'create', 'ticket', 'assignee'),
                     })),
                 );
             await trx('ticket_event').insert({
@@ -169,6 +179,7 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
                 syncState: 'local',
                 syncError: null,
                 createdAt: now,
+                ...trx.audit($meta, 'create', 'ticket', 'event'),
             });
             return {
                 // `tagText` is what the chips field put in and what it reads back, so the page
@@ -180,4 +191,5 @@ export default handler(({lib: {sqlDateTime, actorBuf, idBuf, idStr, workflowInit
             };
         });
     },
-}));
+}),
+);

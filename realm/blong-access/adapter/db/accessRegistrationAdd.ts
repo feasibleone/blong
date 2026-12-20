@@ -94,6 +94,7 @@ export default handler(
                     subjectId: uuidBuf(userId),
                     predicateName: 'hasProfile',
                     objectId: uuidBuf(personIdHex),
+                    ...qb.audit($meta, 'create', 'core', 'triple'),
                 })
                 .onConflict()
                 .ignore();

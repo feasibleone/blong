@@ -40,6 +40,11 @@ description:
   (`subject.validation` for public models). Server-managed audit fields (e.g. `createdAt`) must be
   nullable (`type.dateTimeNull()`), or `add`/`edit` fail with
   `Validation failed: must have required properties ... createdAt`.
+- **[AUDIT]** Every table a seed writes declares the four audit columns once by spreading
+  `...type.audit('<object>')`; they stay nullable, their prefix is the table's object name, and a
+  resource-backed table (PK = FK to `core.resource.resourceId`) declares nothing and reuses
+  `core_resource`'s `resource*` columns (`@@D-1147` `@@D-1149` `@@D-1152`). No schema repeats the four
+  columns literally.
 
 Canonical framework rules + archetype: `.github/skills/_shared/conventions.md` →
 `[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: SCHEMA_TABLE]`.
@@ -460,6 +465,10 @@ a handler folder that the Watch mechanism wraps as an asset module. Each file is
 dispatched as a method call against the adapter's handle function.
 
 The method name = `basename(filename).split('-').pop()` (the part after the last `-`).
+
+The adapter dispatches every seed with the migration actor in `$meta.auth.actorId` (`@@D-1154`);
+the write path stamps the audit columns, so a seed must not send `<object>CreatedBy` or
+`<object>UpdatedBy` itself.
 
 ### Three main seed patterns
 

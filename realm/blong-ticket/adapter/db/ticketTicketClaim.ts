@@ -55,6 +55,7 @@ export default handler(
                 idBuf,
                 idStr,
                 actorResourceId,
+                $meta,
             });
             if (wasExpired) {
                 throw ticketNotClaimable(
@@ -114,6 +115,7 @@ export default handler(
                     claimedAt: nowSql,
                     attemptCount: Number(current.attemptCount ?? 0) + 1,
                     updatedAt: nowSql,
+                    ...qb.audit($meta, 'update'),
                 });
             if (updated !== 1) {
                 throw ticketNotClaimable(
@@ -147,6 +149,7 @@ export default handler(
                 syncState: 'local',
                 syncError: null,
                 createdAt: nowSql,
+                ...qb.audit($meta, 'create', 'ticket', 'event'),
             });
             const ticket = (await qb('ticket_ticket').where({ticketId: key}).first()) as Record<
                 string,

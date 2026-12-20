@@ -17,6 +17,7 @@ export default schema(async ({lib: {type}}) => ({
         createdBy: type.integerNull(),
         updatedAt: type.dateTimeNull(),
         updatedBy: type.integerNull(),
+        ...type.audit('coral'),
         isActive: type.booleanNull(),
     }),
     family: type.Object({
@@ -30,6 +31,7 @@ export default schema(async ({lib: {type}}) => ({
         createdBy: type.integerNull(),
         updatedAt: type.dateTimeNull(),
         updatedBy: type.integerNull(),
+        ...type.audit('family'),
         isActive: type.booleanNull(),
     }),
     habitat: type.Object({
@@ -51,6 +53,7 @@ export default schema(async ({lib: {type}}) => ({
         createdBy: type.integerNull(),
         updatedAt: type.dateTimeNull(),
         updatedBy: type.integerNull(),
+        ...type.audit('habitat'),
         isActive: type.booleanNull(),
     }),
     species: type.Object({
@@ -70,6 +73,7 @@ export default schema(async ({lib: {type}}) => ({
         createdBy: type.integerNull(),
         updatedAt: type.dateTimeNull(),
         updatedBy: type.integerNull(),
+        ...type.audit('species'),
         isActive: type.booleanNull(),
     }),
 }));

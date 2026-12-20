@@ -1,5 +1,22 @@
 import {test} from 'tap';
-import {MAX_PROGRESS_INTERVAL_MS, mergeWithSymbols, sqlDateTime, withProgress} from './index.ts';
+import {
+    MAX_PROGRESS_INTERVAL_MS,
+    mergeWithSymbols,
+    sqlDateTime,
+    type,
+    withProgress,
+} from './index.ts';
+
+test('type.audit returns the four prefixed audit columns', t => {
+    const audit = type.audit('person');
+    t.same(Object.keys(audit).sort(), [
+        'personCreatedAt',
+        'personCreatedBy',
+        'personUpdatedAt',
+        'personUpdatedBy',
+    ]);
+    t.end();
+});
 
 test('sqlDateTime', t => {
     t.equal(

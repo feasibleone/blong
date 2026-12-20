@@ -476,3 +476,73 @@ test('wrapKnex exposes the procedure builder and ad-hoc execution helper', async
     t.match(calls.at(-1) ?? '', /^DROP PROCEDURE IF EXISTS `_adhoc_wrap`/);
     t.end();
 });
+
+test('wrapKnex audit() derives subject, object and mode from $meta.method', async t => {
+    const calls: unknown[][] = [];
+    const fakeKnex = {fn: {now: () => 'NOW'}};
+    const wrapped = wrapKnex(fakeKnex, {
+        audit: (subject, object, mode, $meta, now) => {
+            calls.push([subject, object, mode, $meta, now]);
+            return {stamped: `${subject}.${object}.${mode}`};
+        },
+    }) as unknown as {audit: (...args: unknown[]) => Record<string, unknown>};
+    const meta = {method: 'agent.persona.add', auth: {actorId: 'a1'}};
+
+    t.same(
+        wrapped.audit(meta),
+        {stamped: 'agent.persona.create'},
+        'an add derives the table and the create mode',
+    );
+    t.same(
+        wrapped.audit({...meta, method: 'agent.persona.edit'}),
+        {stamped: 'agent.persona.update'},
+        'an edit derives the update mode',
+    );
+    t.same(
+        wrapped.audit({method: 'core.triple.merge'}),
+        {stamped: 'core.triple.create'},
+        'a merge stamps the create pair',
+    );
+    t.same(
+        wrapped.audit({method: 'feedback.session.add'}, 'create', 'feedback', 'item'),
+        {stamped: 'feedback.item.create'},
+        'explicit subject and object override the method',
+    );
+    t.same(
+        wrapped.audit({method: 'ticket.ticket.claim'}, 'update'),
+        {stamped: 'ticket.ticket.update'},
+        'an explicit mode overrides the method verb',
+    );
+    t.same(
+        calls[0],
+        ['agent', 'persona', 'create', meta, 'NOW'],
+        'the stamp receives the database clock, meta and the resolved arguments',
+    );
+    t.same(wrapped.audit({}), {}, 'no method and no table answers an empty stamp');
+    t.same(wrapped.audit(undefined), {}, 'a missing meta answers an empty stamp too');
+    t.end();
+});
+
+test('wrapKnex audit() is available on wrapped transactions', async t => {
+    const seen: string[] = [];
+    const trx = {fn: {now: () => 'TRX_NOW'}};
+    const fakeKnex = {
+        transaction: (cb: (trx: unknown) => unknown) => Promise.resolve(cb(trx)),
+    };
+    const wrapped = wrapKnex(fakeKnex, {
+        audit: (subject, object, mode, _meta, now) => {
+            seen.push(`${subject}.${object}.${mode}@${String(now)}`);
+            return {};
+        },
+    }) as unknown as {
+        transaction: (
+            cb: (trx: {audit: (...a: unknown[]) => unknown}) => unknown,
+        ) => Promise<unknown>;
+    };
+
+    await wrapped.transaction(trxInner => {
+        trxInner.audit({method: 'ticket.event.add'});
+    });
+    t.same(seen, ['ticket.event.create@TRX_NOW'], 'trx.audit stamps against the transaction clock');
+    t.end();
+});

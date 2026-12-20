@@ -81,6 +81,7 @@ export default handler(
                             translatedName,
                             editorId: actor,
                             editedAt: now,
+                            ...qb.audit($meta, 'create', 'core', 'translation'),
                         })
                         .onConflict(['resourceId', 'languageCode'])
                         .ignore();
@@ -99,7 +100,12 @@ export default handler(
                 }
                 await qb('core_translation')
                     .where({translationId: existing.translationId})
-                    .update({translatedName, editorId: actor, editedAt: now});
+                    .update({
+                        translatedName,
+                        editorId: actor,
+                        editedAt: now,
+                        ...qb.audit($meta, 'update', 'core', 'translation'),
+                    });
                 updated++;
             }
 

@@ -48,6 +48,9 @@ import regexes, plus `orchestrator/subject/init.ts` and `meta/`. Do not create a
 
 ## Folder layout (kopi-scaffolded realm)
 
+The table definitions under `meta/type/` spread `...type.audit('<object>')` for their provenance
+columns — see the [audit contract](./audit.md).
+
 ```text
 realmname/
 ├── server.ts              # Optional — only for realm-level shared config

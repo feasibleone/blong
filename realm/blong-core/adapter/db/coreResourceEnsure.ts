@@ -43,6 +43,8 @@ export default handler(
             params: {
                 name: string;
                 typeAlias: string;
+                /** Fixed resource id for an identity that must not vary by database. */
+                resourceId?: string;
                 /** Entity table for the resource row; omit for a bare node. */
                 table?: string;
                 extraColumns?: Record<string, unknown>;
@@ -55,8 +57,7 @@ export default handler(
                  */
                 allocate?: {column: string; max: number};
             },
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            _$meta: IMeta,
+            $meta: IMeta,
             /**
              * The caller's transaction, when the ensure has to be part of one.
              *
@@ -69,6 +70,7 @@ export default handler(
         ): Promise<{resourceId: string}> {
             const qb: KnexQb = transaction ?? this.config?.context?.queryBuilder;
             if (!qb) throw new Error('Database not available');
+            const [typeSubject, typeObject] = params.typeAlias.split('.');
 
             const byName = async (): Promise<string | undefined> => {
                 const row = await qb
@@ -84,9 +86,25 @@ export default handler(
             let resourceId = await byName();
             if (!resourceId) {
                 const typeId = await ensureType(qb, params.typeAlias);
-                const candidate = newUuid();
+                const candidate = params.resourceId ?? newUuid();
+                if (params.resourceId) {
+                    const taken = (await qb('core_resource')
+                        .select('resourceName')
+                        .where('resourceId', uuidBuf(candidate))
+                        .first()) as {resourceName?: string} | undefined;
+                    if (taken && taken.resourceName !== params.name) {
+                        throw new Error(
+                            `Resource id "${candidate}" is already bound to "${taken.resourceName}"`,
+                        );
+                    }
+                }
                 await qb('core_resource')
-                    .insert({resourceId: uuidBuf(candidate), resourceName: params.name, typeId})
+                    .insert({
+                        resourceId: uuidBuf(candidate),
+                        resourceName: params.name,
+                        typeId,
+                        ...qb.audit($meta, 'create', 'core', 'resource'),
+                    })
                     .onConflict()
                     .ignore();
                 // A concurrent create may have won the race: the insert was
@@ -132,7 +150,11 @@ export default handler(
                 // below, because ignoring a conflict is exactly how a row went
                 // missing without a trace.
                 await qb(table)
-                    .insert({[keyName]: entityKey, ...extra})
+                    .insert({
+                        [keyName]: entityKey,
+                        ...extra,
+                        ...qb.audit($meta, 'create', typeSubject, typeObject),
+                    })
                     .onConflict(keyName)
                     .ignore();
                 if (await rowExists()) {

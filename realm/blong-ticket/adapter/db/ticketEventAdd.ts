@@ -56,7 +56,10 @@ export default handler(
                 syncError: null,
                 createdAt: now,
             };
-            await qb('ticket_event').insert(row);
+            await qb('ticket_event').insert({
+                ...row,
+                ...qb.audit($meta),
+            });
             return {
                 event: {
                     ...row,

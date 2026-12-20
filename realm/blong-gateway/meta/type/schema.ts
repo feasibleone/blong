@@ -16,6 +16,7 @@ export default schema(async ({lib: {type}}) => ({
             applicationType: type.stringNotNull(),
             description: type.stringNull(),
             isActive: type.booleanNotNull(),
+            // Resource-backed (PK = FK to core.resource): the audit lives on core_resource.
         },
         {
             constraints: {
@@ -49,6 +50,7 @@ export default schema(async ({lib: {type}}) => ({
             rateLimit: type.integerNotNull(),
             rateWindowSec: type.integerNotNull(),
             description: type.stringNull(),
+            ...type.audit('bundle'),
         },
         {
             constraints: {
@@ -82,6 +84,7 @@ export default schema(async ({lib: {type}}) => ({
             startsAt: type.dateTimeNotNull(),
             endsAt: type.dateTimeNull(),
             createdAt: type.dateTimeNull(),
+            ...type.audit('subscription'),
         },
         {
             constraints: {

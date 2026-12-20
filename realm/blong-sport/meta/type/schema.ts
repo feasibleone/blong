@@ -45,6 +45,7 @@ export default schema(async ({lib: {type}}) => ({
             currentFederationId: type.uidNull(),
             currentClubId: type.uidNull(),
             athleteNote: type.stringNull({maxLength: 500}),
+            ...type.audit('athlete'),
         },
         {
             constraints: {
@@ -71,6 +72,7 @@ export default schema(async ({lib: {type}}) => ({
             primarySportId: type.uidNull(),
             currentFederationId: type.uidNull(),
             coachNote: type.stringNull({maxLength: 500}),
+            ...type.audit('coach'),
         },
         {
             constraints: {
@@ -96,6 +98,7 @@ export default schema(async ({lib: {type}}) => ({
             certificationValidUntil: type.dateNull(),
             careerStartDate: type.dateNull(),
             specialistNote: type.stringNull({maxLength: 500}),
+            ...type.audit('specialist'),
         },
         {
             constraints: {
@@ -119,6 +122,7 @@ export default schema(async ({lib: {type}}) => ({
             registerIdentifier: type.stringNull({maxLength: 60}),
             registerSource: type.stringNull({maxLength: 100}),
             federationNote: type.stringNull({maxLength: 500}),
+            ...type.audit('federation'),
         },
         {
             constraints: {
@@ -139,6 +143,7 @@ export default schema(async ({lib: {type}}) => ({
             clubStatus: type.stringNotNull({maxLength: 20}),
             registerIdentifier: type.stringNull({maxLength: 60}),
             clubNote: type.stringNull({maxLength: 500}),
+            ...type.audit('club'),
         },
         {
             constraints: {
@@ -287,6 +292,7 @@ export default schema(async ({lib: {type}}) => ({
             officialName: type.stringNull({maxLength: 150}),
             sourceDocumentId: type.uidNull(),
             editionNote: type.stringNull({maxLength: 500}),
+            ...type.audit('edition'),
         },
         {
             constraints: {
@@ -313,6 +319,7 @@ export default schema(async ({lib: {type}}) => ({
             teamName: type.stringNull({maxLength: 100}),
             partnerName: type.stringNull({maxLength: 100}),
             participationNote: type.stringNull({maxLength: 500}),
+            ...type.audit('participation'),
         },
         {
             constraints: {
@@ -342,6 +349,7 @@ export default schema(async ({lib: {type}}) => ({
             sourceDocumentId: type.uidNull(),
             previousResultId: type.uidNull(),
             resultNote: type.stringNull({maxLength: 500}),
+            ...type.audit('result'),
         },
         {
             constraints: {
@@ -371,6 +379,7 @@ export default schema(async ({lib: {type}}) => ({
             ratingOrganisationName: type.stringNull({maxLength: 100}),
             ratingDate: type.dateNull(),
             campaignNote: type.stringNull({maxLength: 500}),
+            ...type.audit('campaign'),
         },
         {
             constraints: {
@@ -400,6 +409,7 @@ export default schema(async ({lib: {type}}) => ({
             quotaConfirmedDate: type.dateNull(),
             basisNote: type.stringNull({maxLength: 500}),
             decisionDocumentId: type.uidNull(),
+            ...type.audit('qualification'),
         },
         {
             constraints: {
@@ -454,6 +464,7 @@ export default schema(async ({lib: {type}}) => ({
             attachmentRole: type.stringNull({maxLength: 30}),
             attachmentNote: type.stringNull({maxLength: 500}),
             attachedDate: type.dateNull(),
+            ...type.audit('attachment'),
         },
         {
             constraints: {
@@ -503,6 +514,7 @@ export default schema(async ({lib: {type}}) => ({
             conferralStatus: type.stringNotNull({maxLength: 20}),
             basisNote: type.stringNull({maxLength: 500}),
             conferralNote: type.stringNull({maxLength: 500}),
+            ...type.audit('conferral'),
         },
         {
             constraints: {
@@ -533,6 +545,7 @@ export default schema(async ({lib: {type}}) => ({
             linkStatus: type.stringNotNull({maxLength: 20}),
             basisNote: type.stringNull({maxLength: 500}),
             sourceDocumentId: type.uidNull(),
+            ...type.audit('coaching'),
         },
         {
             constraints: {
@@ -562,6 +575,7 @@ export default schema(async ({lib: {type}}) => ({
             linkStatus: type.stringNotNull({maxLength: 20}),
             basisNote: type.stringNull({maxLength: 500}),
             sourceDocumentId: type.uidNull(),
+            ...type.audit('support'),
         },
         {
             constraints: {
@@ -586,6 +600,7 @@ export default schema(async ({lib: {type}}) => ({
             toDate: type.dateNull(),
             affiliationStatus: type.stringNotNull({maxLength: 20}),
             basisNote: type.stringNull({maxLength: 500}),
+            ...type.audit('affiliation'),
         },
         {
             constraints: {

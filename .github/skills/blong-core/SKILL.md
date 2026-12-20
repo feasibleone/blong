@@ -43,6 +43,12 @@ description:
   the `core_*` schema in its own database, so a `resourceId` is meaningful only there. Another realm
   reaches the two graph operations with `super.<name>` (`core` attached as an early child) and may
   hand over its transaction; never import this package from a realm.
+- **The migration user is a fixed resource id** — `MIGRATION_ACTOR_ID` from `@feasibleone/blong`
+  names `migration` (`access.user`, `isActive: 1`, no credential, no role); `core.resource.ensure`
+  takes a `resourceId` so every database gets the same id (`@@D-1153`).
+- **Resource-backed tables reuse `core_resource`'s audit columns** — `core_resource` carries
+  `resourceCreatedAt`/`resourceCreatedBy`/`resourceUpdatedAt`/`resourceUpdatedBy`; a table whose PK
+  is a foreign key to it declares no audit columns of its own (`@@D-1152`).
 
 Canonical framework rules + archetype: `.github/skills/_shared/conventions.md` →
 `[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: SCHEMA_TABLE]`. Siblings: **blong-schema** (tables/seeds),

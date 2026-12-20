@@ -37,12 +37,11 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             compactionModel?: string;
             greeting?: string;
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{persona: Record<string, unknown>}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const personaId = randomUUID();
-        const now = new Date();
         const row = {
             personaId: uuidBuf(personaId),
             personaKey: params.personaKey,
@@ -68,10 +67,8 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             compactionKeep: params.compactionKeep ?? null,
             compactionModel: params.compactionModel ?? null,
             greeting: params.greeting ?? null,
-            createdAt: now,
-            updatedAt: now,
         };
-        await qb('agent_persona').insert(row);
+        await qb('agent_persona').insert({...row, ...qb.audit($meta)});
         return {persona: rowOut({...row, personaId})};
     },
 }));

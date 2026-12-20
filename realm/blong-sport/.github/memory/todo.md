@@ -171,22 +171,6 @@ half instead of a bare one. Until then the register seed must not be run against
 uploaded photos. The 2026-12-04 wipe was restored by hand from binlog.000014 (see the decision entry
 recorded with this todo).
 
-### T-977 — Add the audit columns to the sport tables the registers write
-
-> _2026-12-10 · realm/blong-sport · open · sha256:9c8632610bda_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Nothing for the named classifiers (`sport_sport`, `sport_discipline`, `sport_cycle`, `sport_area`,
-`sport_competition`, `sport_document`, `sport_award`): they are resource-backed and reuse
-`core_resource`. `...type.audit('<object>')` on the person and organisation profiles (`athlete`,
-`coach`, `specialist`, `federation`, `club`) and on the plain time-bound rows the seeds write
-(`edition`, `participation`, `result`, `qualification`, `campaign`, `attachment`, `conferral`,
-`coaching`, `support`, `affiliation`), which are not resource-backed. `sport` already documents that
-server-managed fields must be nullable — this is the declaration that comment anticipates.
-
-- verify: `cd realm/blong-sport && node --run ci-test`
-
 ### T-1148 — Add report actions to the sport capability seed
 
 > _2026-12-14 · realm/blong-sport · open · sha256:798b65074626_
@@ -1285,3 +1269,22 @@ after inspecting it.
 Extended multiCrud.play.ts with campaign/qualification UI round trip and fixed empty date rows;
 multiCrud.play.ts passed 12 tests, athleteTabs 16 (snapshot updated) and people/photo/olympic
 passed.
+
+### T-977 — Add the audit columns to the sport tables the registers write
+
+> _2026-12-10 · realm/blong-sport · done · sha256:cb7ff78fa841_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Nothing for the named classifiers (`sport_sport`, `sport_discipline`, `sport_cycle`, `sport_area`,
+`sport_competition`, `sport_document`, `sport_award`): they are resource-backed and reuse
+`core_resource`. `...type.audit('<object>')` on the person and organisation profiles (`athlete`,
+`coach`, `specialist`, `federation`, `club`) and on the plain time-bound rows the seeds write
+(`edition`, `participation`, `result`, `qualification`, `campaign`, `attachment`, `conferral`,
+`coaching`, `support`, `affiliation`), which are not resource-backed. `sport` already documents that
+server-managed fields must be nullable — this is the declaration that comment anticipates.
+
+- verify: `cd realm/blong-sport && node --run ci-test`
+
+Sport profile and plain time-bound tables declare type.audit; profile handlers and generated athlete
+procedure stamp main and detail rows.

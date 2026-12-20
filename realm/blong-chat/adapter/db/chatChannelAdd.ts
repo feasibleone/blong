@@ -22,7 +22,7 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             bindingKey?: string;
             bindingParams?: string;
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{channel: Record<string, unknown>}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -40,10 +40,8 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             bindingParams: params.bindingParams ?? null,
             lastActivityAt: now,
             turnCount: 0,
-            createdAt: now,
-            updatedAt: now,
         };
-        await qb('chat_channel').insert(row);
+        await qb('chat_channel').insert({...row, ...qb.audit($meta)});
         return {channel: rowOut({...row, channelId})};
     },
 }));

@@ -37,8 +37,7 @@ export default handler(
                 /** When true, rebuild the materialized paths after merging edges. */
                 refreshPath?: boolean;
             },
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            _$meta: IMeta,
+            $meta: IMeta,
         ): Promise<{success: boolean}> {
             const qb: KnexQb = this.config?.context?.queryBuilder;
             if (!qb) throw new Error('Database not available');
@@ -84,6 +83,7 @@ export default handler(
                                     subjectId: uuidBuf(subjectId),
                                     predicateName,
                                     objectId: uuidBuf(objectId),
+                                    ...trx.audit($meta, 'create', 'core', 'triple'),
                                 })),
                             )
                             .onConflict()

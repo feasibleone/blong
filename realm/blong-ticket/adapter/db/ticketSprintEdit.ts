@@ -33,6 +33,10 @@ export default handler(({lib: {sqlDateTime}, errors: {ticketSprintNotFound}}) =>
         if (patch.sprintStartAt !== undefined) row.sprintStartAt = sqlDateTime(patch.sprintStartAt);
         if (patch.sprintEndAt !== undefined) row.sprintEndAt = sqlDateTime(patch.sprintEndAt);
         if (patch.sprintSort !== undefined) row.sprintSort = patch.sprintSort;
+        Object.assign(
+            row,
+            qb.audit($meta),
+        );
         if (Object.keys(row).length > 0) await qb('ticket_sprint').where({sprintId}).update(row);
         const sprint = (await qb('ticket_sprint').where({sprintId}).first()) as
             | Record<string, unknown>

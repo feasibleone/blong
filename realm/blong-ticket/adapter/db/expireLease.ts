@@ -1,10 +1,11 @@
 import {library} from '@feasibleone/blong';
 import {ulid} from '@feasibleone/blong-lib';
-import type {Knex} from '@feasibleone/blong/types';
+import type {IMeta} from '@feasibleone/blong/types';
 
 import {EXPIRED_TAG} from '../../queueTag.ts';
 
-type KnexQb = Knex;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type KnexQb = any;
 
 /** What one expired lease did to the ticket it held. */
 export interface IExpiredLease {
@@ -18,6 +19,7 @@ export interface IExpireLeasesParams {
     idBuf: (value: unknown) => Buffer;
     idStr: (value: unknown) => string | null;
     actorResourceId: Buffer | null;
+    $meta?: Partial<IMeta>;
     limit?: number;
 }
 
@@ -53,6 +55,7 @@ async function expireExpiredLeases(
                     workerId: null,
                     leaseExpiresAt: null,
                     updatedAt: params.nowSql,
+                    ...trx.audit(params.$meta, 'update', 'ticket', 'ticket'),
                 });
             if (updated !== 1) continue;
             const tagged = await trx('ticket_tag').where({ticketId, tagName: EXPIRED_TAG}).first();
@@ -79,6 +82,7 @@ async function expireExpiredLeases(
                 syncState: 'local',
                 syncError: null,
                 createdAt: params.nowSql,
+                ...trx.audit(params.$meta, 'create', 'ticket', 'event'),
             });
             expired.push({
                 ticketId: params.idStr(ticketId) ?? String(ticketId),
@@ -91,7 +95,9 @@ async function expireExpiredLeases(
 }
 
 export type ExpireLeasesLib = {
-    expireExpiredLeases: typeof expireExpiredLeases;
+    expireExpiredLeases: (qb: KnexQb, params: IExpireLeasesParams) => Promise<IExpiredLease[]>;
 };
 
-export default library((): ExpireLeasesLib => ({expireExpiredLeases}));
+export default library(() => ({
+    expireExpiredLeases,
+}));

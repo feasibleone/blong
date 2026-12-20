@@ -1,3 +1,5 @@
+import {type IMeta} from '@feasibleone/blong';
+
 import {handler} from './handlerGroup.ts';
 
 import {type EnsuredRole} from './accessModel.ts';
@@ -419,6 +421,7 @@ export default handler(
                                 targetKind: wildcard ? 'all' : (rule.targetKind ?? 'record'),
                                 effect: rule.effect ?? 'allow',
                                 isActive: 1,
+                                ...qb.audit($meta, 'create', 'access', 'acl'),
                             })
                             .onConflict()
                             .ignore();

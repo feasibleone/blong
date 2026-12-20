@@ -37,7 +37,7 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             /** The ceiling the ticket asked for, when it carries one of its own (`@@D-1134`). */
             turnLimit?: number;
         },
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{session: Record<string, unknown>}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -64,10 +64,8 @@ export default handler(({lib: {uuidBuf, rowOut}}) => ({
             turnLimit: params.turnLimit ?? null,
             lastActivityAt: now,
             lastEventAt: now,
-            createdAt: now,
-            updatedAt: now,
         };
-        await qb('agent_session').insert(row);
+        await qb('agent_session').insert({...row, ...qb.audit($meta)});
         return {session: rowOut({...row, sessionId: params.sessionId})};
     },
 }));

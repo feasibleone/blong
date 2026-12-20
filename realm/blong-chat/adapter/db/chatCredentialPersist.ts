@@ -12,7 +12,7 @@ import {handler} from '@feasibleone/blong';
 export default handler(({lib: {chatAccountColumns}}) => ({
     async chatCredentialPersist(
         params: {platform?: string; alias?: string} & Record<string, unknown>,
-        _$meta: IMeta,
+        $meta: IMeta,
     ): Promise<{updated: boolean}> {
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
@@ -24,7 +24,7 @@ export default handler(({lib: {chatAccountColumns}}) => ({
         const updated = await qb('chat_account')
             .where('platform', platform)
             .where('accountAlias', alias)
-            .update({...columns, updatedAt: new Date()});
+            .update({...columns, ...qb.audit($meta, 'update', 'chat', 'account')});
         return {updated: Boolean(updated)};
     },
 }));

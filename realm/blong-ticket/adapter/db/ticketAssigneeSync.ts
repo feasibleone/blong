@@ -63,6 +63,7 @@ export default handler(({lib: {sqlDateTime, idBuf}, errors: {ticketNotFound}}) =
                     assigneeName: previous?.assigneeName ?? name,
                     assigneeKind: previous?.assigneeKind ?? 'external',
                     assignedAt: previous?.assignedAt ?? now,
+                    ...qb.audit($meta, 'create'),
                 };
             });
         if (rows.length > 0) await qb('ticket_assignee').insert(rows);

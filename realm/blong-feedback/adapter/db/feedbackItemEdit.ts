@@ -82,12 +82,12 @@ export default handler(({errors, lib: {uuidBuf, itemBuf, limits}}) => ({
         }
         if (params.removed !== undefined) patch.removedAt = params.removed ? new Date() : null;
         if (!Object.keys(patch).length) return {updated: 0};
+        Object.assign(patch, qb.audit($meta));
 
         const updated = await qb('feedback_item')
             .where('sessionId', sessionKey)
             .where('feedbackItemId', itemBuf(itemId))
             .update(patch);
-        void $meta;
         return {updated: Number(updated) || 0};
     },
 }));

@@ -3304,6 +3304,35 @@ compiles that response. The gateway therefore sets `serializerOpts: {ajv: {forma
 on its Fastify instance. TypeBox validates the string itself, so the format is deliberately a no-op
 and the response schema is unchanged.
 
+### D-1394 — Procedure-backed models stamp audit columns from the payload actor
+
+> _2026-12-19 · core/blong-gogo · active · sha256:292c9f71d50c_
+
+The generated multi-crud procedure path bypassed the generic write stamping, so its tables would
+carry null audit columns. The generator now writes CURRENT_TIMESTAMP and the actor from a top-level
+audit payload, strips caller-supplied audit columns before normalization, and protects the created
+pair on edit. The procedure payload carries the actor as a base64 16-byte key because the SQL can
+only decode binary values with FROM_BASE64.
+
+### D-1395 — An unreadable actor value leaves the audit actor column null
+
+> _2026-12-19 · core/blong-gogo · active · sha256:f3244f3d2a1f_
+
+The mock access realm and some internal callers use actor ids that are not 16-byte resource ids. The
+stamp helper and the multi-crud payload treat such an actor as having no resource row, following the
+ticket realm actorBuf precedent, so the actor column stays null instead of failing the write or
+storing an unparseable key.
+
+### D-1406 — Audit columns come from qb.audit with a dialect-qualified table name
+
+> _2026-12-20 · core/blong-gogo · active · sha256:f4934601dbc4_
+
+The wrapped knex query builder exposes qb.audit($meta, mode?, subject?, object?): the subject,
+object and mode derive from $meta.method, the adapter derives the fully qualified table name from
+the separate subject and object (subject_object on MySQL, subject.object on MSSQL), and the stamp
+uses the builder's fn.now and the discovered audit columns. Handlers pass a separate subject and
+object only for exception tables; the lib.auditStamp and context.auditStamp injection is removed.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs
@@ -3416,6 +3445,19 @@ Superseded: the gateway.skipSocket setting and the derived remote.gatewaySkipSoc
 two questions live with the code that answers them — the codec's skipGateway for routing,
 canSkipSocket for the local answer — and the session step now goes through the resolver, which is
 what made the extra setting and its bridge unnecessary.
+
+### D-1405 — Inject auditStamp through lib instead of per-handler context casts
+
+> _2026-12-20 · core/blong-gogo · superseded · sha256:41686791501c_
+
+Custom realm writes read the adapter's audit stamp through lib.auditStamp, injected by
+Registry._createHandlers from the port's config.context.auditStamp and answering an empty stamp when
+no adapter binds one. Handlers no longer cast this.config.context themselves; the ticket-local
+library and sport's context threading were removed. Embedding auto-stamping in wrapped knex builders
+was rejected for now because custom writes include merges and hand-built filters and the builder
+carries no meta.
+
+Superseded by `D-1406`.
 
 ## Retired
 
