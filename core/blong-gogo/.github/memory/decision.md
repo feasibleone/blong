@@ -3605,6 +3605,18 @@ type-checking under 1.4 without forking the codegen package; the cost is that th
 of a generated handler schema is the awaited value rather than a Promise, which two test casts in
 `test/framework` now make explicit.
 
+### D-1454 — The MLE automatic refresh decrypts its error envelope and preserves the server error type
+
+> _2026-12-21 · core/blong-gogo · active · sha256:f1d1c61955a2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+`login.token.refresh` is an `auth: 'login'` route, so the gateway seals both `result` and `error`.
+`codec/adapter/mle/ready.ts` currently calls `decrypt(body, 'result')` only. Decrypt `body.error`
+before reading its `type`, `message` and `statusCode`; keep `login.refreshTokenExpired` as the
+thrown type and use `rpc.refreshFailed` only when the server supplied no type. Tokens are still
+cleared on refusal and the error keeps `auth: true`.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

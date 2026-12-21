@@ -458,6 +458,39 @@ append-only audit log or sessions. Set `public: false` on those specs and add ex
 capability lists. The alternative — adding the writes to `accessModelAdmin` and friends — is
 refused.
 
+### D-1456 — A user's assigned role rows carry `granted: true` from `access.user.get`
+
+> _2026-12-21 · realm/blong-access · active · sha256:4db4aab8b1a8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+The role pivot overlays stored rows onto dropdown slots and reads `row.granted` for the boolean
+cell. `accessUserGet` returns `edgeRowsWithNames` rows with only `roleId` and `roleName`; mapping
+those rows to `{...row, granted: true}` matches what the generic role/capability edge config
+produces and makes assigned roles render ticked.
+
+### D-1457 — Credential and Role become cards in the first user tab, not tabs of their own
+
+> _2026-12-21 · realm/blong-access · active · sha256:3965f2223b1f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+The edit layout's first tab uses a grouped widget list:
+`[['edit', 'details-credential'], 'details-role']`. `useLayout`/`Deck` stack the first group in one
+grid column (User Details above Credential) and render the second group in the next column (Role on
+the right). The `details` declarations stay on the model so the credential and role arrays still
+travel in the save payload.
+
+### D-1458 — The same first-tab card layout serves New and Edit
+
+> _2026-12-21 · realm/blong-access · active · sha256:57a02ef736ad_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+`subjectObjectNew` and `subjectObjectOpen` both use `layouts.edit`; keeping one layout means a newly
+created user sees the same credential/role placement during creation and later editing. If only the
+opening/edit form should change, the follow-up is a separate `layouts.new` key.
+
 ## Superseded
 
 ### D-064 — A role that collided on roleBit silently overwrote Admin

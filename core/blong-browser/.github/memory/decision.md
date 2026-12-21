@@ -1950,6 +1950,53 @@ test and storybook modules) and fails with the import chain. The same inventory 
 stops folding its codegen specifier. Rejected: per-realm assertion tests only (a new realm can omit
 them) and an assertion on emitted chunk names (compressed/minified chunks hide the source path).
 
+### D-1451 — One browser module owns auth-error classification and login prompting
+
+> _2026-12-21 · core/blong-browser · active · sha256:660fb1bf13a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+A single `isAuthError(error)` and `promptLogin()` helper lives outside React so the handler proxy,
+`Portal.command`, `AccountMenu`, `useAction`, `Model` and `ErrorDialog` all agree on which failures
+need a login prompt. The duplicate type sets in `BlongContext.tsx` and `Error.tsx` are removed.
+Classification accepts typed auth errors and HTTP-401 shapes (`statusCode`, `res.statusCode`,
+`response.statusCode`) so codec errors and transport errors are treated the same.
+
+### D-1452 — A model page's deferred component load runs under the same session guard as React calls
+
+> _2026-12-21 · core/blong-browser · active · sha256:3d34a9c5e567_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+The page descriptor builders receive a guarded handler (or the descriptor is wrapped at the boundary
+in `subjectObjectComponent.ts`), so the `subjectObjectSchema` read performed when a menu entry opens
+cannot bypass login-prompt handling. `Portal.command`, `AccountMenu.openProfile` and
+`useAction.open` still classify their own catches as a safety net for hand-written page descriptors;
+a silent catch is no longer allowed for auth failures.
+
+### D-1453 — Auth failures replace the error dialog with the login popup
+
+> _2026-12-21 · core/blong-browser · active · sha256:7bb0f7ace5ec_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+`wrapHandlerProxy` clears any pending error dialog and sets `loginPrompt` for auth errors;
+`ErrorDialog` does not render itself for an auth-classified error and instead triggers the prompt;
+`useAction.open` checks auth before creating its generic `error.component.load` error. Non-auth
+errors keep the existing `ErrorDialog` behavior. `LoginPopup` clears the pending error and closes on
+success; it deliberately does not auto-retry the failed operation.
+
+### D-1455 — A page-open failure is either a login popup or a visible error
+
+> _2026-12-21 · core/blong-browser · active · sha256:185228c30451_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+The catch blocks in `Portal.command` and `AccountMenu.openProfile` currently swallow every failure
+on the assumption that dispatch already reported it. After the change their catch routes auth errors
+to `promptLogin()` and reports non-auth errors through the existing error reporting path, so a page
+click never ends in silence.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection
