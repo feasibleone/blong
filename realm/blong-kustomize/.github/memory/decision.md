@@ -2863,6 +2863,20 @@ running as root. Without watch the mount stays read-only; without the chown the 
 root-owned and `/rpc/fs/<pod>/write/suite/...` fails with EACCES. This is the precondition that
 makes a suite edit reach `node --watch`.
 
+### D-1486 — Prometheus deploys independently in test/integration or as the opt-in services.prometheus service
+
+> _2026-12-21 · realm/blong-kustomize · active · sha256:7c8a306a4431_
+
+The dev-cluster Prometheus is one of the integration backends in
+test/integration/prometheus-deployment.yaml with the rest of the matrix, applied by its
+kustomization in blong-integration and published through the existing 9090:30035 host mapping. A
+BlongDeployment can instead bring its own instance through the services key
+(`spec.services.prometheus: true`): realm/blong-kustomize/services/prometheus.yaml declares it with
+no adapter kinds so it is opt-in only, services/prometheus/base/deployment.yaml carries the
+workload, and the generator adds its Service, 1Gi claim and prometheus.yml ConfigMap. Provision
+writes the cluster-scoped pod-read grant for the suite ServiceAccount only when the declaration opts
+it in, because a reconcile pass may not write cluster-scoped identity.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

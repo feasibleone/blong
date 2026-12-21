@@ -74,6 +74,7 @@ const suitePlan = (overrides: object = {}): IDeploymentPlan => {
         // node would pin a tree that cannot show the per-node part of it — and the live cluster the
         // assertions run against has two.
         nodes: ['node-a', 'node-b'],
+        prometheus: {scrape: true},
         operator: resolveSuiteOperator({}),
         install: false,
         ...rest,

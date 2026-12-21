@@ -453,6 +453,35 @@ export const secretKey = (root: string = process.cwd()): {key: string; source: s
     };
 };
 
+/** The cluster-scoped pod-read role a generated Prometheus service needs for Kubernetes SD. */
+export const PROMETHEUS_POD_DISCOVERY_ROLE = 'blong-prometheus-pod-discovery';
+
+/**
+ * Whether the declaration opts a Prometheus service in, and the namespace its workload runs in.
+ *
+ * The Prometheus workload runs as the suite's ServiceAccount in the services namespace, so the
+ * cluster-wide pod read that Kubernetes SD needs is granted to that identity there. The role and
+ * its binding are cluster-scoped, which is why they belong in the tenant's grants folder rather
+ * than in the generated tree: a reconcile pass may not write a cluster-scoped grant (@@D-1045).
+ */
+const declaredPrometheusGrant = (text: string): {namespace: string} | undefined => {
+    const document = parseDocument(text);
+    if (document.errors.length) {
+        throw new Error(`the declaration is not valid YAML: ${document.errors[0].message}`);
+    }
+    const parsed = document.toJS() as {
+        spec?: {services?: Record<string, unknown>; servicesNamespace?: string};
+    };
+    const value = parsed.spec?.services?.prometheus;
+    if (value === undefined || value === false) return undefined;
+    return {
+        namespace:
+            typeof parsed.spec?.servicesNamespace === 'string'
+                ? parsed.spec.servicesNamespace
+                : DEFAULT_SERVICES_NAMESPACE,
+    };
+};
+
 /**
  * The services namespace a declaration names, when it names one.
  *
@@ -566,6 +595,7 @@ export const grantResources = (
     tenant: string,
     extras: string[],
     suite: string,
+    prometheus?: {namespace: string},
 ): Record<string, string> => {
     const labels = [
         `    app.kubernetes.io/managed-by: blong-kustomize`,
@@ -704,6 +734,40 @@ export const grantResources = (
         `    namespace: ${tenant}`,
         '',
     ].join('\n');
+    if (prometheus) {
+        files['grants/prometheus-pod-discovery.yaml'] = [
+            "# The pod read a generated Prometheus needs for Kubernetes SD: cluster-scoped, so a pass",
+            '# may not write it and `provision` owns it instead (`@@D-1486`).',
+            'apiVersion: rbac.authorization.k8s.io/v1',
+            'kind: ClusterRole',
+            'metadata:',
+            `  name: ${PROMETHEUS_POD_DISCOVERY_ROLE}`,
+            '  labels:',
+            ...labels,
+            'rules:',
+            '  - apiGroups: [\'\']',
+            '    resources: [pods]',
+            '    verbs: [get, list, watch]',
+            '',
+        ].join('\n');
+        files['grants/prometheus-pod-discovery-binding.yaml'] = [
+            'apiVersion: rbac.authorization.k8s.io/v1',
+            'kind: ClusterRoleBinding',
+            'metadata:',
+            `  name: ${suite === tenant ? tenant : `${tenant}-${suite}`}-prometheus-pod-discovery`,
+            '  labels:',
+            ...labels,
+            'roleRef:',
+            '  apiGroup: rbac.authorization.k8s.io',
+            '  kind: ClusterRole',
+            `  name: ${PROMETHEUS_POD_DISCOVERY_ROLE}`,
+            'subjects:',
+            '  - kind: ServiceAccount',
+            `    name: ${SUITE_SERVICE_ACCOUNT}`,
+            `    namespace: ${prometheus.namespace}`,
+            '',
+        ].join('\n');
+    }
     return files;
 };
 
@@ -773,9 +837,13 @@ const syncGrants = (
     flags: IProvisionFlags,
 ): void => {
     const {extras} = grantNamespaces(folder, flags, tenant);
+    const declarationFile = join(folder, 'blongdeployment.yaml');
+    const prometheus = existsSync(declarationFile)
+        ? declaredPrometheusGrant(readFileSync(declarationFile, 'utf8'))
+        : undefined;
     const files = {
         ...namespaceResources(tenant, extras, suite),
-        ...grantResources(tenant, extras, suite),
+        ...grantResources(tenant, extras, suite, prometheus),
     };
     for (const [path, text] of Object.entries(files)) {
         const file = join(folder, path);
@@ -800,7 +868,7 @@ const syncGrants = (
         /^\s*-\s*blongdeployment\.yaml\s*$/m.test(readFileSync(kustomization, 'utf8'));
     const text = kustomizationText(
         tenant,
-        tenantGrants(grantResources(tenant, extras, suite)),
+        tenantGrants(grantResources(tenant, extras, suite, prometheus)),
         hasDeclaration,
     );
     if (readFileSync(kustomization, 'utf8') !== text) {
@@ -813,7 +881,11 @@ const syncGrants = (
 const staleGrantFiles = (folder: string): string[] => {
     const grants = join(folder, 'grants');
     return (existsSync(grants) ? readdirSync(grants) : [])
-        .filter(name => /^blong-operator-(role|rolebinding)(-[^.]*)?\.yaml$/.test(name))
+        .filter(name =>
+            /^(blong-operator-(role|rolebinding)(-[^.]*)?|prometheus-pod-discovery(-binding)?)\.yaml$/.test(
+                name,
+            ),
+        )
         .map(name => join('grants', name));
 };
 
@@ -917,7 +989,11 @@ const init = (context: ISuiteContext, flags: IProvisionFlags): number => {
     for (const [path, text] of Object.entries(namespaceResources(namespace, extras, suite))) {
         write(join(provision, path), text, force);
     }
-    const grants = grantResources(namespace, extras, suite);
+    const declarationFile = join(provision, 'blongdeployment.yaml');
+    const prometheus = existsSync(declarationFile)
+        ? declaredPrometheusGrant(readFileSync(declarationFile, 'utf8'))
+        : undefined;
+    const grants = grantResources(namespace, extras, suite, prometheus);
     for (const [path, text] of Object.entries(grants)) {
         write(join(provision, path), text, force);
     }

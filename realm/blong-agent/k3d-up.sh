@@ -72,7 +72,7 @@ kubectl wait --for=condition=Ready nodes --all --timeout=120s
 say "Cluster '${CLUSTER}' is up:"
 k3d node list
 missing=0
-for port in 3306 6379 8180 8200 9000 9092 27017; do
+for port in 3306 6379 8180 8200 9000 9092 27017 9090; do
     if ! ss -tln | grep -q ":${port} "; then
         warn "expected service port ${port} is not listening on the host"
         missing=1
@@ -100,12 +100,12 @@ if ! bash "${MANIFESTS}/wait.sh"; then
     warn "not all back ends became ready — the re-seed below may fail."
 fi
 
+failed=0
 jobs=()
 while read -r name; do
     [ -n "${name}" ] && jobs+=("${name}")
 done < <(kubectl -n "${NS}" get jobs -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
 
-failed=0
 if [ "${#jobs[@]}" -eq 0 ]; then
     warn "no init Jobs found in '${NS}' — nothing was re-seeded."
     failed=1
@@ -128,3 +128,4 @@ fi
 
 say ""
 say "Back ends re-seeded for user '${USER:-$(id -un)}'."
+say "Prometheus: http://localhost:9090"

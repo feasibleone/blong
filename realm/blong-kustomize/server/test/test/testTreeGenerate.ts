@@ -3758,6 +3758,97 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 );
             },
 
+            async function prometheusScrapeAnnotationsFollowTheDeclaration(
+                assert: IAssert,
+            ) {
+                // Prometheus discovers Blong pods with `role: pod` Kubernetes SD and the standard
+                // `prometheus.io/*` annotations (`@@D-1459` @@D-1460). Every process Deployment
+                // carries the scrape contract by default; a declaration that opts out leaves the
+                // three annotations off while the rest of the tree stays the same (`@@D-1461`).
+                const deployment = {
+                    name: 'shop',
+                    realms: ['shop'],
+                    layers: [],
+                    namespaces: ['shop'],
+                    replicas: 1,
+                };
+                const plan = (prometheus: {scrape: boolean}) =>
+                    lib.suitePlan({
+                        deployments: [deployment],
+                        assetServer: resolveAssetServer(
+                            {},
+                            {shop: {host: 'shop.example'}},
+                            '/opt/deploy/suite/index.ts',
+                        ),
+                        prometheus,
+                        ...(prometheus.scrape ? {} : {prometheusRequest: prometheus}),
+                        crd: true,
+                    }) as IDeploymentPlan;
+                const defaultTree = buildKustomizeTree(plan({scrape: true}));
+                const optedOutTree = buildKustomizeTree(plan({scrape: false}));
+                type DeploymentDoc = {
+                    spec?: {template?: {metadata?: {annotations?: Record<string, string>}}};
+                };
+                const annotationsOf = (tree: ReturnType<typeof buildKustomizeTree>, file: string) =>
+                    (tree.get(file) as DeploymentDoc | undefined)?.spec?.template?.metadata
+                        ?.annotations;
+
+                assert.deepEqual(
+                    annotationsOf(defaultTree, 'deployments/shop.yaml'),
+                    {
+                        'prometheus.io/scrape': 'true',
+                        'prometheus.io/port': '8091',
+                        'prometheus.io/path': '/metrics',
+                    },
+                    'a process Deployment carries the scrape annotations by default',
+                );
+                assert.equal(
+                    annotationsOf(optedOutTree, 'deployments/shop.yaml'),
+                    undefined,
+                    'a declaration that sets spec.prometheus.scrape false omits them',
+                );
+                assert.deepEqual(
+                    Object.keys(
+                        annotationsOf(defaultTree, `deployments/${ASSET_DEPLOYMENT}.yaml`) ?? {},
+                    ).filter(key => key.startsWith('prometheus.io/')),
+                    [],
+                    'the asset server Deployment is not annotated',
+                );
+                assert.deepEqual(
+                    [...optedOutTree.keys()],
+                    [...defaultTree.keys()],
+                    'opting out changes no generated object',
+                );
+                const comparable = (document: unknown) => {
+                    const clone = JSON.parse(JSON.stringify(document)) as {
+                        metadata?: {labels?: Record<string, string>};
+                        spec?: {template?: {metadata?: {annotations?: Record<string, string>}}};
+                    };
+                    delete clone.metadata?.labels?.['blong.feasible.one/spec-hash'];
+                    return clone;
+                };
+                const withoutAnnotations = comparable(defaultTree.get('deployments/shop.yaml'));
+                delete withoutAnnotations.spec?.template?.metadata?.annotations;
+                assert.deepEqual(
+                    comparable(optedOutTree.get('deployments/shop.yaml')),
+                    withoutAnnotations,
+                    'and leaves the process Deployment unchanged apart from the annotations',
+                );
+                const crOf = (tree: ReturnType<typeof buildKustomizeTree>) =>
+                    (tree.get('blongdeployment.yaml') as {spec?: Record<string, unknown>})
+                        ?.spec;
+                assert.equal(
+                    crOf(defaultTree)?.prometheus,
+                    undefined,
+                    'the CR leaves the default alone when the declaration named nothing',
+                );
+                assert.deepEqual(
+                    crOf(optedOutTree)?.prometheus,
+                    {scrape: false},
+                    'and carries an opt-out so a reconcile keeps it',
+                );
+            },
+
             async function nodeWatchStartsTheProcessUnderTheSupervisor(assert: IAssert) {
                 const deployment = {
                     name: 'shop',
@@ -3983,6 +4074,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     // operator's pass (@@D-951).
                     realmsRequest: {recorder: {enabled: false}},
                     nodeRequest: {watch: true},
+                    prometheusRequest: {scrape: false},
                     crd: true,
                 }) as IDeploymentPlan;
 

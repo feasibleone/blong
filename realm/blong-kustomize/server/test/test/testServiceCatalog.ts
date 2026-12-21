@@ -42,14 +42,19 @@ export default handler(({lib: {group}}) => ({
                 // placeholder a base mistyped, which the generator refuses by name.
                 const catalog = loadServiceCatalog();
                 assert.ok(
-                    catalog.length >= 7,
+                    catalog.length >= 8,
                     'the catalogue carries the services this realm knows',
                 );
                 for (const descriptor of catalog) {
                     const plan = planFromRegistry(
                         registryView({
-                            describe: () => ({realms: ['srv'], ports: ['srv.db']}),
-                            getPort: () => ({config: {type: descriptor.kinds[0]}}),
+                            describe: () => ({
+                                realms: ['srv'],
+                                ports: descriptor.kinds.length > 0 ? ['srv.db'] : [],
+                            }),
+                            getPort: () => ({
+                                config: {type: descriptor.kinds[0]},
+                            }),
                         }),
                         {
                             suiteName: 'shop',
@@ -79,8 +84,13 @@ export default handler(({lib: {group}}) => ({
                 const catalog = loadServiceCatalog();
                 assert.deepEqual(
                     catalog.map(descriptor => descriptor.name),
-                    ['kafka', 'keycloak', 'minio', 'mongodb', 'mysql', 'redis', 'vault'],
+                    ['kafka', 'keycloak', 'minio', 'mongodb', 'mysql', 'prometheus', 'redis', 'vault'],
                     'the catalog is one descriptor per service, read in a stable order',
+                );
+                assert.deepEqual(
+                    catalog.find(entry => entry.name === 'prometheus')?.kinds,
+                    [],
+                    'prometheus has no adapter kind: a deployment opts it in by name',
                 );
                 // One representative per shape the schema allows: a service with storage and
                 // credentials (mysql), one stateless (redis), one whose base needs values (kafka).
@@ -602,6 +612,81 @@ export default handler(({lib: {group}}) => ({
                 assert.ok(
                     (placed.spec?.template?.spec?.['containers'] as unknown[] | undefined)?.length,
                     'while the base still carries the container it rendered',
+                );
+            },
+
+            async function prometheusIsAnOptInServiceWithItsConfig(assert: IAssert) {
+                // Prometheus is not implied by an adapter kind, so it is absent from the available
+                // set and never reported as disabled, and a deployment brings it by naming it in
+                // `services.prometheus`. The generated tree carries its workload, Service, claim and
+                // scrape config, with the suite ServiceAccount that `provision` grants pod read.
+                const catalog = loadServiceCatalog();
+                const none = resolveBackingServices(catalog, {kinds: ['knex']});
+                assert.equal(
+                    none.disabled.includes('prometheus'),
+                    false,
+                    'an adapter-implied plan is not told it left Prometheus out',
+                );
+                const resolved = resolveBackingServices(catalog, {
+                    kinds: [],
+                    config: {prometheus: true},
+                });
+                assert.deepEqual(
+                    resolved.services.map(service => service.name),
+                    ['prometheus'],
+                    'a deployment opts Prometheus in without an adapter kind',
+                );
+                assert.equal(
+                    resolved.services[0]?.port.port,
+                    9090,
+                    'and reaches it on the Prometheus HTTP port',
+                );
+                const plan = planFromRegistry(
+                    {realms: [], groups: [], ports: [], roles: {}} as IRegistryView,
+                    {
+                        suiteName: 'shop',
+                        frameworkImage: 'blong',
+                        nodes: NODES,
+                        services: {prometheus: true},
+                    },
+                );
+                const tree = buildKustomizeTree(plan);
+                for (const file of ['deployment.yaml', 'service.yaml', 'claim.yaml', 'config.yaml']) {
+                    assert.ok(
+                        tree.has(`services/prometheus/${file}`),
+                        `the tree carries services/prometheus/${file}`,
+                    );
+                }
+                const deployment = tree.get('services/prometheus/deployment.yaml') as {
+                    spec?: {
+                        template?: {
+                            spec?: {
+                                serviceAccountName?: string;
+                                containers?: Array<{args?: string[]}>;
+                            };
+                        };
+                    };
+                };
+                assert.equal(
+                    deployment.spec?.template?.spec?.serviceAccountName,
+                    'blong',
+                    'the workload runs as the suite ServiceAccount the grant names',
+                );
+                assert.ok(
+                    deployment.spec?.template?.spec?.containers?.[0]?.args?.includes(
+                        '--storage.tsdb.retention.time=7d',
+                    ),
+                    'with seven-day retention',
+                );
+                const config = tree.get('services/prometheus/config.yaml') as {
+                    data?: Record<string, string>;
+                };
+                const scrape = config.data?.['prometheus.yml'] ?? '';
+                assert.match(scrape, /scrape_interval: 1m/, 'and a one-minute scrape interval');
+                assert.match(
+                    scrape,
+                    /prometheus_io_scrape/,
+                    'and keeps pods by their scrape annotation',
                 );
             },
 

@@ -66,7 +66,7 @@ EXTRA_PORTS=(
     "4318:30031"
     "4317:30032"
     "3100:30034"
-    "9090:30035"
+    "9090:30035"   # Prometheus
 )
 
 say() { printf '%s\n' "$*"; }
@@ -147,7 +147,7 @@ say "📦 Applying ${MANIFESTS}"
 kubectl apply -k "${MANIFESTS}"
 
 say "Waiting for the back ends to accept connections..."
-bash "${MANIFESTS}/wait.sh" mysql || {
+bash "${MANIFESTS}/wait.sh" mysql prometheus || {
     warn "the back ends did not all become ready; run 'bash ${SCRIPT_DIR}/k3d-up.sh' to retry"
     exit 1
 }
@@ -158,6 +158,7 @@ say "   kubeconfig:        ${HOME}/.kube/config (context k3d-${CLUSTER})"
 for port in "${SERVICE_PORTS[@]}"; do
     say "   localhost:${port%%:*}  →  nodePort ${port##*:}"
 done
+say "   Prometheus:        http://localhost:9090  →  nodePort 30035"
 say ""
 say "   The back ends' data is ephemeral except MySQL, MongoDB and Keycloak (PVC-backed): after"
 say "   a host restart, run 'bash ${SCRIPT_DIR}/k3d-up.sh' to start the nodes and re-seed them."

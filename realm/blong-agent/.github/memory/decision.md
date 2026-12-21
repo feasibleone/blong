@@ -1523,18 +1523,6 @@ operator and its CRDs is a second control plane for a dev convenience. `kubernet
 annotations directly, so the annotation on a Deployment pod template is the whole contract and no
 second object has to be generated beside each suite.
 
-### D-1462 — The Prometheus manifests live in `realm/blong-agent/prometheus/` in their own namespace
-
-> _2026-12-21 · realm/blong-agent · active · sha256:00ec3b8859e9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
-
-The k3d scripts already live in `realm/blong-agent` and are dev-cluster tooling; putting the
-manifests beside them keeps `test/integration/` as the CI back-end set that the shared CI job
-applies unchanged. The Prometheus objects go in namespace `blong-observability`, separate from
-`blong-integration`, with their own Kustomization so both `k3d-create.sh` and `k3d-up.sh` apply it
-idempotently.
-
 ### D-1463 — Prometheus keeps 7 days of samples on a 1Gi PVC
 
 > _2026-12-21 · realm/blong-agent · active · sha256:4988b02bad97_
@@ -1590,6 +1578,23 @@ first pass: a build or test tool is a later capability that needs its own decisi
 the shell is allowed inside the container boundary
 
 Superseded by `D-710`.
+
+### D-1462 — The Prometheus manifests live in `realm/blong-agent/prometheus/` in their own namespace
+
+> _2026-12-21 · realm/blong-agent · superseded · sha256:863d0af342e0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+The k3d scripts already live in `realm/blong-agent` and are dev-cluster tooling; putting the
+manifests beside them keeps `test/integration/` as the CI back-end set that the shared CI job
+applies unchanged. The Prometheus objects go in namespace `blong-observability`, separate from
+`blong-integration`, with their own Kustomization so both `k3d-create.sh` and `k3d-up.sh` apply it
+idempotently.
+
+Superseded by the two-way deployment: independent manifests live in test/integration and the
+BlongDeployment service in realm/blong-kustomize/services.
+
+Superseded by `D-1486`.
 
 ## Retired
 

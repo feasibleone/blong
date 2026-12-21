@@ -512,6 +512,15 @@ const deploymentResource = (
                             deployment.namespaces.map(name => [namespaceLabel(name), 'true']),
                         ),
                     },
+                    ...(plan.prometheus.scrape
+                        ? {
+                              annotations: {
+                                  'prometheus.io/scrape': 'true',
+                                  'prometheus.io/port': '8091',
+                                  'prometheus.io/path': '/metrics',
+                              },
+                          }
+                        : {}),
                 },
                 spec: {
                     serviceAccountName: treeServiceAccount(plan),
@@ -2223,6 +2232,23 @@ const crdResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
                                             },
                                         },
                                     },
+                                    prometheus: {
+                                        type: 'object',
+                                        description:
+                                            'Prometheus scraping of the process Deployments: ' +
+                                            'enabled by default, opt out with ' +
+                                            'spec.prometheus.scrape: false',
+                                        properties: {
+                                            scrape: {
+                                                type: 'boolean',
+                                                default: true,
+                                                description:
+                                                    'Write prometheus.io/* scrape annotations onto ' +
+                                                    'every process Deployment (true, the default); ' +
+                                                    'set false to omit them',
+                                            },
+                                        },
+                                    },
                                     assetServer: {
                                         // The process that serves the browser bundle. Declared
                                         // because the operator regenerates the tree from this
@@ -2424,6 +2450,7 @@ const blongDeploymentResource = (plan: IDeploymentPlan): Record<string, unknown>
         ...(plan.suite.entry ? {entry: plan.suite.entry} : {}),
         ...(plan.suite.intents ? {intents: plan.suite.intents} : {}),
         ...(plan.nodeRequest ? {node: plan.nodeRequest} : {}),
+        ...(plan.prometheusRequest ? {prometheus: plan.prometheusRequest} : {}),
         suiteVolume: plan.suiteVolume,
         externalServices: externalServiceRequests(plan),
         // The request rather than the resolved form: which process serves a portal follows from the
@@ -2511,8 +2538,11 @@ const rootKustomization = (
 const serviceValues = (service: IBackingService): Record<string, string> => ({
     namespace: service.namespace,
     image: service.image,
+    serviceAccount: SUITE_SERVICE_ACCOUNT,
     claimName: `${service.name}-data`,
     initConfigName: `${service.name}-init-config`,
+    configName: service.config?.name ?? `${service.name}-config`,
+    configKey: service.config?.key ?? 'config',
     // A base names the Secret its image reads, and the name is resolved whenever the deployment provides
     // credentials at all. A deployment that provides none gets the reference taken out of the object
     // instead, which is why the derived name is filled in either way (@@D-509).
@@ -2782,6 +2812,21 @@ const backingServiceResources = (
                         : {}),
                     resources: {requests: {storage: service.storage.size}},
                 },
+            },
+        ]);
+    }
+    if (service.config) {
+        documents.push([
+            'config.yaml',
+            {
+                apiVersion: 'v1',
+                kind: 'ConfigMap',
+                metadata: {
+                    name: service.config.name,
+                    namespace: service.namespace,
+                    labels: {...labels, ...suiteLabels(plan)},
+                },
+                data: {[service.config.key]: service.config.content},
             },
         ]);
     }

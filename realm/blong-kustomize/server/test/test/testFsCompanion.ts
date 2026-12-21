@@ -230,6 +230,31 @@ export default handler(({lib: {group}}) => ({
                 );
             },
 
+            async function prometheusGrantIsWrittenOnlyWhenTheServiceIsOptedIn(
+                assert: IAssert,
+            ) {
+                const without = grantResources('tenant', ['shop'], 'suite');
+                assert.equal(
+                    'grants/prometheus-pod-discovery.yaml' in without,
+                    false,
+                    'a declaration without the service gets no cluster pod-read grant',
+                );
+                const withPrometheus = grantResources('tenant', ['shop'], 'suite', {
+                    namespace: 'shop-services',
+                });
+                const role = withPrometheus['grants/prometheus-pod-discovery.yaml'] ?? '';
+                const binding =
+                    withPrometheus['grants/prometheus-pod-discovery-binding.yaml'] ?? '';
+                assert.match(role, /kind: ClusterRole/, 'the grant is a cluster-scoped role');
+                assert.match(role, /resources: \[pods\]/, 'reading pods across namespaces');
+                assert.match(role, /verbs: \[get, list, watch\]/, 'for Kubernetes SD');
+                assert.match(
+                    binding,
+                    /namespace: shop-services/,
+                    'bound to the suite identity in the services namespace',
+                );
+            },
+
             async function suiteRoleGrantsPodProxyAndProvisionWritesIt(assert: IAssert) {
                 const rule = SUITE_JOBS_ROLE_RULES.find(entry =>
                     entry.resources.includes('pods/proxy'),

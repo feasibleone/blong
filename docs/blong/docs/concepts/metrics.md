@@ -36,5 +36,9 @@ is not interpolated — and a slot the process had nothing for is present with `
 Inside a Kubernetes pod the scraper already knows the namespace, pod and node, so the process tags
 (`s`, `p`, `n`, `v`) are omitted there and emitted only outside a cluster.
 
+The generated Deployments carry the `prometheus.io/*` scrape annotations by default; see
+[Prometheus scraping](../patterns/metrics.md#prometheus-scraping) for the annotation contract, the
+`spec.prometheus.scrape: false` opt-out and the dev-cluster Prometheus at `http://localhost:9090`.
+
 See the [pattern guide](../patterns/metrics.md) for configuration, registering an adapter metric and
 a worked scrape and history response.

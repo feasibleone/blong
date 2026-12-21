@@ -545,6 +545,14 @@ rootful docker installed would otherwise have k3d pick docker and fail on `/var/
 up, and the init Jobs that seed MinIO, Redis, Kafka and Vault stay `Complete` while their data is
 gone, so it starts the node and re-runs the Jobs.
 
+The lightweight Prometheus deployment is one of the backends in `test/integration/`
+(`prometheus-deployment.yaml`), so both scripts apply it with the rest of the integration matrix in
+the `blong-integration` namespace: a 1-minute scrape interval, 7-day retention on a 1Gi PVC, and
+Kubernetes pod discovery for pods annotated `prometheus.io/scrape="true"`. The host mapping
+`9090:30035` publishes it at `http://localhost:9090`. Clusters created before that mapping existed
+need `k3d-create.sh --recreate` (or the port mapping added to the cluster). A suite can instead
+bring Prometheus with its own `BlongDeployment` by setting `spec.services.prometheus: true`.
+
 Driving a host over ssh needs `bash -lc`, because a non-login shell reads neither `.bashrc` nor
 `.profile` and so sees neither `~/.local/bin` nor `DOCKER_HOST`.
 

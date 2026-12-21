@@ -13,6 +13,7 @@ import {
     registryView,
     resolveNodes,
 } from '../../../plan.ts';
+import {buildKustomizeTree} from '../../../generator.ts';
 
 /**
  * The nodes the plan is derived for.
@@ -197,6 +198,68 @@ export default handler(({lib: {group}, handler: {kustomizePlanFind}}) => ({
                     }),
                 };
                 if (typeof assert.snapshot === 'function') assert.snapshot(masked, 'plan');
+            },
+
+            async function prometheusScrapeDefaultsOnAndCanBeOptedOut(assert: IAssert) {
+                // Prometheus discovers pods by annotation, so every process Deployment carries the
+                // scrape contract by default and a declaration can opt out through the CR
+                // (`@@D-1459` @@D-1461). The CRD has to declare the field, because the API server
+                // prunes a spec field the schema does not know.
+                assert.deepEqual(
+                    planOptionsFromSpec({prometheus: {scrape: false}}).prometheus,
+                    {scrape: false},
+                    'the CR carries the opt-out into the plan options',
+                );
+                assert.deepEqual(
+                    planOptionsOf({suite: {name: 'x'}, prometheus: {scrape: false}}).prometheus,
+                    {scrape: false},
+                    'and so does the realm configuration',
+                );
+                const view = {
+                    realms: ['srv'],
+                    groups: [{name: 'srv.orchestrator', handlerCount: 1, layer: 'orchestrator'}],
+                    ports: [{id: 'srv.subject', type: 'dispatch', namespace: 'srv'}],
+                    roles: {},
+                } as IRegistryView;
+                const base = {suiteName: 'demo', frameworkImage: 'image', nodes: ['node-a', 'node-b']};
+                const byDefault = planFromRegistry(view, base);
+                assert.deepEqual(
+                    byDefault.prometheus,
+                    {scrape: true},
+                    'scraping is on by default',
+                );
+                assert.equal(
+                    byDefault.prometheusRequest,
+                    undefined,
+                    'and a plan that named no field carries no request to the CR',
+                );
+                const optedOut = planFromRegistry(view, {...base, prometheus: {scrape: false}});
+                assert.deepEqual(optedOut.prometheus, {scrape: false}, 'false turns scraping off');
+                assert.deepEqual(
+                    optedOut.prometheusRequest,
+                    {scrape: false},
+                    'with the request kept for the generated CR',
+                );
+                const install = buildKustomizeTree(
+                    planFromRegistry(view, {...base, install: true, crd: true}),
+                );
+                const crd = install.get('crd/blongdeployment-crd.yaml') as {
+                    spec?: {versions?: Array<{schema?: {openAPIV3Schema?: unknown}}>};
+                };
+                const schema = crd.spec?.versions?.[0]?.schema?.openAPIV3Schema as {
+                    properties?: {
+                        spec?: {
+                            properties?: {
+                                prometheus?: {
+                                    properties?: {scrape?: {type?: string; default?: boolean}};
+                                };
+                            };
+                        };
+                    };
+                };
+                const scrape = schema.properties?.spec?.properties?.prometheus?.properties?.scrape;
+                assert.equal(scrape?.type, 'boolean', 'the CRD declares spec.prometheus.scrape');
+                assert.equal(scrape?.default, true, 'as a boolean defaulting to true');
             },
 
             async function aCrOverridesOnlyWhatItNames(assert: IAssert) {

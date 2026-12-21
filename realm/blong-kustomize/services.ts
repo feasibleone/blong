@@ -23,8 +23,13 @@ const scalar = Type.Union([Type.String(), Type.Number(), Type.Boolean()]);
 export const serviceDescriptor = Type.Object(
     {
         name: Type.String({minLength: 1}),
-        /** The adapter kinds that imply it — the framework's own vocabulary, not this realm's. */
-        kinds: Type.Array(Type.String({minLength: 1}), {minItems: 1}),
+        /**
+         * The adapter kinds that imply it — the framework's own vocabulary, not this realm's.
+         *
+         * Empty for a service no adapter implies: it is brought only when a deployment opts it in
+         * by name through `services.<name>`.
+         */
+        kinds: Type.Array(Type.String({minLength: 1})),
         image: Type.String({minLength: 1}),
         /** The port the service answers on, and the name that port carries in its Service. */
         port: Type.Object({name: Type.String({minLength: 1}), port: Type.Number()}),
@@ -40,6 +45,14 @@ export const serviceDescriptor = Type.Object(
             Type.Object({
                 secret: Type.String({minLength: 1}),
                 keys: Type.Array(Type.String({minLength: 1}), {minItems: 1}),
+            }),
+        ),
+        /** A ConfigMap the workload mounts, with its name, key and content. */
+        config: Type.Optional(
+            Type.Object({
+                name: Type.String({minLength: 1}),
+                key: Type.String({minLength: 1}),
+                content: Type.String(),
             }),
         ),
         /** What the base needs beyond the values every service shares. */
@@ -253,6 +266,11 @@ export const resolveBackingServices = (
     const implied = catalog.filter(descriptor =>
         descriptor.kinds.some(kind => request.kinds.includes(kind)),
     );
+    // A descriptor with no kind is opt-in only: no adapter makes it available, and a deployment
+    // that brings it is the whole decision — Prometheus is the one such service.
+    const offered = catalog.filter(
+        descriptor => implied.includes(descriptor) || descriptor.kinds.length === 0,
+    );
     // What may be brought is what an adapter implies; what *is* brought is what the deployment opted in
     // — a `value` of `true`, or an override object that names the values it wants. An absent key is not
     // a refusal but the absence of a decision, and `false` is the decision not to bring it, which a
@@ -267,14 +285,14 @@ export const resolveBackingServices = (
         const descriptor = catalog.find(entry => entry.name === name);
         if (!descriptor)
             throw new Error(`services.${name}: no descriptor under services/ names that service`);
-        if (!implied.includes(descriptor))
+        if (descriptor.kinds.length > 0 && !descriptor.kinds.some(kind => request.kinds.includes(kind)))
             throw new Error(
                 `services.${name}: opted in, but no activated adapter kind implies it ` +
                     `(its descriptor serves ${descriptor.kinds.join(', ')})`,
             );
     }
     return {
-        services: implied
+        services: offered
             .filter(descriptor => optedIn(descriptor.name))
             .map(descriptor => applied(descriptor, config[descriptor.name], request)),
         disabled: implied.filter(descriptor => !optedIn(descriptor.name)).map(d => d.name),

@@ -376,45 +376,6 @@ still lists whatever managed namespaces the developer's cluster holds, including
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
 
-### T-1503 — Carry the prometheus option through plan, BlongDeployment spec and CRD
-
-> _2026-12-21 · realm/blong-kustomize · open · sha256:9b1f33784a72_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
-
-In `realm/blong-kustomize/plan.ts`, add `IPrometheusOptions {scrape?: boolean}` and
-`prometheus?: IPrometheusOptions` to `IPlanOptions`, `IPlanConfig` and `IBlongDeploymentSpec`; copy
-it in `planOptionsFromSpec` (only when named) and `planOptionsOf`; resolve the plan to
-`prometheus: {scrape: options.prometheus?.scrape !== false}` and carry the request as
-`prometheusRequest` when the caller named one. In `generator.ts`, write `prometheus` into the
-generated `BlongDeployment` spec when `prometheusRequest` is present, and add the
-`spec.prometheus.scrape` boolean (with a description naming the default true and the opt-out) to
-`crdResource`. Regenerate the committed install tree with
-`cd realm/blong-kustomize && npm run sync-install-tree` so
-`system/operator/base/crd/blongdeployment-crd.yaml` and its `spec-hash` match the generator.
-
-- verify: tests in `testPlanFind.ts` cover `planOptionsFromSpec({prometheus: {scrape: false}})`, the
-  default resolved value `true` and the CRD schema field;
-  `cd realm/blong-kustomize && blong-dev test` passes.
-
-### T-1504 — Annotate generated process Deployments for Prometheus scraping by default
-
-> _2026-12-21 · realm/blong-kustomize · open · sha256:718e90d746f9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
-
-In `deploymentResource` (`realm/blong-kustomize/generator.ts`), add the pod-template
-`metadata.annotations` with `prometheus.io/scrape: 'true'`, `prometheus.io/port: '8091'` and
-`prometheus.io/path: '/metrics'` when the resolved `plan.prometheus.scrape` is true, and omit the
-annotation block when a declaration sets `spec.prometheus.scrape: false`. Keep the asset-server
-Deployment unannotated. Add `testTreeGenerate.ts` cases asserting the default annotations on a
-process Deployment, their absence when the plan/CR opts out, and that an opted-out `BlongDeployment`
-still generates the rest of the tree unchanged; update the committed snapshots with
-`cd realm/blong-kustomize && npm run sync-snapshots`.
-
-- verify: `cd realm/blong-kustomize && blong-dev test` passes, and every changed snapshot shows only
-  the added pod-template annotations on process Deployments.
-
 ## Done
 
 ### T-264 — The suite artifact is 682 MB and carries test output
@@ -1285,6 +1246,67 @@ lint, and record the resulting tree size and file/service counts for the docs ta
 Fresh sport and agent rush deploys carried no platform project, filled with the workspace root and
 linked only @feasibleone/blong; both loaded their server entry and generated k8s base trees (sport
 21 files, agent 23 files); measured 66MB/5207 files/11 services and 65MB/5035 files/12 services.
+
+### T-1503 — Carry the prometheus option through plan, BlongDeployment spec and CRD
+
+> _2026-12-21 · realm/blong-kustomize · done · sha256:20188b55e4e2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `realm/blong-kustomize/plan.ts`, add `IPrometheusOptions {scrape?: boolean}` and
+`prometheus?: IPrometheusOptions` to `IPlanOptions`, `IPlanConfig` and `IBlongDeploymentSpec`; copy
+it in `planOptionsFromSpec` (only when named) and `planOptionsOf`; resolve the plan to
+`prometheus: {scrape: options.prometheus?.scrape !== false}` and carry the request as
+`prometheusRequest` when the caller named one. In `generator.ts`, write `prometheus` into the
+generated `BlongDeployment` spec when `prometheusRequest` is present, and add the
+`spec.prometheus.scrape` boolean (with a description naming the default true and the opt-out) to
+`crdResource`. Regenerate the committed install tree with
+`cd realm/blong-kustomize && npm run sync-install-tree` so
+`system/operator/base/crd/blongdeployment-crd.yaml` and its `spec-hash` match the generator.
+
+- verify: tests in `testPlanFind.ts` cover `planOptionsFromSpec({prometheus: {scrape: false}})`, the
+  default resolved value `true` and the CRD schema field;
+  `cd realm/blong-kustomize && blong-dev test` passes.
+
+Added IPrometheusOptions and prometheus option through plan.ts spec/config/plan resolution, CRD
+spec.prometheus.scrape field, regenerated install tree CRD and added testPlanFind coverage;
+kustomize typecheck and tests pass.
+
+### T-1504 — Annotate generated process Deployments for Prometheus scraping by default
+
+> _2026-12-21 · realm/blong-kustomize · done · sha256:98dd2998e289_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `deploymentResource` (`realm/blong-kustomize/generator.ts`), add the pod-template
+`metadata.annotations` with `prometheus.io/scrape: 'true'`, `prometheus.io/port: '8091'` and
+`prometheus.io/path: '/metrics'` when the resolved `plan.prometheus.scrape` is true, and omit the
+annotation block when a declaration sets `spec.prometheus.scrape: false`. Keep the asset-server
+Deployment unannotated. Add `testTreeGenerate.ts` cases asserting the default annotations on a
+process Deployment, their absence when the plan/CR opts out, and that an opted-out `BlongDeployment`
+still generates the rest of the tree unchanged; update the committed snapshots with
+`cd realm/blong-kustomize && npm run sync-snapshots`.
+
+- verify: `cd realm/blong-kustomize && blong-dev test` passes, and every changed snapshot shows only
+  the added pod-template annotations on process Deployments.
+
+deploymentResource writes prometheus.io/* pod-template annotations when plan.prometheus.scrape is
+true and omits them on opt-out; asset server untouched; added testTreeGenerate coverage and
+regenerated snapshots.
+
+### T-1583 — Add Prometheus as an opt-in backing service in blong-kustomize
+
+> _2026-12-21 · realm/blong-kustomize · done · sha256:729aae0f4b08_
+
+Add realm/blong-kustomize/services/prometheus.yaml with empty kinds so resolveBackingServices
+accepts explicit services.prometheus opt-in without an adapter kind, plus
+services/prometheus/base/deployment.yaml and generator support for a descriptor config ConfigMap.
+Add provision grant for the cluster-scoped pod read only when the declaration opts Prometheus in,
+and test catalog resolution, generated tree and provision grant.
+
+Added services/prometheus.yaml (opt-in only, empty kinds), its base workload, descriptor config
+ConfigMap support, provision cluster pod-read grant when opted in, and catalog/tree/provision tests;
+kustomize tests 225/225 pass.
 
 ## Retired
 

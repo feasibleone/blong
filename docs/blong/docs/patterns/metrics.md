@@ -25,6 +25,53 @@ rpcServer:
     metrics: {enabled: true, routePrefix: /metrics}
 ```
 
+## Prometheus scraping
+
+`realm/blong-kustomize` annotates every generated process Deployment's pod template so a Prometheus
+configured for Kubernetes pod discovery scrapes the private API server on port 8091:
+
+```yaml
+# Deployment pod template
+metadata:
+    annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8091'
+        prometheus.io/path: '/metrics'
+```
+
+The asset server Deployment serves static files and no `/metrics` route, so it stays unannotated. A
+`BlongDeployment` opts the whole declaration out by setting `spec.prometheus.scrape: false`;
+omitting the field keeps the default `true`. The request travels through `IPlanOptions` and is
+written back to the generated CR, so an operator reconcile preserves the opt-out.
+
+```yaml
+spec:
+    prometheus:
+        scrape: false
+```
+
+Prometheus itself can be deployed two ways:
+
+- **Independent dev-cluster instance** — `test/integration/prometheus-deployment.yaml` sits beside
+  the other integration backends in `blong-integration`, with its own ServiceAccount, pod-discovery
+  ClusterRole/Binding, ConfigMap and 1Gi PVC. It uses a 1-minute scrape interval, 7-day retention
+  and Kubernetes pod discovery for pods annotated `prometheus.io/scrape="true"`. The
+  `test/integration/` kustomization applies it, and the host mapping `9090:30035` publishes it at
+  `http://localhost:9090` (`realm/blong-agent/k3d-create.sh` and `k3d-up.sh` run that apply).
+- **As part of a `BlongDeployment`** — opt the generated service in through the services key:
+
+    ```yaml
+    spec:
+        services:
+            prometheus: true
+    ```
+
+    The service descriptor and its workload live in `realm/blong-kustomize/services/prometheus.yaml`
+    and `services/prometheus/base/deployment.yaml`. The generator writes the Deployment, Service,
+    1Gi claim and `prometheus.yml` ConfigMap into the services namespace; `provision` writes the
+    cluster-scoped pod-read grant (`blong-prometheus-pod-discovery`) when the declaration opts the
+    service in.
+
 ## Measuring an adapter
 
 The base adapter measures `calls`, `latency`, `in_flight` and `errors` automatically. A specialised

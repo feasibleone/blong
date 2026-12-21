@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 098fc07aaecd996a
+    blong.feasible.one/spec-hash: 72c59187f8f921ba
   name: blongdeployments.blong.feasible.one
 spec:
   group: blong.feasible.one
@@ -229,6 +229,14 @@ spec:
                     - group
                     - monolith
                   type: string
+                prometheus:
+                  description: "Prometheus scraping of the process Deployments: enabled by default, opt out with spec.prometheus.scrape: false"
+                  properties:
+                    scrape:
+                      default: true
+                      description: Write prometheus.io/* scrape annotations onto every process Deployment (true, the default); set false to omit them
+                      type: boolean
+                  type: object
                 realms:
                   additionalProperties:
                     properties:

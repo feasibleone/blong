@@ -480,48 +480,6 @@ intent and the plan-channel workspace rule.
 
 - verify: `blong-dev lint --files realm/blong-agent/README.md`
 
-### T-1502 — Apply and surface Prometheus from the k3d dev-cluster scripts
-
-> _2026-12-21 · realm/blong-agent · open · sha256:ac024cea99aa_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
-
-In `realm/blong-agent/k3d-create.sh` and `k3d-up.sh`, after the existing `test/integration/` apply
-(and backend wait), run `kubectl apply -k "${SCRIPT_DIR}/prometheus"` and wait with
-`kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`; keep the
-operation idempotent and tolerant of a missing manifests folder the way the scripts already tolerate
-a missing `test/integration/`. Update the `EXTRA_PORTS` comment so `9090:30035` names Prometheus,
-add `9090` to the host-port readiness check in `k3d-up.sh`, and print `http://localhost:9090` in the
-final summary of both scripts. Do not change the existing backend port mapping names or ordering.
-
-- verify: `bash -n realm/blong-agent/k3d-create.sh realm/blong-agent/k3d-up.sh`; run
-  `bash realm/blong-agent/k3d-up.sh` on the dev host and confirm the script reports Prometheus ready
-  and port 9090 listening, and `kubectl -n blong-observability get deploy,svc,pvc` shows the objects
-  Ready/Bound.
-
-### T-1501 — Add lightweight Prometheus manifests for the dev cluster
-
-> _2026-12-21 · realm/blong-agent · open · sha256:9a21bc94fbcd_
-
-Create `realm/blong-agent/prometheus/` with a `kustomization.yaml` listing the namespace
-`blong-observability`, `ServiceAccount`/`ClusterRole`/`ClusterRoleBinding` granting
-`get`/`list`/`watch` on `pods` across namespaces (for pod SD), a ConfigMap with `prometheus.yml`
-(`global.scrape_interval: 1m`, `global.evaluation_interval: 1m`, a self-scrape job and the
-`kubernetes_sd_configs` `role: pod` job keeping `prometheus.io/scrape="true"`, setting `__address__`
-from pod IP + `prometheus.io/port`, `__metrics_path__` from `prometheus.io/path`, dropping
-non-running phases and adding namespace/pod/node/suite labels), a 1Gi `prometheus-data` PVC, a
-`prometheus` Deployment pinning an explicit `prom/prometheus:v3.5.0` (or the current stable tag
-chosen at implementation) with `--config.file`, `--storage.tsdb.path=/prometheus`,
-`--storage.tsdb.retention.time=7d`, small resource requests/limits and `/-/healthy` / `/-/ready`
-probes, and a `prometheus` Service exposing port 9090 with `nodePort: 30035`. Keep the manifests
-plain YAML with `imagePullPolicy: IfNotPresent` like `test/integration/`.
-
-- verify: `kubectl kustomize realm/blong-agent/prometheus` renders every object; after
-  `kubectl apply -k realm/blong-agent/prometheus`,
-  `kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`,
-  `curl -sf http://localhost:9090/-/ready`, and a `promtool check config` inside the Prometheus pod
-  against `/etc/prometheus/prometheus.yml` succeeds.
-
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2530,3 +2488,67 @@ Remove `blong-lib` from the agent's runtime dependencies when no other source im
 
 agentSessionExport imports @feasibleone/blong/copilotSession; blong-dev session CLI uses the same
 subpath; blong-lib removed from agent runtime deps; session tests pass.
+
+### T-1501 — Add lightweight Prometheus manifests for the dev cluster
+
+> _2026-12-21 · realm/blong-agent · done · sha256:2599aabe2390_
+
+Create `realm/blong-agent/prometheus/` with a `kustomization.yaml` listing the namespace
+`blong-observability`, `ServiceAccount`/`ClusterRole`/`ClusterRoleBinding` granting
+`get`/`list`/`watch` on `pods` across namespaces (for pod SD), a ConfigMap with `prometheus.yml`
+(`global.scrape_interval: 1m`, `global.evaluation_interval: 1m`, a self-scrape job and the
+`kubernetes_sd_configs` `role: pod` job keeping `prometheus.io/scrape="true"`, setting `__address__`
+from pod IP + `prometheus.io/port`, `__metrics_path__` from `prometheus.io/path`, dropping
+non-running phases and adding namespace/pod/node/suite labels), a 1Gi `prometheus-data` PVC, a
+`prometheus` Deployment pinning an explicit `prom/prometheus:v3.5.0` (or the current stable tag
+chosen at implementation) with `--config.file`, `--storage.tsdb.path=/prometheus`,
+`--storage.tsdb.retention.time=7d`, small resource requests/limits and `/-/healthy` / `/-/ready`
+probes, and a `prometheus` Service exposing port 9090 with `nodePort: 30035`. Keep the manifests
+plain YAML with `imagePullPolicy: IfNotPresent` like `test/integration/`.
+
+- verify: `kubectl kustomize realm/blong-agent/prometheus` renders every object; after
+  `kubectl apply -k realm/blong-agent/prometheus`,
+  `kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`,
+  `curl -sf http://localhost:9090/-/ready`, and a `promtool check config` inside the Prometheus pod
+  against `/etc/prometheus/prometheus.yml` succeeds.
+
+Created realm/blong-agent/prometheus manifests; kubectl kustomize renders all objects, apply rolled
+out deployment/prometheus, http://localhost:9090/-/ready is ready and promtool check config
+succeeds.
+
+### T-1502 — Apply and surface Prometheus from the k3d dev-cluster scripts
+
+> _2026-12-21 · realm/blong-agent · done · sha256:100538ce3832_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `realm/blong-agent/k3d-create.sh` and `k3d-up.sh`, after the existing `test/integration/` apply
+(and backend wait), run `kubectl apply -k "${SCRIPT_DIR}/prometheus"` and wait with
+`kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`; keep the
+operation idempotent and tolerant of a missing manifests folder the way the scripts already tolerate
+a missing `test/integration/`. Update the `EXTRA_PORTS` comment so `9090:30035` names Prometheus,
+add `9090` to the host-port readiness check in `k3d-up.sh`, and print `http://localhost:9090` in the
+final summary of both scripts. Do not change the existing backend port mapping names or ordering.
+
+- verify: `bash -n realm/blong-agent/k3d-create.sh realm/blong-agent/k3d-up.sh`; run
+  `bash realm/blong-agent/k3d-up.sh` on the dev host and confirm the script reports Prometheus ready
+  and port 9090 listening, and `kubectl -n blong-observability get deploy,svc,pvc` shows the objects
+  Ready/Bound.
+
+Updated k3d-create.sh and k3d-up.sh to apply the Prometheus manifests idempotently with rollout
+wait, check port 9090 and print http://localhost:9090; bash -n passes and the manifests were applied
+on the dev cluster.
+
+### T-1582 — Deploy Prometheus independently from test/integration
+
+> _2026-12-21 · realm/blong-agent · done · sha256:cd8454cd9711_
+
+Move the dev-cluster Prometheus manifests to test/integration/prometheus-deployment.yaml beside the
+other backends and list it in test/integration/kustomization.yaml, in the blong-integration
+namespace with a NodePort 30035 Service. Remove realm/blong-agent/prometheus and the separate apply
+blocks from k3d-create.sh and k3d-up.sh so the normal test/integration apply and wait covers
+Prometheus; keep port 9090 in the readiness check and summary.
+
+Moved the independent Prometheus manifests to test/integration/prometheus-deployment.yaml with its
+kustomization entry; k3d scripts now rely on the normal integration apply/wait, keep port 9090
+checks and print http://localhost:9090.

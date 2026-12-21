@@ -108,6 +108,9 @@ Object {
   },
   "portal": Object {},
   "profile": "realm",
+  "prometheus": Object {
+    "scrape": true,
+  },
   "realmPkg": Object {
     "adapter": Object {
       "name": "adapter",
@@ -927,7 +930,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 43121474b0330293
+        blong.feasible.one/spec-hash: 5b6b3da6b880e418
       name: kustomize
       namespace: blong-suite
     spec:
@@ -938,6 +941,10 @@ Object {
           app.kubernetes.io/part-of: blong-suite
       template:
         metadata:
+          annotations:
+            prometheus.io/path: /metrics
+            prometheus.io/port: "8091"
+            prometheus.io/scrape: "true"
           labels:
             app.kubernetes.io/instance: kustomize
             app.kubernetes.io/managed-by: blong-kustomize

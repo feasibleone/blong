@@ -1292,20 +1292,6 @@ importer may drift (`@@F-827`). If either happens, revert the lockfile and re-ru
   `dependency-audit.md`, and a search for typebox resolutions in the lockfile still reports 1.1.8
   only.
 
-### T-1505 — Document Prometheus scraping annotations, opt-out and the dev cluster Prometheus
-
-> _2026-12-21 · docs · open · sha256:1d22045c2475_
-
-Add a section to `docs/blong/docs/patterns/metrics.md` describing the generated `prometheus.io/*`
-annotations, the `spec.prometheus.scrape: false` opt-out in the `BlongDeployment`, and how to reach
-the dev-cluster Prometheus at `http://localhost:9090` (`9090:30035`; 1m scrape, 7d retention).
-Mention the Prometheus manifests and URL in `realm/blong-agent/README.md` beside the k3d scripts,
-and link the pattern page from `docs/blong/docs/concepts/metrics.md` where the in-cluster tag
-omission is already described.
-
-- verify: `blong-dev lint --files` passes for `docs/blong/docs/patterns/metrics.md`,
-  `docs/blong/docs/concepts/metrics.md` and `realm/blong-agent/README.md`.
-
 ### T-1513 — Give divergent custom CRUD handlers typed validations
 
 > _2026-12-21 · cross-cutting · open · sha256:d4fbfe761569_
@@ -4255,6 +4241,23 @@ workflow. Update any relevant skill/instruction sentence that still says realms 
 Updated container-image rationale with the single-import boundary, fill framework-root linking,
 guard and measured after figures; updated blong-kustomize skill/README and blong-agent skill paths;
 docs lint and memory refs checked.
+
+### T-1505 — Document Prometheus scraping annotations, opt-out and the dev cluster Prometheus
+
+> _2026-12-21 · docs · done · sha256:6d821ef06d4f_
+
+Add a section to `docs/blong/docs/patterns/metrics.md` describing the generated `prometheus.io/*`
+annotations, the `spec.prometheus.scrape: false` opt-out in the `BlongDeployment`, and how to reach
+the dev-cluster Prometheus at `http://localhost:9090` (`9090:30035`; 1m scrape, 7d retention).
+Mention the Prometheus manifests and URL in `realm/blong-agent/README.md` beside the k3d scripts,
+and link the pattern page from `docs/blong/docs/concepts/metrics.md` where the in-cluster tag
+omission is already described.
+
+- verify: `blong-dev lint --files` passes for `docs/blong/docs/patterns/metrics.md`,
+  `docs/blong/docs/concepts/metrics.md` and `realm/blong-agent/README.md`.
+
+Documented the prometheus.io/* annotations, spec.prometheus.scrape opt-out and dev-cluster
+Prometheus in metrics pattern/concept docs and blong-agent README; docs lint passes.
 
 ## Retired
 

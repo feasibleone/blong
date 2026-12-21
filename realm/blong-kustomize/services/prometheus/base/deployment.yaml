@@ -1,0 +1,75 @@
+# prometheus/base/deployment.yaml — the workload, adapted from `test/integration/prometheus-deployment.yaml`.
+#
+# The metric store and config are the service's shape; the claim (`prometheus-data`), the Service
+# and the config ConfigMap are derived from the descriptor and the plan. The workload runs as the
+# suite's ServiceAccount because `provision` writes its cluster-scoped pod-read grant; a generated
+# service may not carry one itself (`@@D-1045`).
+#
+# Placeholders are the generator's, and one it does not know is a failure rather than a literal:
+# `${namespace}`, `${image}`, `${serviceAccount}`, `${claimName}`, `${initConfigName}`,
+# `${credentialsSecret}`, `${configName}`, `${configKey}`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: prometheus
+    namespace: ${namespace}
+    labels:
+        app: prometheus
+spec:
+    replicas: 1
+    selector:
+        matchLabels:
+            app: prometheus
+    template:
+        metadata:
+            labels:
+                app: prometheus
+        spec:
+            serviceAccountName: ${serviceAccount}
+            securityContext:
+                runAsUser: 65534
+                runAsGroup: 65534
+                fsGroup: 65534
+            containers:
+                - name: prometheus
+                  image: ${image}
+                  args:
+                      - --config.file=/etc/prometheus/prometheus.yml
+                      - --storage.tsdb.path=/prometheus
+                      - --storage.tsdb.retention.time=7d
+                  ports:
+                      - containerPort: 9090
+                        name: http
+                  volumeMounts:
+                      - name: config
+                        mountPath: /etc/prometheus/prometheus.yml
+                        subPath: ${configKey}
+                        readOnly: true
+                      - name: data
+                        mountPath: /prometheus
+                  resources:
+                      limits:
+                          cpu: 500m
+                          memory: 512Mi
+                      requests:
+                          cpu: 100m
+                          memory: 128Mi
+                  readinessProbe:
+                      httpGet:
+                          path: /-/ready
+                          port: http
+                      initialDelaySeconds: 5
+                      periodSeconds: 10
+                  livenessProbe:
+                      httpGet:
+                          path: /-/healthy
+                          port: http
+                      initialDelaySeconds: 15
+                      periodSeconds: 20
+            volumes:
+                - name: config
+                  configMap:
+                      name: ${configName}
+                - name: data
+                  persistentVolumeClaim:
+                      claimName: ${claimName}

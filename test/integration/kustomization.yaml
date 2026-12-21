@@ -11,3 +11,4 @@ resources:
   - kafka-deployment.yaml
   - vault-deployment.yaml
   - redis-deployment.yaml
+  - prometheus-deployment.yaml

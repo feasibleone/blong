@@ -834,6 +834,15 @@ export interface INodeOptions {
     watch?: boolean;
 }
 
+/** How Prometheus finds this deployment's processes. */
+export interface IPrometheusOptions {
+    /**
+     * Write the `prometheus.io/*` scrape annotations onto every process Deployment (default true);
+     * `false` omits them (`@@D-1461`).
+     */
+    scrape?: boolean;
+}
+
 export interface IDeploymentPlan {
     suite: {
         name: string;
@@ -900,6 +909,10 @@ export interface IDeploymentPlan {
     assetServerRequest?: IAssetServerRequest;
     /** What the deployment asked of node itself, as it asked (`@@D-1246`). */
     nodeRequest?: INodeOptions;
+    /** Whether Prometheus scrapes the process Deployments (`@@D-1461`). */
+    prometheus: {scrape: boolean};
+    /** What the deployment asked about Prometheus, as it asked — the form a CR carries. */
+    prometheusRequest?: IPrometheusOptions;
     /**
      * The realms this deployment switched on or off, as it asked.
      *
@@ -991,6 +1004,8 @@ export interface IPlanOptions {
     intents?: string[];
     /** Node options for every deployed process (`@@D-1246`). */
     node?: INodeOptions;
+    /** Whether Prometheus scrapes the process Deployments (`@@D-1461`). */
+    prometheus?: IPrometheusOptions;
     profile?: DeploymentProfile;
     /** `group` profile: deployment name → `<realm>.<layer>` selectors. */
     groups?: Record<string, string[]>;
@@ -1983,6 +1998,8 @@ export const planFromRegistry = (view: IRegistryView, options: IPlanOptions): ID
         // Omitted when nothing was declared, so a plan that never mentioned node stays byte-identical
         // to one written before the field existed (`@@D-1248`).
         ...(options.node !== undefined ? {nodeRequest: options.node} : {}),
+        prometheus: {scrape: options.prometheus?.scrape !== false},
+        ...(options.prometheus ? {prometheusRequest: options.prometheus} : {}),
         operator: resolveSuiteOperator(options.operator),
         // The API docs inventory, flattened to one row per namespace across the whole deployment:
         // the realm the namespace is served from (its owning realm, else the realm whose port
@@ -2062,6 +2079,8 @@ export interface IPlanConfig {
     };
     /** Node options for every deployed process (`@@D-1246`). */
     node?: INodeOptions;
+    /** Whether Prometheus scrapes the process Deployments (`@@D-1461`). */
+    prometheus?: IPrometheusOptions;
     profile?: DeploymentProfile;
     /** `group` profile: deployment name → `<realm>.<layer>` selectors. */
     groups?: Record<string, string[]>;
@@ -2164,6 +2183,8 @@ export interface IBlongDeploymentSpec {
     intents?: string[];
     /** Node options for every deployed process (`@@D-1246`). */
     node?: INodeOptions;
+    /** Whether Prometheus scrapes the process Deployments (`@@D-1461`). */
+    prometheus?: IPrometheusOptions;
     suiteVolume?: ISuiteVolumeRequest;
     externalServices?: IExternalServiceMap;
     /** Which third-party services the tenant wants generated, and which it runs itself. */
@@ -2232,6 +2253,7 @@ export const planOptionsFromSpec = (spec: IBlongDeploymentSpec = {}): Partial<IP
     if (spec.entry !== undefined) options.entry = spec.entry;
     if (spec.intents !== undefined) options.intents = spec.intents;
     if (spec.node !== undefined) options.node = spec.node;
+    if (spec.prometheus !== undefined) options.prometheus = spec.prometheus;
     if (spec.externalServices !== undefined) options.externalServices = spec.externalServices;
     if (spec.services !== undefined) options.services = spec.services;
     if (spec.servicesNamespace !== undefined) options.servicesNamespace = spec.servicesNamespace;
@@ -2256,6 +2278,7 @@ export const planOptionsOf = (config: IPlanConfig | undefined): IPlanOptions => 
     entry: config?.suite?.entry,
     intents: config?.suite?.intents,
     node: config?.node,
+    prometheus: config?.prometheus,
     profile: config?.profile,
     groups: config?.groups,
     externalServices: config?.externalServices,
