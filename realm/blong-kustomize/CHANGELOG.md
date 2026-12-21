@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.18.0...blong-kustomize-v0.19.0) (2026-12-21)
+
+
+### Features
+
+* **fs:** add blong-fs realm with REST filesystem and shell ([342af17](https://github.com/feasibleone/blong/commit/342af17d4098d8ed568b2b136cf2c6131de0c4f2))
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+* **kustomize:** make watch-mode fs edits work and complete suite smoke ([87e2547](https://github.com/feasibleone/blong/commit/87e25473e0107ffa28c4dcc762c20241c7a57b79))
+
 ## [0.18.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.17.1...blong-kustomize-v0.18.0) (2026-12-20)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.1](https://github.com/feasibleone/blong/compare/blong-party-v1.25.0...blong-party-v1.25.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* CodeQL alerts ([f1d0774](https://github.com/feasibleone/blong/commit/f1d0774c75e0cdb38de52e2c54c55093132def24))
+
 ## [1.25.0](https://github.com/feasibleone/blong/compare/blong-party-v1.24.0...blong-party-v1.25.0) (2026-12-20)
 
 

@@ -4,6 +4,19 @@ All notable changes to the "rest-filesystem" extension will be documented in thi
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [1.11.0](https://github.com/feasibleone/blong/compare/rest-fs-v1.10.0...rest-fs-v1.11.0) (2026-12-21)
+
+
+### Features
+
+* **fs:** add blong-fs realm with REST filesystem and shell ([342af17](https://github.com/feasibleone/blong/commit/342af17d4098d8ed568b2b136cf2c6131de0c4f2))
+
+
+### Bug Fixes
+
+* CI failure ([dbcd4a4](https://github.com/feasibleone/blong/commit/dbcd4a49d10059a3e5c64a6e56f0e607dda8b319))
+* CodeQL alerts ([f1d0774](https://github.com/feasibleone/blong/commit/f1d0774c75e0cdb38de52e2c54c55093132def24))
+
 ## [1.10.0](https://github.com/feasibleone/blong/compare/rest-fs-v1.9.1...rest-fs-v1.10.0) (2026-12-17)
 
 

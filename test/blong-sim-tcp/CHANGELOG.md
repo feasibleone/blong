@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/feasibleone/blong/compare/blong-sim-tcp-v1.2.1...blong-sim-tcp-v1.2.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.2.1](https://github.com/feasibleone/blong/compare/blong-sim-tcp-v1.2.0...blong-sim-tcp-v1.2.1) (2026-09-29)
 
 

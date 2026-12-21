@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.36.1](https://github.com/feasibleone/blong/compare/blong-dev-v1.36.0...blong-dev-v1.36.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* CI failure ([dbcd4a4](https://github.com/feasibleone/blong/commit/dbcd4a49d10059a3e5c64a6e56f0e607dda8b319))
+* CodeQL alerts ([f1d0774](https://github.com/feasibleone/blong/commit/f1d0774c75e0cdb38de52e2c54c55093132def24))
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.36.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.35.0...blong-dev-v1.36.0) (2026-12-20)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.4](https://github.com/feasibleone/blong/compare/test-v1.16.3...test-v1.16.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.16.3](https://github.com/feasibleone/blong/compare/test-v1.16.2...test-v1.16.3) (2026-11-30)
 
 
