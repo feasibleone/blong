@@ -1,5 +1,5 @@
-import {handler} from '@feasibleone/blong';
 import type {IAssert, IMeta} from '@feasibleone/blong';
+import {handler} from '@feasibleone/blong';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import http, {type IncomingMessage, type ServerResponse} from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -25,7 +25,7 @@ import {
     fsSseFrames,
     type IFsPod,
 } from '../../../fs/fsForward.ts';
-import {FS_TEST_ROOT} from '../../../testConfig.ts';
+import {FS_TEST_ROOT} from '../testConfig.ts';
 
 const readAll = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
     const chunks: Buffer[] = [];
@@ -37,12 +37,16 @@ const readAll = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
 
 const startServer = async (
     fn: (request: IncomingMessage, response: ServerResponse, body: Buffer) => void,
-): Promise<{url: string; close: () => Promise<void>; requests: Array<{
-    method?: string;
-    url?: string;
-    headers: IncomingMessage['headers'];
-    body: Buffer;
-}>}> => {
+): Promise<{
+    url: string;
+    close: () => Promise<void>;
+    requests: Array<{
+        method?: string;
+        url?: string;
+        headers: IncomingMessage['headers'];
+        body: Buffer;
+    }>;
+}> => {
     const requests: Array<{
         method?: string;
         url?: string;
@@ -108,9 +112,17 @@ export default handler(({lib: {group}}) => ({
                     'selector pairs are parsed',
                 );
                 const pods: IFsPod[] = [
-                    {podName: 'a', labels: {'blong.feasible.one/namespace-fs': 'true'}, ready: true},
+                    {
+                        podName: 'a',
+                        labels: {'blong.feasible.one/namespace-fs': 'true'},
+                        ready: true,
+                    },
                     {podName: 'b', labels: {}, ready: true},
-                    {podName: 'c', labels: {'blong.feasible.one/namespace-fs': 'true'}, ready: false},
+                    {
+                        podName: 'c',
+                        labels: {'blong.feasible.one/namespace-fs': 'true'},
+                        ready: false,
+                    },
                     {
                         podName: 'd',
                         labels: {'blong.feasible.one/namespace-fs': 'true', scope: 'other'},
@@ -121,14 +133,21 @@ export default handler(({lib: {group}}) => ({
                     fsPodMatchesSelector(pods[0]!, 'blong.feasible.one/namespace-fs=true'),
                     'the fs label matches',
                 );
-                assert.ok(!fsPodMatchesSelector(pods[1]!, 'blong.feasible.one/namespace-fs=true'), 'a plain pod does not');
+                assert.ok(
+                    !fsPodMatchesSelector(pods[1]!, 'blong.feasible.one/namespace-fs=true'),
+                    'a plain pod does not',
+                );
                 assert.deepEqual(
-                    fsEligiblePods(pods, 'blong.feasible.one/namespace-fs=true', 'suite').map(p => p.podName),
+                    fsEligiblePods(pods, 'blong.feasible.one/namespace-fs=true', 'suite').map(
+                        p => p.podName,
+                    ),
                     ['a', 'd'],
                     'every ready labelled pod is eligible in suite scope',
                 );
                 assert.deepEqual(
-                    fsEligiblePods(pods, 'blong.feasible.one/namespace-fs=true', 'other').map(p => p.podName),
+                    fsEligiblePods(pods, 'blong.feasible.one/namespace-fs=true', 'other').map(
+                        p => p.podName,
+                    ),
                     ['d'],
                     'a named scope filters by its label',
                 );
@@ -164,7 +183,11 @@ export default handler(({lib: {group}}) => ({
                         'blong.feasible.one/namespace-fs=true',
                         'the selector is sent as the query parameter',
                     );
-                    assert.equal(request.headers.authorization, 'Bearer sa-token', 'the service account token authenticates');
+                    assert.equal(
+                        request.headers.authorization,
+                        'Bearer sa-token',
+                        'the service account token authenticates',
+                    );
                     assert.equal(listed.pods[0]!.podName, 'pod-a');
                     assert.equal(listed.pods[0]!.nodeName, 'node-1');
                     assert.equal(listed.pods[0]!.ready, true);
@@ -180,7 +203,8 @@ export default handler(({lib: {group}}) => ({
                 const tokenFile = join(dir, 'token');
                 await writeFile(tokenFile, 'sa-token');
                 const payload = Buffer.alloc(200 * 1024);
-                for (let index = 0; index < payload.length; index += 1) payload[index] = index % 251;
+                for (let index = 0; index < payload.length; index += 1)
+                    payload[index] = index % 251;
                 const api = await startServer((_request, response) => {
                     response.writeHead(201, {
                         'content-type': 'application/octet-stream',
@@ -210,7 +234,11 @@ export default handler(({lib: {group}}) => ({
                     });
                     assert.equal(response.statusCode, 201, 'the target status is preserved');
                     const received = await readAll(response.stream);
-                    assert.equal(received.length, payload.length, 'the response body is not truncated');
+                    assert.equal(
+                        received.length,
+                        payload.length,
+                        'the response body is not truncated',
+                    );
                     assert.ok(received.equals(payload), 'the response bytes survive');
                     const request = api.requests[0]!;
                     assert.equal(
@@ -219,13 +247,20 @@ export default handler(({lib: {group}}) => ({
                         'the API server pod proxy path names pod, port, route and query',
                     );
                     assert.equal(request.method, 'POST');
-                    assert.equal(request.headers.authorization, 'Bearer sa-token', 'API server auth uses the service account');
+                    assert.equal(
+                        request.headers.authorization,
+                        'Bearer sa-token',
+                        'API server auth uses the service account',
+                    );
                     assert.equal(
                         request.headers['x-blong-fs-authorization'],
                         'Bearer suite-token',
                         'the suite bearer token travels beside it',
                     );
-                    assert.ok(request.body.equals(payload), 'the streaming request body arrives intact');
+                    assert.ok(
+                        request.body.equals(payload),
+                        'the streaming request body arrives intact',
+                    );
                 } finally {
                     await api.close();
                     await rm(dir, {recursive: true, force: true});
@@ -264,7 +299,13 @@ export default handler(({lib: {group}}) => ({
                 for (const bad of ['missing-pod', 'pod-plain', 'pod-not-ready', '']) {
                     let refused: unknown;
                     try {
-                        await fsRequireTarget(errors, fakeFind as never, settings, bad, {} as IMeta);
+                        await fsRequireTarget(
+                            errors,
+                            fakeFind as never,
+                            settings,
+                            bad,
+                            {} as IMeta,
+                        );
                     } catch (error) {
                         refused = error;
                     }
@@ -317,7 +358,11 @@ export default handler(({lib: {group}}) => ({
                     'the forwarded path encodes each segment',
                 );
                 const answer = fsForwardAnswer(response, meta, 'pod-b');
-                assert.equal(typeof (answer as Readable).read, 'function', 'the answer is the target stream');
+                assert.equal(
+                    typeof (answer as Readable).read,
+                    'function',
+                    'the answer is the target stream',
+                );
                 assert.equal(meta.httpResponse?.code, 200);
                 assert.equal(meta.httpResponse?.type, 'application/json');
                 assert.ok(

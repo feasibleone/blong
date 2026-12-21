@@ -840,6 +840,17 @@ back to the last 40 lines, showing artifact-upload cleanup instead of the error.
 locates the step's group by the job step's `started_at` and `completed_at` timestamps when the name
 is absent.
 
+### F-1023 — Runtime import guard scans gitignored build output locally
+
+> _2026-12-21 · tools/blong-dev · open · sha256:2ba0806c2755_
+
+While verifying the blong-fs helper move locally, runtimeImportGuard reported six findings that CI
+never sees: realm/blong-login/dev/encrypt.ts and five core/blong-browser/storybook-static
+declaration files. Both folders are gitignored local build output (git check-ignore confirms), and
+the guard's walk skips only node_modules, dist, .tap and .ci-report, so a developer with a storybook
+build or a local dev/ folder gets a red guard that the repository does not have. The guard should
+skip gitignored paths (or scan git ls-files), the way ignoredSourceGuard already asks git.
+
 ## Resolved
 
 ### F-080 — `blong-dev` CLI not built
@@ -1184,6 +1195,24 @@ it; the browser-only exclusion policy now names primeicons for blong-log as well
 are regenerated from the policy.
 
 Fixed by excluding primeicons on blong-log and regenerating scenarios.
+
+### F-1022 — Runtime import guard reads realm test helpers as deployed source
+
+> _2026-12-21 · tools/blong-dev · resolved · sha256:8c1a9e14177a_
+
+CI build 827 (and 826 before it) failed in tools/blong-dev src/repo/runtimeImportGuard.test.ts: the
+guard returned realm/blong-fs/testSupport.ts:12:@feasibleone/blong-mle. The file is test-only
+(imported by index.test.ts and server/test/test/testPod.ts), but the EXEMPT pattern in the guard
+covers *.test.ts, test.ts, test/, bin/, index.html.ts and Storybook, not the test-prefixed helper
+modules realms keep at the package root (testSupport.ts, testConfig.ts, testPorts.ts, testRecord.ts
+exist in blong-fs, blong-chat and blong-blob). @feasibleone/blong-mle is a platform package (a
+devDependency of blong-fs and a dependency of blong-gogo), so the artifact does not carry it, but no
+deployment loads the helper. The fix is to widen EXEMPT (and DEV_PATH_GLOBS so the helper is not
+carried) or to move the helpers under a test/ folder.
+
+Moved realm/blong-fs/testConfig.ts and testSupport.ts into realm/blong-fs/server/test/ and updated
+the importers; the guard exempts /test/ and the artifact glob excludes it, so no guard change was
+needed.
 
 ## Retired
 

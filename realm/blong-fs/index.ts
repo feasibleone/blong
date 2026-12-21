@@ -5,7 +5,7 @@ import {
     FS_TEST_MAX_FILE_SIZE,
     FS_TEST_SUITE_ROOT,
     fsTestGatewayPort,
-} from './testConfig.ts';
+} from './server/test/testConfig.ts';
 
 const gatewayPort = process.env['BLONG_FS_TEST_GATEWAY_PORT'];
 const gatewayPortNumber = gatewayPort ? fsTestGatewayPort() : undefined;
@@ -66,12 +66,7 @@ export default server(() => ({
         },
         integration: {
             watch: {
-                test: [
-                    'test.config',
-                    'test.library',
-                    'test.routing',
-                    'test.pod',
-                ],
+                test: ['test.config', 'test.library', 'test.routing', 'test.pod'],
             },
             fs: {
                 fsDispatch: {

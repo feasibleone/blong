@@ -1,7 +1,7 @@
 {
     "name": "rest-fs",
     "displayName": "REST Filesystem",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "A filesystem provider backed by REST API",
     "categories": [
         "Other"
@@ -17,9 +17,9 @@
         "check-types": "tsc --noEmit",
         "ci-lint": "npm run lint",
         "compile": "npm run check-types && npm run lint && node esbuild.js",
-        "test": "node --test src/restFsPaths.test.ts src/restFsShellProtocol.test.ts src/restFsShellClient.test.ts",
         "lint": "eslint src",
         "package": "npm run check-types && npm run lint && node esbuild.js --production",
+        "test": "node --test src/restFsPaths.test.ts src/restFsShellProtocol.test.ts src/restFsShellClient.test.ts",
         "vscode:prepublish": "npm run package",
         "watch": "npm-run-all -p watch:*",
         "watch:esbuild": "node esbuild.js --watch",

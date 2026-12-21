@@ -1,5 +1,5 @@
-import {handler} from '@feasibleone/blong';
 import type {IAssert} from '@feasibleone/blong';
+import {handler} from '@feasibleone/blong';
 import {readFile, stat} from 'node:fs/promises';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
@@ -7,14 +7,10 @@ import {join} from 'node:path';
 import {
     FS_TEST_GOGO_ROOT,
     FS_TEST_SUITE_ROOT,
-    fsTestGatewayPort,
     FS_TEST_TARGET_POD,
-} from '../../../testConfig.ts';
-import {
-    FS_TEST_CLUSTER_TOKEN,
-    fakeProxyLog,
-    loginToken,
-} from '../../../testSupport.ts';
+    fsTestGatewayPort,
+} from '../testConfig.ts';
+import {FS_TEST_CLUSTER_TOKEN, fakeProxyLog, loginToken} from '../testSupport.ts';
 
 const baseUrl = (): string => `http://127.0.0.1:${fsTestGatewayPort()}`;
 
@@ -48,7 +44,11 @@ export default handler(({lib: {group}}) => ({
                 );
                 const entry = fakeProxyLog[before];
                 assert.ok(entry, 'the request reached the fake Kubernetes API server');
-                assert.equal(entry?.podName, FS_TEST_TARGET_POD, 'the proxy path names the target pod');
+                assert.equal(
+                    entry?.podName,
+                    FS_TEST_TARGET_POD,
+                    'the proxy path names the target pod',
+                );
                 assert.equal(
                     String(entry?.port),
                     String(fsTestGatewayPort()),
@@ -56,9 +56,7 @@ export default handler(({lib: {group}}) => ({
                 );
                 assert.match(
                     entry?.proxyPath ?? '',
-                    new RegExp(
-                        `^/rpc/fs/${FS_TEST_TARGET_POD}/write/suite/${suiteName}$`,
-                    ),
+                    new RegExp(`^/rpc/fs/${FS_TEST_TARGET_POD}/write/suite/${suiteName}$`),
                     'the forwarded path names the target and the suite root',
                 );
                 assert.equal(
@@ -126,10 +124,9 @@ export default handler(({lib: {group}}) => ({
 
                 const before = fakeProxyLog.length;
                 for (const target of ['missing-pod', 'not-eligible']) {
-                    const refused = await fetch(
-                        `${baseUrl()}/rpc/fs/${target}/info`,
-                        {headers: {authorization: `Bearer ${token}`}},
-                    );
+                    const refused = await fetch(`${baseUrl()}/rpc/fs/${target}/info`, {
+                        headers: {authorization: `Bearer ${token}`},
+                    });
                     assert.equal(refused.status, 404, `"${target}" is refused with 404`);
                 }
                 assert.equal(
@@ -161,18 +158,15 @@ export default handler(({lib: {group}}) => ({
                     },
                 );
                 assert.equal(managerShell.status, 403, 'Manager lacks fsShell and is refused');
-                const localShell = await fetch(
-                    `${baseUrl()}/rpc/fs/${hostname()}/shell`,
-                    {
-                        method: 'POST',
-                        headers: {
-                            authorization: `Bearer ${token}`,
-                            'content-type': 'application/json',
-                            accept: 'text/event-stream',
-                        },
-                        body: JSON.stringify({root: 'gogo', command: 'pwd'}),
+                const localShell = await fetch(`${baseUrl()}/rpc/fs/${hostname()}/shell`, {
+                    method: 'POST',
+                    headers: {
+                        authorization: `Bearer ${token}`,
+                        'content-type': 'application/json',
+                        accept: 'text/event-stream',
                     },
-                );
+                    body: JSON.stringify({root: 'gogo', command: 'pwd'}),
+                });
                 assert.equal(localShell.status, 200, 'Admin may start a shell');
                 const body = await localShell.text();
                 assert.match(body, /gogo/, 'the shell starts in the gogo root');

@@ -1,5 +1,5 @@
-import {handler} from '@feasibleone/blong';
 import type {IAssert} from '@feasibleone/blong';
+import {handler} from '@feasibleone/blong';
 import {mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
@@ -16,7 +16,7 @@ import {
 } from '../../../fs/fsOps.ts';
 import {fsResolvePath} from '../../../fs/fsPath.ts';
 import {fsShellRun} from '../../../fs/fsShell.ts';
-import {FS_TEST_ROOT} from '../../../testConfig.ts';
+import {FS_TEST_ROOT} from '../testConfig.ts';
 
 const readAll = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
     const chunks: Buffer[] = [];
@@ -82,7 +82,11 @@ export default handler(({lib: {group}}) => ({
                         'even a missing target below an escaping symlink is refused',
                     );
                     const safe = await fsResolvePath(roots, 'suite', 'ok.txt');
-                    assert.equal(safe.path, join(suite, 'ok.txt'), 'an ordinary path resolves in place');
+                    assert.equal(
+                        safe.path,
+                        join(suite, 'ok.txt'),
+                        'an ordinary path resolves in place',
+                    );
                 } finally {
                     await rm(dir, {recursive: true, force: true});
                 }
@@ -131,9 +135,17 @@ export default handler(({lib: {group}}) => ({
                         (await readFile(join(suite, 'nested/dir/blob.bin'))).equals(content),
                         'the bytes are on disk',
                     );
-                    const open = await fsReadOpen(roots, 'suite', 'nested/dir/blob.bin', 1024 * 1024);
+                    const open = await fsReadOpen(
+                        roots,
+                        'suite',
+                        'nested/dir/blob.bin',
+                        1024 * 1024,
+                    );
                     assert.equal(open.size, content.length, 'the read reports its size');
-                    assert.ok((await readAll(open.stream)).equals(content), 'the bytes stream back');
+                    assert.ok(
+                        (await readAll(open.stream)).equals(content),
+                        'the bytes stream back',
+                    );
                 } finally {
                     await rm(dir, {recursive: true, force: true});
                 }
@@ -192,13 +204,17 @@ export default handler(({lib: {group}}) => ({
                     assert.equal(timeoutExit?.code, 124, 'and carries the timeout code');
 
                     const limited = await framesOf({
-                        command: "yes abc | head -c 200000",
+                        command: 'yes abc | head -c 200000',
                         cwd: suite,
                         timeoutMs: 5000,
                         maxOutputBytes: 2048,
                     });
                     const limitExit = limited.at(-1);
-                    assert.equal(limitExit?.reason, 'outputLimit', 'the output ceiling ends the command');
+                    assert.equal(
+                        limitExit?.reason,
+                        'outputLimit',
+                        'the output ceiling ends the command',
+                    );
                     assert.equal(limitExit?.code, 137, 'with the ceiling code');
 
                     const controller = new AbortController();
@@ -213,7 +229,11 @@ export default handler(({lib: {group}}) => ({
                     });
                     clearTimeout(timer);
                     assert.ok(Date.now() - started < 2000, 'an abort kills the command promptly');
-                    assert.equal(aborted.at(-1)?.reason, 'aborted', 'the exit frame names the abort');
+                    assert.equal(
+                        aborted.at(-1)?.reason,
+                        'aborted',
+                        'the exit frame names the abort',
+                    );
                     assert.equal(aborted.at(-1)?.code, 130, 'and carries the abort code');
                 } finally {
                     await rm(dir, {recursive: true, force: true});
