@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.18.1...blong-agent-v0.19.0) (2026-12-21)
+
+
+### Features
+
+* **kustomize:** deploy Prometheus in dev cluster and annotate deployments ([405f6a9](https://github.com/feasibleone/blong/commit/405f6a92e6e2c21491f387917637d8fb1f63c1a5))
+
+
+### Bug Fixes
+
+* scrape ([9aa137f](https://github.com/feasibleone/blong/commit/9aa137f778cac0732751f3ffcabb06b406434801))
+
 ## [0.18.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.18.0...blong-agent-v0.18.1) (2026-12-21)
 
 

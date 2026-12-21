@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.14.0...blong-chat-v0.14.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* scrape ([9aa137f](https://github.com/feasibleone/blong/commit/9aa137f778cac0732751f3ffcabb06b406434801))
+
 ## [0.14.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.13.0...blong-chat-v0.14.0) (2026-12-20)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/feasibleone/blong/compare/blong-sport-v0.23.1...blong-sport-v0.23.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* scrape ([9aa137f](https://github.com/feasibleone/blong/commit/9aa137f778cac0732751f3ffcabb06b406434801))
+
 ## [0.23.1](https://github.com/feasibleone/blong/compare/blong-sport-v0.23.0...blong-sport-v0.23.1) (2026-12-21)
 
 
