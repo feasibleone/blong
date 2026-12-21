@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-fn",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "Dependency-free functions shared by Blong realms, the runtime and tooling",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
