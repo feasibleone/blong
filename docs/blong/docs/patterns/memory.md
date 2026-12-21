@@ -226,8 +226,8 @@ one entry that was missed would cost the file's hundreds of neighbours.
 
 | Setting              | Default                 | Meaning                                                                |
 | -------------------- | ----------------------- | ---------------------------------------------------------------------- |
-| `HINDSIGHT_API_URL`  | `http://localhost:8888` | The server; `.blong_devrc` may hold it as `hindsight.url`.             |
-| `HINDSIGHT_BANK`     | `blong`                 | Which bank to read and write; `.blong_devrc` `hindsight.bank`.         |
+| `HINDSIGHT_API_URL`  | `http://localhost:8888` | The server; `.hindsight_rc` may hold it as `hindsight.url`.            |
+| `HINDSIGHT_BANK`     | `blong`                 | Which bank to read and write; `.hindsight_rc` `hindsight.bank`.        |
 | `HINDSIGHT_DISABLED` | unset                   | `1`, `true`, `on` or `yes` turns the feature off, write hook included. |
 
 The server is deployed by `plans/memory-index/hindsight.sh`, which carries the two settings that
@@ -461,11 +461,10 @@ reaching main. The CI Summary table carries per-package memory counts and totals
 `(root)` row for `.github/memory/`), not a separate `Memory summary` block. It also reports the
 markdown a hand-written body would break — a section heading in the middle of a body, a line over
 100 columns, `<placeholder>` HTML, emphasis on a line of its own, a list or fence without a blank
-line around it.
-`memory format` is what repairs it, and it is the only fixer in the memory tree: a memory file is a
-format — per-entry digests, ids allocated across files, a `## Manual` section that is the user's own
-— so a general formatter must not touch it. Every other markdown file is repaired by
-`blong-dev lint --fix --files <paths>`, which is what the editor does on save and what cspell and
+line around it. `memory format` is what repairs it, and it is the only fixer in the memory tree: a
+memory file is a format — per-entry digests, ids allocated across files, a `## Manual` section that
+is the user's own — so a general formatter must not touch it. Every other markdown file is repaired
+by `blong-dev lint --fix --files <paths>`, which is what the editor does on save and what cspell and
 markdownlint then check (@@D-862).
 
 ## Pointing at a note from the code

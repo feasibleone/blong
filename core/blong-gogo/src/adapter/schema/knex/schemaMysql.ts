@@ -134,10 +134,7 @@ export async function schemaProcedureBindImpl(
         const paramProperties: Record<string, TSchema> = {};
         for (const p of inParams)
             paramProperties[snakeToCamel(p.PARAMETER_NAME)] = sqlTypeToTypebox(p.DATA_TYPE);
-        schemas[handlerName] = Type.Function(
-            [Type.Object(paramProperties)],
-            Type.Promise(Type.Unknown()),
-        );
+        schemas[handlerName] = Type.Function([Type.Object(paramProperties)], Type.Unknown());
     }
     return {handlers, schemas};
 }

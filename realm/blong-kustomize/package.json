@@ -44,7 +44,7 @@
         "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/blong-realm": "workspace:^1.0.0",
         "@feasibleone/blong-server": "workspace:^1.0.0",
-        "typebox": "^1.1.5",
+        "typebox": "^1.4.10",
         "yaml": "^2.8.3"
     },
     "devDependencies": {

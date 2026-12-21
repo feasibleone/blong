@@ -14,7 +14,7 @@
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-openapi": "workspace:^1.0.0",
         "@feasibleone/blong-test": "workspace:^1.0.0",
-        "typebox": "^1.1.5",
+        "typebox": "^1.4.10",
         "ut-bitsyntax": "^6.2.7",
         "ut-codec-payshield": "^7.3.0"
     },

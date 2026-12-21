@@ -215,9 +215,30 @@ export default adapter(blong => ({
 ```
 
 The check is composed from the module's structure as well as the schema, so a child key, a
-registered port's name, a key the module's own source names, a key its parent declared for it and a
-handler group's config key are legitimate without being declared. See the
-[configuration concept](../concepts/configuration.md#validation) for the two deliberate limits.
+registered port's name, a layer member's name, a key the module's own source names, a key its parent
+declared for it and a handler group's config key are legitimate without being declared. Unknown keys
+are judged at the platform root too; the `cli` intent is the one exception.
+
+In a multi-package checkout a workspace-root `.blong_devrc` is read by every package, so a key for
+a realm, adapter or orchestrator that only some packages load needs a trailing `?`. It is applied
+when that component is present and active in the load and ignored otherwise:
+
+```yaml
+# .blong_devrc at the workspace root
+agent?: # only in suites that load the agent realm
+    agentDispatch:
+        tickMs: 10000
+workspace?: # only in realms with this adapter member
+    root: /tmp/blong-agent-workspace
+ticket: # present in every package that reads this file
+    github:
+        baseUrl: https://api.github.com
+```
+
+A key without `?` must be valid wherever the file is read. Writing both `name` and `name?` in one
+source is an error; across two sources the explicit key wins field by field. See the
+[configuration concept](../concepts/configuration.md#validation) for the semantics and the remaining
+limits.
 
 ## Where the configuration came from
 

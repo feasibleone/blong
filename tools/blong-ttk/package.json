@@ -30,7 +30,7 @@
         "@feasibleone/blong-openapi": "workspace:^1.0.0",
         "@infitx/decision": "^1.0.0",
         "p-queue": "^9.1.0",
-        "typebox": "^1.1.5"
+        "typebox": "^1.4.10"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",

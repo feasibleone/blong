@@ -6,6 +6,72 @@ import stripJsonComments from 'strip-json-comments';
 import merge from 'ut-function.merge';
 import yaml from 'yaml';
 
+/** One contradiction between `name` and `name?` in a single configuration source. */
+export interface IOptionalKeyIssue {
+    /** Dotted path of the object holding both keys; `(root)` for the source itself. */
+    path: string;
+    /** A sentence naming the source and both keys. */
+    message: string;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Report an object that holds both `name` and `name?` at the same level.
+ *
+ * Detected per source before sources merge, because merging loses which file
+ * contributed a key; two different sources carrying the two forms are a valid
+ * merge with the explicit key winning (`@@D-1421`).
+ */
+export function checkOptionalKeyPairs(
+    source: unknown,
+    sourceLabel?: string,
+    basePath = '',
+): IOptionalKeyIssue[] {
+    const issues: IOptionalKeyIssue[] = [];
+    const visit = (node: unknown, path: string): void => {
+        if (Array.isArray(node)) {
+            node.forEach((item, index) => visit(item, path ? `${path}[${index}]` : `[${index}]`));
+            return;
+        }
+        if (!isPlainObject(node)) return;
+        for (const key of Object.keys(node)) {
+            if (key.length > 1 && key.endsWith('?')) {
+                const name = key.slice(0, -1);
+                if (Object.hasOwn(node, name)) {
+                    const level = path || '(root)';
+                    issues.push({
+                        path: level,
+                        message:
+                            `contradictory keys '${name}' and '${key}' in the same configuration ` +
+                            `source${sourceLabel ? ` '${sourceLabel}'` : ''} at '${level}' — ` +
+                            `use one form of the key`,
+                    });
+                }
+            }
+            visit(node[key], path ? `${path}.${key}` : key);
+        }
+    };
+    visit(source, basePath);
+    return issues;
+}
+
+/** Format a per-source check failure in the same shape config validation uses. */
+function formatSourceIssues(sourceLabel: string, issues: IOptionalKeyIssue[]): string {
+    return (
+        `Invalid configuration for ${sourceLabel}:` +
+        issues.map(issue => `\n  ${issue.path}: ${issue.message}`).join('')
+    );
+}
+
+/** Throw when one source carries both forms of the same key. */
+export function assertOptionalKeyPairs(source: unknown, sourceLabel: string): void {
+    const issues = checkOptionalKeyPairs(source, sourceLabel);
+    if (issues.length) throw new Error(formatSourceIssues(sourceLabel, issues));
+}
+
 function parse(content: string): object {
     if (/^\s*{/.test(content)) return JSON.parse(stripJsonComments(content));
     let result: object | undefined;
@@ -131,8 +197,30 @@ function load({
     if (!configName) {
         baseConfig.configName = configName = `blong_${suite.replace(/[-/\\]/g, '_')}_${suffix}`;
     }
-    const rcShared = rc(`blong_${suffix}`, {}, argv, parse) as Config & {configs?: string[]};
-    const rcSuite = rc(configName, {}, argv, parse) as Config & {configs?: string[]};
+    // Record every rc file as its own source so the same-source check below can
+    // tell one file carrying both `name` and `name?` from two files carrying one
+    // form each (`@@D-1421`).
+    const rcSources: {label: string; source: object}[] = [];
+    const recordingParse =
+        (base: string, index: {count: number}) =>
+        (content: string): object => {
+            index.count += 1;
+            const parsed = parse(content);
+            rcSources.push({label: `${base} file ${index.count}`, source: parsed});
+            return parsed;
+        };
+    const rcShared = rc(
+        `blong_${suffix}`,
+        {},
+        argv,
+        recordingParse(`shared rc (blong_${suffix})`, {count: 0}),
+    ) as Config & {configs?: string[]};
+    const rcSuite = rc(
+        configName,
+        {},
+        argv,
+        recordingParse(`suite rc (${configName})`, {count: 0}),
+    ) as Config & {configs?: string[]};
     configs.push(rcShared);
     configs.push(rcSuite);
 
@@ -149,6 +237,18 @@ function load({
     });
 
     configs.unshift(baseConfig);
+
+    // One source carrying both `name` and `name?` is contradictory and is
+    // rejected before the merge, while provenance still exists (`@@D-1421`).
+    const checkSource = (source: unknown, label: string): void => {
+        if (source) assertOptionalKeyPairs(source, label);
+    };
+    checkSource(defaultConfig, 'default configuration');
+    const explicitConfigs = Array.isArray(config) ? config : config ? [config] : [];
+    explicitConfigs.forEach((entry, index) => checkSource(entry, `configuration source ${index}`));
+    checkSource(params, 'loader parameters');
+    for (const {label, source} of rcSources) checkSource(source, label);
+    checkSource(argv, 'command line');
 
     // The key a sealed value opens with: `decrypt` is the pair an earlier version's files hold
     // (`${decrypt('…')}`), `open` the authenticated envelope this one writes (`${open('v1.…')}`).

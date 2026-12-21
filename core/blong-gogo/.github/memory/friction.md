@@ -2234,6 +2234,19 @@ case.
 
 Fixed by keeping the watcher on the server transport used by tap and guarding Registry.test.
 
+### F-1010 — TypeBox 1.4 removal broke typebox-codegen output
+
+> _2026-12-21 · core/blong-gogo · resolved · sha256:cfd050ad28c6_
+
+Upgrading TypeBox from 1.1.8 to 1.4.10 removed `Type.Promise` and `Type.Awaited`, and the entry seam
+was not the hand-written code only: `@sinclair/typebox-codegen` still emits `Type.Promise` for async
+handlers, so every generated `~.schema.ts` failed type-check after the bump. The fix was to unwrap
+the generated wrapper in `Watch.ts` and update the committed generated files, but a future codegen
+change should be checked against the loader's post-processing before another TypeBox bump.
+
+Resolved by stripping Type.Promise in Watch.ts generation and updating committed generated schemas;
+recorded as D-1450.
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free

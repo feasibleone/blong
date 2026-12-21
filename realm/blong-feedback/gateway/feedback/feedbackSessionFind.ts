@@ -11,7 +11,7 @@ export default validation(
         function feedbackSessionFind() {
             return {
                 params: type.Unknown(),
-                result: type.Awaited(type.Unknown()),
+                result: type.Unknown(),
             };
         },
 );

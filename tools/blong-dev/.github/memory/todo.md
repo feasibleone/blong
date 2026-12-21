@@ -577,13 +577,13 @@ is off.
 
 ### T-1391 — Give recall a token budget and multi-kind filters
 
-> _2026-12-20 · tools/blong-dev · open · sha256:1b4eed73bd0c_
+> _2026-12-20 · tools/blong-dev · open · sha256:d54662a8aa8c_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
 
 Add `maxTokens`, `types` and `tagsMatch` to `IRecallOptions` and pass them to the client's `recall`.
 Add a default budget to `IHindsightConfig` (~2400 tokens) resolved from
-`HINDSIGHT_RECALL_MAX_TOKENS` then `.blong_devrc` `hindsight.maxTokens`. In `memory search`, accept
+`HINDSIGHT_RECALL_MAX_TOKENS` then `.hindsight_rc` `hindsight.maxTokens`. In `memory search`, accept
 comma-separated or repeated `--kind` and `--status`, combine them with OR tag groups, add
 `--max-tokens` and `--budget`, and keep the existing single-dimension forms unchanged. Cover the
 options in `hindsightStore.test.ts`, `hindsightConfig.test.ts` and `commands/memory.test.ts`.
@@ -1777,7 +1777,7 @@ pass) and test/blong-int-kustomize (17 pass); artifact sync --check clean.
 
 ### T-1485 — Guard deployed source against imports of other platform packages
 
-> _2026-12-20 · tools/blong-dev · done · sha256:d6c60006ba54_
+> _2026-12-20 · tools/blong-dev · done · sha256:03d5fc37de96_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
 
@@ -1790,7 +1790,7 @@ finding. Add fixture cases for a forbidden static import, dynamic import, `requi
 
 - verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`
 
-runtimeImportGuard checks deployed realm/suite/demo source for any @feasibleone/* import other than
+runtimeImportGuard checks deployed realm/suite/demo source for any @feasibleone/\* import other than
 blong subpaths, catching static/dynamic/require.resolve/import.meta.resolve and allowing type-only
 imports and self-carried packages; fixtures and repo scan green.
 

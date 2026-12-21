@@ -4,7 +4,7 @@
  * The memory tree on disk is the source of truth and the Hindsight bank is a
  * derived index, so every setting here has a usable default and one switch turns
  * the whole thing off. Configuration comes from the environment first — a single
- * command can point at another server — and from `.blong_devrc` second, matching
+ * command can point at another server — and from `.hindsight_rc` second, matching
  * how `blong-dev sql` resolves its connection.
  */
 
@@ -29,17 +29,17 @@ export interface IHindsightConfig {
 /** Values that turn the index off, so `HINDSIGHT_DISABLED=0` leaves it on. */
 const OFF_VALUES = new Set(['1', 'true', 'yes', 'on']);
 
-/** Read `.blong_devrc` without letting a malformed file break a memory write. */
+/** Read `.hindsight_rc` without letting a malformed file break a memory write. */
 function devRcConfig(): Record<string, unknown> | undefined {
     try {
-        return loadDevRc()?.config;
+        return loadDevRc(undefined, '.hindsight_rc')?.config;
     } catch {
         return undefined;
     }
 }
 
 /**
- * Resolve the configuration from the environment and `.blong_devrc`.
+ * Resolve the configuration from the environment and `.hindsight_rc`.
  *
  * The environment wins over the file, and the file over the built-in default, so
  * `HINDSIGHT_API_URL=… blong-dev memory search …` overrides a stored setting for

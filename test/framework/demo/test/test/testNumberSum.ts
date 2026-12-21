@@ -18,7 +18,7 @@ export default handler(
                         subjectNumberSum([-1], {
                             ...$meta,
                             expect: 'subjectSum',
-                        }) as Promise<unknown>,
+                        }) as unknown as Promise<unknown>,
                         {type: 'subjectSum'},
                         'reject negative',
                     );

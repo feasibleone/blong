@@ -2218,7 +2218,7 @@ export const validationHandlers: <T>(
                 Object.defineProperty(
                     () => ({
                         params: Type.Parameters(handler).items[0],
-                        result: Type.Awaited(Type.ReturnType(handler)),
+                        result: Type.ReturnType(handler),
                         description: 'description' in handler ? handler.description : undefined,
                     }),
                     'name',

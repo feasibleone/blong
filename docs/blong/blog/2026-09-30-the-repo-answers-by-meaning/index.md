@@ -104,7 +104,7 @@ Three properties keep the index from becoming a second, quietly diverging record
 | `HINDSIGHT_BANK`     | `blong`                 | which collection of entries to read and write      |
 | `HINDSIGHT_DISABLED` | unset                   | the write hook off, for a machine without a server |
 
-The first two may also live in `.blong_devrc`, as `hindsight.url` and `hindsight.bank` — which is
+The first two may also live in `.hindsight_rc`, as `hindsight.url` and `hindsight.bank` — which is
 how a machine stores them once rather than exporting them in every shell.
 
 ## One choice that could not be undone

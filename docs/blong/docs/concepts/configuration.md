@@ -60,19 +60,55 @@ this module, or when it is one of the keys the load itself merged in — a handl
 `config.ts` becomes a key of its realm's block. The last two are why a suite root may configure a
 child realm (`commander: {showParentRow: true}`) without the realm repeating the key.
 
-Two limits are deliberate. A module that declares no schema has no way to say which keys are
-legitimate, so its own keys cannot be judged — only the platform root narrows the check to the keys
-the command line introduced, because a shared rc file carries keys for every suite in the
-repository. That narrowing is empty under the `cli` intent, where the command line is the command's
-interface rather than configuration: `runCli` parses those flags itself and passes them as handler
-params, so a flag that also lands in the config is not an override. And the schema is used for
-unknown keys and types only: `required` keys and unknown keys inside a declared nested object are
-not enforced yet, because the schemas the repository ships are still incomplete.
+Unknown keys are judged at the platform root as well as in every nested module, so an unmarked
+typo for a realm or layer that is not loaded fails the load with its path. The `cli` intent keeps
+the one empty exception: there the command line is the command's interface rather than
+configuration, and `runCli` parses those flags itself and passes them as handler params, so a flag
+that also lands in the config is not an override.
 
-The check runs as the process loads, and again before a reloaded snapshot is installed: an rc edit
-that introduces an unknown key is refused, the previous configuration stays in place, and the
-rejection is reported. The same check survives the edit because a module's validator re-reads its
-block from the candidate snapshot with a getter threaded down through the load.
+### Optional component keys
+
+A shared rc file at the repository root is read by every package, so it carries keys for components
+that a given suite does not load. Write such a key with a trailing `?` to opt it into the suites that
+do load the component:
+
+```yaml
+# .blong_devrc at the workspace root
+agent?:                       # applied only in suites that load the agent realm
+    agentDispatch:
+        tickMs: 10000
+workspace?:                   # optional adapter/orchestrator member of a realm
+    root: /tmp/blong-agent-workspace
+ticket:                       # unmarked: must be present wherever this file is read
+    github:
+        baseUrl: https://api.github.com
+```
+
+`name?` means "apply this block as `name` only when `name` is present and active in this load;
+otherwise ignore it". Presence and activity are structural: a realm is present when it is a child of
+the suite (including framework realms it declares), and an adapter or orchestrator member is present
+when its file or group exists in the realm's `adapter/` or `orchestrator/` folder; it is active when
+the loader will load it for the active intents and its config is not `false`. An active optional key
+is merged under any explicit `name` block from another source, with the explicit fields winning; an
+absent or inactive one is dropped before validation and never delivered. An unmarked unknown key
+for an absent component fails.
+
+Writing `name` and `name?` in the same configuration source — one rc file, one source config block
+or one loader parameter — is a validation error naming both keys and the object level, rather than a
+precedence rule. The pair from two different sources is legitimate and merges as above.
+
+The remaining limits are deliberate. A module that declares no schema has no way to say which keys
+are legitimate, so the schema is used for unknown keys and types only: `required` keys and unknown
+keys inside a declared nested object are not enforced yet, because the schemas the repository ships
+are still incomplete.
+
+The check runs as the process loads, and again before a reloaded snapshot is installed: the
+candidate snapshot goes through the same per-source pair check and optional-key resolution without
+mutating the snapshot that is installed, so a reload introducing an optional key for an active
+component or an absent one is accepted, while an unmarked unknown key, a type mismatch or a
+same-source pair is refused and the previous configuration stays in place. The same check survives
+the edit because a module's validator re-reads its block from the candidate snapshot with a getter
+threaded down through the load.
 
 ## Reloading
 

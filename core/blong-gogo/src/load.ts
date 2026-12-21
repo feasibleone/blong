@@ -26,7 +26,13 @@ import {Type, type TSchema} from 'typebox';
 import merge from 'ut-function.merge';
 import {methodParts} from './lib.ts';
 
-import {formatConfigIssues, validateConfigBlock} from './configValidation.ts';
+import {
+    assertNoOptionalKeyPairs,
+    formatConfigIssues,
+    resolveOptionalEntry,
+    resolveOptionalKeys,
+    validateConfigBlock,
+} from './configValidation.ts';
 import {devEncryptKey, devSignKey} from './devKeys.ts';
 import {GENERATED_PAIR_WARNING, resolveGatewayPair} from './gatewayKeys.ts';
 import LayerLoader from './LayerLoader.ts';
@@ -1181,6 +1187,14 @@ export default async function loadRealm<T extends TSchema>(
     );
     // The config is what says how slow a step may be (`log.slowMs`), so it cannot
     // itself be measured against a configured margin — only against the default.
+    for (const [index, block] of declaredBlocks.entries()) {
+        if (block && typeof block === 'object') {
+            assertNoOptionalKeyPairs(block, `${name} source config block ${index}`);
+        }
+    }
+    if (isPlatformRoot && parentConfig && typeof parentConfig === 'object') {
+        assertNoOptionalKeyPairs(parentConfig, 'loader parameters');
+    }
     const {loadedConfig: mergedConfig, configRuntime} = await withProgress(
         bootstrap,
         `config ${name}`,
@@ -1646,12 +1660,35 @@ export default async function loadRealm<T extends TSchema>(
               })
             : [];
 
+    const frameworkRealmActive = (realm: {
+        name: string;
+        specifier: string;
+        intents?: readonly string[];
+    }): boolean => {
+        const realms = (mergedConfig as {framework?: {realms?: Record<string, unknown>}})
+            .framework?.realms;
+        if (realms?.[realm.name] === false) return false;
+        if (
+            realm.intents &&
+            realms?.[realm.name] !== true &&
+            !realm.intents.some(intent => configNames.includes(intent))
+        )
+            return false;
+        return resolveFromSuite(realm.specifier) !== undefined;
+    };
+    const frameworkActiveNames = new Set<string>(
+        isPlatformRoot && rootKind === 'server'
+            ? frameworkRealms.filter(frameworkRealmActive).map(realm => realm.name)
+            : [],
+    );
     let realm: IRealm;
     // The keys the block had before the children loaded, so the allow-list can tell
     // a key the loader merged in (a handler group's own `config.ts` becomes a key of
     // its realm's block, under the group's folder name) from one the source or a
     // parent declared (@@D-554).
     const keysOnEntry = new Set(Object.keys(mergedConfig));
+    const activeComponents = new Set<string>(frameworkActiveNames);
+    const layerMemberNames = new Set<string>();
     // The framework realms are the foundation: they load before the suite's own
     // children. A suite that names one of them as a child still gets it once —
     // `loadedRealmUrls` skips the duplicate — but the order is the loader's. This
@@ -1668,12 +1705,18 @@ export default async function loadRealm<T extends TSchema>(
         // group's handlers never register and its calls hang). Do not "fix" this to rootKind.
         if (typeof item === 'string' && platformApi.platform !== 'server') continue;
         const itemName = typeof item === 'string' ? platformApi.basename(item) : item.name;
-        const config: Record<string, unknown> = mergedConfig[itemName] as Record<string, unknown>;
+        const layerFolderName =
+            typeof item === 'string'
+                ? platformApi.basename(item)
+                : (item as {name?: string}).name;
+        const config = resolveOptionalEntry(mergedConfig, itemName) as Record<string, unknown>;
         // This child's block in a candidate snapshot is the parent's block indexed
         // by the child's name — the getter a reload validator re-runs it with
-        // (@@D-548).
-        const childBlockOf = (snapshot: object): unknown =>
-            (blockOf(snapshot) as Record<string, unknown> | undefined)?.[itemName];
+        // (@@D-548), resolving an optional `name?` key for the active child too.
+        const childBlockOf = (snapshot: object): unknown => {
+            const parentBlock = blockOf(snapshot) as Record<string, unknown> | undefined;
+            return resolveOptionalEntry(parentBlock, itemName);
+        };
         logger?.debug?.(
             {$meta: {mtid: 'event', method: config ? 'child.load' : 'child.skip'}},
             typeof item === 'string' ? item : item.name + '()',
@@ -1859,6 +1902,7 @@ export default async function loadRealm<T extends TSchema>(
                         // and that killed the whole process at boot (a demo suite that
                         // does not depend on blong-realm never started).
                         if (fn === undefined || fn === null) continue;
+                        activeComponents.add(itemName);
                         if (
                             typeof fn === 'function' &&
                             (fn.prototype instanceof Internal ||
@@ -2013,20 +2057,34 @@ export default async function loadRealm<T extends TSchema>(
                             );
                         } else if (typeof fn === 'function') {
                             realm ||= new RealmImpl(mergedConfig, api!, rootKind);
-                            realm.addLayer(
-                                itemName,
-                                fn(
-                                    layerProxy(
-                                        api?.error,
-                                        api?.registry?.objectSchema,
-                                        api?.apiSchema,
-                                        api?.port,
-                                        mergedConfig as unknown as Parameters<typeof layerProxy>[4],
-                                        api?.configRuntime,
-                                        signalsAttacher,
-                                    ),
-                                ).result,
-                            );
+                            const layerResult = fn(
+                                layerProxy(
+                                    api?.error,
+                                    api?.registry?.objectSchema,
+                                    api?.apiSchema,
+                                    api?.port,
+                                    mergedConfig as unknown as Parameters<typeof layerProxy>[4],
+                                    api?.configRuntime,
+                                    signalsAttacher,
+                                ),
+                            ).result as Record<string, unknown>;
+                            realm.addLayer(itemName, layerResult as never);
+                            if (layerFolderName === 'adapter' || layerFolderName === 'orchestrator') {
+                                for (const key of Object.keys(layerResult)) {
+                                    if (key.includes('.')) continue;
+                                    const member = layerResult[key] as
+                                        | {port?: unknown}
+                                        | undefined;
+                                    if (
+                                        !member ||
+                                        typeof member !== 'object' ||
+                                        !Object.hasOwn(member, 'port')
+                                    )
+                                        continue;
+                                    layerMemberNames.add(key);
+                                    activeComponents.add(key);
+                                }
+                            }
                         }
                         loadedCount += 1;
                     }
@@ -2127,12 +2185,12 @@ export default async function loadRealm<T extends TSchema>(
      * by — and a handler group's config key are only known once the children have
      * loaded (@@F-370 @@D-547 @@D-554).
      *
-     * At the platform root the unknown-key check is narrowed to the keys the
-     * command line introduced: a shared rc file carries keys for every suite in
-     * the repository, and those are the developer's own settings, not a mistake.
-     * A nested module is judged on all of its keys, since an override reaches it
-     * by name — and a `cli` run judges none of them, because there the command
-     * line is the command's interface rather than configuration (@@D-555).
+     * The platform root judges all of its keys too; a shared rc file opts a key
+     * in for the suites that load a component with a trailing `?` (`agent?:`),
+     * resolved only when that component is active in this load (@@D-1420
+     * @@D-1422). A `cli` run still judges none of the root's keys, because there
+     * the command line is the command's interface rather than configuration
+     * (@@D-555).
      */
     {
         const allow = new Set<string>();
@@ -2177,27 +2235,25 @@ export default async function loadRealm<T extends TSchema>(
             if (typeof portId === 'string' && portId.startsWith(name + '.'))
                 addKey(portId.slice(name.length + 1));
         }
-        // Which keys the unknown-key check may name. At the platform root that is the
-        // command line and only the command line — a shared rc file carries keys for
-        // every suite in the repository, and those are the developer's own settings,
-        // not a mistake. Under `cli` the set is empty: there the process's command line
+        // Layer members discovered in the module's adapter/orchestrator folders are
+        // legitimate config keys and may carry optional `?` keys (@@D-1423).
+        for (const member of layerMemberNames) addKey(member);
+        // Under `cli` the unknown-key check is empty: there the process's command line
         // is the command's interface, `runCli` parses those flags itself and passes them
         // as handler params, so a flag that also lands in the config (`--value`,
-        // `--output`) is not an override, and judging it named every command flag an
-        // unknown key (@@D-555). A nested module is judged on all of its keys, since an
-        // override reaches it by name.
-        const rootKeys =
-            typeof parentConfig === 'string'
-                ? new Set<string>(
-                      configNames.includes('cli') ? [] : (configRuntime?.sources?.argv ?? []),
-                  )
+        // `--output`) is not an override (@@D-555). Everywhere else the platform root
+        // judges all keys; shared rc keys opt in with a trailing `?` (@@D-1422).
+        const onlyUnknownKeys =
+            typeof parentConfig === 'string' && configNames.includes('cli')
+                ? new Set<string>()
                 : undefined;
         const validateBlock = (block: unknown): void => {
+            const resolved = resolveOptionalKeys(block, activeComponents);
             const issues = validateConfigBlock(
-                block,
+                resolved,
                 mod.validation,
                 allow,
-                rootKeys ? {onlyUnknownKeys: rootKeys} : {},
+                onlyUnknownKeys ? {onlyUnknownKeys} : {},
             );
             if (issues.length) throw new Error(formatConfigIssues(name, issues));
         };

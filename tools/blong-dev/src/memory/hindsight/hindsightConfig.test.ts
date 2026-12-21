@@ -22,7 +22,7 @@ test('falls back to the local server and the repository bank', async t => {
     t.end();
 });
 
-test('the environment wins over .blong_devrc, the file over the default', async t => {
+test('the environment wins over .hindsight_rc, the file over the default', async t => {
     const rc = {hindsight: {url: 'http://from-file:8888', bank: 'from-file'}};
 
     const fromFile = resolveHindsightConfig({}, rc);

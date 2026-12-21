@@ -7,6 +7,6 @@
         "@cucumber/gherkin": "^39.0.0",
         "@cucumber/messages": "^32.0.0",
         "@feasibleone/blong": "workspace:^1.0.0",
-        "typebox": "^1.1.5"
+        "typebox": "^1.4.10"
     }
 }

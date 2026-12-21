@@ -16,6 +16,7 @@ import merge from 'ut-function.merge';
 
 import createPort from './AdapterBase.ts';
 import ConfigRuntime from './ConfigRuntime.ts';
+import {resolveOptionalEntry} from './configValidation.ts';
 import createHandlerProxy from './handlerProxy.ts';
 import {methodId} from './lib.ts';
 import type {IPort} from './Port.ts';
@@ -385,7 +386,10 @@ export default function layerProxy(
                                             configOverride: object,
                                         ) => {
                                             const config = {
-                                                ...moduleConfig?.[name],
+                                                ...(resolveOptionalEntry(
+                                                    moduleConfig,
+                                                    name,
+                                                ) as object),
                                                 id,
                                                 pkg: moduleConfig.pkg,
                                             };
@@ -402,7 +406,7 @@ export default function layerProxy(
                                             return port;
                                         };
                                         (where.port as unknown as {config: unknown}).config =
-                                            moduleConfig?.[name];
+                                            resolveOptionalEntry(moduleConfig, name);
                                     } else if (
                                         what &&
                                         ['adapter', 'orchestrator'].includes(
@@ -433,7 +437,10 @@ export default function layerProxy(
                                                 moduleConfig.configNames,
                                             );
                                             const config = {
-                                                ...moduleConfig?.[name],
+                                                ...(resolveOptionalEntry(
+                                                    moduleConfig,
+                                                    name,
+                                                ) as object),
                                                 id,
                                                 pkg: moduleConfig.pkg,
                                             };
@@ -445,7 +452,7 @@ export default function layerProxy(
                                             return port;
                                         };
                                         (where.port as unknown as {config: unknown}).config =
-                                            moduleConfig?.[name];
+                                            resolveOptionalEntry(moduleConfig, name);
                                     }
                                 });
                                 if (others.length)
@@ -453,7 +460,7 @@ export default function layerProxy(
                                         createHandlerClosure(
                                             others as unknown[],
                                             moduleConfig.name,
-                                            moduleConfig[name],
+                                            resolveOptionalEntry(moduleConfig, name),
                                             name,
                                             namespace,
                                             source,

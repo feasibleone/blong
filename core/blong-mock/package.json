@@ -19,7 +19,7 @@
         "@feasibleone/blong": "workspace:^1.0.0",
         "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/lukaot": "workspace:^",
-        "typebox": "^1.1.5"
+        "typebox": "^1.4.10"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",

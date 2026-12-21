@@ -22,8 +22,8 @@ importers:
         specifier: ^12.1.3
         version: 12.1.3
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ut-function.merge:
         specifier: ^1.5.6
         version: 1.5.6
@@ -384,8 +384,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../blong-gogo
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -415,8 +415,8 @@ importers:
   ../../core/blong-fn:
     dependencies:
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
@@ -483,7 +483,7 @@ importers:
         version: 6.1.2
       '@fastify/type-provider-typebox':
         specifier: ^6.3.0
-        version: 6.3.0(ajv-formats@3.0.1)(typebox@1.1.8)
+        version: 6.3.0(ajv-formats@3.0.1)(typebox@1.4.10)
       '@feasibleone/blong':
         specifier: workspace:^1.0.0
         version: link:../blong
@@ -525,7 +525,7 @@ importers:
         version: 1.4.0(supports-color@10.2.2)
       '@mastra/core':
         specifier: ^1.89.0
-        version: 1.89.0(@opentelemetry/api@1.9.1)(ai@7.0.159(zod@4.3.6))(express@5.2.1(supports-color@10.2.2))(rxjs@7.8.2)(supports-color@10.2.2)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
+        version: 1.89.0(@opentelemetry/api@1.9.1)(ai@7.0.159(zod@4.3.6))(express@5.2.1(supports-color@10.2.2))(rxjs@7.8.2)(supports-color@10.2.2)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
       '@microsoft/copilot-sdk':
         specifier: ^2.0.11
         version: 2.0.11
@@ -608,8 +608,8 @@ importers:
         specifier: ^0.2.17
         version: 0.2.17
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ulidx:
         specifier: ^2.4.1
         version: 2.4.1
@@ -672,8 +672,8 @@ importers:
         specifier: ^0.2.17
         version: 0.2.17
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -824,8 +824,8 @@ importers:
         specifier: ^0.2.17
         version: 0.2.17
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ulidx:
         specifier: ^2.4.1
         version: 2.4.1
@@ -905,8 +905,8 @@ importers:
         specifier: workspace:^
         version: link:../lukaot
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1019,8 +1019,8 @@ importers:
         specifier: 21.8.0
         version: 21.8.0(@swc/core@1.15.21)(@types/node@24.12.0)(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(supports-color@10.2.2)(typescript@6.0.3)
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1075,8 +1075,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../realm/blong-test
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1165,8 +1165,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-gogo
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -1255,8 +1255,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../marine-data
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-access':
         specifier: workspace:^1.0.0
@@ -2133,8 +2133,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-server
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       yaml:
         specifier: ^2.8.3
         version: 2.8.3
@@ -2714,8 +2714,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-gogo
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-blob':
         specifier: workspace:^
@@ -2797,8 +2797,8 @@ importers:
         specifier: ^3.26.6
         version: 3.26.6(@types/node@24.12.0)
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ut-codec-payshield:
         specifier: ^7.3.0
         version: 7.3.0
@@ -2840,8 +2840,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-openapi
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -2877,8 +2877,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../core/blong-gogo
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ut-codec-payshield:
         specifier: ^7.3.0
         version: 7.3.0
@@ -2926,8 +2926,8 @@ importers:
         specifier: workspace:^1.0.0
         version: link:../../realm/blong-test
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
       ut-bitsyntax:
         specifier: ^6.2.7
         version: 6.2.7
@@ -3194,8 +3194,8 @@ importers:
         specifier: ^9.1.0
         version: 9.1.0
       typebox:
-        specifier: ^1.1.5
-        version: 1.1.8
+        specifier: ^1.4.10
+        version: 1.4.10
     devDependencies:
       '@feasibleone/blong-dev':
         specifier: workspace:*
@@ -14959,8 +14959,8 @@ packages:
     resolution: {integrity: sha512-faYHw0anBbc/kWF3zFTEnxSFOAGUX9GFbOBthvDdLsIlEoWOFOtS0zgCiQYwIskL9iGXZL3kAXD8OoZ4GmMATA==}
     engines: {node: '>= 18'}
 
-  typebox@1.1.8:
-    resolution: {integrity: sha512-H4YFP6q5UtXT5SOEHHrjjEIXL1P3Mg0XQjaG6iLzhccyXoZM/KjQVvXCeMsGH+VeRFAnttocQc4YAnQYvLwZJQ==}
+  typebox@1.4.10:
+    resolution: {integrity: sha512-J4vXsQP+0BgbTD/VXngh2nNvCYDoOUmxX86q3f3CMXDns2O5P5HNezEspzwH3pBztHDy6rFQb6X6FqoXsZocqA==}
 
   typed-array-buffer@1.0.3:
     resolution: {integrity: sha512-nAYYwfY3qnzX30IkA6AQZjVbtK6duGontcQm1WSG1MD94YLqK0515GNApXkoxKOWMusVssAHWLh9SeaoefYFGw==}
@@ -19265,10 +19265,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@fastify/type-provider-typebox@6.3.0(ajv-formats@3.0.1)(typebox@1.1.8)':
+  '@fastify/type-provider-typebox@6.3.0(ajv-formats@3.0.1)(typebox@1.4.10)':
     dependencies:
       ajv-formats: 3.0.1
-      typebox: 1.1.8
+      typebox: 1.4.10
 
   '@gar/promise-retry@1.0.3': {}
 
@@ -19966,7 +19966,7 @@ snapshots:
     dependencies:
       '@lukeed/csprng': 1.1.0
 
-  '@mastra/core@1.89.0(@opentelemetry/api@1.9.1)(ai@7.0.159(zod@4.3.6))(express@5.2.1(supports-color@10.2.2))(rxjs@7.8.2)(supports-color@10.2.2)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)':
+  '@mastra/core@1.89.0(@opentelemetry/api@1.9.1)(ai@7.0.159(zod@4.3.6))(express@5.2.1(supports-color@10.2.2))(rxjs@7.8.2)(supports-color@10.2.2)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@a2a-js/sdk-v0_3': '@a2a-js/sdk@0.3.14(express@5.2.1(supports-color@10.2.2))'
       '@a2a-js/sdk-v1': '@a2a-js/sdk@1.0.1(express@5.2.1(supports-color@10.2.2))'
@@ -19985,7 +19985,7 @@ snapshots:
       execa: 9.6.1
       fastq: 1.20.3
       hono: 4.13.14
-      hono-openapi: 1.5.0(hono@4.13.14)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
+      hono-openapi: 1.5.0(hono@4.13.14)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
       ignore: 7.0.14
       jpeg-js: 0.4.4
       json-schema: 0.4.0
@@ -21091,23 +21091,23 @@ snapshots:
 
   '@speed-highlight/core@2.1.0': {}
 
-  '@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)':
+  '@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
       quansync: 0.2.11
     optionalDependencies:
-      typebox: 1.1.8
+      typebox: 1.4.10
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
 
-  '@standard-community/standard-openapi@0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(typebox@1.1.8)(zod@4.6.7)':
+  '@standard-community/standard-openapi@0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(typebox@1.4.10)(zod@4.6.7)':
     dependencies:
-      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
+      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       openapi-types: 12.1.3
     optionalDependencies:
-      typebox: 1.1.8
+      typebox: 1.4.10
       zod: 4.6.7
 
   '@standard-schema/spec@1.1.0': {}
@@ -25764,11 +25764,11 @@ snapshots:
     dependencies:
       parse-passwd: 1.0.0
 
-  hono-openapi@1.5.0(hono@4.13.14)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7):
+  hono-openapi@1.5.0(hono@4.13.14)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7):
     dependencies:
       '@hono/standard-validator': 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.14)
-      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
-      '@standard-community/standard-openapi': 0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.1.8)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(typebox@1.1.8)(zod@4.6.7)
+      '@standard-community/standard-json': 0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7)
+      '@standard-community/standard-openapi': 0.2.11(@standard-community/standard-json@0.3.7(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(typebox@1.4.10)(zod-to-json-schema@3.25.2(zod@4.6.7))(zod@4.6.7))(@standard-schema/spec@1.1.0)(openapi-types@12.1.3)(typebox@1.4.10)(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
       hono: 4.13.14
@@ -30769,7 +30769,7 @@ snapshots:
       media-typer: 1.1.1
       mime-types: 3.0.2
 
-  typebox@1.1.8: {}
+  typebox@1.4.10: {}
 
   typed-array-buffer@1.0.3:
     dependencies:

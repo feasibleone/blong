@@ -203,12 +203,12 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
         const result = () =>
             multiCrud
                 ? aggregateResult(object, mainTable!, verified)
-                : Type.Awaited(Type.Unknown());
+                : Type.Unknown();
 
         Object.assign(validations, {
             [`${subject}.${object}.find`]: () => ({
                 params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
+                result: Type.Unknown(),
                 description: `Find ${object} with optional paging`,
             }),
             [`${subject}.${object}.get`]: () => ({
@@ -218,7 +218,7 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
             }),
             [`${subject}.${object}.report`]: () => ({
                 params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
+                result: Type.Unknown(),
                 description: `Get report data for ${object} with optional paging`,
             }),
             [`${subject}.${object}.edit`]: () => ({
@@ -233,7 +233,7 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
             }),
             [`${subject}.${object}.remove`]: () => ({
                 params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
+                result: Type.Unknown(),
                 description: `Remove ${object} by key`,
             }),
             /**
@@ -245,13 +245,13 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
              */
             [`${subject}.${object}.scan`]: () => ({
                 params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
+                result: Type.Unknown(),
                 description: `Count the records that refer to one ${object}`,
                 authorizeAs: `${subject}.${object}.remove`,
             }),
             [`${subject}.dropdown.list`]: () => ({
                 params: Type.Unknown(),
-                result: Type.Awaited(Type.Unknown()),
+                result: Type.Unknown(),
                 description: `Get dropdown options for all objects in ${subject}`,
             }),
         });

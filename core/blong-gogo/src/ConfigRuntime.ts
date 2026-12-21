@@ -27,6 +27,8 @@ import type {
 } from '@feasibleone/blong/types';
 import merge from 'ut-function.merge';
 
+import {assertNoOptionalKeyPairs} from './configValidation.ts';
+
 // ---------------------------------------------------------------------------
 // createConfigProxy
 // ---------------------------------------------------------------------------
@@ -322,6 +324,12 @@ export default class ConfigRuntime implements IConfigRuntime {
     }
 
     private mergeConfigs(blongConfig: object): object {
+        // Check every held source before it merges, including on reload candidates,
+        // so `name` and `name?` in one source stay an error (`@@D-1421`).
+        assertNoOptionalKeyPairs(this.#baseConfig, 'base configuration');
+        this.#configs.forEach((config, index) =>
+            assertNoOptionalKeyPairs(config, `configuration source ${index}`),
+        );
         // The intents travel into `blong-config`, which reads them out of `env`. They decide which
         // rc files a process reads at all — the *trailing* one is the suffix both source names are
         // built from, the framework's existing convention — so a config step that cannot see them

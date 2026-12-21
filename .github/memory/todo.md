@@ -1304,34 +1304,6 @@ phase-history wording.
 
 - verify: `blong-dev lint --fix --files <changed markdown>` and `blong-dev docs check`.
 
-### T-1423 — Upgrade typebox to the latest 1.4.x across the workspace
-
-> _2026-12-20 · cross-cutting · open · sha256:49a622e7e89f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
-
-Bump every `typebox` dependency from `^1.1.5` to `^1.4.10` (or the current 1.4.x latest) in `core/`,
-`realm/`, `suite/`, `demo/`, `test/` and `tools/` package manifests, run
-`node common/scripts/install-run-rush.js update` to refresh `common/config/rush/pnpm-lock.yaml`, and
-resolve any compile errors caused by type or value API changes. Check
-`@fastify/type-provider-typebox` and `@sinclair/typebox-codegen` consumers still type-check.
-`- verify: cd core/blong-gogo && blong-dev lint` and
-`node common/scripts/install-run-rush.js update`.
-
-### T-1434 — Document the optional `?` config key and update config validation docs
-
-> _2026-12-20 · docs · open · sha256:6cf9d9c92e5e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/573). Rewrite the Validation
-section of `docs/blong/docs/concepts/configuration.md` to remove the root argv-only narrowing, state
-that unknown root keys now fail, and document `name?` with present/active semantics, the same-source
-exclusion (`name` and `name?` in one source is an error), cross-source precedence,
-adapter/orchestrator support and reload behaviour. Add a short example to
-`docs/blong/docs/patterns/configuration.md` showing a shared workspace-root `.blong_devrc` with
-`agent?:` and explain which keys need `?` in a multi-package checkout. Verify with
-`blong-dev lint --files docs/blong/docs/concepts/configuration.md`, then with
-`blong-dev lint --files docs/blong/docs/patterns/configuration.md`.
-
 ### T-1437 — Retarget the workspace Playwright and tap overrides
 
 > _2026-12-20 · cross-cutting · open · sha256:e6a63262a6d5_
@@ -4089,6 +4061,40 @@ workflow. Update any relevant skill/instruction sentence that still says realms 
 Updated container-image rationale with the single-import boundary, fill framework-root linking,
 guard and measured after figures; updated blong-kustomize skill/README and blong-agent skill paths;
 docs lint and memory refs checked.
+
+### T-1423 — Upgrade typebox to the latest 1.4.x across the workspace
+
+> _2026-12-20 · cross-cutting · done · sha256:33cb4ac85324_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Bump every `typebox` dependency from `^1.1.5` to `^1.4.10` (or the current 1.4.x latest) in `core/`,
+`realm/`, `suite/`, `demo/`, `test/` and `tools/` package manifests, run
+`node common/scripts/install-run-rush.js update` to refresh `common/config/rush/pnpm-lock.yaml`, and
+resolve any compile errors caused by type or value API changes. Check
+`@fastify/type-provider-typebox` and `@sinclair/typebox-codegen` consumers still type-check.
+`- verify: cd core/blong-gogo && blong-dev lint` and
+`node common/scripts/install-run-rush.js update`.
+
+Bumped typebox to ^1.4.10 across manifests and refreshed pnpm-lock; migrated removed
+Type.Promise/Type.Awaited consumers and stripped Promise from generated schemas.
+
+### T-1434 — Document the optional `?` config key and update config validation docs
+
+> _2026-12-20 · docs · done · sha256:607dd9f46db7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573). Rewrite the Validation
+section of `docs/blong/docs/concepts/configuration.md` to remove the root argv-only narrowing, state
+that unknown root keys now fail, and document `name?` with present/active semantics, the same-source
+exclusion (`name` and `name?` in one source is an error), cross-source precedence,
+adapter/orchestrator support and reload behaviour. Add a short example to
+`docs/blong/docs/patterns/configuration.md` showing a shared workspace-root `.blong_devrc` with
+`agent?:` and explain which keys need `?` in a multi-package checkout. Verify with
+`blong-dev lint --files docs/blong/docs/concepts/configuration.md`, then with
+`blong-dev lint --files docs/blong/docs/patterns/configuration.md`.
+
+Rewrote configuration concept Validation section and added shared-rc optional-key example to the
+configuration pattern; docs lint passes.
 
 ## Retired
 

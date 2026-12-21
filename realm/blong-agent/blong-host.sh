@@ -653,11 +653,11 @@ EOF
         fi
     fi
 
-    # 6. The shared semantic index. `.blong_devrc` is developer-local and gitignored, and a
+    # 6. The shared semantic index. `.hindsight_rc` is developer-local and gitignored, and a
     #    hand-written `hindsight:` block wins over this one — the setting is only appended when
     #    the file has none.
     if [[ -n "${HINDSIGHT_URL}" ]]; then
-        local devrc="${TARGET_HOME}/.blong_devrc"
+        local devrc="${TARGET_HOME}/.hindsight_rc"
         if [[ -f "${devrc}" ]] && grep -qE '^hindsight:' "${devrc}"; then
             ok "hindsight already configured in ${devrc}"
         else

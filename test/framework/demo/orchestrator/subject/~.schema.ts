@@ -8,26 +8,22 @@ const subjectAge = Type.Function(
             birthDate: Type.String({description: 'Birth Date'}),
         }),
     ],
-    Type.Promise(
-        Type.Object({
-            age: Type.Number({description: 'Age in years'}),
-        }),
-    ),
+    Type.Object({
+        age: Type.Number({description: 'Age in years'}),
+    }),
     {description: 'Calculate age'},
 );
 
 type subjectHello = Static<typeof subjectHello>;
 const subjectHello = Type.Function(
     [Type.Unknown()],
-    Type.Promise(
-        Type.Object({
-            hello: Type.Unknown(),
-        }),
-    ),
+    Type.Object({
+        hello: Type.Unknown(),
+    }),
 );
 
 type subjectNumberSum = Static<typeof subjectNumberSum>;
-const subjectNumberSum = Type.Function([Type.Array(Type.Number())], Type.Promise(Type.Number()));
+const subjectNumberSum = Type.Function([Type.Array(Type.Number())], Type.Number());
 
 export default validationHandlers({
     subjectAge,

@@ -48,8 +48,8 @@ todo ──claim──► claimed ──run──► running ──┬──► 
   accounts, preferring the least recently used one. A persona's `engineAccount` is a hard pin, and
   an existing session keeps its worker. A worker runs one session at a time and respects its peak
   window; when every eligible worker is busy or in peak hours the turn waits as a `chat` ticket with
-  no mirror (pinned with a `chat-host:<account>` tag when its worker is fixed), and the worker
-  tick answers queued chat turns before ordinary tickets.
+  no mirror (pinned with a `chat-host:<account>` tag when its worker is fixed), and the worker tick
+  answers queued chat turns before ordinary tickets.
 
 **A worker is the engine account it runs.** The account alias (`nuc`, `minisforum`) is the identity
 a session's `workerId` carries, the value a pool claim filters on and the host a plan names as
@@ -526,7 +526,7 @@ bash realm/blong-agent/blong-host.sh --check     # the same checks, changing not
 `--hindsight` is what makes the hosts share one memory index: each host runs its own cluster,
 because the integration back ends publish fixed host ports, but the semantic index is a derived
 cache of a markdown tree every clone carries, so one bank serves all of them. It is written to
-`~/.blong_devrc` (never over a hand-written `hindsight:` block) and, in the root phase, it inserts
+`~/.hindsight_rc` (never over a hand-written `hindsight:` block) and, in the root phase, it inserts
 an egress allowance for that address **above** the LAN deny `copilot-runtime.sh` installs — ufw
 matches in rule order, so an appended rule would never be reached.
 

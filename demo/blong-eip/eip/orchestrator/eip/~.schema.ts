@@ -3,104 +3,112 @@ import {Type, type Static} from 'typebox';
 
 // EIP pattern handler signatures
 type eipMessageReturn = Static<typeof eipMessageReturn>;
-const eipMessageReturn = Type.Function(
-    [Type.Object({result: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
-    {description: 'Request-Reply: returns the given result'},
-);
+const eipMessageReturn = Type.Function([Type.Object({result: Type.Unknown()})], Type.Unknown(), {
+    description: 'Request-Reply: returns the given result',
+});
 
 type eipMessagePipes = Static<typeof eipMessagePipes>;
-const eipMessagePipes = Type.Function([Type.Object({})], Type.Promise(Type.Unknown()), {
+const eipMessagePipes = Type.Function([Type.Object({})], Type.Unknown(), {
     description: 'Pipes and Filters: passes message through handler A then handler B',
 });
 
 type eipMessageRoute = Static<typeof eipMessageRoute>;
 const eipMessageRoute = Type.Function(
     [Type.Object({destination: Type.String()}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Content Based Router: routes to handler A or B based on destination'},
 );
 
 type eipMessageDynamic = Static<typeof eipMessageDynamic>;
 const eipMessageDynamic = Type.Function(
     [Type.Object({destination: Type.String()}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Dynamic Router: routes to a handler by dynamic name'},
 );
 
 type eipMessageFilter = Static<typeof eipMessageFilter>;
 const eipMessageFilter = Type.Function(
     [Type.Object({condition: Type.Boolean()}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Message Filter: passes message only if condition is true'},
 );
 
 type eipMessageRecipient = Static<typeof eipMessageRecipient>;
 const eipMessageRecipient = Type.Function(
-    [Type.Object({sequential: Type.Optional(Type.Boolean())}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Array(Type.Unknown())),
+    [
+        Type.Object(
+            {sequential: Type.Optional(Type.Boolean())},
+            {additionalProperties: Type.Unknown()},
+        ),
+    ],
+    Type.Array(Type.Unknown()),
     {description: 'Recipient List: sends to both handler A and B (parallel or sequential)'},
 );
 
 type eipMessageSplit = Static<typeof eipMessageSplit>;
 const eipMessageSplit = Type.Function(
     [Type.Object({items: Type.Array(Type.Unknown()), sequential: Type.Optional(Type.Boolean())})],
-    Type.Promise(Type.Array(Type.Unknown())),
+    Type.Array(Type.Unknown()),
     {description: 'Splitter: processes each item via mockItemProcess (parallel or sequential)'},
 );
 
 type eipMessageAggregate = Static<typeof eipMessageAggregate>;
-const eipMessageAggregate = Type.Function([Type.Object({})], Type.Promise(Type.Unknown()), {
+const eipMessageAggregate = Type.Function([Type.Object({})], Type.Unknown(), {
     description: 'Aggregator: collects messages until batch size (3), then stores',
 });
 
 type eipMessageSort = Static<typeof eipMessageSort>;
 const eipMessageSort = Type.Function(
     [Type.Object({order: Type.Number()}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Array(Type.Unknown())),
+    Type.Array(Type.Unknown()),
     {description: 'Resequencer: collects messages until batch size (3), sorts by order'},
 );
 
 type eipMessageCompose = Static<typeof eipMessageCompose>;
 const eipMessageCompose = Type.Function(
     [Type.Object({part1: Type.Unknown(), part2: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Composer: calls handler A with part1 and handler B with part2, merges results'},
 );
 
 type eipMessageScatter = Static<typeof eipMessageScatter>;
 const eipMessageScatter = Type.Function(
-    [Type.Object({destinations: Type.Array(Type.String())}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Array(Type.Unknown())),
+    [
+        Type.Object(
+            {destinations: Type.Array(Type.String())},
+            {additionalProperties: Type.Unknown()},
+        ),
+    ],
+    Type.Array(Type.Unknown()),
     {description: 'Scatter Gatherer: calls each destination handler and collects results'},
 );
 
 type eipMessageWrap = Static<typeof eipMessageWrap>;
-const eipMessageWrap = Type.Function([Type.Object({})], Type.Promise(Type.Unknown()), {
+const eipMessageWrap = Type.Function([Type.Object({})], Type.Unknown(), {
     description: 'Envelope Wrapper: wraps params in base64 payload, calls mockItemProcess',
 });
 
 type eipMessageEnrich = Static<typeof eipMessageEnrich>;
-const eipMessageEnrich = Type.Function([Type.Object({})], Type.Promise(Type.Unknown()), {
+const eipMessageEnrich = Type.Function([Type.Object({})], Type.Unknown(), {
     description: 'Content Enricher: fetches enrichment data and augments params before processing',
 });
 
 type eipMessageSimplify = Static<typeof eipMessageSimplify>;
 const eipMessageSimplify = Type.Function(
     [Type.Object({skip: Type.Optional(Type.Unknown())}, {additionalProperties: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Content Filter: removes the skip field before calling mockItemProcess'},
 );
 
 type eipMessageClaim = Static<typeof eipMessageClaim>;
-const eipMessageClaim = Type.Function([Type.Object({})], Type.Promise(Type.Unknown()), {
+const eipMessageClaim = Type.Function([Type.Object({})], Type.Unknown(), {
     description: 'Claim Check: stores data and retrieves it by ID',
 });
 
 type eipMessageNormalize = Static<typeof eipMessageNormalize>;
 const eipMessageNormalize = Type.Function(
     [Type.Object({format: Type.String(), value: Type.Unknown()})],
-    Type.Promise(Type.Unknown()),
+    Type.Unknown(),
     {description: 'Normalizer: normalizes value by format before calling mockItemProcess'},
 );
 

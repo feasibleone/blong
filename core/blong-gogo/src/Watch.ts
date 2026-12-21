@@ -57,6 +57,35 @@ interface ITestContext {
 /** `@sinclair/typebox-codegen`, assembled at runtime so the bundler cannot resolve it. */
 const codeGenPackage = (): string => ['@sinclair', 'typebox-codegen'].join('/');
 
+/**
+ * Remove TypeBox's `Type.Promise(...)` wrapper from generated schemas.
+ *
+ * `@sinclair/typebox-codegen` still emits `Type.Promise(<type>)` for an async
+ * handler, but TypeBox 1.4 removed the Promise type (`@@D-1418` `@@D-1450`); the schema's
+ * return type is the awaited type itself. The inner expression is kept intact,
+ * including any nested parentheses and formatting.
+ */
+export function unwrapTypePromise(source: string): string {
+    let result = source;
+    while (true) {
+        const start = result.indexOf('Type.Promise(');
+        if (start === -1) return result;
+        const innerStart = start + 'Type.Promise('.length;
+        let depth = 1;
+        let index = innerStart;
+        while (index < result.length && depth > 0) {
+            const char = result[index];
+            if (char === '(') depth += 1;
+            else if (char === ')') depth -= 1;
+            index += 1;
+        }
+        if (depth !== 0) return result;
+        let inner = result.slice(innerStart, index - 1).trim();
+        if (inner.endsWith(',')) inner = inner.slice(0, -1).trimEnd();
+        result = result.slice(0, start) + inner + result.slice(index);
+    }
+}
+
 export {isHandlerGroup, type IWatchDescription};
 
 /**
@@ -249,7 +278,11 @@ export default class Watch extends LayerLoader<IConfig> implements IWatch {
                 Formatter.Format(`import {validationHandlers} from '@feasibleone/blong';
             import { Type, type Static } from 'typebox';
 
-            ${TypeScriptToTypeBox.Generate(schema.sort().join('\n'), {useTypeBoxImport: false}).trim()}
+            ${unwrapTypePromise(
+                TypeScriptToTypeBox.Generate(schema.sort().join('\n'), {
+                    useTypeBoxImport: false,
+                }).trim(),
+            )}
 
             export default validationHandlers({
                 ${names.sort().join(',\n')}
