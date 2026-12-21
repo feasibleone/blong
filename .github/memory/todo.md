@@ -1297,6 +1297,83 @@ validation instructions accurate and remove contradictions about hand-writing `~
 
 - verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
 
+### T-1551 — Update the coverage contributor documentation
+
+> _2026-12-21 · docs · open · sha256:6e715f34a0f1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Update `docs/blong/docs/concepts/code-coverage.md` and the coverage section of
+`.github/skills/blong-suite/SKILL.md`: the real default package set, the corrected paths, how a new
+test package is added to `COVERAGE_PACKAGES`, and that packages with gogo coverage are not silently
+skipped. Also note the fresh unit-only and merged baselines.
+
+- verify: `blong-dev lint --files docs/blong/docs/concepts/code-coverage.md`
+- verify: `blong-dev lint --files .github/skills/blong-suite/SKILL.md`
+
+### T-1559 — Add a server-only runtime integration host
+
+> _2026-12-21 · cross-cutting · open · sha256:cb5dc2456dc0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+The sim engine and a temporary workspace are used here because real model-provider accounts and a
+host filesystem are hard to reproduce in CI. This host complements #559's BYOK lifecycle and must
+not add a second Copilot runtime or BYOK simulator.
+
+Create `test/blong-int-runtime` following the layout of `test/blong-int-sql`: `server.ts`,
+`index.ts`, `index.test.ts`, `package.json`, `tsconfig.json`, `eslint.config.mjs`, and a server-side
+test dispatcher. The suite needs no external service and starts with the local sim engine and a
+temporary workspace. Register it in `rush.json`, add its `ci-test`, and map it in `run-coverage.sh`.
+
+- verify: `cd test/blong-int-runtime && blong-dev test && blong-dev lint`
+
+### T-1560 — Cover engine adapter contracts and non-copilot kinds
+
+> _2026-12-21 · cross-cutting · open · sha256:7bcfd57ab9d2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Boot `adapter.engine` with a sim account and cover the adapter contract that #559 does not:
+`engine.account.list`, `engine.account.check`, sim/step-mode session execution, steer, stop, close,
+events and session find, unknown-account, unavailable-kind and unsupported-operation cases. Keep the
+real Copilot native lifecycle to #559; do not duplicate its BYOK scenario. Assert the tool dispatch
+and result envelope, not only that the handler exists. Target `adapter/server/engine.ts` and
+`adapter/server/engine/*`.
+
+- verify: `cd test/blong-int-runtime && blong-dev test`; check the engine directory in the merged
+  report.
+
+### T-1561 — Cover workspace adapter operations and confinement
+
+> _2026-12-21 · cross-cutting · open · sha256:16b7e3171b9d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Use a temporary workspace root to cover the direct adapter operations: prepare, read, write, list,
+command run, rollback and remove. Include path traversal/escape attempts, the command switch
+refusing a shell when disabled, git repository prepare/rollback/remove and error types. #559 covers
+the chat session's workspace resolution and workspace-through-tools path; reuse its fixtures rather
+than re-testing that lifecycle. Target `adapter/server/workspace.ts`, `adapter/impl/workspaceFs.ts`,
+`workspacePath.ts` and `workspace/*`.
+
+- verify: `cd test/blong-int-runtime && blong-dev test`; assert no files are left outside the
+  temporary root.
+
+### T-1566 — Add scheduler loop and cron integration cases
+
+> _2026-12-21 · cross-cutting · open · sha256:060bced12450_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+In the runtime host, run schedule loop and cron jobs against a temporary state directory: success,
+cancellation, timeout, overlapping run refusal, restart from persisted state, and a failing job that
+does not stop the next tick. Target `orchestrator/common/schedule.ts`, `impl/scheduleLoop.ts`,
+`impl/scheduleCron.ts`, `impl/scheduleMemory.ts` and `impl/schedulePlan.ts`.
+
+- verify: `cd test/blong-int-runtime && blong-dev test`; assert deterministic fake timers or bounded
+  waits leave no live handles.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

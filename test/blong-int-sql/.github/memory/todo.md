@@ -19,3 +19,17 @@ error. Consider re-invoking the transaction callback on retryable errors — kne
 
 Enable `knex.retry` for `blong-int-sql`'s own `extends: 'adapter.knex'` adapter
 (`core/blong-int-sql/mysql/adapter/sql.ts`). Currently only the shared `srv.db` adapter enables it.
+
+### T-1554 — Cover schema lifecycle and SQL failure paths in int-sql
+
+> _2026-12-21 · test/blong-int-sql · open · sha256:fc968d28dbf4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+`test/blong-int-sql` already covers query and deadlock; extend it with schema table ordering,
+sync/drop, relation discovery, cascade/count dependants, binary/date codecs and connection or
+deadlock retry paths. This package is not currently merged, so adding it also proves that a
+dedicated SQL integration package contributes gogo coverage. Keep it on the real MySQL backend.
+
+- verify: `../../test/integration/wait.sh mysql && blong-dev test` in `test/blong-int-sql`; confirm
+  the package appears in `coverage/` after aggregation.

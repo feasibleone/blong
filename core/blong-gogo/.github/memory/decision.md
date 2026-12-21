@@ -3639,6 +3639,26 @@ The generator owns the whole file, including the ambient `ISchema` block (no han
 `{[key: string]: unknown}` intersections). Committed generated files in the repository are refreshed
 from their handlers, and a check compares them with what the generator produces.
 
+### D-1472 — Integration tests are the default for call paths, protocol boundaries, adapters and persistence
+
+> _2026-12-21 · core/blong-gogo · active · sha256:cf6fe9e06823_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+The existing merged data shows the leverage: adapter modules that unit tests only import rise from
+5-35% to 60-85% once integration tests run. Behaviour at a real boundary also catches configuration
+and wiring mistakes that mocks hide.
+
+### D-1474 — Merge existing coverage before writing new tests
+
+> _2026-12-21 · core/blong-gogo · active · sha256:041adc6e256d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+The cheapest coverage gain is already on disk in packages omitted from `run-coverage.sh`. A guard is
+also needed because the current script names paths that do not exist and silently warns and
+continues.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

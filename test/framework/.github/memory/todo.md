@@ -30,3 +30,50 @@ Replace `unknown` in `test/framework/demo/orchestrator/subject/subjectHello.ts` 
 and add/update the framework/test route assertions.
 
 - verify: `node --run ci-test` in `test/framework`
+
+### T-1555 — Add a full-stack Gateway lifecycle integration group
+
+> _2026-12-21 · test/framework · open · sha256:68775f6f2901_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Add a browser-to-server test group (or extend the existing demo group) that boots the real gateway
+and covers: anonymous/public/login methods, valid and invalid bearer tokens, expired or missing
+credentials, expected errors versus unexpected errors, schema validation 400s, method resolution and
+route configuration, CORS, raw/limited bodies, static files, Swagger/SystemDebug endpoints and
+REST/ApiGateway dispatch. Assert status codes and JSON-RPC bodies at the HTTP boundary, then add the
+group name to `integration.watch.test` in `test/framework/browser.ts`. Aim at the unused branches in
+`Gateway.ts`, `RpcServer.ts`, `ApiGateway.ts` and `jwt.ts`.
+
+- verify: `cd test/framework && blong-dev test`; compare `Gateway.ts` and `RpcServer.ts` in the
+  merged report before and after.
+
+### T-1556 — Extend MLE and JSON-RPC end-to-end coverage
+
+> _2026-12-21 · test/framework · open · sha256:56ee6d5f5017_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Extend `test.codec.mle` (and add a plain `codec.jsonrpc` group) through a real gateway: key
+handshake, encrypted request and response, failed login, token refresh and forced 401, browser
+reload key reuse, multiple calls sharing a session, and error decryption. Include the
+`errorReceive`/`receive` branches in `codec/adapter/mle/ready.ts`, `codec/adapter/jsonrpc/` and
+`mle.ts`. Keep the test traffic on the real browser codec stack rather than calling the codec
+functions directly where the full path is available.
+
+- verify: `cd test/framework && blong-dev test`; assert new lines in `mle/ready.ts` and
+  `jsonrpc/{send,receive}.ts` are non-zero in the merged report.
+
+### T-1557 — Cover the streaming protocol through a real HTTP connection
+
+> _2026-12-21 · test/framework · open · sha256:9ace00385dec_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Add a full-stack streaming group for a method that yields values: plain and sealed streams, SSE/text
+and binary accept types, the refusal when a caller does not ask for a stream, a non-iterable
+producer error, abort/cancel and a coalesced batch. Cover `gatewayStream.ts` and the stream branches
+in `Gateway.ts` without relying on a test double for the socket path.
+
+- verify: `cd test/framework && blong-dev test`; check `gatewayStream.ts` and `Gateway.ts`
+  line/branch coverage.

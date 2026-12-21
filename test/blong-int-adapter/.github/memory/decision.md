@@ -74,4 +74,16 @@ too late because tap reads its configuration when it is evaluated — so the set
 module, imported first. The budget is per file, so a genuine hang still fails: every step keeps its
 own polling deadline, and the one that stalls is named in the report.
 
+### D-1475 — Prefer real k8s backends; sim only easy or real-backend-hard cases
+
+> _2026-12-21 · test/blong-int-adapter · active · sha256:428e8ce00845_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Real MySQL, MongoDB, Redis, S3, Kafka, Vault, Keycloak and k8s backends are already available to
+`test/blong-int-adapter` and `test/blong-int-sql`, so those adapters are covered against the real
+services. Sims or local fakes are limited to flows that are easy to simulate or hard to reproduce
+against a real backend: the OpenAPI and TCP sim suites, the sim engine, a temporary workspace, and
+providers without a CI backend (Slack, Viber, GitHub). Tests never need real credentials.
+
 ## Superseded

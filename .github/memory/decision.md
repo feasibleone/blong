@@ -2438,6 +2438,16 @@ contract, and binary `permissionMap`-style values stay open where precision woul
 They carry a `@@D-` reason or an explicit allowlist entry; every payload with a known table,
 interface or local handler contract gets real properties/types instead.
 
+### D-1476 — No new hard coverage threshold until the merged baseline is stable
+
+> _2026-12-21 · cross-cutting · active · sha256:ca832dd8c60b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+The current `blong-dev test` already prints incomplete-coverage errors for partial runs and package
+thresholds would fail test workers for unrelated packages. First make the measurement complete, then
+gate it.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

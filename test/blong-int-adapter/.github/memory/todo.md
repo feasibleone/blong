@@ -41,6 +41,82 @@ service rather than claiming it passed.
 
 - verify: `cd test/blong-int-adapter && blong-dev test http.test.ts k8s.test.ts`
 
+### T-1552 — Extend MySQL integration for CRUD, types and ACL
+
+> _2026-12-21 · test/blong-int-adapter · open · sha256:2adcf6ebea37_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+In the existing `test/blong-int-adapter/mysql` suite, add scenarios for resource-backed rows, graph
+edges, ulid/uuid keys, date/binary/JSON columns, ordering and pagination, display-name joins, audit
+stamping/stripping, ACL filter/check predicates and not-found/duplicate failures. Assert stored
+values and returned shapes against the real MySQL backend. Target the large unused `exec`/mapping
+branches in `adapter/server/knex.ts` and `adapter/impl/acl.ts`.
+
+- verify: `../../test/integration/wait.sh mysql && blong-dev test` in `test/blong-int-adapter`; run
+  with `adapter.mysql`.
+
+### T-1553 — Cover generated multi-crud procedures in MySQL
+
+> _2026-12-21 · test/blong-int-adapter · open · sha256:261590ee7bde_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Extend the MySQL suite for schema sync and generated procedure bind/execute/response assembly,
+including details, auto-increment keys, resource edges, missing-detail and failure cases. Cover
+`adapter/schema/knex/multiCrud.ts`, `multiCrudExec.ts`, `procedure.ts`, `schemaMysql.ts` and the
+knex procedure call path.
+
+- verify: `../../test/integration/wait.sh mysql && blong-dev test` with the MySQL group; check the
+  new procedure lines in the merged report.
+
+### T-1562 — Extend real-backend adapters with failure and edge paths
+
+> _2026-12-21 · test/blong-int-adapter · open · sha256:48aa120362cd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Extend the existing real MySQL/Mongo/Redis/S3/Kafka/Vault/Keycloak/k8s integration tests where the
+merged report still shows whole functions unvisited: k8s watch, apply and error mapping; Kafka
+rebalance, restart, timeout and feed paths; Keycloak token/auth and error responses; Vault
+auth/error paths; and Redis/Mongo/S3 object or key edge cases. Prefer adding scenarios to an
+existing capability over creating new packages. These are real backends, not sims.
+
+- verify: `../../test/integration/wait.sh <service> && blong-dev test` for each changed capability;
+  compare the adapter's lines/functions in the merged report.
+
+### T-1563 — Add local webhook and Viber receiver integration tests
+
+> _2026-12-21 · test/blong-int-adapter · open · sha256:808436a1e521_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Add a local fake HTTP receiver and `sim` layer to `test/blong-int-adapter` for `adapter.webhook`,
+covering `mode: 'server'` versus `mode: 'reply'`, configured acknowledgement, challenge/
+url_verification, duplicate request ids, signature identity, raw body, message and server hooks,
+detached destination failure, body limits, and headers/query. Add the Viber message/ identity
+handlers, because CI has no Viber backend. Issue #559 builds the scripted Slack person and drives
+the real Slack webhook and Block Kit paths through `realm/blong-chat`; leave those scenarios
+to #559, reuse its `slackSim`/`testSupport` helpers for any remaining Slack edge case, and do not
+build a second Slack fake.
+
+- verify: `cd test/blong-int-adapter && blong-dev test` with the webhook/Viber groups; check
+  `webhook.ts`, `viber.ts` and `viber/*`.
+
+### T-1564 — Add fake GitHub server integration tests
+
+> _2026-12-21 · test/blong-int-adapter · open · sha256:7659bbae5f1c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+Point the GitHub adapter at a local HTTP fake (CI has no GitHub token backend) and exercise issue
+and release operations, pagination, missing parameters, and 404/410/401/403/422 mapping. Keep the
+existing unit test's Octokit stub as a fast check, but make the integration path prove the adapter's
+real start, baseUrl and error wiring.
+
+- verify: `cd test/blong-int-adapter && blong-dev test` with the GitHub group; check `github.ts`
+  uncovered branches.
+
 ## Done
 
 ### T-667 — The MinIO integration test in the harness
