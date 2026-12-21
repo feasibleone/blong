@@ -144,6 +144,27 @@ No address is in the map: a host belongs to the machine that deploys, so the ope
 `.blong_k8src` and the suite's portal host from the same file — see
 [where an address comes from](#where-an-address-comes-from).
 
+## Watch-mode editing with the fs realm
+
+A dev deployment can edit a running suite without rebuilding or republishing an artifact: set
+`node.watch: true` on the deployment (the CR carries it as `spec.node.watch`, and every suite
+process runs under `node --watch`) and enable `realm/blong-fs` with `fs.fsDispatch.enabled: true`,
+the named roots `suite: /opt/deploy/suite` and `gogo: /opt/blong/common/deploy/core/blong-gogo`, and
+`fs.fsDispatch.shell.enabled` only if shell tasks are wanted. The realm is a companion, so every
+process carries the `fs` namespace; `blong-kustomize` gives it the generic `fs` Service and the
+existing `/rpc/<namespace>` ingress pattern routes `/rpc/fs` there with no new ingress declaration,
+and the suite Role grants `pods/proxy` so the pod proxy can reach a sibling pod.
+
+Target the pod on the node whose volume is being edited: a `nodeLocal` suite volume is one directory
+per node, so `/rpc/fs/targets` reports each pod's `nodeName`; a `shared` volume is the same on every
+node. Editing under `suite` changes that node's artifact volume and every watched process importing
+the file restarts. Editing under `gogo` changes the framework package inside that pod's writable
+image layer and restarts the processes that import it, but the edit is pod-lifetime — replacing the
+pod reverts to the image copy until the framework is mounted from a writable volume or rebuilt into
+an image. Production deployments leave `fs.fsDispatch.enabled` false; the host-volume and git-source
+provisioning above the roots is deferred (see
+[the REST filesystem pattern](./rest-fs.md#what-is-deferred)).
+
 ## `.github/workflows/deploy.yaml`
 
 The workflow has one trigger that matters for releases and one for people:

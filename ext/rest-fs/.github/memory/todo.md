@@ -33,9 +33,11 @@ formatting, and decide whether the shell route is removed or gated behind an opt
 variable with an inline `codeql[js/command-line-injection]` suppression. Document any shell-route
 decision in `ext/rest-fs/example-server/README.md` and `QUICKSTART.md`.
 
+## Done
+
 ### T-1260 — Configure rest-fs workspaces with a gateway base URL, token and pod directories
 
-> _2026-12-17 · ext/rest-fs · open · sha256:e08150fc8458_
+> _2026-12-17 · ext/rest-fs · done · sha256:68c7c933b932_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
 
@@ -51,9 +53,12 @@ the URI handler to preserve the workspace authority while touching this flow (th
 
 - verify: `cd ext/rest-fs && npm run compile`
 
+Rewrote restFsPaths and restFileSystemProvider for /rpc/fs workspace authority, pod/root tree,
+configured headers and typed errors; compile and tests pass.
+
 ### T-1261 — Stream shell task output and exit status through the target path
 
-> _2026-12-17 · ext/rest-fs · open · sha256:bfc9827c433a_
+> _2026-12-17 · ext/rest-fs · done · sha256:9b349c28b064_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
 
@@ -67,9 +72,12 @@ multi-byte characters, non-zero exits, connection errors and abort.
 
 - verify: `cd ext/rest-fs && npm run compile`
 
+Added SSE protocol and shell client modules, task target/abort/exit streaming and tests; compile and
+11 tests pass.
+
 ### T-1262 — Align rename, copy and delete semantics with the realm
 
-> _2026-12-17 · ext/rest-fs · open · sha256:a9f66596ba42_
+> _2026-12-17 · ext/rest-fs · done · sha256:0046136bfaca_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
 
@@ -80,9 +88,12 @@ for both overwrite values and for directory copy/delete; this closes the mismatc
 
 - verify: `cd ext/rest-fs && npm run compile`
 
+Aligned rename/copy JSON overwrite and recursive delete query with the realm and mapped
+conflict/missing/path/size errors; tests pass.
+
 ### T-1267 — Update the rest-fs extension instructions for gateway workspaces
 
-> _2026-12-17 · ext/rest-fs · open · sha256:81ca9a3e52ed_
+> _2026-12-17 · ext/rest-fs · done · sha256:5c9ef747b4c6_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
 
@@ -93,6 +104,9 @@ security limits. Remove the obsolete local-only example as the primary path whil
 example server instructions for offline use.
 
 - verify: `blong-dev lint --files ext/rest-fs/README.md ext/rest-fs/QUICKSTART.md`
+
+Updated ext/rest-fs README and QUICKSTART for /rpc/fs workspaces, bearer token, pod/root tree, shell
+prerequisites and offline example server; tests pass.
 
 ## Retired
 

@@ -107,27 +107,35 @@ kustomize: {
 }
 ```
 
-| Key                       | Meaning                                                                                                                                                                             |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profile`                 | `namespace`, `realm` (the default), `group` or `monolith` (one process)                                                                                                             |
-| `groups`                  | `group` only — deployment name → `<realm>.<layer>` selectors                                                                                                                        |
-| `externalServices`        | Abstract name → `ExternalName` alias for a third-party system, keyed by that name                                                                                                   |
-| `services`                | Per service: `false` (this deployment runs it), an object of overrides, or `true` only where an adapter implies it                                                                  |
-| `servicesNamespace`       | Where the generated service workloads run (default `blong-services`)                                                                                                                |
-| `realms`                  | Per realm: `{enabled: false}` leaves it out of the tree — no process, no layer flags, no Service; `true` gives a realm that declares `none` a process of its own                    |
-| `storageClassName`        | The class a generated claim asks for, where the descriptor names none                                                                                                               |
-| `suiteVolume.backend`     | `auto` (default), `shared`, or `nodeLocal`                                                                                                                                          |
-| `suiteVolume.retention`   | How many artifact directories stay on each node (default 3)                                                                                                                         |
-| `suiteVolume.rwxProvider` | `openebs` — sets the class to `openebs-rwx`                                                                                                                                         |
-| `suiteVolume.rwxManifest` | Remote manifest that installs the RWX provider                                                                                                                                      |
-| `suiteVolume.artifact`    | `{source: 'url', url}` for the cluster, or `{source: 'path', path}` locally                                                                                                         |
-| `portal.<alias>.realm`    | The realm whose process answers beside the page; omissible                                                                                                                          |
-| `portal.<alias>.host`     | The DNS name the portal answers on, and `.path` its prefix; the alias names the Service                                                                                             |
-| `portal.<alias>.auth`     | `{type: 'basic', secretName?}` or `{type: 'oauth2', authUrl?}`                                                                                                                      |
-| `operator`                | `{enabled?, replicas?, image?}` — the operator's Deployment (`enabled` defaults to false); its ServiceAccount, Role and ClusterRole always ship                                     |
-| `crd`                     | Also emit the CR that asks an installed operator for it                                                                                                                             |
-| `node.watch`              | Every suite process runs under node `--watch` (default false); the CR carries it as `spec.node.watch`, and the example beside the base carries `node` only when the config names it |
-| `outputDir`               | Where the tree is written (default `system/kustomize`)                                                                                                                              |
+| Key                       | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `profile`                 | `namespace`, `realm` (the default), `group` or `monolith` (one process)                                                                                                                                                                                                                                                                                                                                                  |
+| `groups`                  | `group` only — deployment name → `<realm>.<layer>` selectors                                                                                                                                                                                                                                                                                                                                                             |
+| `externalServices`        | Abstract name → `ExternalName` alias for a third-party system, keyed by that name                                                                                                                                                                                                                                                                                                                                        |
+| `services`                | Per service: `false` (this deployment runs it), an object of overrides, or `true` only where an adapter implies it                                                                                                                                                                                                                                                                                                       |
+| `servicesNamespace`       | Where the generated service workloads run (default `blong-services`)                                                                                                                                                                                                                                                                                                                                                     |
+| `realms`                  | Per realm: `{enabled: false}` leaves it out of the tree — no process, no layer flags, no Service; `true` gives a realm that declares `none` a process of its own                                                                                                                                                                                                                                                         |
+| `storageClassName`        | The class a generated claim asks for, where the descriptor names none                                                                                                                                                                                                                                                                                                                                                    |
+| `suiteVolume.backend`     | `auto` (default), `shared`, or `nodeLocal`                                                                                                                                                                                                                                                                                                                                                                               |
+| `suiteVolume.retention`   | How many artifact directories stay on each node (default 3)                                                                                                                                                                                                                                                                                                                                                              |
+| `suiteVolume.rwxProvider` | `openebs` — sets the class to `openebs-rwx`                                                                                                                                                                                                                                                                                                                                                                              |
+| `suiteVolume.rwxManifest` | Remote manifest that installs the RWX provider                                                                                                                                                                                                                                                                                                                                                                           |
+| `suiteVolume.artifact`    | `{source: 'url', url}` for the cluster, or `{source: 'path', path}` locally                                                                                                                                                                                                                                                                                                                                              |
+| `portal.<alias>.realm`    | The realm whose process answers beside the page; omissible                                                                                                                                                                                                                                                                                                                                                               |
+| `portal.<alias>.host`     | The DNS name the portal answers on, and `.path` its prefix; the alias names the Service                                                                                                                                                                                                                                                                                                                                  |
+| `portal.<alias>.auth`     | `{type: 'basic', secretName?}` or `{type: 'oauth2', authUrl?}`                                                                                                                                                                                                                                                                                                                                                           |
+| `operator`                | `{enabled?, replicas?, image?}` — the operator's Deployment (`enabled` defaults to false); its ServiceAccount, Role and ClusterRole always ship                                                                                                                                                                                                                                                                          |
+| `crd`                     | Also emit the CR that asks an installed operator for it                                                                                                                                                                                                                                                                                                                                                                  |
+| `node.watch`              | Every suite process runs under node `--watch` (default false); the CR carries it as `spec.node.watch`, and the example beside the base carries `node` only when the config names it. Pair it with the `fs` companion realm (`fs.fsDispatch.enabled: true`) to edit `/opt/deploy/suite` and the `blong-gogo` image layer through `/rpc/fs/<pod>` — see [deployment](./deployment.md#watch-mode-editing-with-the-fs-realm) |
+| `outputDir`               | Where the tree is written (default `system/kustomize`)                                                                                                                                                                                                                                                                                                                                                                   |
+
+The `realm/blong-fs` companion is part of the same watched workflow: when a suite carries it, the
+tree gives its `fs` namespace a generic Service selecting every process that carries the companion,
+routes `/rpc/fs` through the existing portal ingress pattern, and `bin/provision.ts` writes the
+`pods/proxy` rule from `SUITE_JOBS_ROLE_RULES` into each namespace's suite Role. Its `gogo` root is
+`/opt/blong/common/deploy/core/blong-gogo`, matching `FRAMEWORK_PACKAGE`; the suite container keeps
+a writable image layer (no `readOnlyRootFilesystem`) so an edit there reaches `node --watch`, though
+it lasts only for the pod's lifetime.
 
 `assetServer` is the bundle's own statement: `enabled` (default on when a portal exists), `root`
 (default `dist/` beside the artifact's entry), `base` (default `/s/`), `csp` (`scriptHashes`,
@@ -251,27 +259,27 @@ asks for the page's origin (`sameOrigin`): the bytes a blob serves are fetched b
 with the cookie that host set, so they have to arrive from it — and the plan resolves the host from
 the portal that fronts the namespace rather than asking a tenant to name it twice (D-870).
 
-Every namespace a process answers reaches the Service that answers it, at `/rpc/<namespace>` and
-at `/documentation/<namespace>` — the latter reaches that namespace's Swagger UI alias on the same
+Every namespace a process answers reaches the Service that answers it, at `/rpc/<namespace>` and at
+`/documentation/<namespace>` — the latter reaches that namespace's Swagger UI alias on the same
 Service, while the existing `/documentation` path stays on the portal's process. The rule is the
 namespace's Service and not the deployment's name, because a realm need not own a process to own a
 namespace: `core/blong-realm` declares `k8sRealmRole: 'attached'` against `core`, so its `blong.*`
 reads ride a process the suite already runs, that pod labels itself for the namespace and the tree
-writes `services/blong.yaml` beside the path. `identity` is the second name
-of that shape and it appears only where it is called: a suite whose realms ask the framework for the
-session step gets `services/identity.yaml` beside `services/blong.yaml`, while the operator's own
-install tree deliberately carries none — the entry resolves the method in the process that verified
-the token, so the name has nothing to resolve to and a Service there would select a pod for an
-address no caller asks for. The catch-all `/rpc/` stays behind those rules for a namespace no
-Service carries. A realm-contributed ingress that already claims a `/documentation/<namespace>` path
-is refused rather than shadowed.
+writes `services/blong.yaml` beside the path. `identity` is the second name of that shape and it
+appears only where it is called: a suite whose realms ask the framework for the session step gets
+`services/identity.yaml` beside `services/blong.yaml`, while the operator's own install tree
+deliberately carries none — the entry resolves the method in the process that verified the token, so
+the name has nothing to resolve to and a Service there would select a pod for an address no caller
+asks for. The catch-all `/rpc/` stays behind those rules for a namespace no Service carries. A
+realm-contributed ingress that already claims a `/documentation/<namespace>` path is refused rather
+than shadowed.
 
 The tree also writes a `blong-api-docs` ConfigMap with one inventory row per namespace across the
 whole deployment — its serving realm, Deployment, that realm's package version and its
-`/documentation/<namespace>` URL, sorted by Deployment then namespace. Every suite Deployment
-mounts it read-only at `/etc/blong/api-docs` as a directory, so a ConfigMap update reaches a
-running pod; `core/blong-realm` reads it through `blong.doc.find` for its `API docs` card page. An
-operator install tree carries no suite inventory.
+`/documentation/<namespace>` URL, sorted by Deployment then namespace. Every suite Deployment mounts
+it read-only at `/etc/blong/api-docs` as a directory, so a ConfigMap update reaches a running pod;
+`core/blong-realm` reads it through `blong.doc.find` for its `API docs` card page. An operator
+install tree carries no suite inventory.
 
 A realm that rides others is carried by every process unless a realm names it, and a store is worth
 naming: `blob` serves a `party` record, so `party` and `sport` declare `k8sNeeds: ['blob']` in their

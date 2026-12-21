@@ -562,7 +562,7 @@ const namespaceResources = (
  * under. The one part a pass never writes — a pass that may write a `Role` is a pass that can widen
  * its own rights, so both sides of that transaction belong to the draft (`@@D-1045`).
  */
-const grantResources = (
+export const grantResources = (
     tenant: string,
     extras: string[],
     suite: string,

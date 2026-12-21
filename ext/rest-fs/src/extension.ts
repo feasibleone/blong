@@ -21,6 +21,7 @@ import {
     referenceTokensIn,
     registerMemoryReferences,
 } from './memoryReferences';
+import {restfsUriFromHandler} from './restFsPaths';
 import {RestFileSystemProvider} from './restFileSystemProvider';
 import {RestShellTaskProvider} from './restShellTaskProvider';
 
@@ -144,7 +145,7 @@ export function activate(context: vscode.ExtensionContext) {
             console.log(`Handling URI: ${uri.toString()}`);
             vscode.commands.executeCommand(
                 'vscode.openFolder',
-                vscode.Uri.parse(`restfs:/${uri.path}`),
+                vscode.Uri.parse(restfsUriFromHandler(uri)),
                 {
                     forceNewWindow: true,
                 },
@@ -192,61 +193,37 @@ export function activate(context: vscode.ExtensionContext) {
             prompt: 'Enter REST API base URL',
             value: config.get<string>(
                 `workspace.${workspace}.baseUrl`,
-                'http://localhost:3000/api/fs',
+                'http://localhost:8080/rpc/fs',
             ),
-            placeHolder: 'http://localhost:3000/api/fs',
+            placeHolder: 'https://<suite-host>/rpc/fs',
         });
         if (!baseUrl) {
             return;
         }
-        const userName = await vscode.window.showInputBox({
-            prompt: 'Enter Username (leave blank if not required)',
-            value:
-                Buffer.from(
-                    config
-                        .get<string>(`workspace.${workspace}.headers.Authorization`, '')
-                        .split(' ')[1] || '',
-                    'base64',
-                )
-                    .toString('utf-8')
-                    .split(':')[0] || '',
-            placeHolder: 'Username for Basic Auth',
-        });
-        const password = await vscode.window.showInputBox({
-            prompt: 'Enter Password (leave blank if not required)',
-            value:
-                Buffer.from(
-                    config
-                        .get<string>(`workspace.${workspace}.headers.Authorization`, '')
-                        .split(' ')[1] || '',
-                    'base64',
-                )
-                    .toString('utf-8')
-                    .split(':')[1] || '',
+        const currentAuthorization =
+            config.get<string>(`workspace.${workspace}.headers.Authorization`, '') ?? '';
+        const token = await vscode.window.showInputBox({
+            prompt: 'Enter the suite bearer token (leave blank to keep the current header)',
+            value: currentAuthorization.replace(/^Bearer\s+/i, ''),
             password: true,
-            placeHolder: 'Password for Basic Auth',
+            placeHolder: 'Bearer token from login.token.create or blong-dev user',
         });
 
-        if (baseUrl) {
-            await config.update(
-                `workspace.${workspace}.baseUrl`,
-                baseUrl,
-                vscode.ConfigurationTarget.Global,
-            );
-            vscode.window.showInformationMessage(
-                'REST filesystem configuration updated. Reload window for changes to take effect.',
-            );
-        }
-        if (userName || password) {
+        await config.update(
+            `workspace.${workspace}.baseUrl`,
+            baseUrl,
+            vscode.ConfigurationTarget.Global,
+        );
+        if (token) {
             await config.update(
                 `workspace.${workspace}.headers.Authorization`,
-                `Basic ${Buffer.from(`${userName}:${password}`).toString('base64')}`,
+                token.startsWith('Bearer ') ? token : `Bearer ${token}`,
                 vscode.ConfigurationTarget.Global,
             );
-            vscode.window.showInformationMessage(
-                'REST filesystem configuration updated. Reload window for changes to take effect.',
-            );
         }
+        vscode.window.showInformationMessage(
+            'REST filesystem configuration updated. Reload window for changes to take effect.',
+        );
     });
 
     context.subscriptions.push(configureCommand);
@@ -261,7 +238,7 @@ export function activate(context: vscode.ExtensionContext) {
             await config.update(
                 `workspace.${workspace}`,
                 {
-                    baseUrl: 'http://localhost:3000/api/fs',
+                    baseUrl: 'http://localhost:8080/rpc/fs',
                     headers: {
                         Authorization: '',
                     },

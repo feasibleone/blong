@@ -1170,6 +1170,10 @@ const treeServiceAccount = (plan: IDeploymentPlan): string =>
 export const SUITE_JOBS_ROLE_RULES: IPolicyRule[] = [
     {apiGroups: ['batch'], resources: ['jobs', 'cronjobs'], verbs: READ},
     {apiGroups: [''], resources: ['pods', 'services', 'endpoints'], verbs: READ},
+    // The fs realm forwards to another pod through the Kubernetes API server pod proxy, which
+    // authorizes `pods/proxy` per HTTP method: GET for reads, create for POST, delete for DELETE
+    // (`@@D-1304`).
+    {apiGroups: [''], resources: ['pods/proxy'], verbs: ['get', 'create', 'delete']},
     {apiGroups: ['apps'], resources: ['deployments', 'daemonsets', 'replicasets'], verbs: READ},
     {apiGroups: ['networking.k8s.io'], resources: ['ingresses'], verbs: READ},
 ];

@@ -1,19 +1,26 @@
 import * as vscode from 'vscode';
 
-/**
- * Configuration for the REST API endpoint
- */
-type RestFsConfig = Record<
-    string,
-    {
-        baseUrl: string;
-        headers?: Record<string, string>;
-    }
->;
+import {
+    restFsCopyBody,
+    restFsDeleteUrl,
+    restFsErrorFromResponse,
+    restFsInfoUrl,
+    restFsOperationUrl,
+    restFsPlaces,
+    restFsRenameBody,
+    restFsRootNames,
+    restFsRootsUrl,
+    restFsTargets,
+    restFsTargetsUrl,
+    type IRestFsErrorInfo,
+    type IRestFsWorkspace,
+} from './restFsPaths';
 
 /**
- * Response type for stat endpoint
+ * Configuration for the REST API endpoint, keyed by workspace name (the URI authority).
  */
+type RestFsConfig = Record<string, IRestFsWorkspace>;
+
 interface StatResponse {
     type: 'file' | 'directory' | 'unknown';
     symLink?: boolean;
@@ -22,17 +29,18 @@ interface StatResponse {
     size?: number;
 }
 
-/**
- * Response type for readdir endpoint
- */
 interface DirectoryEntry {
     name: string;
     type: 'file' | 'directory';
 }
 
+const isFileNotFound = (error: unknown): boolean =>
+    error instanceof vscode.FileSystemError &&
+    (error as {code?: string}).code === 'FileNotFound';
+
 /**
  * REST Filesystem Provider
- * Implements VS Code's FileSystemProvider interface backed by a REST API
+ * Implements VS Code's FileSystemProvider interface backed by the blong-fs realm.
  */
 export class RestFileSystemProvider implements vscode.FileSystemProvider {
     private _emitter = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
@@ -44,30 +52,37 @@ export class RestFileSystemProvider implements vscode.FileSystemProvider {
         this.config = config;
     }
 
-    /**
-     * Watch for changes - simplified implementation
-     */
-    watch(uri: vscode.Uri, options: {recursive: boolean; excludes: string[]}): vscode.Disposable {
-        // In a real implementation, you might set up polling or websocket connection
+    watch(_uri: vscode.Uri, _options: {recursive: boolean; excludes: string[]}): vscode.Disposable {
         return new vscode.Disposable(() => {});
     }
 
-    /**
-     * Get file/directory metadata
-     */
     async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/stat${uri.path}`,
-            {
-                method: 'GET',
-            },
-            uri.authority,
-        );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.FileNotFound(uri);
+        const workspace = this.workspaceOf(uri);
+        const places = restFsPlaces(uri.path);
+        if (!places.pod) {
+            return this.directoryStat();
         }
-
+        if (!places.root) {
+            await this.request(uri, restFsInfoUrl(workspace.baseUrl, places.pod));
+            return this.directoryStat();
+        }
+        if (!places.segments.length) {
+            const roots = await this.roots(uri, workspace, places.pod);
+            if (!roots.includes(places.root)) {
+                throw vscode.FileSystemError.FileNotFound(uri);
+            }
+            return this.directoryStat();
+        }
+        const response = await this.request(
+            uri,
+            restFsOperationUrl(
+                workspace.baseUrl,
+                places.pod,
+                'stat',
+                places.root,
+                places.segments,
+            ),
+        );
         const data = (await response.json()) as StatResponse;
         return {
             type:
@@ -82,22 +97,30 @@ export class RestFileSystemProvider implements vscode.FileSystemProvider {
         };
     }
 
-    /**
-     * Read directory contents
-     */
     async readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/readdir${uri.path}`,
-            {
-                method: 'GET',
-            },
-            uri.authority,
-        );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.FileNotFound(uri);
+        const workspace = this.workspaceOf(uri);
+        const places = restFsPlaces(uri.path);
+        if (!places.pod) {
+            const response = await this.request(uri, restFsTargetsUrl(workspace.baseUrl));
+            return restFsTargets(await response.json()).map(target => [
+                target.podName,
+                vscode.FileType.Directory,
+            ]);
         }
-
+        if (!places.root) {
+            const roots = await this.roots(uri, workspace, places.pod);
+            return roots.map(root => [root, vscode.FileType.Directory]);
+        }
+        const response = await this.request(
+            uri,
+            restFsOperationUrl(
+                workspace.baseUrl,
+                places.pod,
+                'readdir',
+                places.root,
+                places.segments,
+            ),
+        );
         const entries = (await response.json()) as DirectoryEntry[];
         return entries.map(entry => [
             entry.name,
@@ -105,80 +128,53 @@ export class RestFileSystemProvider implements vscode.FileSystemProvider {
         ]);
     }
 
-    /**
-     * Create a directory
-     */
     async createDirectory(uri: vscode.Uri): Promise<void> {
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/mkdir${uri.path}`,
-            {
-                method: 'POST',
-            },
-            uri.authority,
+        const {workspace, pod, root} = this.requireRoot(uri);
+        await this.request(
+            uri,
+            restFsOperationUrl(workspace.baseUrl, pod, 'mkdir', root, restFsPlaces(uri.path).segments),
+            {method: 'POST'},
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.Unavailable(uri);
-        }
-
         this._emitter.fire([{type: vscode.FileChangeType.Created, uri}]);
     }
 
-    /**
-     * Read file contents
-     */
     async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/read${uri.path}`,
-            {
-                method: 'GET',
-            },
-            uri.authority,
+        const {workspace, pod, root} = this.requireRoot(uri);
+        const response = await this.request(
+            uri,
+            restFsOperationUrl(workspace.baseUrl, pod, 'read', root, restFsPlaces(uri.path).segments),
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.FileNotFound(uri);
-        }
-
-        const arrayBuffer = await response.arrayBuffer();
-        return new Uint8Array(arrayBuffer);
+        return new Uint8Array(await response.arrayBuffer());
     }
 
-    /**
-     * Write file contents
-     */
     async writeFile(
         uri: vscode.Uri,
         content: Uint8Array,
         options: {create: boolean; overwrite: boolean},
     ): Promise<void> {
-        // Check if file exists
-        const exists = await this.exists(uri);
-
+        const {workspace, pod, root} = this.requireRoot(uri);
+        let exists = true;
+        try {
+            await this.stat(uri);
+        } catch (error) {
+            if (!isFileNotFound(error)) {throw error;}
+            exists = false;
+        }
         if (exists && !options.overwrite) {
             throw vscode.FileSystemError.FileExists(uri);
         }
-
         if (!exists && !options.create) {
             throw vscode.FileSystemError.FileNotFound(uri);
         }
-
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/write${uri.path}`,
+        await this.request(
+            uri,
+            restFsOperationUrl(workspace.baseUrl, pod, 'write', root, restFsPlaces(uri.path).segments),
             {
                 method: 'POST',
                 body: content,
-                headers: {
-                    'Content-Type': 'application/octet-stream',
-                },
+                headers: {'Content-Type': 'application/octet-stream'},
             },
-            uri.authority,
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.Unavailable(uri);
-        }
-
         this._emitter.fire([
             {
                 type: exists ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created,
@@ -187,118 +183,170 @@ export class RestFileSystemProvider implements vscode.FileSystemProvider {
         ]);
     }
 
-    /**
-     * Delete a file or directory
-     */
     async delete(uri: vscode.Uri, options: {recursive: boolean}): Promise<void> {
-        const response = await this.fetch(
-            `${this.config[uri.authority].baseUrl}/delete${uri.path}?recursive=${options.recursive}`,
-            {
-                method: 'DELETE',
-            },
-            uri.authority,
+        const {workspace, pod, root} = this.requireRoot(uri);
+        await this.request(
+            uri,
+            restFsDeleteUrl(
+                workspace.baseUrl,
+                pod,
+                root,
+                restFsPlaces(uri.path).segments,
+                options.recursive,
+            ),
+            {method: 'DELETE'},
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.FileNotFound(uri);
-        }
-
         this._emitter.fire([{type: vscode.FileChangeType.Deleted, uri}]);
     }
 
-    /**
-     * Rename/move a file or directory
-     */
     async rename(
         oldUri: vscode.Uri,
         newUri: vscode.Uri,
         options: {overwrite: boolean},
     ): Promise<void> {
-        const response = await this.fetch(
-            `${this.config[oldUri.authority].baseUrl}/rename`,
+        const from = this.requireRoot(oldUri);
+        const to = this.requireRoot(newUri);
+        if (
+            oldUri.authority !== newUri.authority ||
+            from.pod !== to.pod ||
+            from.root !== to.root
+        ) {
+            throw vscode.FileSystemError.Unavailable(
+                'rename must stay inside one pod and one named root',
+            );
+        }
+        await this.request(
+            oldUri,
+            restFsOperationUrl(from.workspace.baseUrl, from.pod, 'rename'),
             {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    oldPath: oldUri.path,
-                    newPath: newUri.path,
-                    overwrite: options.overwrite,
-                }),
+                headers: {'Content-Type': 'application/json'},
+                body: restFsRenameBody(
+                    from.root,
+                    restFsPlaces(oldUri.path).segments,
+                    restFsPlaces(newUri.path).segments,
+                    options.overwrite,
+                ),
             },
-            oldUri.authority,
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.Unavailable(oldUri);
-        }
-
         this._emitter.fire([
             {type: vscode.FileChangeType.Deleted, uri: oldUri},
             {type: vscode.FileChangeType.Created, uri: newUri},
         ]);
     }
 
-    /**
-     * Copy a file or directory (optional method)
-     */
     async copy(
         source: vscode.Uri,
         destination: vscode.Uri,
         options: {overwrite: boolean},
     ): Promise<void> {
-        const response = await this.fetch(
-            `${this.config[source.authority].baseUrl}/copy`,
+        const from = this.requireRoot(source);
+        const to = this.requireRoot(destination);
+        if (
+            source.authority !== destination.authority ||
+            from.pod !== to.pod ||
+            from.root !== to.root
+        ) {
+            throw vscode.FileSystemError.Unavailable(
+                'copy must stay inside one pod and one named root',
+            );
+        }
+        await this.request(
+            source,
+            restFsOperationUrl(from.workspace.baseUrl, from.pod, 'copy'),
             {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    source: source.path,
-                    destination: destination.path,
-                    overwrite: options.overwrite,
-                }),
+                headers: {'Content-Type': 'application/json'},
+                body: restFsCopyBody(
+                    from.root,
+                    restFsPlaces(source.path).segments,
+                    restFsPlaces(destination.path).segments,
+                    options.overwrite,
+                ),
             },
-            source.authority,
         );
-
-        if (!response.ok) {
-            throw vscode.FileSystemError.Unavailable(source);
-        }
-
         this._emitter.fire([{type: vscode.FileChangeType.Created, uri: destination}]);
     }
 
-    /**
-     * Helper method to check if file/directory exists
-     */
-    private async exists(uri: vscode.Uri): Promise<boolean> {
-        try {
-            await this.stat(uri);
-            return true;
-        } catch {
-            return false;
-        }
+    private directoryStat(): vscode.FileStat {
+        const now = Date.now();
+        return {type: vscode.FileType.Directory, ctime: now, mtime: now, size: 0};
     }
 
-    /**
-     * Helper method to make REST API calls with authentication
-     */
-    private async fetch(
+    private workspaceOf(uri: vscode.Uri): IRestFsWorkspace {
+        const workspace = this.config?.[uri.authority];
+        if (!workspace?.baseUrl) {
+            throw vscode.FileSystemError.Unavailable(
+                `Unknown REST FS workspace "${uri.authority}"`,
+            );
+        }
+        return workspace;
+    }
+
+    private requireRoot(uri: vscode.Uri): {
+        workspace: IRestFsWorkspace;
+        pod: string;
+        root: string;
+    } {
+        const workspace = this.workspaceOf(uri);
+        const places = restFsPlaces(uri.path);
+        if (!places.pod || !places.root) {
+            throw vscode.FileSystemError.Unavailable(
+                'The path must name a pod, a root and a path below it',
+            );
+        }
+        return {workspace, pod: places.pod, root: places.root};
+    }
+
+    private async roots(
+        uri: vscode.Uri,
+        workspace: IRestFsWorkspace,
+        pod: string,
+    ): Promise<string[]> {
+        const response = await this.request(uri, restFsRootsUrl(workspace.baseUrl, pod));
+        return restFsRootNames(await response.json());
+    }
+
+    private async request(
+        uri: vscode.Uri,
         url: string,
         options: RequestInit = {},
-        authority: string,
     ): Promise<Response> {
+        const workspace = this.workspaceOf(uri);
         const headers = {
-            ...this.config?.[authority]?.headers,
+            ...workspace.headers,
             ...options.headers,
         };
+        const response = await fetch(url, {...options, headers});
+        if (!response.ok) {
+            throw await this.errorFor(uri, response);
+        }
+        return response;
+    }
 
-        return fetch(url, {
-            ...options,
-            headers,
-        });
+    private async errorFor(uri: vscode.Uri, response: Response): Promise<vscode.FileSystemError> {
+        const text = await response.text();
+        let body: unknown;
+        try {
+            body = JSON.parse(text);
+        } catch {
+            body = undefined;
+        }
+        const info: IRestFsErrorInfo = restFsErrorFromResponse(response.status, body);
+        const message = `${uri.toString()}: ${info.message}`;
+        switch (info.kind) {
+            case 'auth':
+                return vscode.FileSystemError.NoPermissions(message);
+            case 'notFound':
+                return vscode.FileSystemError.FileNotFound(message);
+            case 'exists':
+                return vscode.FileSystemError.FileExists(message);
+            case 'path':
+                return vscode.FileSystemError.FileNotADirectory(message);
+            case 'size':
+                return vscode.FileSystemError.Unavailable(message);
+            default:
+                return vscode.FileSystemError.Unavailable(message);
+        }
     }
 }

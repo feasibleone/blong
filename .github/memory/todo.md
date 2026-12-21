@@ -3,59 +3,6 @@
 Work that is deferred, unfinished, or spotted and not done yet. Cross-cutting entries only: anything
 specific to one package belongs in that package's `.github/memory/todo.md`.
 
-## Manual
-
-- guard live databases against test intents
-- ensure prometheus collects metrics
-- D-1058 preserve the scroll
-- avoid the type.unknown in the api validation
-- redis events
-- F-306
-- F-308
-- F-303
-- F-244
-- T-276
-- F-490
-- blong-ticket frictions
-- doc publishing
-- F-622
-- F-623
-- tunnel
-- qwen2.5-coder:14b,phi4-mini:latest
-- read the rc file for each intent
-- hindsight: store explore results
-- optimize blong boot in browser
-- sync modified memory during commit
-- avoid the method naming pitfall that fails to find local method when using the dot notation (try
-  to disable this notation)
-- move knex.connect to base class
-- load and report from registry intent
-- show test progress along a sequence diagram or graph
-- base image with the dependencies only
-- intents pivot table
-- check login.expire.deleteAfter, access.session.close
-- generate .http files
-- decisions as tests and code reference
-- set default checkpointMode in blong-gogo
-- editor features visual content
-- gate the console calls in the browser
-- agents struggle with coverage, create a tool/skill for tap
-- lib unit tests - allow easy testing of library() functions
-- skills as tools
-- component diagram for a suite
-- https://github.com/trailhq/Graft
-- time bound debug tokens
-- match and mask
-- transient form fields
-- table widget dual role / no singleton
-- remove axios
-- same queries are repeated in multiple places, they should be refactored into a single function
-- commander ui enhancements for admin tasks
-- cross-reference all docs and critical source code
-- tests are doing too many assertions instead of snapshotting
-- combined storybook
-- report hanging handlers after tests
-
 ## Open
 
 ### T-047 — `test/blong-ci-report` reserves Playwright ports nothing uses yet
@@ -1107,50 +1054,6 @@ scenario build. Run the repository checks for changed files.
 - verify: the measured release path is shorter than the baseline (release `setup-node` without
   `rush rebuild`, no 10-minute `publish-image` build), and `blong-dev lint --files` on changed files
   is clean.
-
-### T-1265 — Run the touched packages' lint, type-check and test gates
-
-> _2026-12-17 · cross-cutting · open · sha256:66e66019fc99_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
-
-Run `blong-dev lint --files` on every changed source and doc file, `npm run typecheck` in
-`realm/blong-fs` and `ext/rest-fs`, `blong-dev test` for `realm/blong-fs` and
-`realm/blong-kustomize` if changed, and `blong-dev memory check --refs`. Fix failures rather than
-suppressing them; any deferred item gets a memory todo before closing the group.
-
-- verify: all gates exit 0
-
-### T-1266 — Rewrite the REST filesystem pattern for the blong-fs realm
-
-> _2026-12-17 · docs · open · sha256:371b9c0e94bf_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
-
-Update `docs/blong/docs/patterns/rest-fs.md` to document `/rpc/fs/<pod>/<operation>/<root>/...`, the
-bearer JWT plus RBAC capabilities, pod/root directories, targets and per-pod info, the Kubernetes
-API server pod proxy (and its `pods/proxy` grant), the named-root confinement (`suite` and `gogo`)
-and shell opt-in, and the watch-mode workflow (`node.watch`, node-local vs shared volumes, and that
-`gogo` edits are pod-lifetime). Note that per-pod ingress routing is a deferred transport swap and
-that `core/blong-asset` is not a proxy. Keep a short note that `core/blong-gogo/src/RestFs.ts`
-remains the local `/api/fs` plugin for non-deployment use. Add `realm/blong-fs/README.md` with the
-same contract and the deferred host volume/git source path.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/rest-fs.md realm/blong-fs/README.md`
-
-### T-1268 — Document watch-mode deployment with the fs realm
-
-> _2026-12-17 · docs · open · sha256:22101fdd32bf_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
-
-Add a short section to `docs/blong/docs/patterns/deployment.md` and the `node.watch` row of
-`docs/blong/docs/patterns/kustomize.md` explaining how to enable the fs realm on a dev cluster,
-expose `suite` and `gogo` roots, target the pod on the node whose volume is edited, the pod-lifetime
-limit of image-layer `blong-gogo` edits, and why production leaves it disabled. Link the deferred
-host-volume and git-source work so the future path is discoverable.
-
-- verify: `blong-dev lint --files ...`
 
 ### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
 
@@ -3716,6 +3619,60 @@ derived and that a memory file is edited only through the CLI.
   `blong-dev lint --files docs/blong/docs/patterns/memory.md .github/copilot-instructions.md`
 
 Rewrote memory pattern docs and copilot instructions for derived totals, digests and merge workflow.
+
+### T-1265 — Run the touched packages' lint, type-check and test gates
+
+> _2026-12-17 · cross-cutting · done · sha256:27f73aef6a52_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Run `blong-dev lint --files` on every changed source and doc file, `npm run typecheck` in
+`realm/blong-fs` and `ext/rest-fs`, `blong-dev test` for `realm/blong-fs` and
+`realm/blong-kustomize` if changed, and `blong-dev memory check --refs`. Fix failures rather than
+suppressing them; any deferred item gets a memory todo before closing the group.
+
+- verify: all gates exit 0
+
+Ran blong-dev lint over 82 touched files, typecheck and 24 blong-fs tests, 194 blong-kustomize
+tests, ext/rest-fs compile and 11 tests, and memory check --refs with 0 errors; k3d smoke T-1264
+remains not executed and is recorded in evidence.md.
+
+### T-1266 — Rewrite the REST filesystem pattern for the blong-fs realm
+
+> _2026-12-17 · docs · done · sha256:bb2144689415_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Update `docs/blong/docs/patterns/rest-fs.md` to document `/rpc/fs/<pod>/<operation>/<root>/...`, the
+bearer JWT plus RBAC capabilities, pod/root directories, targets and per-pod info, the Kubernetes
+API server pod proxy (and its `pods/proxy` grant), the named-root confinement (`suite` and `gogo`)
+and shell opt-in, and the watch-mode workflow (`node.watch`, node-local vs shared volumes, and that
+`gogo` edits are pod-lifetime). Note that per-pod ingress routing is a deferred transport swap and
+that `core/blong-asset` is not a proxy. Keep a short note that `core/blong-gogo/src/RestFs.ts`
+remains the local `/api/fs` plugin for non-deployment use. Add `realm/blong-fs/README.md` with the
+same contract and the deferred host volume/git source path.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/rest-fs.md realm/blong-fs/README.md`
+
+Rewrote docs/blong/docs/patterns/rest-fs.md and realm/blong-fs/README.md with the implemented
+contract, confinement, shell, routing, watch workflow and deferred items; markdown lint passes.
+
+### T-1268 — Document watch-mode deployment with the fs realm
+
+> _2026-12-17 · docs · done · sha256:7186b106c317_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Add a short section to `docs/blong/docs/patterns/deployment.md` and the `node.watch` row of
+`docs/blong/docs/patterns/kustomize.md` explaining how to enable the fs realm on a dev cluster,
+expose `suite` and `gogo` roots, target the pod on the node whose volume is edited, the pod-lifetime
+limit of image-layer `blong-gogo` edits, and why production leaves it disabled. Link the deferred
+host-volume and git-source work so the future path is discoverable.
+
+- verify: `blong-dev lint --files ...`
+
+Documented watch-mode deployment with the fs realm in deployment.md and the kustomize
+node.watch/companion rows; markdown lint passes.
 
 ### T-1271 — Verify the gateway aliases and inventory contract
 

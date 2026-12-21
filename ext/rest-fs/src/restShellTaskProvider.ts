@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 
+import { resolveShellTarget, runShellCommand } from './restFsShellClient';
+
 type RestFsWorkspaceConfig = Record<
     string,
     {
@@ -12,10 +14,12 @@ interface RestShellTaskDefinition extends vscode.TaskDefinition {
     type: 'restfs-shell';
     workspace: string;
     command: string;
+    /** The pod and root to run in, as `<pod>/<root>` (or `/<pod>/<root>`). */
+    target?: string;
     cwd?: string;
 }
 
-export class RestShellTaskProvider implements vscode.TaskProvider<vscode.Task> {
+export class RestShellTaskProvider implements vscode.TaskProvider {
     static readonly taskType = 'restfs-shell';
 
     constructor(private readonly config: RestFsWorkspaceConfig) {}
@@ -47,15 +51,16 @@ export class RestShellTaskProvider implements vscode.TaskProvider<vscode.Task> {
     private createPseudoterminal(definition: RestShellTaskDefinition): vscode.Pseudoterminal {
         const writeEmitter = new vscode.EventEmitter<string>();
         const closeEmitter = new vscode.EventEmitter<void | number>();
+        const controller = new AbortController();
 
         const pty: vscode.Pseudoterminal = {
             onDidWrite: writeEmitter.event,
             onDidClose: closeEmitter.event,
             open: () => {
-                void this.runShell(definition, writeEmitter, closeEmitter);
+                void this.runShell(definition, writeEmitter, closeEmitter, controller.signal);
             },
             close: () => {
-                // No explicit cancellation support from the backend yet
+                controller.abort();
             },
         };
 
@@ -66,6 +71,7 @@ export class RestShellTaskProvider implements vscode.TaskProvider<vscode.Task> {
         definition: RestShellTaskDefinition,
         writeEmitter: vscode.EventEmitter<string>,
         closeEmitter: vscode.EventEmitter<void | number>,
+        signal: AbortSignal,
     ): Promise<void> {
         const workspaceConfig = this.config[definition.workspace];
 
@@ -75,49 +81,32 @@ export class RestShellTaskProvider implements vscode.TaskProvider<vscode.Task> {
             return;
         }
 
-        const shellUrl = `${workspaceConfig.baseUrl}/shell`;
-
         try {
-            const response = await fetch(shellUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(workspaceConfig.headers ?? {}),
-                },
-                body: JSON.stringify({
-                    command: definition.command,
-                    cwd: definition.cwd,
-                }),
+            const target = await resolveShellTarget({
+                baseUrl: workspaceConfig.baseUrl,
+                headers: workspaceConfig.headers,
+                target: definition.target,
+                signal,
             });
-
-            if (!response.ok || !response.body) {
-                writeEmitter.fire(
-                    `Shell endpoint error: HTTP ${response.status} ${response.statusText}\r\n`,
-                );
-                closeEmitter.fire(1);
+            const code = await runShellCommand({
+                baseUrl: workspaceConfig.baseUrl,
+                headers: workspaceConfig.headers,
+                pod: target.pod,
+                root: target.root,
+                command: definition.command,
+                cwd: definition.cwd,
+                signal,
+                write: text => writeEmitter.fire(text),
+            });
+            closeEmitter.fire(code);
+        } catch (error) {
+            if (signal.aborted) {
+                closeEmitter.fire(130);
                 return;
             }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder('utf-8');
-
-            while (true) {
-                const {done, value} = await reader.read();
-                if (done) {
-                    break;
-                }
-                if (value) {
-                    // Convert LF to CRLF for proper terminal display
-                    // stream: true allows proper handling of multi-byte characters split across chunks
-                    const text = decoder.decode(value, {stream: true});
-                    const normalizedText = text.replace(/\r?\n/g, '\r\n');
-                    writeEmitter.fire(normalizedText);
-                }
-            }
-
-            closeEmitter.fire(0);
-        } catch (error) {
-            writeEmitter.fire(`Shell request failed: ${(error as Error).message}\r\n`);
+            writeEmitter.fire(
+                `Shell request failed: ${(error as Error).message}\r\n`,
+            );
             closeEmitter.fire(1);
         }
     }

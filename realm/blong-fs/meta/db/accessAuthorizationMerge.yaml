@@ -1,0 +1,19 @@
+# RBAC seed — grants the methods the fs routes carry.
+#
+# The capability lists the dotted method names the caller invokes, not the handler names: the
+# gateway authorises the route it serves, so a list of handler names grants nothing and every route
+# is refused.
+#
+# Editing a running deployment is an administrative act: Admin receives read, write and shell;
+# Manager receives read and write; the lower roles receive none (`@@D-1307`).
+#
+# The file name is `accessAuthorizationMerge.yaml` because the seed method is derived from it: the
+# content carries the capability names, the method is blong-access's shared
+# `access.authorization.merge`.
+role:
+  Manager: fsRead,fsWrite
+  Admin: fsRead,fsWrite,fsShell
+capability:
+  fsRead: fs.fs.stat,fs.fs.readdir,fs.fs.read,fs.fs.info,fs.fs.targets,fs.fs.roots
+  fsWrite: fs.fs.write,fs.fs.mkdir,fs.fs.delete,fs.fs.rename,fs.fs.copy
+  fsShell: fs.fs.shell

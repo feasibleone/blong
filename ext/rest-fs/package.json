@@ -17,6 +17,7 @@
         "check-types": "tsc --noEmit",
         "ci-lint": "npm run lint",
         "compile": "npm run check-types && npm run lint && node esbuild.js",
+        "test": "node --test src/restFsPaths.test.ts src/restFsShellProtocol.test.ts src/restFsShellClient.test.ts",
         "lint": "eslint src",
         "package": "npm run check-types && npm run lint && node esbuild.js --production",
         "vscode:prepublish": "npm run package",
@@ -55,15 +56,15 @@
                         "properties": {
                             "baseUrl": {
                                 "type": "string",
-                                "default": "http://localhost:3000/api/fs",
+                                "default": "http://localhost:8080/rpc/fs",
                                 "description": "Base URL for the REST API filesystem backend"
                             },
                             "headers": {
                                 "type": "object",
                                 "default": {
-                                    "Authorization": "Basic base64-encoded-credentials"
+                                    "Authorization": "Bearer <token>"
                                 },
-                                "description": "Custom headers to send with each REST API request (e.g., authentication tokens)"
+                                "description": "Headers sent with every request, including the suite bearer token"
                             }
                         }
                     },
@@ -82,6 +83,10 @@
                     "workspace": {
                         "type": "string",
                         "description": "Name of the REST FS workspace to execute the shell command in"
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "Target pod and root to run in, as <pod>/<root> (for example pod-a/suite)"
                     },
                     "command": {
                         "type": "string",

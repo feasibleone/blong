@@ -46,6 +46,7 @@ export default server(() => ({
                 test: [
                     'test.plan.find',
                     'test.tree.generate',
+                    'test.fs.companion',
                     'test.fill',
                     'test.artifact.fetch',
                     'test.release.notify',

@@ -92,4 +92,13 @@ timeout and output ceiling, and kills the process group when the client aborts. 
 not sandboxed to the root once started — that limitation is stated in the docs; the root confinement
 guards file routes and the initial cwd.
 
+### D-1464 — blong-fs settings live in the fsDispatch port block
+
+> _2026-12-21 · realm/blong-fs · active · sha256:f7eec2f17e98_
+
+The realm reads its settings from the `fs.fsDispatch` port block rather than a top-level `fs` block.
+Blong hands a port only its own config slice (`@@F-641`), so a top-level `fs` object never reaches
+the dispatch orchestrator; the handlers merge the `fs.fs` group slice with the `fs.fsDispatch`
+block. The docs, README and test configs use the working shape.
+
 ## Superseded

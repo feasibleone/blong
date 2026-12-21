@@ -354,25 +354,6 @@ the operator's role in one pass — and then confirm with `provision verify`, wh
 `serviceaccount blong` in every namespace it grants. The local folders under `system/provision/`
 were already regenerated with the narrowed rules but nothing was applied.
 
-### T-1259 — Prove kustomize exposes the fs namespace and grants the pod proxy
-
-> _2026-12-17 · realm/blong-kustomize · open · sha256:b3742683dd5e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
-
-Add a generator test that loads a suite carrying the fs realm and asserts: namespace `fs` is
-included in every process that carries the companion, a Service named `fs` selects those pods, the
-public `/rpc/fs` ingress prefix points at `fs:8080`, and no route is emitted when the realm is
-absent. Confirm the suite pod keeps a writable image layer (`readOnlyRootFilesystem` absent) so
-editing `/opt/blong/common/deploy/core/blong-gogo` reaches `node --watch`, and add that path to the
-documented defaults shared with `fs.roots.gogo`. Add the `pods/proxy` rule (appropriate verbs for
-GET/POST operations) to the suite grants in `generator.ts` (`SUITE_JOBS_ROLE_RULES`) and confirm
-`bin/provision.ts` writes it into the provisioned role, with a test asserting the rule is present
-and that the suite needs no new ingress declaration. Fix the generator only if the test finds
-another gap. Verify with the realm's existing kustomize test suite.
-
-- verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
-
 ### T-1339 — Metrics read one backend per Service
 
 > _2026-12-19 · realm/blong-kustomize · open · sha256:ff72d451f532_
@@ -1129,6 +1110,28 @@ config carrying `__proto__` does not pollute `Object.prototype` and ordinary sec
 - verify: `cd realm/blong-kustomize && blong-dev test`
 
 Skipped dangerous keys in secrets walker; kustomize tests pass with regression coverage.
+
+### T-1259 — Prove kustomize exposes the fs namespace and grants the pod proxy
+
+> _2026-12-17 · realm/blong-kustomize · done · sha256:51fbe22916c3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Add a generator test that loads a suite carrying the fs realm and asserts: namespace `fs` is
+included in every process that carries the companion, a Service named `fs` selects those pods, the
+public `/rpc/fs` ingress prefix points at `fs:8080`, and no route is emitted when the realm is
+absent. Confirm the suite pod keeps a writable image layer (`readOnlyRootFilesystem` absent) so
+editing `/opt/blong/common/deploy/core/blong-gogo` reaches `node --watch`, and add that path to the
+documented defaults shared with `fs.roots.gogo`. Add the `pods/proxy` rule (appropriate verbs for
+GET/POST operations) to the suite grants in `generator.ts` (`SUITE_JOBS_ROLE_RULES`) and confirm
+`bin/provision.ts` writes it into the provisioned role, with a test asserting the rule is present
+and that the suite needs no new ingress declaration. Fix the generator only if the test finds
+another gap. Verify with the realm's existing kustomize test suite.
+
+- verify: `cd realm/blong-kustomize && npm test` passes the new generator assertion
+
+Added pods/proxy to SUITE_JOBS_ROLE_RULES, exported provision grantResources, and added
+test.fs.companion assertions; kustomize suite passes 194/194.
 
 ### T-1272 — Record deployment API docs in a generated ConfigMap
 

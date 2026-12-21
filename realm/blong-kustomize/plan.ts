@@ -631,7 +631,9 @@ export const ASSET_BIN = '/opt/blong/common/deploy/core/blong-asset/bin/blongAss
  * (`core/blong-gogo/docker/blong-gogo.Dockerfile`), which a watched Deployment names after
  * `--watch`.
  */
-export const FRAMEWORK_BIN = '/opt/blong/common/deploy/core/blong-gogo/bin/blong.ts';
+/** The framework package inside the image; `fs.roots.gogo` defaults to this same directory. */
+export const FRAMEWORK_PACKAGE = '/opt/blong/common/deploy/core/blong-gogo';
+export const FRAMEWORK_BIN = `${FRAMEWORK_PACKAGE}/bin/blong.ts`;
 
 /**
  * The Content-Security-Policy a suite may shape.
