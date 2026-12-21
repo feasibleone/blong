@@ -2828,6 +2828,31 @@ is left untouched. Rejected: an environment flag or linking unconditionally, bec
 scenario already carries the package and a path artifact run locally should fill identically to a
 Job.
 
+### D-1460 — The scrape annotation is a pod-template annotation written by `deploymentResource`
+
+> _2026-12-21 · realm/blong-kustomize · active · sha256:44f43e7e75d8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+`deploymentResource` is the single renderer for process Deployments, so one helper adds
+`prometheus.io/scrape: "true"`, `prometheus.io/port: "8091"` and `prometheus.io/path: "/metrics"`
+there. Port 8091 is the RPC port `RpcServer` binds and `/metrics` is its default route prefix
+(`@@D-1205`), which the concept page already documents. The asset-server Deployment serves static
+files and no metrics route, so it stays unannotated.
+
+### D-1461 — The opt-out is `spec.prometheus.scrape`, defaulting to true
+
+> _2026-12-21 · realm/blong-kustomize · active · sha256:778c46b56e29_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+A tenant declares `prometheus: {scrape: false}` on the `BlongDeployment` to omit the annotations
+from every process Deployment the declaration generates; leaving the field out keeps the default.
+The field carries from the spec through `planOptionsFromSpec` into `IPlanOptions` and is resolved on
+the plan, and the generated CR writes the request back so a reconcile pass does not restore
+annotations a tenant turned off. The suite config may name the same value as its default, following
+the rule that a CR field overrides the realm's own configuration.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

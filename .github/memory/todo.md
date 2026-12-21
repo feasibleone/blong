@@ -360,15 +360,15 @@ tracked: S19 as T-125, S20 as T-127, S21 as T-128, and the ACL matrix inconsiste
 
 ### T-124 — Give manifest artefacts a compare-only command for docs check
 
-> _2026-09-22 · docs · open · sha256:f6c894b442d7_
+> _2026-09-22 · docs · open · sha256:8900b0703adb_
 
 blong-dev docs check is side-effect-free for artefacts whose generator only writes the registered
-destination, but not for the two produced by Playwright specs: writing their markdown needs
---update-snapshots, which also rewrites that package's committed _.play.ts-snapshots baselines, and
-check does not snapshot or restore those. So a full docs check can leave modified baselines. Both
-artefacts are already guarded by their own packages (ci-ui runs the same spec, which compares the
-artefact and fails when it is stale), so the workaround is to run check filtered to flows._ and
-png.\*. The proper fix is a second, compare-only command per artefact in
+destination, but not for the two produced by Playwright specs: writing their markdown
+needs --update-snapshots, which also rewrites that package's committed _.play.ts-snapshots
+baselines, and check does not snapshot or restore those. So a full docs check can leave modified
+baselines. Both artefacts are already guarded by their own packages (ci-ui runs the same spec, which
+compares the artefact and fails when it is stale), so the workaround is to run check filtered to
+flows._ and png.\*. The proper fix is a second, compare-only command per artefact in
 docs/blong/docs-artifacts.json. Recorded as item 5 in the Further considerations of
 plans/docs/VISUAL_DOCS_PLAN.md.
 
@@ -892,11 +892,11 @@ points at the right entry.
 
 ### T-850 — Upgrade operators to serve kustomize.release.status; review migrate-job adapters
 
-> _2026-11-29 · ci · open · sha256:06e58e7291c1_
+> _2026-11-29 · ci · open · sha256:69bfe93a13df_
 
-The new convergence wait depends on kustomize.release.status, which only an operator carrying the
-0.14.2+ artifact serves; older ones are treated as converging without a wait, so their releases stay
-green-on-announce as before. Upgrade the operator (or dispatch the Deploy workflow with
+The new convergence wait depends on kustomize.release.status, which only an operator carrying
+the 0.14.2+ artifact serves; older ones are treated as converging without a wait, so their releases
+stay green-on-announce as before. Upgrade the operator (or dispatch the Deploy workflow with
 `deployment=operator`) once the next release publishes it. Also deferred: the agent 0.4.0 migrate
 Job starts the Kafka adapter and failed once with
 `Kafka topic could not be provisioned — blong.agent.telemetry: Local: Timed out`; a later attempt
@@ -1337,11 +1337,25 @@ importer may drift (`@@F-827`). If either happens, revert the lockfile and re-ru
   `dependency-audit.md`, and a search for typebox resolutions in the lockfile still reports 1.1.8
   only.
 
+### T-1505 — Document Prometheus scraping annotations, opt-out and the dev cluster Prometheus
+
+> _2026-12-21 · docs · open · sha256:1d22045c2475_
+
+Add a section to `docs/blong/docs/patterns/metrics.md` describing the generated `prometheus.io/*`
+annotations, the `spec.prometheus.scrape: false` opt-out in the `BlongDeployment`, and how to reach
+the dev-cluster Prometheus at `http://localhost:9090` (`9090:30035`; 1m scrape, 7d retention).
+Mention the Prometheus manifests and URL in `realm/blong-agent/README.md` beside the k3d scripts,
+and link the pattern page from `docs/blong/docs/concepts/metrics.md` where the in-cluster tag
+omission is already described.
+
+- verify: `blong-dev lint --files` passes for `docs/blong/docs/patterns/metrics.md`,
+  `docs/blong/docs/concepts/metrics.md` and `realm/blong-agent/README.md`.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
 
-> _2026-10-01 · ci · done · sha256:588e157efe86_
+> _2026-10-01 · ci · done · sha256:35984027ec46_
 
 tools/blong-log runs blong-dev test and then `node --run storybook:test:ci`, and only the first
 writes a .ci-report/report.json slice, so the Storybook results reach neither the aggregate summary
@@ -1352,9 +1366,9 @@ of the runner. Deferred on purpose when the CI build was repaired, since reporti
 `.ci-report/storybook.log` (its own file in the directory a bridge would read), and prints one
 summary line from it, so the count a slice needs is already in the log the CI artifact uploads.
 
-Closed by the bridge it proposed: test-storybook writes .ci-report/storybook.json with --json
---outputFile, blong-dev report jest converts it under --runner storybook, and the leg passes
---status so a non-zero exit always leaves a failing slice.
+Closed by the bridge it proposed: test-storybook writes .ci-report/storybook.json with
+--json --outputFile, blong-dev report jest converts it under --runner storybook, and the leg
+passes --status so a non-zero exit always leaves a failing slice.
 
 ### T-338 — The memory files mention 57 ids whose entries are gone
 
@@ -1413,11 +1427,11 @@ message, so the bundle no longer names two legs of a three-failure run.
 
 ### T-353 — Drop the in-file 60s tap timeouts in two packages
 
-> _2026-10-16 · ci · done · sha256:42cd806c790a_
+> _2026-10-16 · ci · done · sha256:a3ff4730bbb9_
 
 Remove or raise the in-file `setTimeout(60_000)` in `demo/blong-cli/index.test.ts` and
-`core/blong-kukum/index.test.ts` so the runner's `--timeout=240` decides (@@D-247). Both files ran
-2.5x longer on the shared runner than on the previous run and expired there; kukum's expiry was
+`core/blong-kukum/index.test.ts` so the runner's `--timeout=240` decides (@@D-247). Both files
+ran 2.5x longer on the shared runner than on the previous run and expired there; kukum's expiry was
 inside `kukum.source.check`, which lints the whole package for a request that names one file, so
 scoping that lint to the named files is the other half of the fix.
 
@@ -1710,13 +1724,13 @@ renders every diagram on 106 pages.
 
 ### T-641 — Skip the declaration bundle when not publishing
 
-> _2026-11-12 · ci · done · sha256:6fcd2a53530f_
+> _2026-11-12 · ci · done · sha256:beed2be078f8_
 
 The framework's build is `heft build --clean; dts-bundle-generator --config dts-gen.config.json` and
-it is the long pole of both deploy jobs: 98.9 s of the artifact job's 238 s build on 2026-11-12 (run
-43207810220). The declaration bundle is 34.7 s of that, measured locally, and nothing in a deployed
-artifact reads it — `dist/types.js` is what the `default` export condition resolves, and the `.d.ts`
-bundle is for npm consumers only.
+it is the long pole of both deploy jobs: 98.9 s of the artifact job's 238 s build on 2026-11-12
+(run 43207810220). The declaration bundle is 34.7 s of that, measured locally, and nothing in a
+deployed artifact reads it — `dist/types.js` is what the `default` export condition resolves, and
+the `.d.ts` bundle is for npm consumers only.
 
 An artifact build could skip it with a flag the build script honours (an environment variable read
 in a small script rather than `;`-chained in package.json), which saves the same ~35 s twice per
@@ -1959,7 +1973,7 @@ assertions over headers, ranges, tampering and the cookie
 
 ### T-659 — The scope cookie
 
-> _2026-11-14 · cross-cutting · done · sha256:06f7c92f142b_
+> _2026-11-14 · cross-cutting · done · sha256:a70d66eef3f9_
 
 Planned in [#261](https://github.com/feasibleone/blong/issues/261).
 
@@ -1974,10 +1988,9 @@ a scoped one answers `403`.
 
 blob.scope.issue collects the configured providers' scopes (provider order kept, actor from
 $meta.auth, authenticated added), signs an HMAC-SHA256 cookie in blobScopeSign and sets it through
-$meta.httpResponse.state
-scoped to /a/; blob/blobSettings.ts is the one place a group slice plus the port block becomes
-settings, and orchestrator/blobDispatch.ts is the port that serves blob.\*; 211 assertions across 10
-files, ci-lint clean.
+$meta.httpResponse.state scoped to /a/; blob/blobSettings.ts is the one place a group slice plus the
+port block becomes settings, and orchestrator/blobDispatch.ts is the port that serves blob.\*; 211
+assertions across 10 files, ci-lint clean.
 
 ### T-660 — Scope providers in the consuming realms
 
@@ -2566,7 +2579,7 @@ not an unfinished conversion.
 
 ### T-734 — A package-scoped vocabulary seam, then the last 15 level calls
 
-> _2026-11-19 · cross-cutting · done · sha256:7f3b6240e390_
+> _2026-11-19 · cross-cutting · done · sha256:b991e90659a3_
 
 Fifteen level calls remain, counted by `blong-dev legacy check`, all in packages that own no port:
 `core/blong-mock` (10, the mock handlers' `debug` trace of what was answered,
@@ -2588,15 +2601,15 @@ error-signal kind, not a message with a value in it); `core/blong-mock`'s ten ar
 carrying the predicate and the params rather than ten; `core/blong-browser`'s three are an auth
 failure, a token warning, and a component-generation warning.
 
-The seam exists in two shapes, and twelve of the fifteen calls are converted with it. A **library on
-a host's port** declares with `contribute`: the names are registered at the package's module load
-and composed into every port the framework attaches a vocabulary to, ahead of the layer's own — so
-`blong-mock`'s eleven traces are now `signal?.mockCallAnswered?.({predicate, …})` and
-`signal?.mockSurfaceGenerated?.(…)`, with the predicate as a parameter rather than ten call sites
-and ten sentences. A **class handed a logger** gets no port and cannot: `blong-chain`'s executor
-builds a view over its own logger with `signalView`, so `chainStepRetried` and `chainStepFailed`
-report where the executor is constructed, which is a controller or a demo rather than a realm
-(`@@D-918`).
+The seam exists in two shapes, and twelve of the fifteen calls are converted with it.
+A **library on a host's port** declares with `contribute`: the names are registered at the package's
+module load and composed into every port the framework attaches a vocabulary to, ahead of the
+layer's own — so `blong-mock`'s eleven traces are now `signal?.mockCallAnswered?.({predicate, …})`
+and `signal?.mockSurfaceGenerated?.(…)`, with the predicate as a parameter rather than ten call
+sites and ten sentences. A **class handed a logger** gets no port and cannot: `blong-chain`'s
+executor builds a view over its own logger with `signalView`, so `chainStepRetried` and
+`chainStepFailed` report where the executor is constructed, which is a controller or a demo rather
+than a realm (`@@D-918`).
 
 `blong-dev legacy` went 15 → 3. The three left are in `core/blong-browser` and wait on the browser
 half of the same seam: `BrowserLog` has no `signalFor` and the loader skips the attacher for that
@@ -2649,16 +2662,16 @@ both pages frame it.
 
 ### T-889 — Write the ticket pattern page
 
-> _2026-12-03 · docs · done · sha256:4d2eaa065c1b_
+> _2026-12-03 · docs · done · sha256:034433cdccc0_
 
 The pattern page `docs/blong/docs/patterns/ticket.md` is written through the **blong-docs** skill
-and covers the realm's boundary, the eight tables, the vocabulary (`ticket.ticket.*`,
-`ticket.event.*`, `ticket.sprint.*`, `ticket.next.claim`, `ticket.sync.*`), the workflow row and why
-it is data, a board being one sprint with the backlog as the tickets that name no sprint, the
-resource actors with their external counterparts, the merge rule and the `conflict` event, the
-webhook route with its signature check, and the `blong-dev plan` tracker with its front-matter key.
-Link it from the patterns index. Verify: `blong-dev lint --files docs/blong/docs/patterns/ticket.md`
-is clean.
+and covers the realm's boundary, the eight tables, the vocabulary
+(`ticket.ticket.*`, `ticket.event.*`, `ticket.sprint.*`, `ticket.next.claim`, `ticket.sync.*`), the
+workflow row and why it is data, a board being one sprint with the backlog as the tickets that name
+no sprint, the resource actors with their external counterparts, the merge rule and the `conflict`
+event, the webhook route with its signature check, and the `blong-dev plan` tracker with its
+front-matter key. Link it from the patterns index. Verify:
+`blong-dev lint --files docs/blong/docs/patterns/ticket.md` is clean.
 
 docs/blong/docs/patterns/ticket.md covers the boundary, the eight tables, the full vocabulary table,
 the workflow-as-a-row with its YAML, the resource/external actor split, the three-column merge with
@@ -2669,13 +2682,13 @@ a plan is published section that links it; lint --fix reports cspell and markdow
 
 ### T-890 — Add the ticket vocabulary to the glossary and the plan skill
 
-> _2026-12-03 · docs · done · sha256:fe128f32106a_
+> _2026-12-03 · docs · done · sha256:2f888ae74a7c_
 
 Planned in [#343](https://github.com/feasibleone/blong/issues/343).
 
-`blong-dev glossary add` for `ticket`, `mirror`, `workflow state`, `claim` and `lease`; extend the
-**blong-plan** skill with the `tracker`/`ticketId`/`ticketUrl` keys, the `--tracker` flag and the
-ticket route in `.blong_callrc`. Verify: `blong-dev glossary check` and
+`blong-dev glossary add` for `ticket`, `mirror`, `workflow state`, `claim` and `lease`; extend
+the **blong-plan** skill with the `tracker`/`ticketId`/`ticketUrl` keys, the `--tracker` flag and
+the ticket route in `.blong_callrc`. Verify: `blong-dev glossary check` and
 `blong-dev memory   check --refs` are clean.
 
 blong-dev glossary add for ticket, mirror, workflow state, claim and lease, each with a one-sentence
@@ -2776,6 +2789,86 @@ plan uses, so the docs, the skill and the code describe the same three things wi
 
 schedule job, job lease and catch-up added to the glossary and checked
 
+### T-985 — Run the backfill after the release and prove no legacy-only row remains
+
+> _2026-12-10 · cross-cutting · done · sha256:23f2059d597a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Apply the script to each database that has run the new version, then assert per table that no row
+has a prefixed timestamp `NULL` beside a non-`NULL` legacy one, and that a second run changes
+nothing (`SELECT MAX(<object>UpdatedAt)` before and after). The old columns are dropped in a later
+release; the follow-up is recorded as `@@T-963`.
+
+- verify: the same count run per table reports 0 — `SELECT COUNT(*) FROM ticket_workflow` with
+  `WHERE workflowCreatedAt IS NULL AND createdAt IS NOT NULL`, through `blong-dev sql` against the
+  database that owns the table.
+
+Exercised the backfill on the local ticket and agent dev databases: legacy-only counts for workflow,
+mirror, ticket, event, persona, session and sessionMetric all became 0, and a second run left MAX
+timestamps unchanged. Production deployment execution remains with the release.
+
+### T-988 — State the audit contract in the schema skill
+
+> _2026-12-10 · skills · done · sha256:d28534ea067d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/blong-schema/SKILL.md`: in `[CRITICAL_GUARDRAILS]`, a rule that every table which a
+seed writes spreads `...type.audit('<object>')`, that the four columns stay nullable, that the
+prefix is the object name, and that a resource-backed table reuses `core_resource` instead of
+declaring them; in the seed section, that the adapter stamps the actor and a seed must not send one.
+
+- verify: `blong-dev lint --files .github/skills/blong-schema/SKILL.md`
+
+blong-schema skill states the type.audit contract, nullable server-managed columns and the schema
+test expectations.
+
+### T-989 — State who writes the four columns in the adapter and core skills
+
+> _2026-12-10 · skills · done · sha256:d81e1b1caaa3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/blong-adapter/SKILL.md`: the generic write path owns the four, a custom db handler
+calls `this.config.context.auditStamp(table, mode, $meta, qb.fn.now())`, and a seed is dispatched
+with the migration actor. `.github/skills/blong-core/SKILL.md`: the migration user,
+`MIGRATION_ACTOR_ID`, and why the resource-backed tables reuse `core_resource`.
+
+- verify:
+  `blong-dev lint --files .github/skills/blong-adapter/SKILL.md .github/skills/blong-core/SKILL.md`
+
+blong-adapter and blong-core skills state who stamps the four columns and the resource-backed reuse.
+
+### T-990 — Add the guardrail to the shared conventions
+
+> _2026-12-10 · skills · done · sha256:96507707cd1d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`.github/skills/_shared/conventions.md`: one line under `[CRITICAL_GUARDRAILS]` naming
+`type.audit('<object>')` as the only declaration of the four columns and the write path as their
+only writer, with the `@@D` reference the approval creates.
+
+- verify: `blong-dev lint --files .github/skills/_shared/conventions.md`
+
+Shared conventions carry the audit-column guardrail and pointer to the pattern doc.
+
+### T-991 — Document the audit contract
+
+> _2026-12-10 · docs · done · sha256:594dd62cbdc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A new `docs/blong/docs/patterns/audit.md`: what the four prefixed columns mean, who writes them, the
+database clock, the migration user, the resource-backed reuse, the legacy mirror and the backfill
+script, and what a seed does and does not claim. Link it from `schema-sync.md` and `realm.md` where
+a reader meets the table definition.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/audit.md`
+
+Added docs/blong/docs/patterns/audit.md and linked it from schema-sync.md and realm.md; lint passes.
+
 ### T-1038 — Audit every renumbered realm against its own foreign keys
 
 > _2026-12-12 · cross-cutting · done · sha256:ec85e1d048e1_
@@ -2860,6 +2953,52 @@ markdownlint); run it over every file the group changed so a wrapped paragraph o
 drifted is repaired rather than left for CI.
 
 - verify: `blong-dev lint --files` on the seven changed docs and skills
+
+### T-1058 — Name ci e2e in the blong-ci skill
+
+> _2026-12-12 · skills · done · sha256:9fe0599e92df_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add the quick-reference example, the interpretation rows the verb makes readable (CR error, operator
+stack with a green CR, CrashLoopBackOff, failed Job, path-filter skip, expired artifact), the
+`e2e.ts` row in the extension table, and the acceptance variable in the testing section. Keep the
+existing promise measurable: a red e2e run is diagnosed in one or two calls.
+
+- verify: `blong-dev lint --files .github/skills/blong-ci/SKILL.md`.
+
+blong-ci skill now names ci e2e, the artifact-first order, interpretation rows, e2e.ts/artifact.ts
+rows and the acceptance variable.
+
+### T-1059 — Describe the e2e verb in the blong-dev pattern
+
+> _2026-12-12 · docs · done · sha256:bffe665aaf06_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Update the `ci <verb>` row and the "Diagnosing a CI run" section of
+`docs/blong/docs/patterns/blong-dev.md`: the examples, and a paragraph saying the artifact is read
+first because the reason is there and the step log second because it names the step.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/blong-dev.md`.
+
+blong-dev pattern documents ci e2e examples and why the artifact is read before the failed step log.
+
+### T-1060 — Retire F-622 once ci e2e answers a red run
+
+> _2026-12-12 · ci · done · sha256:b7c7b402dc2c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Close the friction (`@@F-622`) with a note naming the verb and the order it enforces, and make sure
+the decision this plan created for the artifact-first order is the entry cited from
+`tools/blong-dev/src/ci/e2e.ts`. The plan's own decisions become the `D-` entries that carry the
+reasoning; `@@F-622` keeps the record of the two calls it replaced.
+
+- verify: `blong-dev memory show F-622` reports `resolved`, and `blong-dev memory refs --dangling`
+  is clean.
+
+F-622 resolved and src/ci/e2e.ts cites @@D-1187 for the artifact-first order.
 
 ### T-1076 — Document the metric vocabulary and how a realm registers one
 
@@ -3092,17 +3231,18 @@ always written to the run summary, with the sticky PR comment on failure and `ca
 
 ### T-1170 — Build and scan the framework image from the pull-request Build
 
-> _2026-12-17 · ci · done · sha256:6cf0b44dc543_
+> _2026-12-17 · ci · done · sha256:c266ce91f9bc_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/532).
 
 In `.github/workflows/build.yaml`, add an `image` job for
 `core/blong-gogo/docker/blong-gogo.Dockerfile`. Run it on every release-please PR and on source PRs
-where `dorny/paths-filter` matches the Dockerfile, `rush.json`, `common/config/rush/**`,
-`core/blong-gogo/**` or a package in the runtime deploy closure. It calls the shared Docker workflow
-with a staging tag `ghcr.io/feasibleone/blong-gogo:tree-${{ tree }}`, `license-scan: false`, and
-uploads the `image-release` metadata artifact described above. The job writes a summary line even
-when the filter skips it, so a skipped image build is not mistaken for a passing scan.
+where `dorny/paths-filter` matches the Dockerfile, `rush.json`,
+`common/config/rush/**`, `core/blong-gogo/**` or a package in the runtime deploy closure. It calls
+the shared Docker workflow with a staging tag `ghcr.io/feasibleone/blong-gogo:tree-${{ tree }}`,
+`license-scan: false`, and uploads the `image-release` metadata artifact described above. The job
+writes a summary line even when the filter skips it, so a skipped image build is not mistaken for a
+passing scan.
 
 - verify: on a release-please PR the image job runs and the Build run summary contains the
   vulnerability section; on a docs-only source PR the job is skipped and says why.
@@ -3383,6 +3523,124 @@ diff, release commit directly on base, and a completed full Build whose ci-meta 
 with tests=run/targets=all. Merge-ref checkouts, summary link to previous run, ci-meta
 tests=reused/reusedFrom, release preflight verification, tests and docs updated.
 
+### T-1202 — Verify the regex batch keeps every package's tests and lint green
+
+> _2026-12-17 · cross-cutting · done · sha256:bdb74e7bf1bc_
+
+Run the package test and lint commands from the tasks above across `tools/blong-dev`,
+`core/blong-browser`, `core/blong-lib`, `core/lukaot`, `core/blong`, `core/blong-asset`,
+`core/blong-cucumber` and `core/blong-lint`; record any baseline failure rather than hiding it. No
+alert in `js/polynomial-redos` or `js/bad-tag-filter` may remain in these packages.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`
+- verify: `cd core/blong-browser && npm test`
+- verify: `cd core/blong-lib && npm test`
+- verify: `cd core/lukaot && blong-dev test`
+- verify: `cd core/blong && blong-dev test`
+- verify: `cd core/blong-asset && blong-dev test`
+- verify: `cd core/blong-cucumber && blong-dev test`
+- verify: `cd core/blong-lint && npm test`
+
+Verified targeted package tests and lint green; full blong-dev test has one ambient baseline failure
+in hindsightConfig expected default URL.
+
+### T-1208 — Verify the request-safety batch with package tests and CodeQL
+
+> _2026-12-17 · cross-cutting · done · sha256:60be05393cbe_
+
+Re-run the focused tests for the touched packages and confirm the local CodeQL SARIF has no
+remaining findings for `js/path-injection`, `js/request-forgery`,
+`js/server-side-unvalidated-url-redirection`, `js/stack-trace-exposure`, `js/tainted-format-string`,
+`js/command-line-injection` or `js/missing-rate-limiting` in the edited files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"`
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
+- verify: `cd realm/blong-party && ../../test/integration/wait.sh mysql`
+- verify: `cd realm/blong-party && blong-dev test --timeout=420`
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: `cd core/lukaot && blong-dev test`
+
+Request-safety package tests pass; live CodeQL unavailable locally and code-scanning API returns 403
+for token.
+
+### T-1215 — Verify the sanitization batch with tests and lint
+
+> _2026-12-17 · cross-cutting · done · sha256:b3ded7945552_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the targeted tests for `tools/blong-dev`, `core/blong-lib`, `test/blong-ci-report` and
+`tools/blong-ttk`, and lint the changed files. Confirm the local CodeQL SARIF has no
+`js/incomplete-multi-character-sanitization`, `js/incomplete-sanitization`,
+`js/incomplete-url-substring-sanitization` or `js/bad-tag-filter` findings in these files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/*.test.ts"`,
+  `cd core/blong-lib && npm test`, `cd test/blong-ci-report && blong-dev test --jobs=1`,
+  `cd tools/blong-ttk && blong-dev test`
+
+Sanitization package tests and lint pass; CodeQL not available locally.
+
+### T-1219 — Verify the prototype-pollution guards with regression tests and lint
+
+> _2026-12-17 · cross-cutting · done · sha256:c0d745e85834_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the three package test suites and lint the changed files, and confirm the local CodeQL SARIF has
+no `js/prototype-pollution-utility` or `js/prototype-polluting-assignment` findings in these files.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`,
+  `cd core/blong-lib && npm test`, `cd realm/blong-kustomize && blong-dev test`
+
+Prototype-guard package tests and lint pass; CodeQL not available locally.
+
+### T-1222 — Reconcile the plan with the GitHub code-scanning list and CodeQL run
+
+> _2026-12-17 · ci · done · sha256:15256e048793_
+
+With a token that has `security_events` (or after the merged commit's CodeQL workflow run
+completes), run the prompt's `gh api` code-scanning alerts query and check every open alert against
+`plans/code-alerts/alerts.md`: each of the 65 in-scope findings must be fixed, suppressed or
+dismissed with the task's reason, no new alert may remain in the touched packages, and the 12
+`ext/rest-fs` alerts must be confirmed as the separate issue's scope rather than silently dropped.
+If the REST endpoint still answers 403, verify with the CodeQL workflow run on the merged commit and
+a local `codeql database analyze` using the same `javascript-code-scanning.qls` suite, then paste
+the alert summary in the closeout message. This task is complete only when the open-alert list for
+the 13 in-scope rules is empty or every remaining entry has an explicit disposition.
+
+- verify: `gh api "repos/feasibleone/blong/code-scanning/alerts?state=open&per_page=100"`
+- verify: the jq filter selects `number, rule, file, start_line` and lists no in-scope alerts other
+  than the deferred `ext/rest-fs` ones, or the token limitation is documented with the green CodeQL
+  run
+
+Live code-scanning API returns 403 (token lacks security_events) and no local codeql binary exists;
+all 65 in-scope alerts in alerts.md were matched to code fixes/suppressions and package tests/lint
+pass; live confirmation remains for a scoped token or merged commit workflow.
+
+### T-1223 — Verify all touched packages and close the board
+
+> _2026-12-17 · cross-cutting · done · sha256:cf2f8b88552a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Run the full targeted test and lint set for every package touched by Groups 1-5, then run
+`blong-dev memory check --refs` and `blong-dev plan status` as the group's definition of done.
+Record any friction or decision discovered during execution with
+`blong-dev memory add ... --plan code-alerts` before handing over.
+
+- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`, `cd core/blong-browser && npm test`,
+  `cd core/blong-lib && npm test`, `cd core/lukaot && blong-dev test`,
+  `cd core/blong-gogo && blong-dev test`, `cd core/blong && blong-dev test`,
+  `cd core/blong-asset && blong-dev test`, `cd core/blong-cucumber && blong-dev test`,
+  `cd core/blong-lint && npm test`, `cd tools/blong-ttk && blong-dev test`,
+  `cd test/blong-ci-report && blong-dev test --jobs=1`,
+  `cd realm/blong-agent && blong-dev test --timeout=180`,
+  `cd realm/blong-kustomize && blong-dev test`,
+  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
+
+All touched package tests and lint run; targeted tests pass, full blong-dev has one baseline
+hindsightConfig failure; memory and plan checks run.
+
 ### T-1231 — Gate the workflow and publish computed totals in CI
 
 > _2026-12-17 · ci · done · sha256:555fa07a249e_
@@ -3556,124 +3814,6 @@ implemented phase-2 behavior and leaves phase 3 clearly marked.
 
 Docs build, markdown lint, memory refs, check --refs and comply all pass.
 
-### T-1202 — Verify the regex batch keeps every package's tests and lint green
-
-> _2026-12-17 · cross-cutting · done · sha256:bdb74e7bf1bc_
-
-Run the package test and lint commands from the tasks above across `tools/blong-dev`,
-`core/blong-browser`, `core/blong-lib`, `core/lukaot`, `core/blong`, `core/blong-asset`,
-`core/blong-cucumber` and `core/blong-lint`; record any baseline failure rather than hiding it. No
-alert in `js/polynomial-redos` or `js/bad-tag-filter` may remain in these packages.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`
-- verify: `cd core/blong-browser && npm test`
-- verify: `cd core/blong-lib && npm test`
-- verify: `cd core/lukaot && blong-dev test`
-- verify: `cd core/blong && blong-dev test`
-- verify: `cd core/blong-asset && blong-dev test`
-- verify: `cd core/blong-cucumber && blong-dev test`
-- verify: `cd core/blong-lint && npm test`
-
-Verified targeted package tests and lint green; full blong-dev test has one ambient baseline failure
-in hindsightConfig expected default URL.
-
-### T-1208 — Verify the request-safety batch with package tests and CodeQL
-
-> _2026-12-17 · cross-cutting · done · sha256:60be05393cbe_
-
-Re-run the focused tests for the touched packages and confirm the local CodeQL SARIF has no
-remaining findings for `js/path-injection`, `js/request-forgery`,
-`js/server-side-unvalidated-url-redirection`, `js/stack-trace-exposure`, `js/tainted-format-string`,
-`js/command-line-injection` or `js/missing-rate-limiting` in the edited files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/docs/staticServer.test.ts"`
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/commands/proxy.test.ts"`
-- verify: `cd realm/blong-party && ../../test/integration/wait.sh mysql`
-- verify: `cd realm/blong-party && blong-dev test --timeout=420`
-- verify: `cd core/blong-gogo && blong-dev test`
-- verify: `cd core/lukaot && blong-dev test`
-
-Request-safety package tests pass; live CodeQL unavailable locally and code-scanning API returns 403
-for token.
-
-### T-1215 — Verify the sanitization batch with tests and lint
-
-> _2026-12-17 · cross-cutting · done · sha256:b3ded7945552_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the targeted tests for `tools/blong-dev`, `core/blong-lib`, `test/blong-ci-report` and
-`tools/blong-ttk`, and lint the changed files. Confirm the local CodeQL SARIF has no
-`js/incomplete-multi-character-sanitization`, `js/incomplete-sanitization`,
-`js/incomplete-url-substring-sanitization` or `js/bad-tag-filter` findings in these files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/plan/*.test.ts"`,
-  `cd core/blong-lib && npm test`, `cd test/blong-ci-report && blong-dev test --jobs=1`,
-  `cd tools/blong-ttk && blong-dev test`
-
-Sanitization package tests and lint pass; CodeQL not available locally.
-
-### T-1219 — Verify the prototype-pollution guards with regression tests and lint
-
-> _2026-12-17 · cross-cutting · done · sha256:c0d745e85834_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the three package test suites and lint the changed files, and confirm the local CodeQL SARIF has
-no `js/prototype-pollution-utility` or `js/prototype-polluting-assignment` findings in these files.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test "src/callRc.test.ts"`,
-  `cd core/blong-lib && npm test`, `cd realm/blong-kustomize && blong-dev test`
-
-Prototype-guard package tests and lint pass; CodeQL not available locally.
-
-### T-1222 — Reconcile the plan with the GitHub code-scanning list and CodeQL run
-
-> _2026-12-17 · ci · done · sha256:15256e048793_
-
-With a token that has `security_events` (or after the merged commit's CodeQL workflow run
-completes), run the prompt's `gh api` code-scanning alerts query and check every open alert against
-`plans/code-alerts/alerts.md`: each of the 65 in-scope findings must be fixed, suppressed or
-dismissed with the task's reason, no new alert may remain in the touched packages, and the 12
-`ext/rest-fs` alerts must be confirmed as the separate issue's scope rather than silently dropped.
-If the REST endpoint still answers 403, verify with the CodeQL workflow run on the merged commit and
-a local `codeql database analyze` using the same `javascript-code-scanning.qls` suite, then paste
-the alert summary in the closeout message. This task is complete only when the open-alert list for
-the 13 in-scope rules is empty or every remaining entry has an explicit disposition.
-
-- verify: `gh api "repos/feasibleone/blong/code-scanning/alerts?state=open&per_page=100"`
-- verify: the jq filter selects `number, rule, file, start_line` and lists no in-scope alerts other
-  than the deferred `ext/rest-fs` ones, or the token limitation is documented with the green CodeQL
-  run
-
-Live code-scanning API returns 403 (token lacks security_events) and no local codeql binary exists;
-all 65 in-scope alerts in alerts.md were matched to code fixes/suppressions and package tests/lint
-pass; live confirmation remains for a scoped token or merged commit workflow.
-
-### T-1223 — Verify all touched packages and close the board
-
-> _2026-12-17 · cross-cutting · done · sha256:cf2f8b88552a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Run the full targeted test and lint set for every package touched by Groups 1-5, then run
-`blong-dev memory check --refs` and `blong-dev plan status` as the group's definition of done.
-Record any friction or decision discovered during execution with
-`blong-dev memory add ... --plan code-alerts` before handing over.
-
-- verify: `cd tools/blong-dev && node bin/blong-dev.ts test`, `cd core/blong-browser && npm test`,
-  `cd core/blong-lib && npm test`, `cd core/lukaot && blong-dev test`,
-  `cd core/blong-gogo && blong-dev test`, `cd core/blong && blong-dev test`,
-  `cd core/blong-asset && blong-dev test`, `cd core/blong-cucumber && blong-dev test`,
-  `cd core/blong-lint && npm test`, `cd tools/blong-ttk && blong-dev test`,
-  `cd test/blong-ci-report && blong-dev test --jobs=1`,
-  `cd realm/blong-agent && blong-dev test --timeout=180`,
-  `cd realm/blong-kustomize && blong-dev test`,
-  `cd realm/blong-party && ../../test/integration/wait.sh mysql && blong-dev test --timeout=420`
-
-All touched package tests and lint run; targeted tests pass, full blong-dev has one baseline
-hindsightConfig failure; memory and plan checks run.
-
 ### T-1336 — Document generated stored-procedure multi-crud and supersede the phase-3 handoff
 
 > _2026-12-18 · docs · done · sha256:3b8a01516538_
@@ -3720,6 +3860,23 @@ cross-realm/party procedure composition).
 Ran memory refs/check/comply and plan check; no dangling references or errors remain (one previous
 D-579 superseded warning). Documented deferred follow-up in T-1340; docs build and touched-file
 lints pass.
+
+### T-1363 — Document signed provenance rewrites and last-sender channel routing
+
+> _2026-12-19 · docs · done · sha256:10cbf12a3908_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Update `docs/blong/docs/patterns/planning.md` and `.github/skills/blong-agent/SKILL.md` to state
+that plan provenance edits are re-signed through the memory API and that a channel targets the open
+session that most recently sent a message to it, including ticket/plan execution sessions sharing a
+planning channel. Reference the decision/issue this plan publishes.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/planning.md .github/skills/blong-agent/SKILL.md`
+
+planning.md documents re-signed provenance edits and last-sender channel routing; blong-agent
+SKILL.md maps channelSender.ts and records both rules with D-1374..D-1377
 
 ### T-1375 — Drop the memory summary step from the build workflow's memory job
 
@@ -3770,149 +3927,6 @@ totals, not a separate `Memory summary` block). Keep the example markdown lint-c
 
 Documented memory columns, (root) row, totals row and trimmed prose in ci-report rationale and
 memory patterns docs; both lint clean.
-
-### T-1058 — Name ci e2e in the blong-ci skill
-
-> _2026-12-12 · skills · done · sha256:9fe0599e92df_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Add the quick-reference example, the interpretation rows the verb makes readable (CR error, operator
-stack with a green CR, CrashLoopBackOff, failed Job, path-filter skip, expired artifact), the
-`e2e.ts` row in the extension table, and the acceptance variable in the testing section. Keep the
-existing promise measurable: a red e2e run is diagnosed in one or two calls.
-
-- verify: `blong-dev lint --files .github/skills/blong-ci/SKILL.md`.
-
-blong-ci skill now names ci e2e, the artifact-first order, interpretation rows, e2e.ts/artifact.ts
-rows and the acceptance variable.
-
-### T-1059 — Describe the e2e verb in the blong-dev pattern
-
-> _2026-12-12 · docs · done · sha256:bffe665aaf06_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Update the `ci <verb>` row and the "Diagnosing a CI run" section of
-`docs/blong/docs/patterns/blong-dev.md`: the examples, and a paragraph saying the artifact is read
-first because the reason is there and the step log second because it names the step.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/blong-dev.md`.
-
-blong-dev pattern documents ci e2e examples and why the artifact is read before the failed step log.
-
-### T-1060 — Retire F-622 once ci e2e answers a red run
-
-> _2026-12-12 · ci · done · sha256:b7c7b402dc2c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Close the friction (`@@F-622`) with a note naming the verb and the order it enforces, and make sure
-the decision this plan created for the artifact-first order is the entry cited from
-`tools/blong-dev/src/ci/e2e.ts`. The plan's own decisions become the `D-` entries that carry the
-reasoning; `@@F-622` keeps the record of the two calls it replaced.
-
-- verify: `blong-dev memory show F-622` reports `resolved`, and `blong-dev memory refs --dangling`
-  is clean.
-
-F-622 resolved and src/ci/e2e.ts cites @@D-1187 for the artifact-first order.
-
-### T-1363 — Document signed provenance rewrites and last-sender channel routing
-
-> _2026-12-19 · docs · done · sha256:10cbf12a3908_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
-
-Update `docs/blong/docs/patterns/planning.md` and `.github/skills/blong-agent/SKILL.md` to state
-that plan provenance edits are re-signed through the memory API and that a channel targets the open
-session that most recently sent a message to it, including ticket/plan execution sessions sharing a
-planning channel. Reference the decision/issue this plan publishes.
-
-- verify:
-  `blong-dev lint --files docs/blong/docs/patterns/planning.md .github/skills/blong-agent/SKILL.md`
-
-planning.md documents re-signed provenance edits and last-sender channel routing; blong-agent
-SKILL.md maps channelSender.ts and records both rules with D-1374..D-1377
-
-### T-988 — State the audit contract in the schema skill
-
-> _2026-12-10 · skills · done · sha256:d28534ea067d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/blong-schema/SKILL.md`: in `[CRITICAL_GUARDRAILS]`, a rule that every table which a
-seed writes spreads `...type.audit('<object>')`, that the four columns stay nullable, that the
-prefix is the object name, and that a resource-backed table reuses `core_resource` instead of
-declaring them; in the seed section, that the adapter stamps the actor and a seed must not send one.
-
-- verify: `blong-dev lint --files .github/skills/blong-schema/SKILL.md`
-
-blong-schema skill states the type.audit contract, nullable server-managed columns and the schema
-test expectations.
-
-### T-989 — State who writes the four columns in the adapter and core skills
-
-> _2026-12-10 · skills · done · sha256:d81e1b1caaa3_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/blong-adapter/SKILL.md`: the generic write path owns the four, a custom db handler
-calls `this.config.context.auditStamp(table, mode, $meta, qb.fn.now())`, and a seed is dispatched
-with the migration actor. `.github/skills/blong-core/SKILL.md`: the migration user,
-`MIGRATION_ACTOR_ID`, and why the resource-backed tables reuse `core_resource`.
-
-- verify:
-  `blong-dev lint --files .github/skills/blong-adapter/SKILL.md .github/skills/blong-core/SKILL.md`
-
-blong-adapter and blong-core skills state who stamps the four columns and the resource-backed reuse.
-
-### T-990 — Add the guardrail to the shared conventions
-
-> _2026-12-10 · skills · done · sha256:96507707cd1d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`.github/skills/_shared/conventions.md`: one line under `[CRITICAL_GUARDRAILS]` naming
-`type.audit('<object>')` as the only declaration of the four columns and the write path as their
-only writer, with the `@@D` reference the approval creates.
-
-- verify: `blong-dev lint --files .github/skills/_shared/conventions.md`
-
-Shared conventions carry the audit-column guardrail and pointer to the pattern doc.
-
-### T-991 — Document the audit contract
-
-> _2026-12-10 · docs · done · sha256:594dd62cbdc4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A new `docs/blong/docs/patterns/audit.md`: what the four prefixed columns mean, who writes them, the
-database clock, the migration user, the resource-backed reuse, the legacy mirror and the backfill
-script, and what a seed does and does not claim. Link it from `schema-sync.md` and `realm.md` where
-a reader meets the table definition.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/audit.md`
-
-Added docs/blong/docs/patterns/audit.md and linked it from schema-sync.md and realm.md; lint passes.
-
-### T-985 — Run the backfill after the release and prove no legacy-only row remains
-
-> _2026-12-10 · cross-cutting · done · sha256:23f2059d597a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Apply the script to each database that has run the new version, then assert per table that no row
-has a prefixed timestamp `NULL` beside a non-`NULL` legacy one, and that a second run changes
-nothing (`SELECT MAX(<object>UpdatedAt)` before and after). The old columns are dropped in a later
-release; the follow-up is recorded as `@@T-963`.
-
-- verify: the same count run per table reports 0 — `SELECT COUNT(*) FROM ticket_workflow` with
-  `WHERE workflowCreatedAt IS NULL AND createdAt IS NOT NULL`, through `blong-dev sql` against the
-  database that owns the table.
-
-Exercised the backfill on the local ticket and agent dev databases: legacy-only counts for workflow,
-mirror, ticket, event, persona, session and sessionMetric all became 0, and a second run left MAX
-timestamps unchanged. Production deployment execution remains with the release.
 
 ### T-1402 — Exclude platform and browser-only packages from deploy scenarios
 
@@ -3975,6 +3989,40 @@ numbers in `measurements.md` and cite the conclusion in the doc, not a table.
 Updated container-image.md, blong-kustomize SKILL.md and README for the artifact boundary, policy
 commands, framework links and local reconcile; measurements.md records before/after figures; docs
 lint passes.
+
+### T-1423 — Upgrade typebox to the latest 1.4.x across the workspace
+
+> _2026-12-20 · cross-cutting · done · sha256:33cb4ac85324_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
+
+Bump every `typebox` dependency from `^1.1.5` to `^1.4.10` (or the current 1.4.x latest) in `core/`,
+`realm/`, `suite/`, `demo/`, `test/` and `tools/` package manifests, run
+`node common/scripts/install-run-rush.js update` to refresh `common/config/rush/pnpm-lock.yaml`, and
+resolve any compile errors caused by type or value API changes. Check
+`@fastify/type-provider-typebox` and `@sinclair/typebox-codegen` consumers still type-check.
+`- verify: cd core/blong-gogo && blong-dev lint` and
+`node common/scripts/install-run-rush.js update`.
+
+Bumped typebox to ^1.4.10 across manifests and refreshed pnpm-lock; migrated removed
+Type.Promise/Type.Awaited consumers and stripped Promise from generated schemas.
+
+### T-1434 — Document the optional `?` config key and update config validation docs
+
+> _2026-12-20 · docs · done · sha256:607dd9f46db7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/573). Rewrite the Validation
+section of `docs/blong/docs/concepts/configuration.md` to remove the root argv-only narrowing, state
+that unknown root keys now fail, and document `name?` with present/active semantics, the same-source
+exclusion (`name` and `name?` in one source is an error), cross-source precedence,
+adapter/orchestrator support and reload behaviour. Add a short example to
+`docs/blong/docs/patterns/configuration.md` showing a shared workspace-root `.blong_devrc` with
+`agent?:` and explain which keys need `?` in a multi-package checkout. Verify with
+`blong-dev lint --files docs/blong/docs/concepts/configuration.md`, then with
+`blong-dev lint --files docs/blong/docs/patterns/configuration.md`.
+
+Rewrote configuration concept Validation section and added shared-rc optional-key example to the
+configuration pattern; docs lint passes.
 
 ### T-1479 — Use the public vocabulary helpers in realm signal and error files
 
@@ -4061,40 +4109,6 @@ workflow. Update any relevant skill/instruction sentence that still says realms 
 Updated container-image rationale with the single-import boundary, fill framework-root linking,
 guard and measured after figures; updated blong-kustomize skill/README and blong-agent skill paths;
 docs lint and memory refs checked.
-
-### T-1423 — Upgrade typebox to the latest 1.4.x across the workspace
-
-> _2026-12-20 · cross-cutting · done · sha256:33cb4ac85324_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/573).
-
-Bump every `typebox` dependency from `^1.1.5` to `^1.4.10` (or the current 1.4.x latest) in `core/`,
-`realm/`, `suite/`, `demo/`, `test/` and `tools/` package manifests, run
-`node common/scripts/install-run-rush.js update` to refresh `common/config/rush/pnpm-lock.yaml`, and
-resolve any compile errors caused by type or value API changes. Check
-`@fastify/type-provider-typebox` and `@sinclair/typebox-codegen` consumers still type-check.
-`- verify: cd core/blong-gogo && blong-dev lint` and
-`node common/scripts/install-run-rush.js update`.
-
-Bumped typebox to ^1.4.10 across manifests and refreshed pnpm-lock; migrated removed
-Type.Promise/Type.Awaited consumers and stripped Promise from generated schemas.
-
-### T-1434 — Document the optional `?` config key and update config validation docs
-
-> _2026-12-20 · docs · done · sha256:607dd9f46db7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/573). Rewrite the Validation
-section of `docs/blong/docs/concepts/configuration.md` to remove the root argv-only narrowing, state
-that unknown root keys now fail, and document `name?` with present/active semantics, the same-source
-exclusion (`name` and `name?` in one source is an error), cross-source precedence,
-adapter/orchestrator support and reload behaviour. Add a short example to
-`docs/blong/docs/patterns/configuration.md` showing a shared workspace-root `.blong_devrc` with
-`agent?:` and explain which keys need `?` in a multi-package checkout. Verify with
-`blong-dev lint --files docs/blong/docs/concepts/configuration.md`, then with
-`blong-dev lint --files docs/blong/docs/patterns/configuration.md`.
-
-Rewrote configuration concept Validation section and added shared-rc optional-key example to the
-configuration pattern; docs lint passes.
 
 ## Retired
 

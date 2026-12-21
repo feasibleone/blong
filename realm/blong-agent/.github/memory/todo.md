@@ -480,6 +480,48 @@ intent and the plan-channel workspace rule.
 
 - verify: `blong-dev lint --files realm/blong-agent/README.md`
 
+### T-1502 — Apply and surface Prometheus from the k3d dev-cluster scripts
+
+> _2026-12-21 · realm/blong-agent · open · sha256:ac024cea99aa_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `realm/blong-agent/k3d-create.sh` and `k3d-up.sh`, after the existing `test/integration/` apply
+(and backend wait), run `kubectl apply -k "${SCRIPT_DIR}/prometheus"` and wait with
+`kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`; keep the
+operation idempotent and tolerant of a missing manifests folder the way the scripts already tolerate
+a missing `test/integration/`. Update the `EXTRA_PORTS` comment so `9090:30035` names Prometheus,
+add `9090` to the host-port readiness check in `k3d-up.sh`, and print `http://localhost:9090` in the
+final summary of both scripts. Do not change the existing backend port mapping names or ordering.
+
+- verify: `bash -n realm/blong-agent/k3d-create.sh realm/blong-agent/k3d-up.sh`; run
+  `bash realm/blong-agent/k3d-up.sh` on the dev host and confirm the script reports Prometheus ready
+  and port 9090 listening, and `kubectl -n blong-observability get deploy,svc,pvc` shows the objects
+  Ready/Bound.
+
+### T-1501 — Add lightweight Prometheus manifests for the dev cluster
+
+> _2026-12-21 · realm/blong-agent · open · sha256:9a21bc94fbcd_
+
+Create `realm/blong-agent/prometheus/` with a `kustomization.yaml` listing the namespace
+`blong-observability`, `ServiceAccount`/`ClusterRole`/`ClusterRoleBinding` granting
+`get`/`list`/`watch` on `pods` across namespaces (for pod SD), a ConfigMap with `prometheus.yml`
+(`global.scrape_interval: 1m`, `global.evaluation_interval: 1m`, a self-scrape job and the
+`kubernetes_sd_configs` `role: pod` job keeping `prometheus.io/scrape="true"`, setting `__address__`
+from pod IP + `prometheus.io/port`, `__metrics_path__` from `prometheus.io/path`, dropping
+non-running phases and adding namespace/pod/node/suite labels), a 1Gi `prometheus-data` PVC, a
+`prometheus` Deployment pinning an explicit `prom/prometheus:v3.5.0` (or the current stable tag
+chosen at implementation) with `--config.file`, `--storage.tsdb.path=/prometheus`,
+`--storage.tsdb.retention.time=7d`, small resource requests/limits and `/-/healthy` / `/-/ready`
+probes, and a `prometheus` Service exposing port 9090 with `nodePort: 30035`. Keep the manifests
+plain YAML with `imagePullPolicy: IfNotPresent` like `test/integration/`.
+
+- verify: `kubectl kustomize realm/blong-agent/prometheus` renders every object; after
+  `kubectl apply -k realm/blong-agent/prometheus`,
+  `kubectl -n blong-observability rollout status deployment/prometheus --timeout=120s`,
+  `curl -sf http://localhost:9090/-/ready`, and a `promtool check config` inside the Prometheus pod
+  against `/etc/prometheus/prometheus.yml` succeeds.
+
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2083,6 +2125,24 @@ Decided the other way from the entry's own preference: the prompt now names {tic
 all (@@D-1143), so no portal base has to be configured and a ticket with no mirror reads correctly.
 The rc's issue and plan prompts were rewritten and cite the decision.
 
+### T-979 — Give the agent tables the prefixed pair beside their legacy timestamps
+
+> _2026-12-10 · realm/blong-agent · done · sha256:90d5a6d7171c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`agent_persona`, `agent_session`, `agent_checkpoint`, `agent_event` and `agent_sessionMetric` in
+`realm/blong-agent/meta/type/schema.ts` already declare `createdAt`/`updatedAt`; add
+`...type.audit('<object>')` so each gains the prefixed pair and the actor pair, and replace the
+handlers' hand-written `new Date()` with
+`this.config.context.auditStamp(table, 'create' | 'update', $meta, qb.fn.now())`, so the value is
+the database's clock and the legacy columns keep being filled while they exist.
+
+- verify: `cd realm/blong-agent && node --run ci-test`
+
+Agent tables declare type.audit beside legacy timestamps and custom add/edit handlers call the
+context auditStamp.
+
 ### T-1033 — Renumber the agent tables into the bands
 
 > _2026-12-12 · realm/blong-agent · done · sha256:fd6ea6d12ab0_
@@ -2453,24 +2513,6 @@ is not selected.
 agentChatReceive.test.ts covers last-sender ordering, legacy fallback, closed candidates, window and
 recordChannelSender; testAgentSession.ts covers announce/ask/reply stamping and inbound, steer and
 queued routing to the execution session; blong-dev test in realm/blong-agent passes (385)
-
-### T-979 — Give the agent tables the prefixed pair beside their legacy timestamps
-
-> _2026-12-10 · realm/blong-agent · done · sha256:90d5a6d7171c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`agent_persona`, `agent_session`, `agent_checkpoint`, `agent_event` and `agent_sessionMetric` in
-`realm/blong-agent/meta/type/schema.ts` already declare `createdAt`/`updatedAt`; add
-`...type.audit('<object>')` so each gains the prefixed pair and the actor pair, and replace the
-handlers' hand-written `new Date()` with
-`this.config.context.auditStamp(table, 'create' | 'update', $meta, qb.fn.now())`, so the value is
-the database's clock and the legacy columns keep being filled while they exist.
-
-- verify: `cd realm/blong-agent && node --run ci-test`
-
-Agent tables declare type.audit beside legacy timestamps and custom add/edit handlers call the
-context auditStamp.
 
 ### T-1483 — Point the agent session export at the blong copilotSession subpath
 

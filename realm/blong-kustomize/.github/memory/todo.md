@@ -395,7 +395,57 @@ still lists whatever managed namespaces the developer's cluster holds, including
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
 
+### T-1503 — Carry the prometheus option through plan, BlongDeployment spec and CRD
+
+> _2026-12-21 · realm/blong-kustomize · open · sha256:9b1f33784a72_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `realm/blong-kustomize/plan.ts`, add `IPrometheusOptions {scrape?: boolean}` and
+`prometheus?: IPrometheusOptions` to `IPlanOptions`, `IPlanConfig` and `IBlongDeploymentSpec`; copy
+it in `planOptionsFromSpec` (only when named) and `planOptionsOf`; resolve the plan to
+`prometheus: {scrape: options.prometheus?.scrape !== false}` and carry the request as
+`prometheusRequest` when the caller named one. In `generator.ts`, write `prometheus` into the
+generated `BlongDeployment` spec when `prometheusRequest` is present, and add the
+`spec.prometheus.scrape` boolean (with a description naming the default true and the opt-out) to
+`crdResource`. Regenerate the committed install tree with
+`cd realm/blong-kustomize && npm run sync-install-tree` so
+`system/operator/base/crd/blongdeployment-crd.yaml` and its `spec-hash` match the generator.
+
+- verify: tests in `testPlanFind.ts` cover `planOptionsFromSpec({prometheus: {scrape: false}})`, the
+  default resolved value `true` and the CRD schema field;
+  `cd realm/blong-kustomize && blong-dev test` passes.
+
+### T-1504 — Annotate generated process Deployments for Prometheus scraping by default
+
+> _2026-12-21 · realm/blong-kustomize · open · sha256:718e90d746f9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+In `deploymentResource` (`realm/blong-kustomize/generator.ts`), add the pod-template
+`metadata.annotations` with `prometheus.io/scrape: 'true'`, `prometheus.io/port: '8091'` and
+`prometheus.io/path: '/metrics'` when the resolved `plan.prometheus.scrape` is true, and omit the
+annotation block when a declaration sets `spec.prometheus.scrape: false`. Keep the asset-server
+Deployment unannotated. Add `testTreeGenerate.ts` cases asserting the default annotations on a
+process Deployment, their absence when the plan/CR opts out, and that an opted-out `BlongDeployment`
+still generates the rest of the tree unchanged; update the committed snapshots with
+`cd realm/blong-kustomize && npm run sync-snapshots`.
+
+- verify: `cd realm/blong-kustomize && blong-dev test` passes, and every changed snapshot shows only
+  the added pod-template annotations on process Deployments.
+
 ## Done
+
+### T-264 — The suite artifact is 682 MB and carries test output
+
+> _2026-10-07 · realm/blong-kustomize · done · sha256:949ebdd3e47f_
+
+Work out which of those categories the suite's runtime actually needs, exclude test output from the
+deploy scenario, and record the resulting size, so the rebuild cycle that verification depends on is
+a minute rather than ten.
+
+Closed by the suite artifact policy: sport tree measured about 83 MB (from 1.9 GB) and agent about
+63 MB with test output excluded; scenario checks and workflows prevent regression.
 
 ### T-277 — The plan resolves no databases, so the init script creates none
 
@@ -663,6 +713,21 @@ Deployment becomes Available, /s/ answers through assets-http, and the login leg
 
 Ran the cycle on the restarted dev-cluster, verified the assets Deployment, fixed the root Prefix
 and the companion RPC catch-all it exposed, and exercised the live UI.
+
+### T-639 — Regenerate the kustomize operator deployments baseline
+
+> _2026-11-12 · realm/blong-kustomize · done · sha256:bfb5be42d2cc_
+
+The operator Deployments page (`realm/blong-kustomize/test-cluster/deployments.play.ts`) keeps a
+browser baseline whose layout changed with the model-system navigator work: the page had the empty
+navigator panel removed, so `kustomize-deployment-browse-linux.png` no longer matches. It cannot be
+regenerated locally because the spec is skipped unless `BLONG_TEST_TOKEN` is set and needs a
+deployed operator to read the cluster's Deployments from. Regenerate it in an environment that has
+that token, with `blong-dev playwright --update-snapshots` from the package, and check that the new
+picture shows the table spanning the page.
+
+Regenerated the operator Deployments baseline from the live operator on 2026-12-19; the new picture
+shows the Namespace column and the table spanning the page.
 
 ### T-686 — One generated secret for the suite
 
@@ -1048,6 +1113,23 @@ token-gated route: when the suite is `blong-operator`, report the running proces
 kustomize.release.status now answers operator-self with artifactVersion, frameworkVersion and Ready
 while keeping the tenant path unchanged; tests added.
 
+### T-1218 — Guard kustomize secrets merge against prototype pollution
+
+> _2026-12-17 · realm/blong-kustomize · done · sha256:905d60895968_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/prototype-pollution-utility` at
+`realm/blong-kustomize/orchestrator/controller/kustomizeSecretsEnsure.ts:152`. In `walk`, skip
+dangerous keys (`__proto__`, `constructor`, `prototype`) when descending and assigning, preserving
+the existing JSON merge and `added` path reporting for normal keys. Add a suite test in
+`server/test/test/testSuiteSecrets.ts` (or the closest existing suite) that an existing/generated
+config carrying `__proto__` does not pollute `Object.prototype` and ordinary secrets still merge.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+Skipped dangerous keys in secrets walker; kustomize tests pass with regression coverage.
+
 ### T-1272 — Record deployment API docs in a generated ConfigMap
 
 > _2026-12-17 · realm/blong-kustomize · done · sha256:c81851230da6_
@@ -1092,38 +1174,6 @@ generator portal ingress loop adds `/documentation/<namespace>` prefix beside ea
 `/rpc/<namespace>` path to the same namespace Service on port 8080; addPath refuses a contributed
 docs path collision; monolith, split, attached-realm and collision tests updated/added in
 testTreeGenerate
-
-### T-1218 — Guard kustomize secrets merge against prototype pollution
-
-> _2026-12-17 · realm/blong-kustomize · done · sha256:905d60895968_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/prototype-pollution-utility` at
-`realm/blong-kustomize/orchestrator/controller/kustomizeSecretsEnsure.ts:152`. In `walk`, skip
-dangerous keys (`__proto__`, `constructor`, `prototype`) when descending and assigning, preserving
-the existing JSON merge and `added` path reporting for normal keys. Add a suite test in
-`server/test/test/testSuiteSecrets.ts` (or the closest existing suite) that an existing/generated
-config carrying `__proto__` does not pollute `Object.prototype` and ordinary secrets still merge.
-
-- verify: `cd realm/blong-kustomize && blong-dev test`
-
-Skipped dangerous keys in secrets walker; kustomize tests pass with regression coverage.
-
-### T-639 — Regenerate the kustomize operator deployments baseline
-
-> _2026-11-12 · realm/blong-kustomize · done · sha256:bfb5be42d2cc_
-
-The operator Deployments page (`realm/blong-kustomize/test-cluster/deployments.play.ts`) keeps a
-browser baseline whose layout changed with the model-system navigator work: the page had the empty
-navigator panel removed, so `kustomize-deployment-browse-linux.png` no longer matches. It cannot be
-regenerated locally because the spec is skipped unless `BLONG_TEST_TOKEN` is set and needs a
-deployed operator to read the cluster's Deployments from. Regenerate it in an environment that has
-that token, with `blong-dev playwright --update-snapshots` from the package, and check that the new
-picture shows the table spanning the page.
-
-Regenerated the operator Deployments baseline from the live operator on 2026-12-19; the new picture
-shows the Namespace column and the table spanning the page.
 
 ### T-1403 — Link image-provided platform packages into the filled artifact
 
@@ -1171,20 +1221,9 @@ updated reconcile-local and local runbook artifact normalize/check; verified fil
 and agent artifacts generate k8s base/local trees (21/26 and 23/30 files, 7 and 9 services) and load
 all seven framework realms; kustomize 188 tests and int-kustomize tests pass.
 
-### T-264 — The suite artifact is 682 MB and carries test output
-
-> _2026-10-07 · realm/blong-kustomize · done · sha256:949ebdd3e47f_
-
-Work out which of those categories the suite's runtime actually needs, exclude test output from the
-deploy scenario, and record the resulting size, so the rebuild cycle that verification depends on is
-a minute rather than ten.
-
-Closed by the suite artifact policy: sport tree measured about 83 MB (from 1.9 GB) and agent about
-63 MB with test output excluded; scenario checks and workflows prevent regression.
-
 ### T-1484 — Resolve the framework version from the framework root in kustomize
 
-> _2026-12-20 · realm/blong-kustomize · done · sha256:9c5ab093a1c5_
+> _2026-12-20 · realm/blong-kustomize · done · sha256:d2b0bd2dd639_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
 
@@ -1195,8 +1234,8 @@ In `orchestrator/controller/kustomizeReleaseStatus.ts`, stop calling
 the fallback. No `blong-gogo` reference remains in deployed source.
 
 - verify: `cd realm/blong-kustomize && blong-dev test && blong-dev lint`;
-  `grep -rn "@feasibleone/blong-gogo" realm/blong-kustomize --exclude-dir=node_modules`
-  lists only test, bin, and index.html entries
+  `grep -rn "@feasibleone/blong-gogo" realm/blong-kustomize --exclude-dir=node_modules` lists only
+  test, bin, and index.html entries
 
 kustomizeReleaseStatus resolves the framework manifest from BLONG_FRAMEWORK_ROOT or
 /opt/blong/common/deploy, falling back to argv/cwd; no blong-gogo reference remains in deployed

@@ -1511,6 +1511,40 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
 switch still closes the conversation, and with no open last sender the next message opens a new
 session.
 
+### D-1459 — Prometheus discovers annotated pods with Kubernetes SD, not ServiceMonitor
+
+> _2026-12-21 · realm/blong-agent · active · sha256:1e79167f4f6e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+The dev cluster is a lightweight single-process Prometheus, not the Prometheus Operator: adding the
+operator and its CRDs is a second control plane for a dev convenience. `kubernetes_sd_configs` with
+`role: pod` reads the standard `prometheus.io/scrape` / `prometheus.io/port` / `prometheus.io/path`
+annotations directly, so the annotation on a Deployment pod template is the whole contract and no
+second object has to be generated beside each suite.
+
+### D-1462 — The Prometheus manifests live in `realm/blong-agent/prometheus/` in their own namespace
+
+> _2026-12-21 · realm/blong-agent · active · sha256:00ec3b8859e9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+The k3d scripts already live in `realm/blong-agent` and are dev-cluster tooling; putting the
+manifests beside them keeps `test/integration/` as the CI back-end set that the shared CI job
+applies unchanged. The Prometheus objects go in namespace `blong-observability`, separate from
+`blong-integration`, with their own Kustomization so both `k3d-create.sh` and `k3d-up.sh` apply it
+idempotently.
+
+### D-1463 — Prometheus keeps 7 days of samples on a 1Gi PVC
+
+> _2026-12-21 · realm/blong-agent · active · sha256:4988b02bad97_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
+
+`--storage.tsdb.retention.time=7d` bounds the data, and a small local-path PersistentVolumeClaim
+makes the bound meaningful across pod restarts (the dev cluster already provides `local-path`). The
+Deployment requests small CPU/memory limits so it stays lightweight beside the back ends.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run
