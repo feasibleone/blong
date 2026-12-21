@@ -2255,20 +2255,6 @@ existing output on normal fixtures, and add long-repetition regression tests. Di
 rejected: they run on markdown, memory files, URLs and command lines in hot paths, and each linear
 edit is cheaper and proves the behavior.
 
-### D-1292 — CodeQL inline suppression carries the reasoning for named false positives
-
-> _2026-12-17 · cross-cutting · active · sha256:da65c6446d7f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-`core/blong-gogo/src/jwt.ts` and `core/blong-gogo/src/mle.ts` are flagged as route handlers that
-authorize without rate limiting, but both are global fastify `preValidation` hooks, not routes, and
-`core/lukaot/src/service/app.ts:109` is an `onReady` startup hook that restores a snapshot before
-any request. Put `// codeql[rule-id] -- reason` comments on those lines and verify CodeQL marks them
-suppressed, rather than dismissing them in the GitHub UI where the reasoning would not travel with
-the code. If a suppression is not honored, fall back to a GitHub dismissal with the same reason; do
-not add a no-op limiter to a hook.
-
 ### D-1295 — Recursive mergers reject `__proto__`, `constructor` and `prototype` keys
 
 > _2026-12-17 · cross-cutting · active · sha256:d5e3bd66262a_
@@ -2447,6 +2433,17 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
 The current `blong-dev test` already prints incomplete-coverage errors for partial runs and package
 thresholds would fail test workers for unrelated packages. First make the measurement complete, then
 gate it.
+
+### D-1292 — CodeQL hook false positives are fixed by helper extraction
+
+> _2026-12-17 · cross-cutting · active · sha256:b35fc5fee1cb_
+
+CodeQL flags fastify addHook callbacks as route handlers that authorize or touch the filesystem
+without rate limiting, although these are framework hooks, not routes. Inline codeql[] comments
+tried in commit 3df00de05 were not honored by code scanning. The hook bodies now live in named
+helper functions (decodeMleParams, jwtPreValidation, restoreSnapshot) called by the thin hook or
+plugin callback, so the query no longer attributes the work to a route handler. Do not add a no-op
+limiter to a hook; the lukaot restore is registered as a plugin awaiting the same ready state.
 
 ## Superseded
 

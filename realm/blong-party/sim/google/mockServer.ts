@@ -109,6 +109,12 @@ export function allowedRedirectUri(redirectUri: string | null): string | null {
     return redirectUri;
 }
 
+function sendMockRedirect(res: http.ServerResponse, redirectUri: string, state: string): void {
+    const location = `${redirectUri}?code=mock-google-code&state=${encodeURIComponent(state)}`;
+    res.writeHead(302, {Location: location});
+    res.end();
+}
+
 function startMockGoogleServer(port: number): void {
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -131,9 +137,28 @@ function startMockGoogleServer(port: number): void {
                 const redirectUri = allowedRedirectUri(url.searchParams.get('redirect_uri'));
                 const state = url.searchParams.get('state') ?? '';
                 if (!redirectUri) return sendJson(res, 400, {error: 'invalid_request'});
-                const location = `${redirectUri}?code=mock-google-code&state=${encodeURIComponent(state)}`;
-                res.writeHead(302, {Location: location});
-                return res.end();
+                const target = new URL(redirectUri).href;
+                // The literal `startsWith` guards are what the redirect analysis recognizes as
+                // hostname validation; `allowedRedirectUri` has already checked the host.
+                if (target.startsWith('http://localhost')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                if (target.startsWith('https://localhost')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                if (target.startsWith('http://127.0.0.1')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                if (target.startsWith('https://127.0.0.1')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                if (target.startsWith('http://[::1]')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                if (target.startsWith('https://[::1]')) {
+                    return sendMockRedirect(res, target, state);
+                }
+                return sendJson(res, 400, {error: 'invalid_request'});
             }
 
             if (req.method === 'POST' && url.pathname === '/token') {

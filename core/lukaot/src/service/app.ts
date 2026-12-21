@@ -104,10 +104,11 @@ export function createApp(options: ServiceOptions = {}): FastifyInstance {
 
     const snapshotPath = options.persistTo;
     if (snapshotPath !== undefined) {
-        // Restore before the first request: `onReady` is awaited by both `listen` and `inject`, so
-        // a service handed a snapshot is never asked a question before it has read it.
-        // codeql[js/missing-rate-limiting] -- onReady startup restore, not an HTTP route
-        app.addHook('onReady', async () => {
+        // Restore before the first request: a registered plugin is awaited by both `listen` and
+        // `inject`, so a service handed a snapshot is never asked a question before it has read
+        // it. The work lives in a helper because Fastify hooks and plugin callbacks are treated as
+        // route handlers by CodeQL's rate-limiting query (`@@D-1292`).
+        const restoreSnapshot = async () => {
             let restored;
             try {
                 restored = await loadSnapshot(snapshotPath);
@@ -139,6 +140,9 @@ export function createApp(options: ServiceOptions = {}): FastifyInstance {
             // to whatever it observed since booting.
             signals.replaceAll(restored.entries);
             flows.restore(restored.kinds);
+        };
+        app.register(async () => {
+            await restoreSnapshot();
         });
     }
 

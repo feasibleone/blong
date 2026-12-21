@@ -302,6 +302,20 @@ test('withDefaults', t => {
     t.end();
 });
 
+test('withDefaults ignores prototype-polluting keys', t => {
+    const spec = JSON.parse(
+        '{"subject":"catalog","object":"item","__proto__":{"polluted":true}}',
+    ) as Parameters<typeof withDefaults>[0];
+    const result = withDefaults(spec);
+    t.equal(
+        ({} as {polluted?: boolean}).polluted,
+        undefined,
+        'Object.prototype stays clean',
+    );
+    t.equal(result.subject, 'catalog', 'the rest of the spec resolves');
+    t.end();
+});
+
 test('withDefaults resolves the stored-procedure opt-in', t => {
     const off = withDefaults({subject: 'catalog', object: 'item'});
     t.equal(off.storedProcedure, false, 'unspecified model resolves false');

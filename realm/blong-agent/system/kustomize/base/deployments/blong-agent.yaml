@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: d1defd0a84bd0bed
+    blong.feasible.one/spec-hash: e07298e67dd2096f
   name: blong-agent
 spec:
   replicas: 1
@@ -121,7 +121,7 @@ spec:
           volumeMounts:
             - mountPath: /opt/deploy/suite
               name: suite
-              readOnly: true
+              readOnly: false
             - mountPath: /home/node/.dsh
               name: blong-agent-harness
             - mountPath: /srv/blong-agent

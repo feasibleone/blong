@@ -46,7 +46,7 @@ command. Shell is bounded in time and output and is not sandboxed to the root on
 ## Offline against the example server
 
 For working on the extension without a suite, the example server implements the older `/api/fs`
-routes:
+routes (file operations only — shell tasks need the Blong `RestFs` realm):
 
 ```bash
 cd example-server

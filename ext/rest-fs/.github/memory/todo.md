@@ -18,21 +18,6 @@ server implements auth false or jwt only, and the quick-start showed a flat rest
 code reads the workspace map keyed by name; both documents were corrected while the F4 post was
 written, and the three behaviour gaps remain.
 
-### T-1224 — Address the REST FS example server code-scanning alerts
-
-> _2026-12-17 · ext/rest-fs · open · sha256:8a2f8142d936_
-
-The owner asked for `ext/rest-fs` to be handled separately from the code-alerts plan. The reproduced
-CodeQL default-suite run on main at b9ed0f40 found 12 alerts in
-`ext/rest-fs/example-server/server.js`: 9 `js/missing-rate-limiting` on the Express route handlers
-(lines 95-275), 2 `js/tainted-format-string` on the request logging calls (lines 24 and 64), and 1
-`js/command-line-injection` on the `spawn(..., {shell: true})` in the `/api/fs/shell` route
-(line 256). Handle them in their own plan or issue: add `express-rate-limit` to the example server
-so the route handlers are rate-limited, switch the two `console.log` calls to argument-based
-formatting, and decide whether the shell route is removed or gated behind an opt-in environment
-variable with an inline `codeql[js/command-line-injection]` suppression. Document any shell-route
-decision in `ext/rest-fs/example-server/README.md` and `QUICKSTART.md`.
-
 ## Done
 
 ### T-1260 — Configure rest-fs workspaces with a gateway base URL, token and pod directories
@@ -107,6 +92,24 @@ example server instructions for offline use.
 
 Updated ext/rest-fs README and QUICKSTART for /rpc/fs workspaces, bearer token, pod/root tree, shell
 prerequisites and offline example server; tests pass.
+
+### T-1224 — Address the REST FS example server code-scanning alerts
+
+> _2026-12-17 · ext/rest-fs · done · sha256:c9486a78efed_
+
+The owner asked for `ext/rest-fs` to be handled separately from the code-alerts plan. The reproduced
+CodeQL default-suite run on main at b9ed0f40 found 12 alerts in
+`ext/rest-fs/example-server/server.js`: 9 `js/missing-rate-limiting` on the Express route handlers
+(lines 95-275), 2 `js/tainted-format-string` on the request logging calls (lines 24 and 64), and 1
+`js/command-line-injection` on the `spawn(..., {shell: true})` in the `/api/fs/shell` route
+(line 256). Handle them in their own plan or issue: add `express-rate-limit` to the example server
+so the route handlers are rate-limited, switch the two `console.log` calls to argument-based
+formatting, and decide whether the shell route is removed or gated behind an opt-in environment
+variable with an inline `codeql[js/command-line-injection]` suppression. Document any shell-route
+decision in `ext/rest-fs/example-server/README.md` and `QUICKSTART.md`.
+
+Example server rate-limited with express-rate-limit, logging switched to argument-based format
+strings, and the unused shell route removed.
 
 ## Retired
 

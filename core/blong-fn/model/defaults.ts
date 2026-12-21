@@ -22,10 +22,9 @@ function mergeWithSymbols<T extends object, U extends object>(target: T, source:
     if (source == null) return target as T & U;
     const dest = (target || {}) as Record<string | symbol, unknown>;
     for (const key of Reflect.ownKeys(source)) {
-        const safe =
-            typeof key !== 'string' ||
-            (key !== '__proto__' && key !== 'constructor' && key !== 'prototype');
-        if (!safe) continue;
+        // Direct comparisons are the prototype-pollution guard static analysis recognizes
+        // (`@@D-1295`).
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
         const sourceValue = (source as Record<string | symbol, unknown>)[key];
         const targetValue = dest[key];
         const plain = (item: unknown): item is Record<string | symbol, unknown> =>

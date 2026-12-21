@@ -1,6 +1,7 @@
 # Example REST Server
 
-This directory contains multiple implementations of the REST API server for the REST Filesystem extension.
+This directory contains multiple implementations of the REST API server for the REST Filesystem
+extension.
 
 ## Available Implementations
 
@@ -18,16 +19,19 @@ npm install
 ## Running the Server
 
 ### Express Server (Default)
+
 ```bash
 npm start
 ```
 
 ### Hapi Server
+
 ```bash
 npm run start:hapi
 ```
 
 ### Hapi with Plugin (Recommended)
+
 ```bash
 npm run start:plugin
 ```
@@ -60,6 +64,10 @@ The server implements all required endpoints:
 - `POST /api/fs/rename` - Rename/move file or directory
 - `POST /api/fs/copy` - Copy file or directory
 
+The example server deliberately does not implement `/api/fs/shell`: the extension's shell task
+targets the Blong `RestFs` realm, which gates it behind `fs.shell.enabled`.
+
 ## Data Directory
 
-The server uses the `data/` subdirectory as the root of the virtual filesystem. All file operations are performed within this directory.
+The server uses the `data/` subdirectory as the root of the virtual filesystem. All file operations
+are performed within this directory.

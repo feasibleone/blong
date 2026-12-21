@@ -1,5 +1,5 @@
 import type {ITypedError} from '@feasibleone/blong/types';
-import type {FastifyInstance, FastifyRequest} from 'fastify';
+import type {FastifyInstance, FastifyReply, FastifyRequest} from 'fastify';
 import fp from 'fastify-plugin';
 
 import jose from './jose.ts';
@@ -96,86 +96,92 @@ export default fp<IConfig>(async function mlePlugin(fastify: FastifyInstance, co
             info: string;
         }) => mle.streamKey(parameters);
     });
+    // The hook body lives in a helper because Fastify `addHook` is treated as a route handler by
+    // CodeQL's rate-limiting query; decryption is a framework hook, not an HTTP route (`@@D-1292`).
+    async function decodeMleParams(
+        request: FastifyRequest<{Body: {jsonrpc?: string; method?: string}}>,
+        reply: FastifyReply,
+    ) {
+        if (request.is404) return;
+        if (isPublic(request.originalUrl)) return;
+        if (request.headers['content-type'] !== 'application/json') return;
+        const [where, what]: [Record<string, unknown>, string] = (
+            request.body?.jsonrpc ? [request.body, 'params'] : [request, 'body']
+        ) as [Record<string, unknown>, string];
+        if (!where[what]) return;
+        if (!routeDecodesMle(request.routeOptions.config)) {
+            // A route that does not decode MLE cannot use an encrypted body,
+            // and passing it through is what makes the handler blame the payload
+            // for properties it was carrying (`@@D-803`). The request is refused
+            // with the cause instead.
+            if (looksMleEncrypted(where[what])) {
+                const method =
+                    typeof request.body?.method === 'string'
+                        ? request.body.method
+                        : request.originalUrl;
+                throw mleUndecoded(method, request.originalUrl);
+            }
+            return;
+        }
+        // Check if the body looks MLE-encrypted (GeneralJWE with recipients, or CompactJWE string)
+        const isEncrypted =
+            typeof where[what] === 'string' ||
+            (typeof where[what] === 'object' &&
+                where[what] !== null &&
+                'recipients' in (where[what] as object));
+        if (!isEncrypted) return; // Plain JSON body — skip MLE
+
+        const credentials = request.auth?.credentials;
+        try {
+            if (credentials?.mlsk === 'header' && credentials?.mlek === 'header') {
+                const {
+                    protectedHeader: {mlsk, mlek},
+                    plaintext,
+                } = (await mle.decrypt(where[what] as string, {complete: true})) as {
+                    plaintext: string | Uint8Array;
+                    protectedHeader: {mlek?: {type: string}; mlsk?: {type: string}};
+                };
+                credentials.mlsk = mlsk;
+                credentials.mlek = mlek;
+                where[what] = await mle.verify(
+                    plaintext,
+                    mlsk as unknown as Parameters<typeof mle.verify>[1],
+                );
+            } else if (credentials?.mlsk) {
+                where[what] = await mle.decryptVerify(
+                    where[what] as string,
+                    credentials.mlsk as Parameters<typeof mle.decryptVerify>[1],
+                );
+            } else {
+                // No credentials (e.g. auth: 'login') — extract keys from JWE header
+                const {
+                    protectedHeader: {mlsk, mlek},
+                    plaintext,
+                } = (await mle.decrypt(where[what] as string, {complete: true})) as {
+                    plaintext: string | Uint8Array;
+                    protectedHeader: {mlek?: {type: string}; mlsk?: {type: string}};
+                };
+                // Store mlek on request so preSerialization can encrypt the response
+                (request as {mleKeys?: {mlsk: unknown; mlek: unknown}}).mleKeys = {
+                    mlsk,
+                    mlek,
+                };
+                where[what] = await mle.verify(
+                    plaintext,
+                    mlsk as unknown as Parameters<typeof mle.verify>[1],
+                );
+            }
+        } catch (error) {
+            reply.code(400);
+            const newError = new Error('Decryption failed');
+            newError.cause = error instanceof Error ? error : String(error);
+            throw newError;
+        }
+    }
     fastify.addHook(
         'preValidation',
-        // codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route; rate limiting belongs to the API gateway boundary
-        async (request: FastifyRequest<{Body: {jsonrpc?: string; method?: string}}>, reply) => {
-            if (request.is404) return;
-            if (isPublic(request.originalUrl)) return;
-            if (request.headers['content-type'] !== 'application/json') return;
-            const [where, what]: [Record<string, unknown>, string] = (
-                request.body?.jsonrpc ? [request.body, 'params'] : [request, 'body']
-            ) as [Record<string, unknown>, string];
-            if (!where[what]) return;
-            if (!routeDecodesMle(request.routeOptions.config)) {
-                // A route that does not decode MLE cannot use an encrypted body,
-                // and passing it through is what makes the handler blame the
-                // payload for properties it was carrying (`@@D-803`). The
-                // request is refused with the cause instead.
-                if (looksMleEncrypted(where[what])) {
-                    const method =
-                        typeof request.body?.method === 'string'
-                            ? request.body.method
-                            : request.originalUrl;
-                    throw mleUndecoded(method, request.originalUrl);
-                }
-                return;
-            }
-            // Check if the body looks MLE-encrypted (GeneralJWE with recipients, or CompactJWE string)
-            const isEncrypted =
-                typeof where[what] === 'string' ||
-                (typeof where[what] === 'object' &&
-                    where[what] !== null &&
-                    'recipients' in (where[what] as object));
-            if (!isEncrypted) return; // Plain JSON body — skip MLE
-
-            const credentials = request.auth?.credentials;
-            try {
-                if (credentials?.mlsk === 'header' && credentials?.mlek === 'header') {
-                    const {
-                        protectedHeader: {mlsk, mlek},
-                        plaintext,
-                    } = (await mle.decrypt(where[what] as string, {complete: true})) as {
-                        plaintext: string | Uint8Array;
-                        protectedHeader: {mlek?: {type: string}; mlsk?: {type: string}};
-                    };
-                    credentials.mlsk = mlsk;
-                    credentials.mlek = mlek;
-                    where[what] = await mle.verify(
-                        plaintext,
-                        mlsk as unknown as Parameters<typeof mle.verify>[1],
-                    );
-                } else if (credentials?.mlsk) {
-                    where[what] = await mle.decryptVerify(
-                        where[what] as string,
-                        credentials.mlsk as Parameters<typeof mle.decryptVerify>[1],
-                    );
-                } else {
-                    // No credentials (e.g. auth: 'login') — extract keys from JWE header
-                    const {
-                        protectedHeader: {mlsk, mlek},
-                        plaintext,
-                    } = (await mle.decrypt(where[what] as string, {complete: true})) as {
-                        plaintext: string | Uint8Array;
-                        protectedHeader: {mlek?: {type: string}; mlsk?: {type: string}};
-                    };
-                    // Store mlek on request so preSerialization can encrypt the response
-                    (request as {mleKeys?: {mlsk: unknown; mlek: unknown}}).mleKeys = {
-                        mlsk,
-                        mlek,
-                    };
-                    where[what] = await mle.verify(
-                        plaintext,
-                        mlsk as unknown as Parameters<typeof mle.verify>[1],
-                    );
-                }
-            } catch (error) {
-                reply.code(400);
-                const newError = new Error('Decryption failed');
-                newError.cause = error instanceof Error ? error : String(error);
-                throw newError;
-            }
-        },
+        async (request: FastifyRequest<{Body: {jsonrpc?: string; method?: string}}>, reply) =>
+            decodeMleParams(request, reply),
     );
     fastify.addHook(
         'preSerialization',

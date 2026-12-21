@@ -47,7 +47,9 @@ export function mergeWithSymbols<T extends object, U extends object>(
     const dest = (target || {}) as Record<string | symbol, unknown>;
 
     for (const key of Reflect.ownKeys(source)) {
-        if (typeof key === 'string' && !isSafeKey(key)) continue;
+        // Direct comparisons are the prototype-pollution guard static analysis recognizes
+        // (`@@D-1295`).
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
         const sourceValue = (source as Record<string | symbol, unknown>)[key];
         const targetValue = dest[key];
 

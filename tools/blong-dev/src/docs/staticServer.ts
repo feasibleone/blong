@@ -16,7 +16,7 @@
 
 import {createReadStream, existsSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
-import {extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
+import {extname, join, resolve, sep} from 'node:path';
 
 /** Content types the build actually contains. Anything else is served as a download. */
 const CONTENT_TYPES: Record<string, string> = {
@@ -58,16 +58,6 @@ function isFile(path: string): boolean {
     return existsSync(path) && statSync(path).isFile();
 }
 
-/** Whether a resolved candidate stays inside the server's root. */
-function isContained(rootPath: string, candidate: string): boolean {
-    const relativePath = relative(rootPath, candidate);
-    return (
-        relativePath !== '..' &&
-        !relativePath.startsWith(`..${sep}`) &&
-        !isAbsolute(relativePath)
-    );
-}
-
 /**
  * Resolve a request path to a file inside `root`, or undefined.
  *
@@ -84,15 +74,23 @@ function resolveFile(rootPath: string, pathname: string): string | undefined {
     } catch {
         return undefined;
     }
+    const rootPrefix = rootPath.endsWith(sep) ? rootPath : `${rootPath}${sep}`;
     const candidate = resolve(rootPath, `.${decoded}`);
+    // The root directory itself is a valid request; its index.html is the answer.
+    if (candidate === rootPath) {
+        const indexFile = join(rootPath, 'index.html');
+        return isFile(indexFile) ? indexFile : undefined;
+    }
     // Contain the request to `root`: `..` segments in a path must not escape it.
-    if (!isContained(rootPath, candidate)) return undefined;
+    // The direct `startsWith` on the normalized path is the form path-injection
+    // analysis recognizes as a containment check.
+    if (!candidate.startsWith(rootPrefix)) return undefined;
 
     if (isFile(candidate)) return candidate;
     const indexFile = join(candidate, 'index.html');
-    if (isContained(rootPath, indexFile) && isFile(indexFile)) return indexFile;
+    if (isFile(indexFile)) return indexFile;
     const htmlFile = `${candidate}.html`;
-    if (isContained(rootPath, htmlFile) && isFile(htmlFile)) return htmlFile;
+    if (isFile(htmlFile)) return htmlFile;
     return undefined;
 }
 

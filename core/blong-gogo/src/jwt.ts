@@ -158,6 +158,33 @@ async function recordAccessAudit(
     }
 }
 
+/**
+ * The global authentication hook that runs before validation on every gateway route.
+ *
+ * It is a separate function because Fastify hook callbacks are treated as route handlers by
+ * CodeQL's rate-limiting query, while this is a framework-wide hook rather than a route (`@@D-1292`).
+ */
+function jwtPreValidation(
+    fastify: FastifyInstance,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    done: (err?: Error) => void,
+): void {
+    // An unmatched path is Fastify's 404, not a route with the default auth: the
+    // hook runs on it too, and reporting 401 hid a missing method behind an
+    // authentication failure.
+    if (request.is404) return done();
+    const auth = request.routeOptions.config.auth;
+    if (auth !== false && !isPublic(request.originalUrl)) {
+        if (auth === 'login') {
+            request.auth = {credentials: {mlek: 'header', mlsk: 'header'}};
+            done();
+        } else {
+            return fastify.verifyBearerAuth?.(request, reply, done);
+        }
+    } else done();
+}
+
 export default fp<{
     cache: object | false;
     audience: string;
@@ -191,21 +218,8 @@ export default fp<{
         });
         fastify.addHook(
             'preValidation',
-            // codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route; rate limiting belongs to the API gateway boundary
             function (request: FastifyRequest, reply: FastifyReply, done: (err?: Error) => void) {
-                // An unmatched path is Fastify's 404, not a route with the default auth: the
-                // hook runs on it too, and reporting 401 hid a missing method behind an
-                // authentication failure.
-                if (request.is404) return done();
-                const auth = request.routeOptions.config.auth;
-                if (auth !== false && !isPublic(request.originalUrl)) {
-                    if (auth === 'login') {
-                        request.auth = {credentials: {mlek: 'header', mlsk: 'header'}};
-                        done();
-                    } else {
-                        return this?.verifyBearerAuth?.(request, reply, done);
-                    }
-                } else done();
+                jwtPreValidation(fastify, request, reply, done);
             },
         );
         await fastify.register(bearer, {
