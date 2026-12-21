@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: e77dc4ee9b85ae59
+    blong.feasible.one/spec-hash: e57537eb2c335529
   name: login
 spec:
   replicas: 1
@@ -17,6 +17,10 @@ spec:
       app.kubernetes.io/part-of: blong-suite
   template:
     metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8091"
+        prometheus.io/scrape: "true"
       labels:
         app.kubernetes.io/instance: login
         app.kubernetes.io/managed-by: blong-kustomize

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-chat
     app.kubernetes.io/part-of: blong-chat
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 7c6663bd1240f240
+    blong.feasible.one/spec-hash: d28841c7c1979cf8
   name: blong-chat
 spec:
   replicas: 1
@@ -17,6 +17,10 @@ spec:
       app.kubernetes.io/part-of: blong-chat
   template:
     metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8091"
+        prometheus.io/scrape: "true"
       labels:
         app.kubernetes.io/instance: blong-chat
         app.kubernetes.io/managed-by: blong-kustomize

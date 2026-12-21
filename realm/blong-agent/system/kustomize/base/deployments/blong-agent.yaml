@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: e07298e67dd2096f
+    blong.feasible.one/spec-hash: a8bdd3c14f89902e
   name: blong-agent
 spec:
   replicas: 1
@@ -17,6 +17,10 @@ spec:
       app.kubernetes.io/part-of: blong-agent
   template:
     metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8091"
+        prometheus.io/scrape: "true"
       labels:
         app.kubernetes.io/instance: blong-agent
         app.kubernetes.io/managed-by: blong-kustomize

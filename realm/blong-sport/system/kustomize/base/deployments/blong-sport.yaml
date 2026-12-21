@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: bd562a5b5ccbb0d5
+    blong.feasible.one/spec-hash: 882d808fdca7c388
   name: blong-sport
 spec:
   replicas: 1
@@ -17,6 +17,10 @@ spec:
       app.kubernetes.io/part-of: blong-sport
   template:
     metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8091"
+        prometheus.io/scrape: "true"
       labels:
         app.kubernetes.io/instance: blong-sport
         app.kubernetes.io/managed-by: blong-kustomize
