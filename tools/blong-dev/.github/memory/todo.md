@@ -642,6 +642,21 @@ changes nothing. Ensure the file and the semantic index stay green under `memory
 
 - verify: `cd tools/blong-dev && node --run ci-test`
 
+### T-1527 — Add a guard against new untyped validation schemas
+
+> _2026-12-21 · tools/blong-dev · open · sha256:cdb15d6918bd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Add a lightweight check (in the `blong-dev lint` pipeline or a focused test invoked by it) that
+scans tracked `gateway/**/*.ts` validation files and `~.schema.ts` files for `Type.Unknown()`,
+`type.Unknown()` and `unknown` in generated handler types. An occurrence passes only with a nearby
+`@@D-` reference or an explicit allowlist entry (with a reason) for opaque external payloads.
+Include a test fixture that proves the check reports an unannotated occurrence and that generated
+`~.schema.ts` files match the generator output.
+
+- verify: `blong-dev lint` in `tools/blong-dev` and `blong-dev lint --files <sample fixture>`
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report

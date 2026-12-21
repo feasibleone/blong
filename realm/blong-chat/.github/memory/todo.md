@@ -111,6 +111,19 @@ helpers. Keep existing chat groups green.
 
 - verify: `cd realm/blong-chat && blong-dev test`
 
+### T-1516 — Type chat gateway payloads from the chat contract
+
+> _2026-12-21 · realm/blong-chat · open · sha256:5d0a819170d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the three `type.Unknown()` sites in `realm/blong-chat/gateway/chat/chat.out.messageSend.ts`
+and `chat.prompt.find.ts` with schemas built from `IChatPrompt`, `IChatPromptOption` and
+`IChatAttachment` in `@feasibleone/blong`, and type the prompt list result from the stored prompt
+entry. Keep the result open where platform responses add keys, and test the route payloads.
+
+- verify: `node --run ci-test` in `realm/blong-chat`
+
 ## Done
 
 ### T-494 — Register the blong-chat package in rush.json

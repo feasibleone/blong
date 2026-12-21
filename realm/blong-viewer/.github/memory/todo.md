@@ -25,6 +25,18 @@ address and not about which layer answers. Watch the stream: viewer.entry.watch 
 port, so a forwarded iterable has to keep the caller's abort signal if the adapter is ever split
 into a process of its own.
 
+### T-1519 — Type viewer gateway entries from the lukaot record shape
+
+> _2026-12-21 · realm/blong-viewer · open · sha256:7534dc04bf79_
+
+Replace the three `type.Unknown()` entries arrays in `realm/blong-viewer/gateway/viewer/*.ts` with a
+typed log-record envelope matching lukaot's public `LogRecord` fields while leaving record
+properties open for newer producers. If lukaot's type is not exported through a stable package path,
+declare the envelope in the realm and cite the source. Add tests that a record with an added field
+still passes validation.
+
+- verify: `node --run ci-test` in `realm/blong-viewer`
+
 ## Done
 
 ### T-794 — blong-view keeps its cursor and gains the record-carrying option

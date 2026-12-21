@@ -40,6 +40,21 @@ created with an auto-generated name), an unknown property is stripped rather tha
 two probes prove nothing. A wrong _type_ does: `{"role":{"roleName":12345}}` answered
 `Validation failed: must be string`, which no handler would have said.
 
+### T-1512 — Pass clean table schemas and type the schema introspection response
+
+> _2026-12-21 · core/blong-server · open · sha256:7e43e6623f7d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+In `core/blong-server/orchestrator/subject/validation.ts`, stop merging the model's UI overlay into
+the table schema used as validation input: clone the table schema separately for the `validation()`
+call so `required: true` or widget metadata never becomes a column rule, while preserving model
+metadata needed for detail resolution. Type the `subject.object.schema` result as a record of
+subject -> object -> open TypeBox schema object (or the agreed introspection shape) instead of
+`type.Unknown()`. Add a test that a model UI overlay field does not alter table validation.
+
+- verify: `node --run ci-test` in `core/blong-server`
+
 ## Done
 
 ### T-1167 — No intent set from a developer machine may name a deployment database

@@ -271,6 +271,34 @@ so a new unseeded gateway method or public model fails the package's build.
 
 - verify: `cd core/blong-kukum && node --run ci-test`
 
+### T-1521 — Type kukum gateway validation from operation types
+
+> _2026-12-21 · core/blong-kukum · open · sha256:d0d57a9faca5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the `type.Unknown()` params/result in `core/blong-kukum/orchestrator/kukum/validation.ts`
+with schemas derived from the shared `OperationParams`/`OperationResult` and diagnostic types in
+`core/blong-kukum/operation.ts` (per-primitive fields can stay open where a primitive accepts
+arbitrary `params`, but the outer contract is typed). Add a test that the generated route catalogue
+validates a known operation request and result.
+
+- verify: `node --run ci-test` in `core/blong-kukum`
+
+### T-1526 — Make kukum handler scaffolds emit concrete types
+
+> _2026-12-21 · core/blong-kukum · open · sha256:10f235e49dd1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Update `core/blong-kukum/primitives/handler.ts` templates so the generated `db`, `super` and library
+scaffolds do not start with `Promise<unknown>`/`params: unknown` where a concrete placeholder exists
+(for example a typed row record for `db`, `IMeta` and an open record for `super`), and update
+scaffold tests/snapshots. The generated `type Handler` should compile and produce a schema without
+`Type.Unknown()` for the default API handler.
+
+- verify: `node --run ci-test` in `core/blong-kukum`
+
 ## Done
 
 ### T-944 — The kukum schedule template emits the new shape

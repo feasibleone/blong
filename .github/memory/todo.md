@@ -1351,6 +1351,49 @@ omission is already described.
 - verify: `blong-dev lint --files` passes for `docs/blong/docs/patterns/metrics.md`,
   `docs/blong/docs/concepts/metrics.md` and `realm/blong-agent/README.md`.
 
+### T-1513 — Give divergent custom CRUD handlers typed validations
+
+> _2026-12-21 · cross-cutting · open · sha256:d4fbfe761569_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Audit public models whose `add`/`edit`/`get`/`find`/`remove` handlers are overridden by a realm (at
+minimum `access.user.remove` returning `{success, userId, userName?}` and any mock CRUD shape that
+differs from the table default). For each divergence, add a concrete `type Handler` declaration (or
+explicit gateway validation) so the later registration replaces the auto schema with the real shape;
+align `blong-mock` CRUD responses with the generic shapes where no realm handler owns them. Record
+the audit outcome in the plan channel so no public model silently keeps `Type.Unknown()`.
+
+- verify: model validation tests plus `node --run ci-test` in the affected realms and
+  `core/blong-gogo` registry validation tests
+
+### T-1528 — Document real-type validation and the Unknown exception policy
+
+> _2026-12-21 · docs · open · sha256:aaa1561f93b3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Update `docs/blong/docs/patterns/validation.md` (and any linked API/schema pattern page that still
+shows `type.Any()`/unknown as the primary example): explain table-derived CRUD validation,
+`type Handler` with concrete types, generated `~.schema.ts` ownership, shared helpers, and the
+documented exception policy for opaque/binary payloads. Include a short example of checking a
+realm's schema through the gateway/OpenAPI output.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/validation.md` and a docs link check
+
+### T-1529 — Update the validation skill for typed handler schemas
+
+> _2026-12-21 · skills · open · sha256:8aca0d88c57e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Update `.github/skills/blong-validation/SKILL.md` to match the new behavior: concrete Handler types
+(no placeholder `unknown`), table-schema-derived CRUD shapes, how to add a typed override for a
+custom handler, and the `@@D-`/allowlist exception rule. Keep the skill's automatic vs manual
+validation instructions accurate and remove contradictions about hand-writing `~.schema.ts`.
+
+- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

@@ -25,6 +25,20 @@ where the read is declared.
 
 The spec no longer depends on either: it retries the produce-and-read pair (`expect(...).toPass`).
 
+### T-1520 — Type blong realm gateway validations from lukaot responses
+
+> _2026-12-21 · core/blong-realm · open · sha256:e4894fd25c28_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the seven `type.Unknown()` sites in `core/blong-realm/gateway/blong/*.ts`. Use the shared
+list params for `blongDocFind`'s `orderBy`/`paging`; type `blongFlowFind`, `blongFlowGet`,
+`blongTemplateFind`, `blongDigestGet` and `blongSearchFind` from the lukaot service response types
+where exported (or from the observer contract with an open object and a recorded exception when the
+service owns forward-compatible fields). Add tap cases asserting the typed query/response shapes.
+
+- verify: `node --run ci-test` in `core/blong-realm`
+
 ## Done
 
 ### T-709 — Re-point the `blong.realm` reader at lukaot and drop the incident surface

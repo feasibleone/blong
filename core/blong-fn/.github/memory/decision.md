@@ -27,4 +27,40 @@ compatibility re-exports, and `blong` drops the function subpaths. `blong-gogo` 
 Rejected: leaving the functions in `@feasibleone/blong`, duplicating them per realm, importing model
 types from `blong` as a runtime dependency, and making `blong-fn` depend on `yaml`.
 
+### D-1465 — Table schema is the source of truth for generated CRUD validation
+
+> _2026-12-21 · core/blong-fn · active · sha256:ea0859aabee8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+`validation(models, schemas)` already receives the collected `IObjectSchema`. Deriving rows, keys,
+filters and envelopes from `schemas[subject][object]` removes the `model.schema` UI overlay from the
+validation path (UI widgets and `required: true` must not become table rules) and keeps model CRUD,
+manual gateway overrides and OpenAPI on one shape. Fields that are derived at read time
+(`resourceName`, `tagText`, audit joins) remain permitted because result rows stay open at the
+object level.
+
+### D-1466 — Result rows stay open while request rows follow table rules
+
+> _2026-12-21 · core/blong-fn · active · sha256:18d240845b42_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Generic CRUD results carry joined, derived and projection fields the table does not declare. Result
+schemas therefore wrap the table properties with `additionalProperties: true`; request schemas take
+`required`/nullable branches from the table, allow the existing extra payload fields, and never set
+`additionalProperties: false` on a route's params object (it strips route auth, recorded in
+`@@F-903`). This preserves existing callers while giving validation and docs real fields.
+
+### D-1468 — Shared schema helpers live in `@feasibleone/blong-fn/model`
+
+> _2026-12-21 · core/blong-fn · active · sha256:7d7d998aae1d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Helpers (`openRow`, `keyParamsOf`, `listParamsOf`, `requestRowOf`, `envelopeOf`) are pure TypeBox
+builders built on the table `TObject`. Realms that need them from a manual gateway file add the
+dependency-free `@feasibleone/blong-fn` package (already used by `blong-realm` and others), so the
+pagination/order/filter and open-row rules are not rewritten in each gateway.
+
 ## Superseded

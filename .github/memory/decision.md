@@ -2414,6 +2414,30 @@ project whose node_modules was never created, and the build fails inside the dep
 `workspace:^` form without a version, already used for `@feasibleone/lukaot`, resolves to the local
 package at any version and publishes as a caret range.
 
+### D-1467 — Custom CRUD handlers carry the typed override when they diverge
+
+> _2026-12-21 · cross-cutting · active · sha256:c4725587d426_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+`subject.validation` applies to every public model, including handlers a realm overrides (for
+example `access.user.remove` returns `{success, userId, userName}`, not the generic deleted-row
+count). A custom handler declares a concrete `type Handler` or an explicit gateway validation with
+its real shape; the later registration replaces the auto schema by the existing
+`Registry._validations()` rule. Mock CRUD responses are aligned with the real generic shapes where
+they differ, or covered by the same override.
+
+### D-1471 — Opaque external payloads keep one documented permissive schema
+
+> _2026-12-21 · cross-cutting · active · sha256:9bc28629f429_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Lukaot/viewer records whose producers may add fields, observer service responses that own their
+contract, and binary `permissionMap`-style values stay open where precision would reject valid data.
+They carry a `@@D-` reason or an explicit allowlist entry; every payload with a known table,
+interface or local handler contract gets real properties/types instead.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

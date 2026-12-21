@@ -46,6 +46,17 @@ and `docs/blong/docs/patterns/feedback.md`.
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-access`
 - verify: `cd realm/blong-feedback && node --run ci-test`
 
+### T-1515 — Type feedback gateway validations from the feedback tables
+
+> _2026-12-21 · realm/blong-feedback · open · sha256:6b39e38cc839_
+
+Replace the eight `type.Unknown()` sites under `realm/blong-feedback/gateway/feedback/`. Derive rows
+from `schema.feedback.*`, use shared list/get params, type `session` in `session.add` from
+`IFeedbackSessionInput`, and type the `session.items` envelope fields (`session`, `items`) from the
+handler result. Add tap cases for each route's valid and invalid payloads.
+
+- verify: `node --run ci-test` in `realm/blong-feedback`
+
 ## Done
 
 ### T-454 — Scaffold the feedback realm and register the package

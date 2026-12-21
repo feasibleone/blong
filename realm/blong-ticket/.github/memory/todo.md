@@ -37,6 +37,21 @@ read/write capabilities in `realm/blong-ticket/meta/db/accessAuthorizationMerge.
 
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-ticket`
 
+### T-1514 — Type ticket gateway validations from the ticket tables
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:2c1cac407c1c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the `type.Unknown()` results and payloads in `realm/blong-ticket/gateway/ticket/*.ts` (23
+sites across 17 files). Read rows from the collected `schema.ticket.*` tables for ticket, tag,
+assignee, sprint, event and type rows, use shared CRUD/list param helpers for `find`, `sprint.find`
+and workflow inputs, and declare real shapes for `workflow.states`/ `transitions` and
+`tagText`/derived fields. Add route tests (tap and/or Playwright) that assert response serialization
+and invalid-param refusals for `ticket.ticket.add`, `edit`, `get`, `find` and `workflow.get`.
+
+- verify: `node --run ci-test` and `node --run ci-playwright` in `realm/blong-ticket`
+
 ## Done
 
 ### T-857 — Scaffold the ticket realm from kukum and register the package

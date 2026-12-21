@@ -186,6 +186,22 @@ TabMenu item exists), and refresh the affected `access-user-*` snapshots. Run th
 
 - verify: `cd realm/blong-access && blong-dev playwright test/user.play.ts --update-snapshots`
 
+### T-1517 — Type access authorization and user validations
+
+> _2026-12-21 · realm/blong-access · open · sha256:399deec6fac9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace `permissionMap: type.Unknown()` in
+`realm/blong-access/gateway/access/accessAuthorizationList.ts` with the wire representation the
+route actually receives (a string codec/base64 form or the validated binary shape; verify the
+handler's `Buffer` contract before narrowing) and add the explicit validation override for
+`access.user.remove` (or the shared rule from the audit task) with its
+`{success, userId, userName?}` result. Check `accessUserAdd`/`accessUserEdit` detail shapes keep
+their open extra-property behavior.
+
+- verify: `node --run ci-test` in `realm/blong-access` and its authorization flow tests
+
 ## Done
 
 ### T-370 — Make the authorization flow runnable from the Test runs page

@@ -1053,6 +1053,23 @@ existing MLE codec flow test green.
 
 - verify: `cd core/blong-gogo && blong-dev test "src/codec/**/*.test.ts" "src/mle.test.ts"`
 
+### T-1522 — Resolve referenced types in Watch generated handler schemas
+
+> _2026-12-21 · core/blong-gogo · open · sha256:523eb1b2163a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Extract `_generate` from `core/blong-gogo/src/Watch.ts` into a testable module. Parse each handler's
+`type Handler` plus the local type aliases/interfaces it references (and imported sibling type
+declarations where the import is resolvable), generate TypeBox only for the resolved set,
+deduplicate or scope colliding type names, and report an error naming handler and type when a
+reference cannot be resolved instead of emitting `Type.Unknown()` or an undefined identifier.
+Generate the ambient `ISchema` block from the result with plain `Parameters<name>[0]` signatures and
+no artificial index signature. Add unit tests for local interfaces, imports, optional/nullable
+fields, duplicate type names, unsupported `unknown` and unresolved references; cover `Watch` wiring.
+
+- verify: `node --run ci-test` in `core/blong-gogo`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

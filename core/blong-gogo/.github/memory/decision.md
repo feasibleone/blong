@@ -3617,6 +3617,28 @@ before reading its `type`, `message` and `statusCode`; keep `login.refreshTokenE
 thrown type and use `rpc.refreshFailed` only when the server supplied no type. Tokens are still
 cleared on refusal and the error keeps `auth: true`.
 
+### D-1469 — `unknown` in a handler `Handler` type is a schema hole, not a type
+
+> _2026-12-21 · core/blong-gogo · active · sha256:da3dcd95e870_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+The generator should resolve named local and imported types from a handler's `type Handler`,
+including aliases and interfaces in the same file, and should fail with a named error when a
+referenced type cannot be resolved. Handler declarations use concrete field types or a shared
+JSON/message type; a genuinely opaque payload is expressed as an open object/record and recorded as
+an exception rather than left as a bare `unknown`.
+
+### D-1470 — Generated `~.schema.ts` is regenerated and checked, never hand-edited
+
+> _2026-12-21 · core/blong-gogo · active · sha256:9722d92a43c2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+The generator owns the whole file, including the ambient `ISchema` block (no hand-added
+`{[key: string]: unknown}` intersections). Committed generated files in the repository are refreshed
+from their handlers, and a check compares them with what the generator produces.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs
