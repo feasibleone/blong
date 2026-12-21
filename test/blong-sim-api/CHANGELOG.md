@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/feasibleone/blong/compare/blong-sim-api-v1.3.0...blong-sim-api-v1.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.3.0](https://github.com/feasibleone/blong/compare/blong-sim-api-v1.2.3...blong-sim-api-v1.3.0) (2026-09-21)
 
 

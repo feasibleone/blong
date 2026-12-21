@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.24.3](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.2...blong-suite-v1.24.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* CodeQL alerts ([f1d0774](https://github.com/feasibleone/blong/commit/f1d0774c75e0cdb38de52e2c54c55093132def24))
+* **kustomize:** make watch-mode fs edits work and complete suite smoke ([87e2547](https://github.com/feasibleone/blong/commit/87e25473e0107ffa28c4dcc762c20241c7a57b79))
+
 ## [1.24.2](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.1...blong-suite-v1.24.2) (2026-12-20)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.2](https://github.com/feasibleone/blong/compare/blong-marine-v1.17.1...blong-marine-v1.17.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.17.1](https://github.com/feasibleone/blong/compare/blong-marine-v1.17.0...blong-marine-v1.17.1) (2026-12-20)
 
 

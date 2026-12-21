@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/feasibleone/blong/compare/blong-kopi-v1.28.0...blong-kopi-v1.28.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.28.0](https://github.com/feasibleone/blong/compare/blong-kopi-v1.27.0...blong-kopi-v1.28.0) (2026-12-20)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.17.1](https://github.com/feasibleone/blong/compare/blong-lib-v1.17.0...blong-lib-v1.17.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* CodeQL alerts ([f1d0774](https://github.com/feasibleone/blong/commit/f1d0774c75e0cdb38de52e2c54c55093132def24))
+* config validation ([2a3ecb6](https://github.com/feasibleone/blong/commit/2a3ecb6d3a7312671e41d1353ecb1a743cee3286))
+
 ## [1.17.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.16.0...blong-lib-v1.17.0) (2026-12-20)
 
 
