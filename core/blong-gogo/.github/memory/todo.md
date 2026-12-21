@@ -1119,6 +1119,98 @@ OpenAPI adapter paths once merged.
 - verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
   tests changed and the branch each closes.
 
+### T-1575 — Add the literal-safe SQL scanner and statement formatter
+
+> _2026-12-21 · core/blong-gogo · open · sha256:677fb8806824_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/sqlFormat.ts` exporting `formatSqlFragment(sql)` and
+the shared scanner. The scanner treats `'...'`/`"..."` strings (with doubled-quote and backslash
+escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
+`--`/`#`/`/* ... */` comments as opaque; only code spans are transformed. Uppercase the
+generated-SQL keyword set, reflow existing whitespace runs into 4-space indented clauses, list items
+and blocks (`SELECT` list, `FROM`, `JOIN`, `ON`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `SET`
+assignments, `JSON_TABLE ... COLUMNS`, `AND`/`OR`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `BEGIN`/`END`),
+and keep `formatSqlFragment(formatSqlFragment(sql)) === formatSqlFragment(sql)`. Never create or
+remove a whitespace separator so `normalizeSQL(formatSqlFragment(sql)) === normalizeSQL(sql)` for
+generated statements. Add `sqlFormat.test.ts` with literal/identifier preservation
+(`'Rock and Roll'`, `'$."athlete"."athleteId"'`, `''` and `\'`, a backticked `and`, `N'...'`,
+`X'abcd'`), layout, idempotence and normalized-equality cases.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/sqlFormat.test.ts"`
+
+### T-1576 — Add a compile-only pretty MySQL query compiler for procedure text
+
+> _2026-12-21 · core/blong-gogo · open · sha256:c0290516838c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/prettyCompiler.ts` with `PrettyQueryCompiler`
+extending knex's `QueryCompiler_MySQL` (formats `query.sql` in `toSQL()` with `formatSqlFragment`,
+preserving bindings), `PrettyMySQLClient` extending `Client_MySQL2` whose `queryCompiler()` returns
+it, and a `prettyKnex()` factory with no `connection` so no driver or pool starts. Load the knex
+internal modules through `createRequire(import.meta.url)` with a local minimal type. Keep the module
+internal to the schema/knex procedure path; do not touch the runtime knex creation in
+`adapter/server/knex.ts` or `adapter/schema/knex/json.ts`. Test that select/insert/update/delete
+builders compile to pretty SQL with unchanged bindings, and that a plain
+`KnexLib({client: 'mysql2'})` instance still produces the stock lowercase compiler output.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/prettyCompiler.test.ts"`
+
+### T-1577 — Format every generated procedure in `ProcedureBuilder.compile`
+
+> _2026-12-21 · core/blong-gogo · open · sha256:1f2fcbfcb0e7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Point `sqlCompiler()` in `procedure.ts` at `prettyKnex()`. In `compile()`, format each recorded
+statement once after `inlineBindings` (knex chains, `qb.raw` fragments and `metadataSql`) and indent
+the handler, transaction and body inside the `CREATE PROCEDURE … BEGIN … END` wrapper; keep the
+generated header comment and single-line parameter list intact. `runAdHocProcedure` continues to use
+the same builder. Extend `procedure.test.ts` for the pretty chained/adhoc output, determinism and
+the ad-hoc create/call/drop flow, and add a `utils.test.ts` (and/or `schemaMysql` sync) assertion
+that `normalizeSQL(extractProcedureBody(pretty))` equals the unformatted body so
+`schemaProcedureSyncImpl` skips an unchanged formatted procedure.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
+
+### T-1578 — Make multi-crud raw blocks render cleanly through the formatter
+
+> _2026-12-21 · core/blong-gogo · open · sha256:c3de43238e48_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+`multiCrud.ts` emits compounded raw fragments: the `IF pOperation … ELSEIF … END IF` dispatch,
+per-detail `IF EXISTS … SIGNAL …` guards, `INSERT … SELECT … FROM JSON_TABLE`,
+`UPDATE … SET … WHERE`, `DELETE … JOIN …` and resultset `SELECT`s. Split the dispatch/compound
+blocks at top-level semicolons where the formatter needs statement boundaries, without changing SQL
+tokens, aliases or JSON paths, and verify clauses, `SET` assignments, `SELECT` columns and
+`JSON_TABLE` `COLUMNS` entries are rendered one per indented line. Extend `multiCrud.test.ts` with
+layout and token/normalized-equality assertions alongside the golden comparison.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
+
+### T-1579 — Update the procedure golden fixtures to the pretty layout
+
+> _2026-12-21 · core/blong-gogo · open · sha256:238178ba20a0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Regenerate `core/blong-gogo/src/adapter/schema/knex/fixtures/procedure.chained.sql`,
+`procedure.adhoc.sql`, `procedure.adhoc-run.create.sql`, `procedure.adhoc-run-fail.create.sql`,
+`multiCrud.athlete.sql`, `multiCrud.auto-increment.sql`, `multiCrud.no-details.sql` and
+`multiCrud.resource-edge.sql` from the generator; never hand-edit them. Update assertions that
+assume single-line lowercase SQL (the `multiCrud.test.ts` regexes need `m`/multiline patterns, and
+`json.test.ts` checks the `CREATE PROCEDURE` line) while keeping the semantic assertions. Confirm
+two generations are byte-identical and every fixture satisfies the normalized-equality invariant.
+
+- verify:
+
+  ```bash
+  cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
+  ```
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

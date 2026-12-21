@@ -3659,6 +3659,66 @@ The cheapest coverage gain is already on disk in packages omitted from `run-cove
 also needed because the current script names paths that do not exist and silently warns and
 continues.
 
+### D-1482 — The pretty query compiler is compile-only and only renders procedure text
+
+> _2026-12-21 · core/blong-gogo · active · sha256:f620ca56664e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Adapt the blueprint's subclass into `PrettyQueryCompiler` (extending knex's MySQL
+`QueryCompiler_MySQL`) and a `PrettyMySQLClient` (extending `Client_MySQL2`) whose `queryCompiler()`
+returns it. Instantiate that client only in the compile-only knex instance used by
+`ProcedureBuilder`; it has no connection and never loads a driver or pool. Runtime knex clients stay
+on `KnexLib({client: 'mysql2'})` in `adapter/server/knex.ts` and `adapter/schema/knex/json.ts`, and
+no runtime query is ever formatted. Formatting is a review/artifact concern, not a query-execution
+feature, and keyword rewriting over arbitrary runtime SQL would risk literals and add cost for no
+benefit.
+
+### D-1483 — One literal-safe formatter serves compiled and raw procedure statements
+
+> _2026-12-21 · core/blong-gogo · active · sha256:a0c7684bb6ee_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+`multiCrud.ts` emits most MySQL syntax as raw strings (`JSON_TABLE`, `SIGNAL`, `IF … THEN … END IF`,
+`CALL`, resultset `SELECT`s), and knex `Raw.toSQL()` bypasses `queryCompiler`. A shared scanner in
+`sqlFormat.ts` therefore splits SQL into code, string, identifier and comment spans and transforms
+only code spans; both the pretty compiler's `toSQL()` and the raw-statement path in
+`ProcedureBuilder.compile()` call `formatSqlFragment`. The blueprint's `replaceOutsideLiterals`
+regex approach is replaced with a stateful scanner that understands MySQL strings (doubled quote and
+backslash escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
+`--`, `#`, `/* ... */` comments. No external formatter dependency is added.
+
+### D-1484 — Format at existing whitespace boundaries so `normalizeSQL` stays unchanged
+
+> _2026-12-21 · core/blong-gogo · active · sha256:e6692a540b44_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+The formatter only replaces existing whitespace runs with newlines/indentation and uppercases the
+generated-SQL keyword set outside literals; it never inserts a whitespace separator where none
+existed and never removes one. Consequently `normalizeSQL(extractProcedureBody(pretty))` equals
+`normalizeSQL(extractProcedureBody(plain))`, which is the comparison `schemaProcedureSyncImpl()`
+uses, so upgrading an existing database to the pretty procedure does not drop and re-create every
+procedure; a second sync skips. `formatSqlFragment` is pure and idempotent, and every recorded
+statement from `recordingKnex`/`metadataSql` goes through one pass in `compile()` after
+`inlineBindings`.
+
+### D-1485 — Adapt the blueprint's T-SQL style to Blong's MySQL procedure shape
+
+> _2026-12-21 · core/blong-gogo · active · sha256:c4460111fbc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Keep the blueprint's visual grammar — uppercase keywords, flush-left major clauses, indented
+subordinate clauses and lists, 4-space indentation — but apply it to MySQL syntax:
+`CREATE PROCEDURE … BEGIN … END`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `DECLARE EXIT HANDLER`,
+`START TRANSACTION`/`COMMIT`, `SIGNAL`, `JSON_TABLE … COLUMNS`, backtick identifiers. The parameter
+list and `CREATE PROCEDURE` header stay on one line; the handler, transaction and operation body are
+indented under `BEGIN`. Because knex 3's MySQL compiler has no `from()` hook (the FROM clause lives
+in `columns()`), the subclass formats the compiled statement in `toSQL()` with the shared formatter
+instead of re-implementing clause compilation with regexes.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs
