@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.4](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.3...blong-suite-v1.24.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* scrape ([9aa137f](https://github.com/feasibleone/blong/commit/9aa137f778cac0732751f3ffcabb06b406434801))
+
 ## [1.24.3](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.2...blong-suite-v1.24.3) (2026-12-21)
 
 

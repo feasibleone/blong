@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.66.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.65.0...blong-docs-v1.66.0) (2026-12-21)
+
+
+### Features
+
+* **kustomize:** deploy Prometheus in dev cluster and annotate deployments ([405f6a9](https://github.com/feasibleone/blong/commit/405f6a92e6e2c21491f387917637d8fb1f63c1a5))
+
 ## [1.65.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.64.0...blong-docs-v1.65.0) (2026-12-21)
 
 
