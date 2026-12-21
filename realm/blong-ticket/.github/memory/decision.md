@@ -469,6 +469,40 @@ ticket.next.peek only consider todo tickets with no lease, and a named claim ref
 was expired so the ticket reaches review first. Starting work clears queued, error and expired, the
 same way a failed release leaves error on the ticket in review.
 
+### D-1479 — The board backlog is the `backlog` workflow state, drawn as a left rail and not a column
+
+> _2026-12-21 · realm/blong-ticket · active · sha256:cf03e5b64167_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+A ticket belongs to the rail when its `stateId` is `backlog`, whichever sprint it names; the grid
+draws every other non-hidden state. `BOARD_HIDDEN_STATES` gains `backlog` beside `failed`, and the
+rail moves before the grid in the DOM and CSS. This supersedes `@@D-1076` and `@@D-1118`, which
+defined the board's backlog as `sprintId IS NULL`. The sprint selector stays a filter of the grid,
+while the rail remains the realm-wide backlog pool.
+
+### D-1480 — Every board drag writes only `stateId`, with the rail a backlog target
+
+> _2026-12-21 · realm/blong-ticket · active · sha256:09fe1eb5162e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+Both card and backlog payloads are state cards; dropping on a column writes that column's `stateId`,
+and dropping on the rail writes `stateId: 'backlog'`, each guarded by `boardAllows`. The
+sprint-writing helpers `dropOnBoardPatch` and `backlogPatch` are removed, because a board gesture
+that assigned a sprint is the conflation this plan removes. Assigning a sprint stays on the
+Browse/Open forms.
+
+### D-1481 — The board stops using `ticket.ticket.find`'s `backlog: true` flag for its rail
+
+> _2026-12-21 · realm/blong-ticket · active · sha256:5398fba0fb03_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+The rail reads `filterBy: {stateId: 'backlog'}` and the grid query is partitioned in the page, so
+the handler flag keeps its Browse meaning (`sprintId IS NULL`) and no API contract changes. This
+keeps the fix inside the board page and its pure model.
+
 ## Superseded
 
 ### D-1081 — Browse defaults ride listParams and sort, and a ticket is never deleted

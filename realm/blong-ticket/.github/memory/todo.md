@@ -52,6 +52,98 @@ and invalid-param refusals for `ticket.ticket.add`, `edit`, `get`, `find` and `w
 
 - verify: `node --run ci-test` and `node --run ci-playwright` in `realm/blong-ticket`
 
+### T-1568 — Split board rows into the backlog rail and the grid by state
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:acc6111d588a_
+
+In `realm/blong-ticket/src/pages/ticketBoard.ts`, add `BACKLOG_STATE_ID = 'backlog'` and export
+`boardRowsOf(tickets)`, returning `{board, backlog}`. Every ticket whose
+`stateId === BACKLOG_STATE_ID` goes to `backlog` regardless of `sprintId`; all others go to `board`.
+Add `'backlog'` to `BOARD_HIDDEN_STATES` beside `'failed'` so `boardColumnsOf` never returns a
+Backlog column and `boardCellsOf` never reports a backlog card as a stray. Remove `dropOnBoardPatch`
+and `backlogPatch`; keep `dropOnColumnPatch` as the only drop write. Update the module comment to
+say the backlog is the `backlog` state and the sprint filter narrows the grid. Update
+`src/pages/ticketBoard.test.ts`: columns exclude backlog and failed (the existing states fixture
+yields `['todo', 'done']`), split puts a backlog-state ticket with a sprint in the rail and a ticket
+with no sprint in the board, hidden states are not stray, and only `dropOnColumnPatch` remains
+(`backlog` produces `{stateId: 'backlog'}`).
+
+- verify: `cd realm/blong-ticket && npx tap src/pages/ticketBoard.test.ts`
+
+### T-1569 — Read the backlog rail by state and move it left of the grid
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:2c32ea1dc74c_
+
+In `src/pages/ticketBoardPage.tsx`, read the rail with `filterBy: {stateId: 'backlog'}` and a
+`paging` of 1 and 500, replacing the `backlog: true` call. Keep the grid read with the chosen sprint
+filter (or all tickets), pass its rows through `boardRowsOf`, and store only `board` rows in
+`tickets` so backlog-state cards never reach columns or lanes. Render the
+`<aside data-testid="board-backlog">` before the `<div data-testid="board-grid">` in
+`.ticket-board-body`. In `src/pages/ticketBoard.css` change `.ticket-board-body` to a left rail
+column of `16rem` and `minmax(0, 1fr)` for the grid, and change `.ticket-board-backlog` from
+`border-left`/`padding-left` to `border-right`/`padding-right`; update the comments in both files.
+Remove the row filter `sprintId !== '' || Boolean(row.sprintId)`.
+
+- verify: `cd realm/blong-ticket && npx tsc --noEmit` and no `backlog: true` remains in the page
+
+### T-1570 — Make board drops write the ticket's state and refuse undeclared moves
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:77167392787d_
+
+In `src/pages/ticketBoardPage.tsx`, simplify `dropOnColumn` so both `card` and `backlog` payloads
+compute `from = payload.ticket.stateId ?? ''` and check
+`boardAllows(workflow?.transitions ?? [], from, toStateId)` before writing
+`dropOnColumnPatch(toStateId)`; remove the `Choose a sprint` branch and the sprint-writing path. In
+`dropOnBacklog`, ignore a payload already in `backlog`, otherwise check
+`boardAllows(transitions, from, 'backlog')` and write `dropOnColumnPatch('backlog')`, using the same
+`does not allow` error message. Remove imports of the deleted patch helpers and update the page's
+doc comment.
+
+- verify: `cd realm/blong-ticket && npx tsc --noEmit` and `cd realm/blong-ticket && blong-dev lint`
+
+### T-1571 — Update the board Playwright spec for state-based backlog and the left rail
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:20c1561545a7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+In `test/ticketBoard.play.ts`, seed a `todo` ticket with no `sprintId` and assert it appears in
+`.ticket-board-column[data-state="todo"]` and not in `board-backlog`; seed a `backlog`-state ticket
+and assert it appears in `board-backlog`; assert the board draws four columns with the first header
+`To Do`, no `data-state="backlog"` and no `data-state="failed"`; assert the backlog element is to
+the left of the grid (bounding box or DOM order); keep the refused drop case and add a drop of a
+`todo` card onto `board-backlog` followed by the card being in the rail and out of the grid. Update
+the comments that cite `@@D-1118` to the new decision id once `plan init` creates it. Regenerate and
+then verify the two board screenshots.
+
+- verify: `cd realm/blong-ticket && blong-dev playwright --update-snapshots` then
+  `cd realm/blong-ticket && blong-dev playwright`
+
+### T-1572 — Update the ticket fixture row so the backlog is drawn by state
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:8333075f1e50_
+
+In `meta/fixture/ticketFixture.ts`, the second row is documented as the backlog but carries
+`stateId: 'todo'` and `sprintId: null`; change it to `stateId: 'backlog'` (keeping its title and
+`sprintId: null`) and update its comment and citation from `@@D-1076` to the decision this plan
+creates. Check any other source comment naming the old sprintless backlog and retarget it.
+
+- verify: `cd realm/blong-ticket && npx tsc --noEmit` and `blong-dev memory refs --dangling`
+
+### T-1573 — Supersede the sprintless-backlog board decisions
+
+> _2026-12-21 · realm/blong-ticket · open · sha256:c112518f1f46_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+Once `plan init` has created the decision entries from this plan, close `D-1076` and `D-1118` as
+superseded by the new backlog-rail decision, naming it with `--by` and a reason on
+`blong-dev memory close`, run from `realm/blong-ticket`. Confirm no active decision still says the
+board backlog is `sprintId IS NULL`.
+
+- verify: `cd realm/blong-ticket && blong-dev memory show D-1076` and `blong-dev memory show D-1118`
+  show superseded status; `blong-dev memory check --refs`
+
 ## Done
 
 ### T-857 — Scaffold the ticket realm from kukum and register the package
@@ -791,39 +883,6 @@ card lists and does not link.
 A widget can open a page: `useOpenPage` resolves `component/<page>` and opens a tab, so the ticket's
 sessions card opens `agent.session.open` and a session's status bar opens its ticket (D-1119).
 
-### T-1032 — Renumber the ticket tables into the bands
-
-> _2026-12-12 · realm/blong-ticket · done · sha256:59b5c2254478_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
-
-`meta/db/db.ts`: `type` 350, `workflow` 350, `mirror` 350 and `sprint` 350 (no foreign key);
-`ticket` 370 (five); `tag` 371, `assignee` 371 and `event` 371 — `tag` carries one foreign key and
-would be 360, but it points at `ticket` (370), so the dependency overrides the band. Replace the
-"above every framework table" header with the band rule.
-
-- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-ticket/meta/db/db.ts` shows only 350, 370
-  and 371; `blong-dev lint --files meta/db/db.ts` from realm/blong-ticket
-
-ticket lookups 350, ticket 370, tag/assignee/event 371 above the target.
-
-### T-981 — Stamp the custom db handlers that write their own rows
-
-> _2026-12-10 · realm/blong-ticket · done · sha256:c02cfca80b4c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-The ticket db handlers (`ticketTicketAdd`, `ticketTicketEdit`, `ticketEventAdd`, …) and the sport
-profile handlers (`adapter/db/profile.ts` add/edit, `sportRegisterMerge`) call
-`this.config.context.auditStamp(table, mode, $meta, qb.fn.now())` — the function `ready()` binds on
-the context — rather than copying the four values by hand; where they write a resource-backed row
-they also stamp `core_resource` in the same transaction. No handler reads the clock in Node.
-
-- verify: `cd realm/blong-ticket && node --run ci-test`
-
-Ticket and sport custom db handlers use the shared auditStamp helper and no longer supply audit
-timestamps by hand.
-
 ### T-978 — Add the audit columns to the ticket lookup tables the seeds write
 
 > _2026-12-10 · realm/blong-ticket · done · sha256:325b7ab07017_
@@ -842,6 +901,39 @@ stamps the new columns.
 
 Ticket lookup and ticket tables declare type.audit; lookup merges delegate to the generic merge so
 created/updated pairs are stamped.
+
+### T-981 — Stamp the custom db handlers that write their own rows
+
+> _2026-12-10 · realm/blong-ticket · done · sha256:c02cfca80b4c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+The ticket db handlers (`ticketTicketAdd`, `ticketTicketEdit`, `ticketEventAdd`, …) and the sport
+profile handlers (`adapter/db/profile.ts` add/edit, `sportRegisterMerge`) call
+`this.config.context.auditStamp(table, mode, $meta, qb.fn.now())` — the function `ready()` binds on
+the context — rather than copying the four values by hand; where they write a resource-backed row
+they also stamp `core_resource` in the same transaction. No handler reads the clock in Node.
+
+- verify: `cd realm/blong-ticket && node --run ci-test`
+
+Ticket and sport custom db handlers use the shared auditStamp helper and no longer supply audit
+timestamps by hand.
+
+### T-1032 — Renumber the ticket tables into the bands
+
+> _2026-12-12 · realm/blong-ticket · done · sha256:59b5c2254478_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `type` 350, `workflow` 350, `mirror` 350 and `sprint` 350 (no foreign key);
+`ticket` 370 (five); `tag` 371, `assignee` 371 and `event` 371 — `tag` carries one foreign key and
+would be 360, but it points at `ticket` (370), so the dependency overrides the band. Replace the
+"above every framework table" header with the band rule.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-ticket/meta/db/db.ts` shows only 350, 370
+  and 371; `blong-dev lint --files meta/db/db.ts` from realm/blong-ticket
+
+ticket lookups 350, ticket 370, tag/assignee/event 371 above the target.
 
 ### T-1480 — Use injected lib helpers for ticket and feedback IDs and dates
 

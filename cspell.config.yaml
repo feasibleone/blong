@@ -305,6 +305,7 @@ words:
   - Millisec
   - Minipass
   - minisforum
+  - minmax
   - misclassify
   - Misdeclared
   - misordered
@@ -506,6 +507,7 @@ words:
   - Speedscope
   - splendidus
   - spreadsheetml
+  - sprintless
   - SQLEXCEPTION
   - sqlitemadd
   - sqlitemlistactive

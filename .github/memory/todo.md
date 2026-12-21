@@ -1374,6 +1374,23 @@ does not stop the next tick. Target `orchestrator/common/schedule.ts`, `impl/sch
 - verify: `cd test/blong-int-runtime && blong-dev test`; assert deterministic fake timers or bounded
   waits leave no live handles.
 
+### T-1574 — Rewrite the ticket pattern's board section for the state-based left rail
+
+> _2026-12-21 · docs · open · sha256:ceb544e27877_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/589).
+
+In `docs/blong/docs/patterns/ticket.md` under `## The board`, replace "A board is **one sprint**"
+with the sprint-filter wording, replace "The backlog is not a lane. It is the tickets whose
+`sprintId` is null, listed beside the grid" with the `backlog` state rail on the left, say backlog
+and Not planned are hidden from columns, say every drag writes `stateId` and the rail is a `backlog`
+state target, and remove "The two gestures are two different writes". Update the test bullets that
+say the columns are "except Not planned" and mention the Playwright backlog case. Cite the new
+decision rather than `@@D-1118`.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/ticket.md` and
+  `blong-dev memory refs --dangling`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
