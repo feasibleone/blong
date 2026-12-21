@@ -2019,6 +2019,29 @@ Added gateway/kustomize/kustomize.deployment.get.ts plus
 orchestrator/deployment/kustomizeDeploymentGet.ts; verified live that clicking a deployment opens
 its read-only details.
 
+### F-1018 — Suite volume was read-only and root-owned when fs writes arrived
+
+> _2026-12-21 · realm/blong-kustomize · resolved · sha256:b22b16fed405_
+
+The suite artifact volume was mounted `readOnly: true` and the hostPath fill Job left the tree owned
+by root, so `/rpc/fs/<pod>/write/suite/...` answered EACCES even after the watch command was
+present. The generator now makes the mount writable exactly when `node.watch` is true, and the fill
+script changes ownership of a root-filled tree to `node` (1000:1000) with tests for both.
+
+Generator mounts suite volume writable only when node.watch is true; fill script changes hostPath
+ownership to 1000:1000; tests pass.
+
+### F-1019 — Operator rejected plain blob key in blong-secrets
+
+> _2026-12-21 · realm/blong-kustomize · resolved · sha256:a15be16303a8_
+
+The suite secret written by `kustomizeSecretsEnsure` carried a plain `blob` key, and an operator
+that does not load the blob realm refused its whole config with `unknown key 'blob'`. The key is now
+`blob?` and an existing plain `blob` block is migrated to it while keeping its values.
+
+suiteSecretsConfig writes blob? and mergeSuiteSecrets migrates an existing plain blob block;
+operator starts with secrets unchanged.
+
 ## Retired
 
 - F-405 — pruned 2026-10-13 — duplicate of F-404, same title and body

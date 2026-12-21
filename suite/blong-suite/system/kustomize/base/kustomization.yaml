@@ -18,6 +18,7 @@ resources:
   - services/assets-http.yaml
   - services/blong.yaml
   - services/core.yaml
+  - services/fs.yaml
   - services/login.yaml
   - services/marine.yaml
   - services/viewer.yaml

@@ -396,16 +396,20 @@ const suiteVolume = (
     plan: IDeploymentPlan,
 ): {volume: Record<string, unknown>; mount: Record<string, unknown>} => {
     const identity = volumeIdentity(plan);
+    // Watch mode edits the artifact through `/rpc/fs/<pod>/write/suite/...` and relies on
+    // `node --watch` to restart the process; a read-only mount makes those writes fail before the
+    // watcher ever sees them.
+    const readOnly = plan.nodeRequest?.watch !== true;
     return plan.suiteVolume.backend === 'shared'
         ? {
               volume: {
                   name: 'suite',
                   persistentVolumeClaim: {
                       claimName: `${plan.suite.name}-${identity}`,
-                      readOnly: true,
+                      readOnly,
                   },
               },
-              mount: {name: 'suite', mountPath: SUITE_MOUNT, readOnly: true},
+              mount: {name: 'suite', mountPath: SUITE_MOUNT, readOnly},
           }
         : {
               volume: {
@@ -415,7 +419,7 @@ const suiteVolume = (
                       type: 'Directory',
                   },
               },
-              mount: {name: 'suite', mountPath: SUITE_MOUNT, readOnly: true},
+              mount: {name: 'suite', mountPath: SUITE_MOUNT, readOnly},
           };
 };
 
@@ -958,9 +962,7 @@ const apiDocsEntries = (plan: IDeploymentPlan): IApiDocEntry[] => {
             const servingName = service?.deployment ?? deployment.name;
             const serving =
                 plan.deployments.find(candidate => candidate.name === servingName) ?? deployment;
-            const realm = serving.realms.includes(namespace)
-                ? namespace
-                : serving.realms[0];
+            const realm = serving.realms.includes(namespace) ? namespace : serving.realms[0];
             const version = realm ? plan.realmPkg?.[realm]?.version : undefined;
             entries.set(namespace, {
                 docId: namespace,
@@ -3504,8 +3506,7 @@ const placeholderize = (value: unknown, owned: Map<string, string>): unknown => 
 /** The suite volume of a workload, as the object carries it. */
 const suiteVolumeOf = (object: Record<string, unknown>): Record<string, unknown> | undefined => {
     const spec = object.spec as
-        | {template?: {spec?: {volumes?: Record<string, unknown>[]}}}
-        | undefined;
+        {template?: {spec?: {volumes?: Record<string, unknown>[]}}} | undefined;
     return (spec?.template?.spec?.volumes ?? []).find(volume => volume.name === 'suite');
 };
 
@@ -3609,8 +3610,7 @@ const labelPatch = (object: Record<string, unknown>): Record<string, unknown> =>
 /** The containers of a workload's pod template, as the object carries them. */
 const containersOf = (object: Record<string, unknown>): Record<string, unknown>[] => {
     const spec = object.spec as
-        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
-        | undefined;
+        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
     return spec?.template?.spec?.containers ?? [];
 };
 
@@ -3626,8 +3626,7 @@ const containersOf = (object: Record<string, unknown>): Record<string, unknown>[
  */
 const withoutCredentialsEnv = (object: Record<string, unknown>): Record<string, unknown> => {
     const spec = object.spec as
-        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
-        | undefined;
+        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
     const containers = spec?.template?.spec?.containers;
     if (!containers?.some(container => container.envFrom !== undefined)) return object;
     return {
@@ -3689,8 +3688,7 @@ const imagesOf = (object: Record<string, unknown>): Array<{name: string; image: 
  */
 const withPlaceholderImages = (object: Record<string, unknown>): Record<string, unknown> => {
     const spec = object.spec as
-        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
-        | undefined;
+        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
     const containers = spec?.template?.spec?.containers;
     if (!containers?.length) return object;
     return {
@@ -3834,8 +3832,7 @@ interface IInstantiation {
 /** The node a fill Job is pinned to, read off the selector the tree gave it. */
 const nodeOf = (object: Record<string, unknown>): string | undefined => {
     const spec = object.spec as
-        | {template?: {spec?: {nodeSelector?: Record<string, string>}}}
-        | undefined;
+        {template?: {spec?: {nodeSelector?: Record<string, string>}}} | undefined;
     return spec?.template?.spec?.nodeSelector?.['kubernetes.io/hostname'];
 };
 

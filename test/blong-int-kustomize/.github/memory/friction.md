@@ -159,3 +159,26 @@ directories, then the caller's), spawnCommand sets it on every child, onPath ans
 value, and the hand-rolled blong-dev proxy spawn in lib/checks.ts passes it explicitly. The new
 test.script.paths group proves the seam, and the package suite passes under PATH=/usr/bin:/bin where
 no blong-dev is installed.
+
+### F-1020 — Published artifact answered 403 because kubectl cp kept 0600
+
+> _2026-12-21 · test/blong-int-kustomize · resolved · sha256:176166b8c582_
+
+The artifact server answered 403 to every fill Job because `kubectl cp` preserved the archive's
+`0600` mode from the caller's umask while the nginx worker runs as an unprivileged user. The publish
+step now changes the mode of the copied archive to `0644`.
+
+artifactPublish changes the nginx html archive mode to 0644 after kubectl cp; fill jobs download
+successfully.
+
+### F-1021 — MySQL liveness restarts failed the suite migration during redeploy
+
+> _2026-12-21 · test/blong-int-kustomize · resolved · sha256:74c658e52a2d_
+
+The integration MySQL pod's liveness probe restarted it repeatedly during the suite redeploy, which
+timed out connections and left the `d27841c7` migration Job Failed. After MySQL stayed up, deleting
+the failed Job let the operator recreate it and the migration and `BlongDeployment` reached Ready;
+this was environmental contention during repeated rollouts, not a suite code failure.
+
+After MySQL stabilised, deleting the failed migration Job let the operator recreate it; migration
+completed and BlongDeployment reached Ready.

@@ -20,6 +20,7 @@ import {
     ARTIFACT_READY,
     FILL_ENV,
     FRAMEWORK_ROOT_ENV,
+    chownTree,
     fillArtifact,
     fillFromEnvironment,
     linkFramework,
@@ -103,6 +104,37 @@ export default handler(({lib: {group}}) => ({
                         readFileSync(join(target, 'suite/nested/deep.txt'), 'utf8'),
                         'deep\n',
                         'and a path inside the archive creates the directory it names',
+                    );
+                } finally {
+                    rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function chownTreeHandsTheArtifactToTheSuiteUser(assert: IAssert) {
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-fill-chown-'));
+                try {
+                    const nested = join(dir, 'realm', 'handler.ts');
+                    mkdirSync(join(dir, 'realm'), {recursive: true});
+                    writeFileSync(nested, 'export default 1;\n');
+                    symlinkSync(join(dir, 'realm'), join(dir, 'link'));
+                    const uid = process.getuid?.() ?? 0;
+                    const gid = process.getgid?.() ?? 0;
+                    chownTree(dir, uid, gid);
+                    assert.equal(
+                        statSync(nested).uid,
+                        uid,
+                        'the nested file is owned by the suite user',
+                    );
+                    assert.equal(statSync(join(dir, 'realm')).uid, uid, 'and so is its directory');
+                    assert.equal(
+                        readFileSync(nested, 'utf8'),
+                        'export default 1;\n',
+                        'while the tree is intact',
+                    );
+                    assert.equal(
+                        readlinkSync(join(dir, 'link')),
+                        join(dir, 'realm'),
+                        'and a symlink stays a symlink',
                     );
                 } finally {
                     rmSync(dir, {recursive: true, force: true});
@@ -240,9 +272,7 @@ export default handler(({lib: {group}}) => ({
                 }
             },
 
-            async function aFilteredArtifactLinksOnlyBlongFromTheFrameworkRoot(
-                assert: IAssert,
-            ) {
+            async function aFilteredArtifactLinksOnlyBlongFromTheFrameworkRoot(assert: IAssert) {
                 const dir = mkdtempSync(join(tmpdir(), 'kustomize-fill-framework-'));
                 const saved = process.env[FRAMEWORK_ROOT_ENV];
                 try {
@@ -268,7 +298,10 @@ export default handler(({lib: {group}}) => ({
                     );
                     const source = join(dir, 'artifact');
                     mkdirSync(join(source, 'packages', 'thing'), {recursive: true});
-                    writeFileSync(join(source, 'packages', 'thing', 'index.js'), 'module.exports=1;\n');
+                    writeFileSync(
+                        join(source, 'packages', 'thing', 'index.js'),
+                        'module.exports=1;\n',
+                    );
                     mkdirSync(join(source, 'realm', 'blong-sport'), {recursive: true});
                     writeFileSync(
                         join(source, 'extractor-metadata.json'),

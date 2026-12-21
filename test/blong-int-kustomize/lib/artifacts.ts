@@ -42,7 +42,10 @@ export const workspaceFrameworkRoot = (root: string, directory = '/tmp'): string
         projects?: Array<{packageName?: string; projectFolder?: string}>;
     };
     const folders = new Map(
-        (rush.projects ?? []).map(project => [project.packageName ?? '', project.projectFolder ?? '']),
+        (rush.projects ?? []).map(project => [
+            project.packageName ?? '',
+            project.projectFolder ?? '',
+        ]),
     );
     const deploy = JSON.parse(
         stripJsonComments(readFileSync(join(root, 'common/config/rush/deploy.json'), 'utf8')),
@@ -58,11 +61,7 @@ export const workspaceFrameworkRoot = (root: string, directory = '/tmp'): string
     }));
     writeFileSync(
         join(frameworkRoot, 'extractor-metadata.json'),
-        `${JSON.stringify(
-            {mainProjectName: '@feasibleone/blong-gogo', projects},
-            null,
-            4,
-        )}\n`,
+        `${JSON.stringify({mainProjectName: '@feasibleone/blong-gogo', projects}, null, 4)}\n`,
     );
     const categories = new Set(projects.map(project => project.path.split('/')[0]!));
     for (const category of categories) {
@@ -229,6 +228,18 @@ export const artifactPublish = async (
         'cp',
         archive,
         `${pod}:/usr/share/nginx/html/${remoteName}`,
+    ]);
+    // The nginx worker runs as an unprivileged user, while `kubectl cp` preserves the archive's
+    // mode; a caller with a tight umask wrote 0600 and every fill Job answered 403 until this.
+    await io.run('kubectl', [
+        '-n',
+        namespace,
+        'exec',
+        pod,
+        '--',
+        'chmod',
+        '0644',
+        `/usr/share/nginx/html/${remoteName}`,
     ]);
 };
 

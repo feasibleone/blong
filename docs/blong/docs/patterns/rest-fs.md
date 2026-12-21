@@ -123,15 +123,18 @@ a structured audit record naming the pod, root, cwd, command and actor.
 ## Watch-mode workflow
 
 A dev deployment sets `node.watch: true` and enables the fs realm with the container's actual paths.
-Editing under `suite` (`/opt/deploy/suite`) through a pod on a node changes that node's volume;
-editing under `gogo` changes the framework package in that pod's writable image layer.
-`node --watch` restarts the processes that import either file. A `nodeLocal` volume is one directory
-per node, so target the pod/node whose volume is the one being edited (the target list carries
-`nodeName`); a `shared` volume is the same on every node. The `gogo` edit is pod-lifetime: it lasts
-until the pod is replaced, which reverts to the image copy until the framework is mounted from a
-writable volume or rebuilt into an image. If a `gogo` edit breaks the framework before it can be
-reverted over `/rpc/fs`, recover without shell: replace the pod (which reverts the image layer) or
-restore the file with `kubectl cp`, then confirm the route and watched process come back.
+`node.watch` makes the kustomize generator mount the suite artifact volume writable (otherwise it
+stays read-only), and the fill Job hands a hostPath artifact to the suite's `node` user
+(uid/gid 1000) so the process can write to it. Editing under `suite` (`/opt/deploy/suite`) through a
+pod on a node changes that node's volume; editing under `gogo` changes the framework package in that
+pod's writable image layer. `node --watch` restarts the processes that import either file. A
+`nodeLocal` volume is one directory per node, so target the pod/node whose volume is the one being
+edited (the target list carries `nodeName`); a `shared` volume is the same on every node. The `gogo`
+edit is pod-lifetime: it lasts until the pod is replaced, which reverts to the image copy until the
+framework is mounted from a writable volume or rebuilt into an image. If a `gogo` edit breaks the
+framework before it can be reverted over `/rpc/fs`, recover without shell: replace the pod (which
+reverts the image layer) or restore the file with `kubectl cp`, then confirm the route and watched
+process come back.
 
 ## Pointing an editor at it
 

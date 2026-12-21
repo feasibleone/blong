@@ -400,6 +400,36 @@
                 "**/eslint.config.mjs",
                 "dist/**"
             ]
+        },
+        {
+            "projectName": "@feasibleone/blong-fs",
+            "dependenciesToExclude": [
+                "@feasibleone/blong"
+            ],
+            "patternsToExclude": [
+                "**/.tap/**",
+                "**/.ci-report/**",
+                "**/.playwright/**",
+                "**/.github/**",
+                "**/.rush/**",
+                "**/.storybook/**",
+                "**/storybook-static/**",
+                "**/test/**",
+                "**/tests/**",
+                "**/test-cluster/**",
+                "**/coverage/**",
+                "**/allure-results/**",
+                "**/rush-logs/**",
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.play.ts",
+                "**/*.play.ts-snapshots/**",
+                "**/src/stories/**",
+                "**/playwright.config.ts",
+                "**/tsconfig*.json",
+                "**/eslint.config.mjs",
+                "dist/**"
+            ]
         }
     ]
 }

@@ -5,15 +5,6 @@ Entries here concern `realm/blong-fs`; anything cross-cutting belongs in the rep
 
 ## Open
 
-### F-1013 — k3d watch-mode smoke had no deployed suite to edit
-
-> _2026-12-21 · realm/blong-fs · open · sha256:c0755731133a_
-
-The dev k3d cluster is reachable but carries only the blong-integration infrastructure and
-kube-system; no Blong CRD, operator or suite deployment exists, and suite/blong-suite neither
-depends on nor loads blong-fs. The watch-mode smoke therefore could not run and is recorded as not
-executed in plans/blong-restfs/evidence.md, with T-1264 left open rather than claimed as passing.
-
 ## Resolved
 
 ### F-1011 — MLE credentials broke plain /rpc/fs REST responses
@@ -40,3 +31,16 @@ import its handler group by the folder-ending regex `/\.k8s$/` rather than a dot
 the dotted import left `k8s.pod.find` unattached.
 
 Cluster client reads kubeNamespace; k8s adapter imports its handler group with /\.k8s$/; tests pass.
+
+### F-1013 — k3d watch-mode smoke had no deployed suite to edit
+
+> _2026-12-21 · realm/blong-fs · resolved · sha256:4c4e7744c9eb_
+
+The dev k3d cluster is reachable but carries only the blong-integration infrastructure and
+kube-system; no Blong CRD, operator or suite deployment exists, and suite/blong-suite neither
+depends on nor loads blong-fs. The watch-mode smoke therefore could not run and is recorded as not
+executed in plans/blong-restfs/evidence.md, with T-1264 left open rather than claimed as passing.
+
+Smoke executed on dev-cluster following operator and suite deployment; see
+plans/blong-restfs/evidence.md. No code blocker remained once suite volume write/ownership and
+artifact permissions were fixed.

@@ -34,6 +34,14 @@ export default server(() => ({
         async function viewer() {
             return import('@feasibleone/blong-viewer/server.ts');
         },
+        /**
+         * The watched deployment's filesystem and opt-in shell as a companion: every process answers
+         * `/rpc/fs` for itself and forwards another pod through the Kubernetes API server pod proxy.
+         * It is disabled unless the deployment config enables it.
+         */
+        async function fs() {
+            return import('@feasibleone/blong-fs/server.ts');
+        },
         // The deployment realm is not listed here on purpose: it is one of the framework's own
         // realms, so the loader adds it under the intents it names for itself (`frameworkRealms` in
         // `core/blong-gogo/src/load.ts`) as soon as this suite declares
@@ -223,14 +231,14 @@ export default server(() => ({
         // processes those realms become, so a realm missing here is a realm missing from the tree.
         // Every suite names its realms once per intent that has to know them — `dev` for a
         // developer's run, `k8s` for the tree, and the flags for a deployed process.
-        k8s: {core: {}, access: {}, marine: {}, login: {}, viewer: {}},
+        k8s: {core: {}, access: {}, marine: {}, login: {}, viewer: {}, fs: {}},
         // A migration names the realms here for the same reason a planning run does: bringing a
         // database up to date means *every* realm the suite declares, and no intent implies a realm
         // from another. What such a run needs of each realm is the realm's own answer — `upgrade`
         // activates `error`, `adapter` and `orchestrator` in `core/blong-lib/layers.ts`, and a realm
         // that needs more says so in its own `layer.server.ts` — so the generated Job carries no
         // `--<realm>.<layer>` selector at all (T-268).
-        upgrade: {core: {}, access: {}, marine: {}, login: {}, viewer: {}},
+        upgrade: {core: {}, access: {}, marine: {}, login: {}, viewer: {}, fs: {}},
         dev: {
             srv: {
                 db: {
@@ -245,6 +253,9 @@ export default server(() => ({
             // sends its records to the realm beside it — so a run from source names the realm and
             // nothing about the address (`@@D-953`).
             viewer: {},
+            // The fs realm is named so a developer run loads it, but its enablement is the
+            // deployment's: a watched deployment enables it through the tenant rc.
+            fs: {},
         },
         // `blong <entry> k8s` needs no block of its own now: the deploy settings above are what the
         // generator reads, and the realm's own `k8s` activation block is what tells it to write. The

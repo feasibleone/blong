@@ -23,6 +23,7 @@
         "@feasibleone/blong-access": "workspace:^1.0.0",
         "@feasibleone/blong-browser": "workspace:^1.0.0",
         "@feasibleone/blong-core": "workspace:^1.0.0",
+        "@feasibleone/blong-fs": "workspace:^1.0.0",
         "@feasibleone/blong-kustomize": "workspace:^",
         "@feasibleone/blong-login": "workspace:^1.0.0",
         "@feasibleone/blong-marine": "workspace:^1.0.0",

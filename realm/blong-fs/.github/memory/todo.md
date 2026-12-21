@@ -5,26 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-1264 — Smoke-test a watch-mode edit on the dev k3d deployment
-
-> _2026-12-17 · realm/blong-fs · open · sha256:7ee7ad9ba189_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
-
-Deploy `suite/blong-suite` to the dev cluster with `node.watch: true`, the fs realm enabled and the
-dev cluster's fs config. Use a suite token and a target pod from `/rpc/fs/targets` to read a known
-handler file over `/rpc/fs/<pod>/read/suite/...`, write a harmless temporary string change over
-`/rpc/fs/<pod>/write/suite/...`, observe the node `--watch` restart and changed behaviour, then
-restore the file through the same route and confirm the original behaviour returns. Repeat for a
-`blong-gogo` source file under `/rpc/fs/<pod>/read/gogo/...` and `/rpc/fs/<pod>/write/gogo/...`,
-confirming the framework process restarts from the edited file; restore it and record that the
-image-layer edit is pod-lifetime (gone after pod replacement) in the evidence. Record the commands,
-pod/node names and observed restart and pod-proxy streaming evidence in
-`plans/blong-restfs/evidence.md` and leave the deployment clean. If the cluster is unavailable, say
-so in the evidence file rather than claiming the smoke passed.
-
-- verify: evidence recorded and both touched files restored byte-for-byte
-
 ### T-1506 — Provide host-volume cloned source volumes and kustomize generation
 
 > _2026-12-21 · realm/blong-fs · open · sha256:b9091ef40349_
@@ -236,3 +216,28 @@ too large). Add gateway tests with the Fastify injector for every route, includi
 binary round trips, streaming, reserved-path handling and refusal when the realm is disabled.
 
 Exposed all `/rpc/fs/<pod>/...` gateway and orchestrator routes, verified through gateway tests.
+
+### T-1264 — Smoke-test a watch-mode edit on the dev k3d deployment
+
+> _2026-12-17 · realm/blong-fs · done · sha256:04bb21db41a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/541).
+
+Deploy `suite/blong-suite` to the dev cluster with `node.watch: true`, the fs realm enabled and the
+dev cluster's fs config. Use a suite token and a target pod from `/rpc/fs/targets` to read a known
+handler file over `/rpc/fs/<pod>/read/suite/...`, write a harmless temporary string change over
+`/rpc/fs/<pod>/write/suite/...`, observe the node `--watch` restart and changed behaviour, then
+restore the file through the same route and confirm the original behaviour returns. Repeat for a
+`blong-gogo` source file under `/rpc/fs/<pod>/read/gogo/...` and `/rpc/fs/<pod>/write/gogo/...`,
+confirming the framework process restarts from the edited file; restore it and record that the
+image-layer edit is pod-lifetime (gone after pod replacement) in the evidence. Record the commands,
+pod/node names and observed restart and pod-proxy streaming evidence in
+`plans/blong-restfs/evidence.md` and leave the deployment clean. If the cluster is unavailable, say
+so in the evidence file rather than claiming the smoke passed.
+
+- verify: evidence recorded and both touched files restored byte-for-byte
+
+Smoke passed on dev-cluster: targets/ingress auth, cross-node suite read/write/restore with
+node --watch restart and changed /info behavior, gogo load.ts edit/restore with config.load-smoke
+log, both files restored byte-for-byte, temp user removed, CR Ready; full transcript in
+plans/blong-restfs/evidence.md.

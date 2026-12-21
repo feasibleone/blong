@@ -2853,6 +2853,16 @@ the plan, and the generated CR writes the request back so a reconcile pass does 
 annotations a tenant turned off. The suite config may name the same value as its default, following
 the rule that a CR field overrides the realm's own configuration.
 
+### D-1478 — Watch-mode suite mounts are writable and handed to the node user
+
+> _2026-12-21 · realm/blong-kustomize · active · sha256:4bf55f759617_
+
+When `node.watch` is true, `realm/blong-kustomize` mounts the suite artifact volume writable and the
+hostPath fill Job recursively changes ownership of the filled tree to uid/gid 1000 (`node`) when
+running as root. Without watch the mount stays read-only; without the chown the hostPath tree is
+root-owned and `/rpc/fs/<pod>/write/suite/...` fails with EACCES. This is the precondition that
+makes a suite edit reach `node --watch`.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

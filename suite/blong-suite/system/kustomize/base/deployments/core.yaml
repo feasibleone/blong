@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: be57f5e00af4cbc6
+    blong.feasible.one/spec-hash: 86d9e4272ddd0271
   name: core
 spec:
   replicas: 1
@@ -26,6 +26,7 @@ spec:
         blong.feasible.one/namespace-access: "true"
         blong.feasible.one/namespace-blong: "true"
         blong.feasible.one/namespace-core: "true"
+        blong.feasible.one/namespace-fs: "true"
         blong.feasible.one/namespace-marine: "true"
     spec:
       containers:
@@ -38,6 +39,9 @@ spec:
             - --srv.orchestrator
             - --browser.serverConfig
             - --browser.gateway
+            - --fs.adapter
+            - --fs.orchestrator
+            - --fs.gateway
             - --blong.adapter
             - --blong.orchestrator
             - --blong.gateway
@@ -82,7 +86,7 @@ spec:
           volumeMounts:
             - mountPath: /opt/deploy/suite
               name: suite
-              readOnly: true
+              readOnly: false
             - mountPath: /home/node/.blong_releaserc
               name: releaserc-home
               readOnly: true

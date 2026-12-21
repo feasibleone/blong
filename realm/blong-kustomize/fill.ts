@@ -4,12 +4,14 @@
  */
 import {execFileSync} from 'node:child_process';
 import {
+    chownSync,
     closeSync,
     copyFileSync,
     createReadStream,
     createWriteStream,
     existsSync,
     fstatSync,
+    lchownSync,
     mkdirSync,
     openSync,
     readdirSync,
@@ -50,6 +52,24 @@ export const FILL_ENV = {
  * is the one thing a reader can trust about the directory.
  */
 export const ARTIFACT_READY = '.blong-artifact-ready';
+
+/** The uid/gid the suite image runs as (`node`), which has to own a hostPath artifact to edit it. */
+export const ARTIFACT_UID = 1000;
+export const ARTIFACT_GID = 1000;
+
+/** Hand a filled tree to the suite's user, following directories but not symlinks. */
+export const chownTree = (target: string, uid: number, gid: number): void => {
+    for (const entry of readdirSync(target, {withFileTypes: true})) {
+        const path = join(target, entry.name);
+        if (entry.isDirectory()) {
+            chownTree(path, uid, gid);
+            chownSync(path, uid, gid);
+        } else {
+            lchownSync(path, uid, gid);
+        }
+    }
+    chownSync(target, uid, gid);
+};
 
 /** Rush's link script, at the root of every artifact, and the reason the link step is its own piece. */
 const LINK_SCRIPT = 'create-links.js';
@@ -278,9 +298,7 @@ export const linkFramework = (
     for (const packageName of FRAMEWORK_LINK_PACKAGES) {
         const project = metadata.projects?.find(item => item.projectName === packageName);
         if (!project?.path) {
-            throw new Error(
-                `framework metadata at ${metadataPath} does not list ${packageName}`,
-            );
+            throw new Error(`framework metadata at ${metadataPath} does not list ${packageName}`);
         }
         const linkPath = join(target, 'node_modules', ...packageName.split('/'));
         mkdirSync(dirname(linkPath), {recursive: true});
@@ -430,6 +448,11 @@ export const fillFromEnvironment = async (): Promise<void> => {
     // or a tree from an earlier revision leaves behind.
     rmSync(target, {recursive: true, force: true});
     renameSync(staging, target);
+    // A hostPath fill Job runs as root while the suite runs as `node`, so the filled tree has to be
+    // handed over for watch-mode edits through `/rpc/fs/<pod>/write/suite/...` to reach it.
+    if (typeof process.getuid === 'function' && process.getuid() === 0) {
+        chownTree(target, ARTIFACT_UID, ARTIFACT_GID);
+    }
     dropStaleStaging(root);
 };
 

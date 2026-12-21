@@ -159,12 +159,12 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                         cookieSecret,
                     }),
                 ) as {
-                    blob: {
+                    'blob?': {
                         blobDispatch: {crypto: {key: string}; cookie: {secret: string}};
                     };
                 };
                 assert.equal(
-                    document.blob.blobDispatch.crypto.key,
+                    document['blob?'].blobDispatch.crypto.key,
                     blobKey,
                     'the store key is the one that was generated',
                 );
@@ -174,7 +174,7 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                     'and it is 32 bytes of hex, which is what aes-256-cbc takes',
                 );
                 assert.equal(
-                    document.blob.blobDispatch.cookie.secret,
+                    document['blob?'].blobDispatch.cookie.secret,
                     cookieSecret,
                     'the cookie secret travels beside it',
                 );
@@ -207,16 +207,44 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                     'the pair that was already there is kept',
                 );
                 assert.ok(
-                    added.some(path => path.startsWith('blob.blobDispatch.crypto.key')),
+                    added.some(path => path.startsWith('blob?.blobDispatch.crypto.key')),
                     'and the store key is added, named in the report',
                 );
                 assert.ok(
-                    added.some(path => path.startsWith('blob.blobDispatch.cookie.secret')),
+                    added.some(path => path.startsWith('blob?.blobDispatch.cookie.secret')),
                     'with the cookie secret beside it',
                 );
                 assert.ok(
                     added.every(path => !path.startsWith('gateway.')),
                     'while nothing under the gateway pair is reported as added',
+                );
+                return {done: true};
+            },
+
+            async function aPlainBlobBlockMovesToTheOptionalKey(assert: IAssert) {
+                const gateway = generateGatewayKeys();
+                const older = JSON.stringify({
+                    gateway: {sign: gateway.sign, encrypt: gateway.encrypt},
+                    blob: {
+                        blobDispatch: {crypto: {key: 'old-key'}, cookie: {secret: 'old-secret'}},
+                    },
+                });
+                const {config, migrated} = mergeSuiteSecrets(older, {
+                    'blob?': {
+                        blobDispatch: {crypto: {key: 'new-key'}, cookie: {secret: 'new-secret'}},
+                    },
+                });
+                const document = JSON.parse(config) as Record<string, unknown>;
+                assert.equal(migrated, true, 'the legacy key is migrated');
+                assert.ok(!Object.hasOwn(document, 'blob'), 'and the plain key is gone');
+                const blob = document['blob?'] as {
+                    blobDispatch: {crypto: {key: string}; cookie: {secret: string}};
+                };
+                assert.equal(blob.blobDispatch.crypto.key, 'old-key', 'with its key kept');
+                assert.equal(
+                    blob.blobDispatch.cookie.secret,
+                    'old-secret',
+                    'and its cookie secret',
                 );
                 return {done: true};
             },
@@ -242,7 +270,11 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                     'Object.prototype is not polluted',
                 );
                 const document = JSON.parse(config) as Record<string, unknown>;
-                assert.deepEqual(document.normal, {secret: 'value'}, 'ordinary secrets still merge');
+                assert.deepEqual(
+                    document.normal,
+                    {secret: 'value'},
+                    'ordinary secrets still merge',
+                );
                 assert.ok(added.includes('normal.secret'), 'and the added path is reported');
                 return {done: true};
             },
@@ -251,8 +283,7 @@ export default handler(({lib: {group}, handler: {kustomizeSecretsEnsure}}) => ({
                 const args = (positionals: string[], argv: Record<string, unknown> = {}) =>
                     // A handler call, not one of the CLI's local verbs: those name no method.
                     realmCommand({argv: argv as never, positionals}) as
-                        | {method: string; params?: Record<string, unknown>}
-                        | undefined;
+                        {method: string; params?: Record<string, unknown>} | undefined;
 
                 assert.equal(
                     args(['keys-ensure'], {namespace: 'shop'})?.method,

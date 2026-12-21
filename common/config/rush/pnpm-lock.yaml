@@ -2644,6 +2644,9 @@ importers:
       '@feasibleone/blong-core':
         specifier: workspace:^1.0.0
         version: link:../../realm/blong-core
+      '@feasibleone/blong-fs':
+        specifier: workspace:^1.0.0
+        version: link:../../realm/blong-fs
       '@feasibleone/blong-kustomize':
         specifier: workspace:^
         version: link:../../realm/blong-kustomize

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: a6249b4cf007c83e
+    blong.feasible.one/spec-hash: 8f44dacacf611d1d
   name: blong-operator
 spec:
   replicas: 1
@@ -74,7 +74,7 @@ spec:
           volumeMounts:
             - mountPath: /opt/deploy/suite
               name: suite
-              readOnly: true
+              readOnly: false
             - mountPath: /cache
               name: cache
             - mountPath: /home/node/.blong_releaserc

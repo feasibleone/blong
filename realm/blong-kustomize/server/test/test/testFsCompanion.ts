@@ -17,9 +17,7 @@ import {
 import {grantResources} from '../../../bin/provision.ts';
 
 const kindOf = (value: unknown): string | undefined =>
-    typeof value === 'object' && value !== null
-        ? (value as {kind?: string}).kind
-        : undefined;
+    typeof value === 'object' && value !== null ? (value as {kind?: string}).kind : undefined;
 
 const nameOf = (value: unknown): string | undefined =>
     typeof value === 'object' && value !== null
@@ -57,13 +55,14 @@ const viewWithFs = (withFs: boolean): IRegistryView =>
             : {shop: 'service', marine: 'service'},
     }) as IRegistryView;
 
-const build = (withFs: boolean): IDeploymentPlan =>
+const build = (withFs: boolean, watch = false): IDeploymentPlan =>
     planFromRegistry(viewWithFs(withFs), {
         suiteName: 'shop',
         frameworkImage: 'blong',
         profile: 'realm',
         portal: {ui: {realm: 'shop', host: 'ui.shop.example'}},
         nodes: ['node-a', 'node-b'],
+        ...(watch ? {node: {watch: true}} : {}),
     } as IPlanOptions);
 
 export default handler(({lib: {group}}) => ({
@@ -106,7 +105,10 @@ export default handler(({lib: {group}}) => ({
                     );
                 }
                 const ingress = [...tree.entries()]
-                    .filter(([path]) => path.startsWith('ingresses/') && !path.endsWith('kustomization.yaml'))
+                    .filter(
+                        ([path]) =>
+                            path.startsWith('ingresses/') && !path.endsWith('kustomization.yaml'),
+                    )
                     .map(([, value]) => value as KustomizeResource);
                 const paths = ingress.flatMap(
                     entry =>
@@ -117,7 +119,12 @@ export default handler(({lib: {group}}) => ({
                                         http?: {
                                             paths?: Array<{
                                                 path?: string;
-                                                backend?: {service?: {name?: string; port?: {number?: number}}};
+                                                backend?: {
+                                                    service?: {
+                                                        name?: string;
+                                                        port?: {number?: number};
+                                                    };
+                                                };
                                             }>;
                                         };
                                     }>;
@@ -140,17 +147,21 @@ export default handler(({lib: {group}}) => ({
                 const tree = buildKustomizeTree(plan);
                 assert.ok(!tree.has('services/fs.yaml'), 'and no fs Service');
                 const ingressPaths = [...tree.entries()]
-                    .filter(([path]) => path.startsWith('ingresses/') && !path.endsWith('kustomization.yaml'))
-                    .flatMap(([, value]) =>
-                        (
-                            value as {
-                                spec?: {
-                                    rules?: Array<{
-                                        http?: {paths?: Array<{path?: string}>};
-                                    }>;
-                                };
-                            }
-                        ).spec?.rules?.flatMap(rule => rule.http?.paths ?? []) ?? [],
+                    .filter(
+                        ([path]) =>
+                            path.startsWith('ingresses/') && !path.endsWith('kustomization.yaml'),
+                    )
+                    .flatMap(
+                        ([, value]) =>
+                            (
+                                value as {
+                                    spec?: {
+                                        rules?: Array<{
+                                            http?: {paths?: Array<{path?: string}>};
+                                        }>;
+                                    };
+                                }
+                            ).spec?.rules?.flatMap(rule => rule.http?.paths ?? []) ?? [],
                     );
                 assert.ok(
                     !ingressPaths.some(entry => entry.path === '/rpc/fs'),
@@ -183,6 +194,42 @@ export default handler(({lib: {group}}) => ({
                 );
             },
 
+            async function watchedSuiteContainerMountsTheSuiteVolumeWritable(assert: IAssert) {
+                const mountOf = (watch: boolean): boolean | undefined => {
+                    const plan = build(true, watch);
+                    const tree = buildKustomizeTree(plan);
+                    const deployment = suiteDeployments(tree, plan)[0] as
+                        | {
+                              spec?: {
+                                  template?: {
+                                      spec?: {
+                                          containers?: Array<{
+                                              volumeMounts?: Array<{
+                                                  name?: string;
+                                                  readOnly?: boolean;
+                                              }>;
+                                          }>;
+                                      };
+                                  };
+                              };
+                          }
+                        | undefined;
+                    return deployment?.spec?.template?.spec?.containers?.[0]?.volumeMounts?.find(
+                        mount => mount.name === 'suite',
+                    )?.readOnly;
+                };
+                assert.equal(
+                    mountOf(true),
+                    false,
+                    'watch mode mounts the suite artifact volume writable for fs edits',
+                );
+                assert.equal(
+                    mountOf(false),
+                    true,
+                    'a deployment without watch keeps the artifact read-only',
+                );
+            },
+
             async function suiteRoleGrantsPodProxyAndProvisionWritesIt(assert: IAssert) {
                 const rule = SUITE_JOBS_ROLE_RULES.find(entry =>
                     entry.resources.includes('pods/proxy'),
@@ -194,7 +241,11 @@ export default handler(({lib: {group}}) => ({
                 }
                 const rendered = grantResources('tenant', ['shop'], 'suite');
                 const role = rendered['grants/jobs-role.yaml'] ?? '';
-                assert.match(role, /resources: \[pods\/proxy\]/, 'the provisioned Role writes the rule');
+                assert.match(
+                    role,
+                    /resources: \[pods\/proxy\]/,
+                    'the provisioned Role writes the rule',
+                );
                 assert.match(role, /verbs: \[get, create, delete\]/, 'with its verbs');
                 assert.ok(
                     FRAMEWORK_BIN.startsWith(FRAMEWORK_PACKAGE),

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 4c266dc8b56e4f3d
+    blong.feasible.one/spec-hash: 3f0d5f0472b08ed4
   name: assets
 spec:
   replicas: 1
@@ -74,7 +74,7 @@ spec:
           volumeMounts:
             - mountPath: /opt/deploy/suite
               name: suite
-              readOnly: true
+              readOnly: false
             - mountPath: /etc/blong-asset
               name: asset-config
               readOnly: true

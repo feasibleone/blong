@@ -77,7 +77,9 @@ export const suiteSecretsConfig = ({
                 gateway: {sign: gateway.sign, encrypt: gateway.encrypt},
                 remote: {client: {sign: gateway.sign, encrypt: gateway.encrypt}},
                 kustomize: {login: {session: {key: gateway.sign}}},
-                blob: {
+                // Optional so a process that does not load the blob realm ignores it rather
+                // than refusing the whole document as an unknown key.
+                'blob?': {
                     blobDispatch: {
                         crypto: {key: blobKey},
                         cookie: {secret: cookieSecret},
@@ -119,7 +121,7 @@ const deepMerge = (
 export const mergeSuiteSecrets = (
     existing: string | undefined,
     generated: Record<string, unknown>,
-): {config: string; added: string[]} => {
+): {config: string; added: string[]; migrated?: boolean} => {
     let current: Record<string, unknown> = {};
     if (existing) {
         try {
@@ -129,6 +131,13 @@ export const mergeSuiteSecrets = (
             // wrote it, so nothing is added and the pass reports why.
             return {config: existing, added: []};
         }
+    }
+    // A document written before the key was optional carries the plain `blob` block; moving it to
+    // `blob?` keeps its credentials and stops the optional pair conflict with the generated shape.
+    const migrated = Object.hasOwn(current, 'blob') && !Object.hasOwn(current, 'blob?');
+    if (migrated) {
+        current['blob?'] = current['blob'];
+        delete current['blob'];
     }
     const added: string[] = [];
     const isSafeKey = (key: string): boolean =>
@@ -158,7 +167,7 @@ export const mergeSuiteSecrets = (
         }
     };
     walk(current, generated, '');
-    return {config: JSON.stringify(current), added};
+    return {config: JSON.stringify(current), added, ...(migrated ? {migrated: true} : {})};
 };
 
 /** The declaration the secret belongs to, when the pass read one. */
@@ -320,8 +329,8 @@ export default handler(({handler}) => {
             }
 
             const current = secretConfigOf(found);
-            const {config, added} = mergeSuiteSecrets(current, generated);
-            if (!added.length) return {name, created: false, added: []};
+            const {config, added, migrated} = mergeSuiteSecrets(current, generated);
+            if (!added.length && !migrated) return {name, created: false, added: []};
             if (!apply) return {name, created: false, reason: 'the cluster adapter cannot apply'};
             await apply(
                 {
