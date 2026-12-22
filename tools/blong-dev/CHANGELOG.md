@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.2](https://github.com/feasibleone/blong/compare/blong-dev-v1.36.1...blong-dev-v1.36.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* operator policy ([17cb3ce](https://github.com/feasibleone/blong/commit/17cb3ceab07c2dfc001f641f54092dfe2c13f200))
+
 ## [1.36.1](https://github.com/feasibleone/blong/compare/blong-dev-v1.36.0...blong-dev-v1.36.1) (2026-12-21)
 
 
