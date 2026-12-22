@@ -2,6 +2,7 @@ import {fireEvent, waitFor} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {useAppStore} from '../../state/appStore.js';
 import {render, screen} from '../../test/render.js';
+import {muteErrorMirrors} from '../../test/setup.js';
 import {LoginPopup} from './LoginPopup.js';
 
 beforeEach(() => {
@@ -52,20 +53,22 @@ describe('LoginPopup', () => {
         expect(useAppStore.getState().portal.tabs[0].id).toBe('tab-1');
     });
 
-    it('keeps the prompt open and shows a message when authLogin fails', async () => {
-        const dispatch = vi.fn(async (method: string) => {
-            if (method === 'authLogin') throw Object.assign(new Error('Bad credentials'), {
-                type: 'identity.invalidCredentials',
+    it(
+        'keeps the prompt open and shows a message when authLogin fails',
+        muteErrorMirrors(async () => {
+            const dispatch = vi.fn(async (method: string) => {
+                if (method === 'authLogin')
+                    throw Object.assign(new Error('Bad credentials'), {
+                        type: 'identity.invalidCredentials',
+                    });
+                return {};
             });
-            return {};
-        });
-        useAppStore.setState(s => ({...s, loginPrompt: true}));
-        render(<LoginPopup />, {dispatch});
-        fireEvent.click(screen.getByRole('button', {name: /login/i}));
+            useAppStore.setState(s => ({...s, loginPrompt: true}));
+            render(<LoginPopup />, {dispatch});
+            fireEvent.click(screen.getByRole('button', {name: /login/i}));
 
-        await waitFor(() =>
-            expect(screen.getByText('Bad credentials')).toBeInTheDocument(),
-        );
-        expect(useAppStore.getState().loginPrompt).toBe(true);
-    });
+            await waitFor(() => expect(screen.getByText('Bad credentials')).toBeInTheDocument());
+            expect(useAppStore.getState().loginPrompt).toBe(true);
+        }, ['authLogin failed', 'Bad credentials']),
+    );
 });

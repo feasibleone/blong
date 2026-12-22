@@ -20,7 +20,12 @@ import {expect, test} from '@feasibleone/blong-browser/playwright';
 // carried it are expected here, and the assertions below are what prove the path works.
 test.use({
     blongPermissions: true,
-    blongExpectedBrowserErrors: ['token/refresh', 'Token refresh failed'],
+    blongExpectedBrowserErrors: [
+        'token/refresh',
+        'Token refresh failed',
+        'accessUserFind failed',
+        'Session has been revoked',
+    ],
 });
 
 test.describe('Access session login popup', () => {

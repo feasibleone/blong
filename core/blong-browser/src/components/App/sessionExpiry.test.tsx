@@ -4,6 +4,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {makeHandlerProxy, useBlong} from '../../context/BlongContext.js';
 import {useAppStore} from '../../state/appStore.js';
 import {act, fireEvent, flushEffects, screen, waitFor} from '../../test/render.js';
+import {muteErrorMirrors} from '../../test/setup.js';
 import {App} from './App.js';
 
 const authError = (type: string) => Object.assign(new Error('Session expired'), {type});
@@ -22,9 +23,9 @@ beforeEach(() => {
 function HandlerTrigger({method}: {method: string}) {
     const {handler} = useBlong();
     useEffect(() => {
-        void (handler as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[
-            method
-        ]({}, {}).catch(() => undefined);
+        void (handler as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)
+            [method]({}, {})
+            .catch(() => undefined);
     }, [handler, method]);
     return null;
 }
@@ -68,29 +69,31 @@ describe('session expiry', () => {
     it.each(['login.refreshTokenExpired', 'rpc.refreshFailed'])(
         'a call failing with %s opens the login popup, not the error dialog',
         async type => {
-            const dispatch = vi.fn(async (method: string) => {
-                if (method === 'portalConfigMerge') return {name: 'portal', title: 'App', menu: []};
-                if (method === 'accessUserFind') throw authError(type);
-                return {};
-            });
-            tlRender(
-                <App handlerProxy={makeHandlerProxy(dispatch)}>
-                    <HandlerTrigger method="accessUserFind" />
-                </App>,
-            );
-            await flushEffects();
-            await flushEffects();
+            await muteErrorMirrors(async () => {
+                const dispatch = vi.fn(async (method: string) => {
+                    if (method === 'portalConfigMerge')
+                        return {name: 'portal', title: 'App', menu: []};
+                    if (method === 'accessUserFind') throw authError(type);
+                    return {};
+                });
+                tlRender(
+                    <App handlerProxy={makeHandlerProxy(dispatch)}>
+                        <HandlerTrigger method="accessUserFind" />
+                    </App>,
+                );
+                await flushEffects();
+                await flushEffects();
 
-            expect(useAppStore.getState().loginPrompt).toBe(true);
-            expect(useAppStore.getState().error).toBeNull();
-            expect(document.querySelector('.blong-login-popup')).not.toBeNull();
-            expect(document.querySelector('.blong-error-dialog')).toBeNull();
+                expect(useAppStore.getState().loginPrompt).toBe(true);
+                expect(useAppStore.getState().error).toBeNull();
+                expect(document.querySelector('.blong-login-popup')).not.toBeNull();
+                expect(document.querySelector('.blong-error-dialog')).toBeNull();
+            }, ['accessUserFind failed', 'Session expired'])();
         },
     );
 
     it('a non-auth failure still shows the error dialog and does not raise the login popup', async () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        try {
+        await muteErrorMirrors(async () => {
             const dispatch = vi.fn(async (method: string) => {
                 if (method === 'portalConfigMerge') return {name: 'portal', title: 'App', menu: []};
                 if (method === 'accessUserFind')
@@ -109,9 +112,7 @@ describe('session expiry', () => {
             expect(useAppStore.getState().error?.type).toBe('server.error');
             expect(document.querySelector('.blong-error-dialog')).not.toBeNull();
             expect(document.querySelector('.blong-login-popup')).toBeNull();
-        } finally {
-            logged.mockRestore();
-        }
+        }, ['accessUserFind failed', 'Server down', 'error dialog'])();
     });
 
     it('submitting valid credentials closes the popup and clears the pending error, keeping the tab', async () => {

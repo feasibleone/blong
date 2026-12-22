@@ -1293,6 +1293,18 @@ pass reporting obsolete objects, and wait-operator.sh requires observedGeneratio
 metadata.generation. Lesson: a test asserting a particular pass's counts cannot read lastResult
 after another pass can run, and a phase-only wait is not a settled generation.
 
+### F-1030 — Vitest unhandled error leaves a leg with no published reason
+
+> _2026-12-22 · ci · open · sha256:2e2257cc14c7_
+
+Build #834 failed at @feasibleone/blong-browser with a vitest unhandled error raised during teardown
+(`ReferenceError: window is not defined`, from a PrimeReact debounce timeout left behind by
+`portalReady.test.ts`). The leg exited before publishing its report slice, so the failure bundle
+held nothing for the package and the run summary had no reason; `blong-dev ci` named it a leg-gap
+and the reason lived only in the job log. The test must unmount the React root it renders through
+the portal ready handler, which also silences the act warnings. The publish path still carries no
+witness for an unhandled post-test error.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms

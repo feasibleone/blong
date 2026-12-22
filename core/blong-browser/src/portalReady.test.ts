@@ -1,7 +1,29 @@
 import {act} from '@testing-library/react';
+import type {Root} from 'react-dom/client';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import readyDefinition from '../orchestrator/portal/ready.ts';
 import {useAppStore} from './state/appStore.js';
+
+/**
+ * `ready` creates its React root itself and never hands it back, so the test
+ * captures it here and unmounts it after each case. Without the unmount a
+ * PrimeReact debounce timer outlives the jsdom window and fires during vitest's
+ * teardown (`window is not defined`), an unhandled error that fails the file
+ * after every test passed.
+ */
+const roots = vi.hoisted(() => [] as Root[]);
+
+vi.mock('react-dom/client', async importOriginal => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const actualCreateRoot = actual.createRoot as typeof import('react-dom/client').createRoot;
+    const createRoot: typeof actualCreateRoot = (...args) => {
+        const root = actualCreateRoot(...args);
+        roots.push(root);
+        return root;
+    };
+    const actualDefault = actual.default as Record<string, unknown>;
+    return {...actual, createRoot, default: {...actualDefault, createRoot}};
+});
 
 type Dispatch = (method: string, params?: object, $meta?: object) => Promise<unknown>;
 
@@ -63,8 +85,11 @@ beforeEach(() => {
     }));
 });
 
-afterEach(() => {
+afterEach(async () => {
     vi.unstubAllGlobals();
+    await act(async () => {
+        roots.splice(0).forEach(root => root.unmount());
+    });
 });
 
 describe('portal ready — browser configuration read', () => {
