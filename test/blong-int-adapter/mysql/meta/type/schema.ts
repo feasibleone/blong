@@ -49,6 +49,25 @@ export default schema(async ({lib: {type}}) => ({
         uuidId: type.uuid(),
         itemName: type.stringNotNull(),
     }),
+
+    // Generic CRUD type round-trip: date + JSON column.
+    typed: type.Object({
+        typedId: type.increment(),
+        typedDate: type.dateNull(),
+        typedPayloadJSON: type.stringNull(),
+    }),
+    // ACL-guarded table for the integration ACL check/filter probe.
+    guarded: type.Object(
+        {
+            guardedId: type.uidNotNull(),
+            guardedName: type.stringNotNull(),
+        },
+        {
+            constraints: {
+                primaryKey: 'guardedId',
+            },
+        },
+    ),
     // Stored-procedure multi-crud test model: binary ULID key, date/boolean
     // columns and a single-FK related detail table.
     crud: type.Object({

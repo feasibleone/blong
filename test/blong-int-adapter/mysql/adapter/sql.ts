@@ -88,6 +88,15 @@ export default adapter<{
                         order: 17,
                         resource: {nameColumn: 'docName'},
                     },
+                    'sql.typed': {
+                        definition: schema.mysql.typed,
+                        order: 19,
+                    },
+                    'sql.guarded': {
+                        definition: schema.mysql.guarded,
+                        order: 20,
+                        acl: {mode: 'explicit'},
+                    },
                     'sql.assign': {
                         definition: schema.mysql.assign,
                         order: 18,

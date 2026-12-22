@@ -232,12 +232,38 @@ export default handler(
                     return {realUlid};
                 },
 
+                // ── 7b. duplicate PK and missing-row behaviour ────────────
+                async function ulidDuplicateAndMissing(
+                    assert: IAssert,
+                    {$meta, ulidReal}: StepMeta & {ulidReal: Promise<{realUlid: string}>},
+                ) {
+                    const {realUlid} = await ulidReal;
+                    await assert.rejects(
+                        async () =>
+                            sqlUlidAdd({ulid: {ulidId: realUlid, itemName: 'ULID-DUP'}}, $meta),
+                        /duplicate|ER_DUP/i,
+                        'duplicate ULID insert is refused by MySQL',
+                    );
+                    const missing = await sqlUlidGet<{ulid?: Record<string, unknown>}>(
+                        // cspell:disable-next-line
+                        {ulidId: '01ARZ3NDEKTSV4RRFFQ69G5FAW'},
+                        $meta,
+                    );
+                    assert.ok(
+                        !missing.ulid || Object.keys(missing.ulid).length === 0,
+                        'get of a missing record returns empty',
+                    );
+                    return {realUlid};
+                },
+
                 // ── 8. request accepts a real 36-char dashed UUID ──────────
                 async function uuidReal(
                     assert: IAssert,
-                    {$meta, ulidReal}: StepMeta & {ulidReal: Promise<unknown>},
+                    {$meta, ulidDuplicateAndMissing}: StepMeta & {
+                        ulidDuplicateAndMissing: Promise<unknown>;
+                    },
                 ) {
-                    await ulidReal;
+                    await ulidDuplicateAndMissing;
                     const realUuid = '123e4567-e89b-12d3-a456-426614174000';
                     const created = await sqlUuidAdd<{uuid: {uuidId: string; itemName: string}}>(
                         {uuid: {uuidId: realUuid, itemName: 'UUID-REAL'}},

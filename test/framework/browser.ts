@@ -42,7 +42,15 @@ export default browser(blong => ({
                 },
             },
             watch: {
-                test: ['test.codec.mle', 'test.number.sum', 'test.dispatch.loop', 'test.tcp.loop'],
+                test: [
+                    'test.codec.mle',
+                    'test.number.sum',
+                    'test.dispatch.loop',
+                    'test.tcp.loop',
+                    'test.gateway.lifecycle',
+                    'test.codec.jsonrpc',
+                    'test.gateway.stream',
+                ],
             },
         },
     },

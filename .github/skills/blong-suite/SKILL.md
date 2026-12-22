@@ -355,10 +355,24 @@ When a suite's `ci-test` uses `blong-dev playwright --coverage`:
 
 The `ci-coverage` Rush bulk command runs `run-coverage.sh`, which:
 
-1. Collects all `.json` coverage files from each packages's `.tap/coverage/` directory into a single
-   folder, copying from (currently) `blong-int-adapter`, `test`, `blong-suite`, and `blong-marine`.
-2. Runs `c8 report --temp-directory ...` from the repository root, producing `coverage/lcov.info`
-   that covers source code from all included packages.
+1. Collects all `.json` coverage files from each package's `.tap/coverage/` directory into a
+   single folder. The default set is the 42 maintained packages that boot or test the framework
+   (`blong-gogo`, `framework`, `blong-int-adapter`, `blong-int-sql`, `blong-sim-api`,
+   `blong-sim-tcp`, `blong-int-kustomize`, the realms, `config-hot-reload`, demo/suite and tooling
+   packages). `blong-core` maps to `realm/blong-core`; the old missing `semantic-log` path is
+   removed. Each included package contributes its own `--include` glob.
+2. Refuses to silently drop a contributor: any package whose `.tap/coverage` references
+   `blong-gogo/src` but is absent from the merge set fails the run naming the package
+   (`COVERAGE_ALLOW_UNMERGED_CONTRIBUTORS=1` downgrades that to a warning).
+3. Runs `c8 report --temp-directory ...` from the repository root and merges the server map with
+   blong-browser's vitest map, producing `coverage/lcov.info`, `coverage/coverage-summary.json`
+   and `coverage/lcov-report/` covering every included package.
+
+To add a new test package to the report, add its short name to the default list and its folder to
+`pkg_path` in `core/blong-gogo/run-coverage.sh`, and make sure its `ci-test` writes
+`.tap/coverage/*.json`. Current baselines (2026-12-22): unit-only `blong-gogo` 60.58% lines (2,880
+pass, 6 skip); merged 61.69% overall, 69.63% for `core/blong-gogo/src`; target 75% merged gogo
+lines.
 
 This means the final report contains coverage for tap handler tests and Playwright full-stack tests
 (both server and browser code) side by side.

@@ -24,6 +24,8 @@ export default server(blong => ({
         './k8s',
         './slack',
         './github',
+        './webhook',
+        './viber',
     ],
     config: {
         default: {
@@ -42,19 +44,31 @@ export default server(blong => ({
                     'test.mysql.objectSchema',
                     'test.mysql.list',
                     'test.mysql.multiCrud',
+                    'test.mysql.acl',
                 ],
             },
         },
         'adapter.mongodb': {
             mongodb: {},
             watch: {
-                test: ['test.mongodb.documentInsert', 'test.mongodb.crud', 'test.mongodb.list'],
+                test: [
+                    'test.mongodb.documentInsert',
+                    'test.mongodb.crud',
+                    'test.mongodb.list',
+                    'test.mongodb.edge',
+                ],
             },
         },
         'adapter.redis': {
             redis: {},
             watch: {
-                test: ['test.redis.key', 'test.redis.hash', 'test.redis.script', 'test.redis.list'],
+                test: [
+                    'test.redis.key',
+                    'test.redis.hash',
+                    'test.redis.script',
+                    'test.redis.list',
+                    'test.redis.edge',
+                ],
             },
         },
         'adapter.http': {
@@ -64,7 +78,12 @@ export default server(blong => ({
         'adapter.s3': {
             s3: {},
             watch: {
-                test: ['test.s3.objectPut', 'test.s3.objectCrud', 'test.s3.bucketList'],
+                test: [
+                    'test.s3.objectPut',
+                    'test.s3.objectCrud',
+                    'test.s3.bucketList',
+                    'test.s3.edge',
+                ],
             },
         },
         'adapter.blob': {
@@ -82,6 +101,7 @@ export default server(blong => ({
                     'test.kafka.feed',
                     'test.kafka.perf',
                     'test.kafka.perfIsolated',
+                    'test.kafka.edge',
                 ],
             },
         },
@@ -93,6 +113,7 @@ export default server(blong => ({
                     'test.vault.secretCrud',
                     'test.vault.secretHealth',
                     'test.vault.mountList',
+                    'test.vault.edge',
                 ],
             },
         },
@@ -106,12 +127,22 @@ export default server(blong => ({
                     'test.keycloak.groupCrud',
                     'test.keycloak.roleCrud',
                     'test.keycloak.clientCrud',
+                    'test.keycloak.edge',
                 ],
             },
         },
         'adapter.k8s': {
             k8s: {},
-            watch: {test: ['test.k8s.namespaceFind', 'test.k8s.podLog']},
+            watch: {test: ['test.k8s.namespaceFind', 'test.k8s.podLog', 'test.k8s.edge']},
+        },
+        'adapter.github': {
+            github: {},
+            watch: {test: ['test.github.fake']},
+        },
+        'adapter.webhook': {
+            webhook: {},
+            viber: {},
+            watch: {test: ['test.webhook.inbound', 'test.viber.in']},
         },
     },
 }));

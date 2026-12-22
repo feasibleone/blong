@@ -142,6 +142,34 @@ export const RESOURCE_TYPE_NAMES: Record<string, string> = {
     selfsubjectaccessreviews: 'self_subject_access_review',
 };
 
+/** The API plural for each canonical resource type, used by the watch URL. */
+const PLURAL_OF_RESOURCE: Record<string, string> = {
+    pod: 'pods',
+    service: 'services',
+    config_map: 'configmaps',
+    service_account: 'serviceaccounts',
+    secret: 'secrets',
+    namespace: 'namespaces',
+    node: 'nodes',
+    persistent_volume: 'persistentvolumes',
+    persistent_volume_claim: 'persistentvolumeclaims',
+    deployment: 'deployments',
+    replica_set: 'replicasets',
+    daemon_set: 'daemonsets',
+    stateful_set: 'statefulsets',
+    job: 'jobs',
+    cron_job: 'cronjobs',
+    ingress: 'ingresses',
+    network_policy: 'networkpolicies',
+    role: 'roles',
+    role_binding: 'rolebindings',
+    cluster_role: 'clusterroles',
+    cluster_role_binding: 'clusterrolebindings',
+    token_review: 'tokenreviews',
+    subject_access_review: 'subjectaccessreviews',
+    self_subject_access_review: 'selfsubjectaccessreviews',
+};
+
 /**
  * The canonical resource type a caller's spelling names, or its glued self when nothing matches.
  *
@@ -966,9 +994,14 @@ export default adapter<IConfig>(({utError}) => {
                                 ? `/apis/${group}/${version}/namespaces/${namespace}/${plural}`
                                 : `/apis/${group}/${version}/${plural}`;
                         } else {
-                            // The URL names the resource, so the separators that keep a compound
-                            // kind readable in the method name do not belong in it.
-                            watchPath = `/api/v1/namespaces/${namespace}/${gluedType(_resourceType)}`;
+                            // The watch URL names the resource by its API plural and group, because
+                            // the separator-free method name is neither: a compound kind is
+                            // singular and a group resource does not live under `/api/v1`.
+                            const apiVersion = API_OF_RESOURCE[resourceType] ?? 'v1';
+                            const prefix = apiVersion === 'v1' ? '/api/v1' : `/apis/${apiVersion}`;
+                            const plural =
+                                PLURAL_OF_RESOURCE[resourceType] ?? gluedType(_resourceType);
+                            watchPath = `${prefix}/namespaces/${namespace}/${plural}`;
                         }
 
                         let timer: NodeJS.Timeout | null;
@@ -994,7 +1027,13 @@ export default adapter<IConfig>(({utError}) => {
                         };
                         createEventPromise();
 
-                        const watch = await this.config.context.watcher!.watch(
+                        const holder: {
+                            current?: {
+                                abort: (reason?: unknown) => void;
+                                signal?: {reason?: unknown};
+                            };
+                        } = {};
+                        const watch = (await this.config.context.watcher!.watch(
                             watchPath,
                             {fieldSelector, resourceVersion, labelSelector},
                             (type, object) => {
@@ -1009,16 +1048,21 @@ export default adapter<IConfig>(({utError}) => {
                                 } else eventResolve({type, object});
                             },
                             error => {
-                                if (watch?.signal && !watch.signal.reason) return;
-                                eventReject(new Error(watch?.signal?.reason || error.message));
+                                const active = holder.current;
+                                if (active?.signal && !active.signal.reason) return;
+                                eventReject(new Error(active?.signal?.reason || error.message));
                             },
-                        );
+                        )) as unknown as {
+                            abort: (reason?: unknown) => void;
+                            signal?: {reason?: unknown};
+                        };
+                        holder.current = watch;
                         let aborted = false;
                         const abortOnce = (reason?: unknown): void => {
                             clearTimer();
                             if (!aborted) {
                                 aborted = true;
-                                watch?.abort(reason);
+                                holder.current?.abort(reason);
                             }
                         };
                         timer = setTimeout(

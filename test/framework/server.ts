@@ -20,6 +20,10 @@ export default server(blong => ({
         microservice: {},
         integration: {
             openapi: {},
+            gateway: {
+                cors: {origin: true},
+                static: {root: new URL('./ctp', import.meta.url).pathname},
+            },
         },
         dev: {
             access: {},

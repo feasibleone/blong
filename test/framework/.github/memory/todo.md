@@ -31,9 +31,11 @@ and add/update the framework/test route assertions.
 
 - verify: `node --run ci-test` in `test/framework`
 
+## Done
+
 ### T-1555 — Add a full-stack Gateway lifecycle integration group
 
-> _2026-12-21 · test/framework · open · sha256:68775f6f2901_
+> _2026-12-21 · test/framework · done · sha256:7b42773352e5_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
 
@@ -48,9 +50,13 @@ group name to `integration.watch.test` in `test/framework/browser.ts`. Aim at th
 - verify: `cd test/framework && blong-dev test`; compare `Gateway.ts` and `RpcServer.ts` in the
   merged report before and after.
 
+Gateway lifecycle group covers MLE well-known keys, bearer 401s, MLE login, authenticated call,
+validation 400, expected/unexpected domain errors, 404 route, docs, system debug, CORS and static
+serving over the real gateway.
+
 ### T-1556 — Extend MLE and JSON-RPC end-to-end coverage
 
-> _2026-12-21 · test/framework · open · sha256:56ee6d5f5017_
+> _2026-12-21 · test/framework · done · sha256:036cca8f9814_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
 
@@ -64,9 +70,12 @@ functions directly where the full path is available.
 - verify: `cd test/framework && blong-dev test`; assert new lines in `mle/ready.ts` and
   `jsonrpc/{send,receive}.ts` are non-zero in the merged report.
 
+JSON-RPC codec group covers MLE handshake/login, shared session calls, decrypted
+validation/login/refresh errors, forced 401 and JSON-RPC send/receive branches.
+
 ### T-1557 — Cover the streaming protocol through a real HTTP connection
 
-> _2026-12-21 · test/framework · open · sha256:9ace00385dec_
+> _2026-12-21 · test/framework · done · sha256:e4ec5d9a5242_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
 
@@ -77,3 +86,7 @@ in `Gateway.ts` without relying on a test double for the socket path.
 
 - verify: `cd test/framework && blong-dev test`; check `gatewayStream.ts` and `Gateway.ts`
   line/branch coverage.
+
+Streaming group covers plain text, plain binary, sealed binary, keepalive frames, non-iterable
+producer error, coalesced text/binary batches and reader abort over real HTTP; notes the non-stream
+caller path answers normally because envelopeOf guards the stream route.

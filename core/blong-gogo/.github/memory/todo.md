@@ -1038,55 +1038,6 @@ fields, duplicate type names, unsupported `unknown` and unresolved references; c
 
 - verify: `node --run ci-test` in `core/blong-gogo`
 
-### T-1549 — Fix the coverage package map and merge every gogo contributor
-
-> _2026-12-21 · core/blong-gogo · open · sha256:af37c54791f8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
-
-`run-coverage.sh` currently maps `blong-core` to the missing `core/blong-core` and `semantic-log` to
-the missing `core/semantic-log`, and omits packages that already produce coverage. Correct the
-paths, add the verified contributors (`test/blong-int-sql`, `test/blong-sim-api`,
-`test/blong-sim-tcp`, `test/blong-int-kustomize`, `realm/blong-agent`, `realm/blong-kustomize`,
-`realm/blong-chat`, `core/config-hot-reload`, and any of `realm/blong-sport`, `core/blong-chain`,
-`core/blong-lib` that produce gogo references), and add their `--include` globs. `realm/blong-agent`
-and `realm/blong-chat` are also the carriers for #559's BYOK and Slack coverage once that plan
-lands. Add a check that fails when a package's `.tap/coverage` references `blong-gogo/src` but its
-package is not in the merge set.
-
-- verify: `cd core/blong-gogo && blong-dev test src/mergeCoverage.test.ts`
-- verify: `cd core/blong-gogo && blong-dev lint --files run-coverage.sh src/mergeCoverage.test.ts`
-
-### T-1550 — Record the fresh merged coverage baseline by area and file
-
-> _2026-12-21 · core/blong-gogo · open · sha256:14b58bf03ffe_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
-
-Run the contributors after the map fix and produce a fresh table for gateway/codec, SQL,
-engine/workspace, webhook/chat/service adapters, scheduler/reload and the aggregate total. Record
-the exact commands, commit and target numbers in the plan evidence so later tasks are measured
-against the same state. Confirm the provisional 75% merged line target or replace it.
-
-- verify: `COVERAGE_PACKAGES="..." ./run-coverage.sh` and attach the summary from
-  `coverage/coverage-summary.json` to the plan evidence.
-
-### T-1567 — Fill low-cost unit gaps left by integration
-
-> _2026-12-21 · core/blong-gogo · open · sha256:449566530e13_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
-
-After the integration groups, use the merged report to find zero/near-zero modules that are pure or
-awkward to reach over HTTP: `GatewayClient.ts`, `ResolutionDiscovery.ts`, `loadBrowser.ts`,
-`timeout.ts`, the JSON-RPC/OpenAPI codec error branches and `adapter/impl/*` helpers. Add only
-focused tests that close real branches; do not duplicate behaviour already asserted by the
-integration suites. `test/blong-sim-tcp` and `test/blong-sim-api` should already cover the TCP and
-OpenAPI adapter paths once merged.
-
-- verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
-  tests changed and the branch each closes.
-
 ### T-1584 — Publish @feasibleone/node-rdkafka 3.8.0 and run rush update
 
 > _2026-12-22 · core/blong-gogo · open · sha256:d3cc3c715151_
@@ -3518,6 +3469,58 @@ existing MLE codec flow test green.
 
 ready.test.ts proves encrypted refreshTokenExpired survives, fallback rpc.refreshFailed, cleared
 tokens and no Authorization header on the next call; existing MLE tests pass.
+
+### T-1549 — Fix the coverage package map and merge every gogo contributor
+
+> _2026-12-21 · core/blong-gogo · done · sha256:03ffa58f9d86_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+`run-coverage.sh` currently maps `blong-core` to the missing `core/blong-core` and `semantic-log` to
+the missing `core/semantic-log`, and omits packages that already produce coverage. Correct the
+paths, add the verified contributors (`test/blong-int-sql`, `test/blong-sim-api`,
+`test/blong-sim-tcp`, `test/blong-int-kustomize`, `realm/blong-agent`, `realm/blong-kustomize`,
+`realm/blong-chat`, `core/config-hot-reload`, and any of `realm/blong-sport`, `core/blong-chain`,
+`core/blong-lib` that produce gogo references), and add their `--include` globs. `realm/blong-agent`
+and `realm/blong-chat` are also the carriers for #559's BYOK and Slack coverage once that plan
+lands. Add a check that fails when a package's `.tap/coverage` references `blong-gogo/src` but its
+package is not in the merge set.
+
+- verify: `cd core/blong-gogo && blong-dev test src/mergeCoverage.test.ts`
+- verify: `cd core/blong-gogo && blong-dev lint --files run-coverage.sh src/mergeCoverage.test.ts`
+
+Fixed package map (blong-core to realm/blong-core, dropped semantic-log), added 42 verified
+contributors with generated includes and per-package reporting; added contributor guard plus tests
+in mergeCoverage.test.ts.
+
+### T-1550 — Record the fresh merged coverage baseline by area and file
+
+> _2026-12-21 · core/blong-gogo · done · sha256:09234779a192_
+
+Ran unit-only and merged coverage at `3fdb9c02`; recorded commands, totals and area table in the
+plan's `evidence-baseline.md` (gogo 69.63%, merged 61.69%; 75% target retained).
+
+### T-1567 — Fill low-cost unit gaps left by integration
+
+> _2026-12-21 · core/blong-gogo · done · sha256:2e3c8259b7b5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+After the integration groups, use the merged report to find zero/near-zero modules that are pure or
+awkward to reach over HTTP: `GatewayClient.ts`, `ResolutionDiscovery.ts`, `loadBrowser.ts`,
+`timeout.ts`, the JSON-RPC/OpenAPI codec error branches and `adapter/impl/*` helpers. Add only
+focused tests that close real branches; do not duplicate behaviour already asserted by the
+integration suites. `test/blong-sim-tcp` and `test/blong-sim-api` should already cover the TCP and
+OpenAPI adapter paths once merged.
+
+- verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
+  tests changed and the branch each closes.
+
+Added focused unit tests for GatewayClient (send/decorate/service.get/errors), timeout
+(startRequest/timeout/cancel), loadBrowser module load, JSON-RPC receive
+(errors/progress/http/empty), and OpenAPI load/ready (swagger+openapi bundles, namespace guard,
+dispatch). All tests pass; ResolutionDiscovery could not be imported because ut-bus is not installed
+in this workspace.
 
 ## Retired
 

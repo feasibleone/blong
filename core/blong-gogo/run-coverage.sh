@@ -7,6 +7,118 @@ REPO_DIR="$(dirname "$CORE_DIR")"
 
 cd "$REPO_DIR"
 
+# --- Contributor check (can run before c8 is needed) -----------------------
+# A package whose .tap/coverage JSON references blong-gogo/src is a gogo
+# contributor; every such package must be in the merge set or its hits silently
+# disappear from the merged report.
+COVER_PKGS=()
+if [ -n "${COVERAGE_PACKAGES:-}" ]; then
+    read -r -a COVER_PKGS <<< "$COVERAGE_PACKAGES"
+else
+    COVER_PKGS=(blong-gogo framework blong-int-adapter blong-marine blong-suite blong-cli blong-kukum blong-kopi blong-party blong-realm blong-access blong-gateway blong-commander blong-core blong-int-sql blong-int-runtime blong-sim-api blong-sim-tcp blong-int-kustomize blong-agent blong-kustomize blong-chat config-hot-reload blong-sport blong-chain blong-lib blong-cucumber blong-blob blong-feedback blong-ticket blong-viewer blong-ci-report blong-log blong-ttk blong-allure blong-asset blong-fn blong-mle blong-mock blong-template blong-analytics blong-fs lukaot)
+fi
+
+# Map a coverage package name to its path relative to the repo root.
+pkg_path() {
+    case "$1" in
+        blong-gogo)        echo "core/blong-gogo" ;;
+        framework)         echo "test/framework" ;;
+        blong-int-adapter) echo "test/blong-int-adapter" ;;
+        blong-marine)      echo "demo/blong-marine" ;;
+        blong-suite)       echo "suite/blong-suite" ;;
+        blong-cli)         echo "demo/blong-cli" ;;
+        blong-kukum)       echo "core/blong-kukum" ;;
+        blong-kopi)        echo "core/blong-kopi" ;;
+        blong-realm)       echo "core/blong-realm" ;;
+        blong-party)       echo "realm/blong-party" ;;
+        blong-access)      echo "realm/blong-access" ;;
+        blong-gateway)     echo "realm/blong-gateway" ;;
+        blong-commander)   echo "realm/blong-commander" ;;
+        blong-core)        echo "realm/blong-core" ;;
+        blong-int-sql)     echo "test/blong-int-sql" ;;
+        blong-int-runtime) echo "test/blong-int-runtime" ;;
+        blong-sim-api)     echo "test/blong-sim-api" ;;
+        blong-sim-tcp)     echo "test/blong-sim-tcp" ;;
+        blong-int-kustomize) echo "test/blong-int-kustomize" ;;
+        blong-agent)       echo "realm/blong-agent" ;;
+        blong-kustomize)   echo "realm/blong-kustomize" ;;
+        blong-chat)        echo "realm/blong-chat" ;;
+        config-hot-reload) echo "core/config-hot-reload" ;;
+        blong-sport)       echo "realm/blong-sport" ;;
+        blong-chain)       echo "core/blong-chain" ;;
+        blong-lib)         echo "core/blong-lib" ;;
+        blong-cucumber)    echo "core/blong-cucumber" ;;
+        blong-blob)        echo "realm/blong-blob" ;;
+        blong-feedback)    echo "realm/blong-feedback" ;;
+        blong-ticket)      echo "realm/blong-ticket" ;;
+        blong-viewer)      echo "realm/blong-viewer" ;;
+        blong-ci-report)   echo "test/blong-ci-report" ;;
+        blong-log)         echo "tools/blong-log" ;;
+        blong-ttk)         echo "tools/blong-ttk" ;;
+        blong-allure)      echo "core/blong-allure" ;;
+        blong-asset)       echo "core/blong-asset" ;;
+        blong-fn)          echo "core/blong-fn" ;;
+        blong-mle)         echo "core/blong-mle" ;;
+        blong-mock)        echo "core/blong-mock" ;;
+        blong-template)    echo "core/blong-template" ;;
+        blong-analytics)   echo "realm/blong-analytics" ;;
+        blong-fs)          echo "realm/blong-fs" ;;
+        lukaot)            echo "core/lukaot" ;;
+        *)                 echo "" ;;
+    esac
+}
+
+included_paths=()
+missing_contributors=()
+for name in "${COVER_PKGS[@]}"; do
+    rel="$(pkg_path "$name")"
+    if [ -z "$rel" ]; then
+        echo "run-coverage.sh: WARNING unknown coverage package '$name', skipping" >&2
+        continue
+    fi
+    if [ ! -d "$REPO_DIR/$rel" ]; then
+        echo "run-coverage.sh: WARNING package $rel not found, skipping" >&2
+        continue
+    fi
+    included_paths+=("$rel")
+done
+
+check_contributors() {
+    local dir rel
+    for dir in core realm test demo suite tools; do
+        [ -d "$REPO_DIR/$dir" ] || continue
+        for rel in "$REPO_DIR/$dir"/*; do
+            [ -d "$rel" ] || continue
+            [ -d "$rel/.tap/coverage" ] || continue
+            if grep -q 'blong-gogo/src' "$rel"/.tap/coverage/*.json 2>/dev/null; then
+                rel="${rel#"$REPO_DIR/"}"
+                local found=0 p
+                for p in "${included_paths[@]}"; do
+                    [ "$p" = "$rel" ] && found=1 && break
+                done
+                if [ "$found" -eq 0 ]; then
+                    missing_contributors+=("$rel")
+                fi
+            fi
+        done
+    done
+    if [ "${#missing_contributors[@]}" -gt 0 ]; then
+        if [ "${COVERAGE_ALLOW_UNMERGED_CONTRIBUTORS:-0}" = "1" ]; then
+            echo "run-coverage.sh: WARNING packages reference blong-gogo/src but are not merged: ${missing_contributors[*]}" >&2
+        else
+            echo "run-coverage.sh: ERROR package(s) reference core/blong-gogo/src but are not in the merge set: ${missing_contributors[*]}" >&2
+            echo "Add them to COVER_PKGS/pkg_path or override with COVERAGE_ALLOW_UNMERGED_CONTRIBUTORS=1" >&2
+            return 1
+        fi
+    fi
+    return 0
+}
+
+check_contributors || exit 1
+if [ "${COVERAGE_CHECK_ONLY:-0}" = "1" ]; then
+    exit 0
+fi
+
 # --- Locate c8 (hoisted into the pnpm store by the tap toolchain) ----------
 C8=""
 for candidate in \
@@ -30,63 +142,26 @@ STAGE="$CORE_DIR/blong-gogo/.tap/coverage-merge"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 
-# Packages whose raw V8 (tap + Playwright) coverage is aggregated.
-# blong-browser coverage is merged separately from its vitest output (below).
-#
-# Default set mirrors the packages that exercise the framework:
-#   blong-gogo         - gogo's own tap unit tests (its src/ lives here)
-#   framework          - @feasibleone/test, boots the full framework
-#   blong-int-adapter  - integration tests that exercise the framework
-#   blong-marine/suite - E2E suites (also cover their own realm sources)
-#
-# Override with COVERAGE_PACKAGES (space-separated package names):
-#   COVERAGE_PACKAGES="blong-gogo framework blong-int-adapter blong-marine blong-suite"
-COVER_PKGS=()
-if [ -n "${COVERAGE_PACKAGES:-}" ]; then
-    read -r -a COVER_PKGS <<< "$COVERAGE_PACKAGES"
-else
-    COVER_PKGS=(blong-gogo framework blong-int-adapter blong-marine blong-suite blong-cli blong-kukum blong-kopi semantic-log blong-party blong-realm blong-access blong-gateway blong-commander blong-core)
-fi
-
-# Map a coverage package name to its path relative to the repo root.
-pkg_path() {
-    case "$1" in
-        blong-gogo)        echo "core/blong-gogo" ;;
-        framework)         echo "test/framework" ;;
-        blong-int-adapter) echo "test/blong-int-adapter" ;;
-        blong-marine)      echo "demo/blong-marine" ;;
-        blong-suite)       echo "suite/blong-suite" ;;
-        blong-cli)         echo "demo/blong-cli" ;;
-        blong-kukum)       echo "core/blong-kukum" ;;
-        blong-kopi)        echo "core/blong-kopi" ;;
-        semantic-log)      echo "core/semantic-log" ;;
-        blong-realm)       echo "core/blong-realm" ;;
-        blong-party)       echo "realm/blong-party" ;;
-        blong-access)      echo "realm/blong-access" ;;
-        blong-gateway)     echo "realm/blong-gateway" ;;
-        blong-commander)   echo "realm/blong-commander" ;;
-        blong-core)        echo "core/blong-core" ;;
-        *)                 echo "" ;;
-    esac
-}
-
 merged=0
 for name in "${COVER_PKGS[@]}"; do
     rel="$(pkg_path "$name")"
-    if [ -z "$rel" ]; then
-        echo "run-coverage.sh: WARNING unknown coverage package '$name', skipping" >&2
-        continue
-    fi
+    [ -n "$rel" ] || continue
     pkg="$REPO_DIR/$rel"
-    if [ ! -d "$pkg" ]; then
-        echo "run-coverage.sh: WARNING package $rel not found, skipping" >&2
-        continue
-    fi
+    [ -d "$pkg" ] || continue
+    pkg_files=0
+    pkg_gogo=0
     if [ -d "$pkg/.tap/coverage" ]; then
         while IFS= read -r f; do
             cp -f "$f" "$STAGE/$name-$(basename "$f")"
             merged=$((merged + 1))
+            pkg_files=$((pkg_files + 1))
+            if grep -q 'blong-gogo/src' "$f" 2>/dev/null; then
+                pkg_gogo=$((pkg_gogo + 1))
+            fi
         done < <(find "$pkg/.tap/coverage" -maxdepth 1 -type f -name '*.json' 2>/dev/null | sort)
+    fi
+    if [ "$pkg_files" -gt 0 ]; then
+        echo "run-coverage.sh: $name ($rel): $pkg_files file(s), $pkg_gogo referencing blong-gogo/src"
     fi
 done
 
@@ -103,24 +178,18 @@ echo "run-coverage.sh: $gogo_refs merged file(s) reference blong-gogo/src"
 SERVER_MAP="$CORE_DIR/blong-gogo/.tap/coverage-map"
 rm -rf "$SERVER_MAP"
 mkdir -p "$SERVER_MAP"
+INCLUDE_ARGS=()
+for rel in "${included_paths[@]}"; do
+    if [ "$rel" = "core/blong-gogo" ]; then
+        INCLUDE_ARGS+=(--include "core/blong-gogo/src/**/*.ts")
+    else
+        INCLUDE_ARGS+=(--include "$rel/**/*.ts")
+    fi
+done
 "$C8" report \
     --all \
     --temp-directory "$STAGE" \
-    --include "core/blong-gogo/src/**/*.ts" \
-    --include "test/framework/**/*.ts" \
-    --include "test/blong-int-adapter/**/*.ts" \
-    --include "suite/blong-suite/**/*.ts" \
-    --include "demo/blong-marine/**/*.ts" \
-    --include "demo/blong-cli/**/*.ts" \
-    --include "core/blong-kukum/**/*.ts" \
-    --include "core/blong-kopi/**/*.ts" \
-    --include "core/semantic-log/**/*.ts" \
-    --include "core/blong-realm/**/*.ts" \
-    --include "realm/blong-party/**/*.ts" \
-    --include "realm/blong-access/**/*.ts" \
-    --include "realm/blong-gateway/**/*.ts" \
-    --include "realm/blong-commander/**/*.ts" \
-    --include "core/blong-core/**/*.ts" \
+    "${INCLUDE_ARGS[@]}" \
     --exclude "**/*.test.*" "**/*.d.ts" \
     --reporter json \
     -o "$SERVER_MAP"

@@ -15,7 +15,7 @@ export default server(blong => ({
         integration: {
             configReload: {},
             watch: {
-                test: ['test.config.get', 'test.config.theme.get'],
+                test: ['test.config.get', 'test.config.theme.get', 'test.config.reload'],
             },
         },
     },

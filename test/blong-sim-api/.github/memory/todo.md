@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1558 — Expand the OpenAPI codec scenarios in sim-api
 
-> _2026-12-21 · test/blong-sim-api · open · sha256:43faac020a24_
+> _2026-12-21 · test/blong-sim-api · done · sha256:846cc24c68a3_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
 
@@ -19,3 +21,8 @@ network is required.
 
 - verify: `cd test/blong-sim-api && blong-dev test`; check `codec/adapter/openapi/*` in the merged
   report.
+
+Added test/blong-sim-api/openapi.test.ts covering Swagger v2 and OpenAPI v3 URL construction,
+operation-scoped servers, header/query/path/formData/body params with defaults, response-type
+selection, body default fill, namespace allowlist refusal and pass-through of unowned operations;
+sim-api passes 17 tests.

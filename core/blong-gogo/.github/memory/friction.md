@@ -1025,6 +1025,35 @@ new scoped package, while `npm publish --dry-run` passed. The `~/.npmrc` entry a
 has a token that npm rejects, so the registry authentication must be refreshed before the package
 can be published.
 
+### F-1032 — Child realm handler config slices stay stale after ConfigRuntime reload
+
+> _2026-12-22 · core/blong-gogo · open · sha256:eeb455ad6dde_
+
+A handler inside a child realm keeps the config values copied into its mergedConfig at load time:
+Watch._reloadConfig updates the root ConfigRuntime snapshot and emits watch.config.reload, but the
+handler's config slice is a plain child-realm merge rather than a root path proxy, so
+configReloadMarkerGet still reads the initial marker. Testing reload through the watcher in
+config-hot-reload therefore asserts the runtime snapshot and configChanged subscribers directly;
+wiring child realm slices to the live root proxy is a separate fix.
+
+### F-1033 — k8s watch built a broken plural URL and hit a TDZ before init
+
+> _2026-12-22 · core/blong-gogo · open · sha256:aae6e157496e_
+
+A real-cluster watch test failed twice before passing: the adapter built the watch URL from the
+separator-free method name and /api/v1 for every kind (config_map instead of configmaps, apps kinds
+under the wrong group), and the error callback closed over the const watch before its initializer
+finished. Fixed both in k8s.ts by mapping API plural and group per canonical resource type and
+declaring the watch handle before assignment.
+
+### F-1034 — ut-bus is not installed so ResolutionDiscovery could not be unit tested
+
+> _2026-12-22 · core/blong-gogo · open · sha256:3744be5e58ee_
+
+ResolutionDiscovery.ts imports ut-bus/resolver.ts, which is not present in node_modules, so
+importing the module in a tap test failed. The other low-cost unit targets (GatewayClient, timeout,
+loadBrowser, JSON-RPC receive, OpenAPI load/ready) were tested instead.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

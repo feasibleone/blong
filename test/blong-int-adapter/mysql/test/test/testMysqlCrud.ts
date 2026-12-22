@@ -27,6 +27,9 @@ export default handler(
             sqlUnitMerge,
             sqlUnitInsert,
             sqlUnitDelete,
+            sqlTypedAdd,
+            sqlTypedGet,
+            sqlTypedFind,
         },
     }) => ({
         testMysqlCrud: ({name = 'mysql CRUD'}: {name?: string}) =>
@@ -212,6 +215,44 @@ export default handler(
                     const result = await sqlUnitDelete({unitName: units[0].unitName}, $meta);
                     assert.ok(result !== undefined, 'delete returned a result');
                     return {deleted: true};
+                },
+
+                // ── 14. date + JSON column round-trip through generic CRUD ─
+                async function typedColumns(
+                    assert: IAssert,
+                    {$meta, deleteUnits}: StepMeta & {deleteUnits: Promise<unknown>},
+                ) {
+                    await deleteUnits;
+                    const added = (await sqlTypedAdd(
+                        {
+                            typed: {
+                                typedDate: '2030-01-15',
+                                typedPayloadJSON: '{"nested":true,"count":2}',
+                            },
+                        },
+                        $meta,
+                    )) as {typed: {typedId: number}};
+                    assert.ok(added.typed.typedId, 'typed add returned an id');
+                    const got = (await sqlTypedGet({typedId: added.typed.typedId}, $meta)) as {
+                        typed: {typedDate: unknown; typedPayloadJSON: unknown};
+                    };
+                    const dueDate = got.typed.typedDate as Date | string;
+                    const day =
+                        dueDate instanceof Date
+                            ? dueDate.toISOString().slice(0, 10)
+                            : String(dueDate).slice(0, 10);
+                    assert.equal(day, '2030-01-15', 'date column round-trips as YYYY-MM-DD');
+                    assert.deepEqual(
+                        got.typed.typedPayloadJSON,
+                        {nested: true, count: 2},
+                        'JSON column is parsed on read',
+                    );
+                    const found = (await sqlTypedFind(
+                        {typedPayloadJSON: 'not-a-json-filter'},
+                        $meta,
+                    )) as unknown[];
+                    assert.ok(Array.isArray(found), 'find on typed table returns an array');
+                    return {typedId: added.typed.typedId};
                 },
             ]),
     }),

@@ -591,6 +591,12 @@
             "tags": ["core"]
         },
         {
+            "packageName": "@feasibleone/blong-int-runtime",
+            "projectFolder": "test/blong-int-runtime",
+            "reviewCategory": "core",
+            "tags": ["core"]
+        },
+        {
             "packageName": "@feasibleone/blong-int-adapter",
             "projectFolder": "test/blong-int-adapter",
             "reviewCategory": "core",

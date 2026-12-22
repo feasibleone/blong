@@ -1,43 +1,52 @@
-import {validationHandlers} from '@feasibleone/blong';
-import {Type, type Static} from 'typebox';
+import { validationHandlers } from '@feasibleone/blong'
+import { Type, type Static } from 'typebox'
 
-type subjectAge = Static<typeof subjectAge>;
+type subjectAge = Static<typeof subjectAge>
 const subjectAge = Type.Function(
-    [
-        Type.Object({
-            birthDate: Type.String({description: 'Birth Date'}),
-        }),
-    ],
+  [
     Type.Object({
-        age: Type.Number({description: 'Age in years'}),
-    }),
-    {description: 'Calculate age'},
-);
+      birthDate: Type.String({ description: 'Birth Date' })
+    })
+  ],
+  Type.Object({
+    age: Type.Number({ description: 'Age in years' })
+  }),
+  { description: 'Calculate age' }
+)
 
-type subjectHello = Static<typeof subjectHello>;
+type subjectHello = Static<typeof subjectHello>
 const subjectHello = Type.Function(
-    [Type.Unknown()],
-    Type.Object({
-        hello: Type.Unknown(),
-    }),
-);
+  [Type.Unknown()],
+  Type.Object({
+    hello: Type.Unknown()
+  })
+)
 
-type subjectNumberSum = Static<typeof subjectNumberSum>;
-const subjectNumberSum = Type.Function([Type.Array(Type.Number())], Type.Number());
+type subjectNumberSum = Static<typeof subjectNumberSum>
+const subjectNumberSum = Type.Function(
+  [Type.Array(Type.Number())],
+  Type.Number()
+)
 
 export default validationHandlers({
-    subjectAge,
-    subjectHello,
-    subjectNumberSum,
-});
+  subjectAge,
+  subjectHello,
+  subjectNumberSum
+})
 
 declare module '@feasibleone/blong' {
-    interface ISchema {
-        subjectAge(params: Parameters<subjectAge>[0], $meta: IMeta): ReturnType<subjectAge>;
-        subjectHello(params: Parameters<subjectHello>[0], $meta: IMeta): ReturnType<subjectHello>;
-        subjectNumberSum(
-            params: Parameters<subjectNumberSum>[0],
-            $meta: IMeta,
-        ): ReturnType<subjectNumberSum>;
-    }
+  interface ISchema {
+    subjectAge(
+      params: Parameters<subjectAge>[0],
+      $meta: IMeta
+    ): ReturnType<subjectAge>
+    subjectHello(
+      params: Parameters<subjectHello>[0],
+      $meta: IMeta
+    ): ReturnType<subjectHello>
+    subjectNumberSum(
+      params: Parameters<subjectNumberSum>[0],
+      $meta: IMeta
+    ): ReturnType<subjectNumberSum>
+  }
 }

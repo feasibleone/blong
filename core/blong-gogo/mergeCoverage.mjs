@@ -68,4 +68,5 @@ const Context = createContext({
 });
 reports.create('lcov').execute(Context);
 reports.create('text-summary').execute(Context);
+reports.create('json-summary').execute(Context);
 console.log(`[mergeCoverage] wrote unified coverage into ${outDir}`);

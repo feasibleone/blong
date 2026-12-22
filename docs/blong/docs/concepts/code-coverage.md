@@ -68,19 +68,42 @@ The aggregation is orchestrated by `core/blong-gogo/run-coverage.sh`, invoked th
    every run, so stale coverage can never distort the aggregated report.
 2. **Merges raw V8 coverage JSON** — copies every `*.json` from each configured package's
    `.tap/coverage/` (tap + Playwright), prefixed by package name.
-3. **Chooses which packages contribute** — the default set is
-   `blong-gogo test blong-int-adapter blong-marine blong-suite`. Set `COVERAGE_PACKAGES`
-   (space-separated names) to override, e.g.
-   `COVERAGE_PACKAGES="blong-gogo test blong-int-adapter"`.
-4. **Unifies on istanbul coverage maps** — `c8` converts the server V8 coverage to an istanbul map
+3. **Chooses which packages contribute** — the default set is the 42 maintained packages that
+   exercise the framework, including `blong-gogo`, `framework` (`test/framework`),
+   `blong-int-adapter`, `blong-int-sql`, `blong-sim-api`, `blong-sim-tcp`, `blong-int-kustomize`,
+   the realms (`blong-agent`, `blong-chat`, `blong-kustomize`, `blong-core`, `blong-party`,
+   `blong-access`, …), `config-hot-reload`, the demo/suite packages and the tooling packages.
+   The package map resolves `blong-core` to `realm/blong-core`; the removed `semantic-log` entry is
+   gone rather than pointing at a missing folder. Each package in the set adds its own
+   `--include "$rel/**/*.ts"` glob to the `c8 report` call. Set `COVERAGE_PACKAGES`
+   (space-separated short names) to override, e.g.
+   `COVERAGE_PACKAGES="blong-gogo framework blong-int-adapter"`.
+4. **Refuses an incomplete merge** — every package whose `.tap/coverage/*.json` references
+   `blong-gogo/src` must be in the merge set; otherwise the script exits non-zero naming the
+   unmerged package directories (`COVERAGE_ALLOW_UNMERGED_CONTRIBUTORS=1` turns that into a
+   warning). Packages are never silently skipped when they contribute gogo coverage.
+5. **Unifies on istanbul coverage maps** — `c8` converts the server V8 coverage to an istanbul map
    (`--reporter json`), which is merged with blong-browser's vitest `coverage/coverage-final.json`
    by `mergeCoverage.mjs`. This matters because `c8` cannot read istanbul maps (it would report
    vitest coverage as 0%); merging at the istanbul level keeps the real browser hits.
-5. **Renders `coverage/lcov.info` + `coverage/lcov-report/`** with istanbul from the repository
-   root, so paths stay correct for the deployed report.
-6. **Guards the output** — fails loudly when no coverage JSON is found, or when the report would
+6. **Renders `coverage/lcov.info`, `coverage/coverage-summary.json` and `coverage/lcov-report/`**
+   with istanbul from the repository root, so paths stay correct for the deployed report.
+7. **Guards the output** — fails loudly when no coverage JSON is found, or when the report would
    contain no `core/blong-gogo` coverage (override with `COVERAGE_ALLOW_NO_GOGO=1`), so a misleading
    browser-only report can never be produced silently.
+
+To add a new test package to the report, add its short name to the default list and its folder to
+`pkg_path` in `core/blong-gogo/run-coverage.sh`, make sure its `ci-test` produces
+`.tap/coverage/*.json`, and run `blong-dev test` then `./core/blong-gogo/run-coverage.sh`. The
+contributor guard will tell you if a package still contributes gogo hits without being listed.
+
+### Current Baselines
+
+- **Unit-only `core/blong-gogo`** (2026-12-22, commit `3fdb9c02`): 2,880 pass, 6 skip, 60.58%
+  statements/lines.
+- **Merged** (same run, 42 contributor packages): 61.69% overall statements/lines; **69.63% lines**
+  for `core/blong-gogo/src` (32,540 / 46,730). The plan target is at least 75% merged lines for
+  `core/blong-gogo`.
 
 The resulting `coverage/lcov.info` is consumed by GitHub Actions to post coverage summaries on pull
 requests. `c8` must run from the repository root so the `lcov.info` paths are correct.

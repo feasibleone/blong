@@ -1,15 +1,18 @@
 import {realm} from '@feasibleone/blong';
 
-/**
- * GitHub adapter realm stub.
- * Excluded from automated CI — requires a GitHub API token (GITHUB_TOKEN env var).
- * Activate manually with: BLONG_ENV=adapter.github
- */
+/** GitHub adapter realm pointed at a local fake HTTP server. */
 export default realm(blong => ({
     url: import.meta.url,
     validation: blong.type.Object({}),
-    children: [],
+    children: ['./test'],
     config: {
         default: {},
+        microservice: {
+            adapter: true,
+        },
+        'adapter.github': {
+            adapter: true,
+            test: true,
+        },
     },
 }));

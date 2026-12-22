@@ -8,7 +8,7 @@ export default adapter<{
             password: string;
         };
     };
-}>(() => ({
+}>(({schema}) => ({
     extends: 'adapter.knex',
     activation: {
         default: {
@@ -21,6 +21,20 @@ export default adapter<{
             },
             namespace: 'sql',
             imports: ['mysql.sql'],
+            schema: {
+                sync: true,
+                dropColumns: true,
+                tables: {
+                    'sql.parent': {
+                        definition: schema.mysql.parent,
+                        order: 1,
+                    },
+                    'sql.child': {
+                        definition: schema.mysql.child,
+                        order: 2,
+                    },
+                },
+            },
         },
     },
 }));
