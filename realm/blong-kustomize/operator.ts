@@ -114,6 +114,15 @@ export const OPERATOR_ENV = {
     /** `true` to let a pass change the cluster, `false` to only report. */
     apply: 'BLONG_CONTROLLER_APPLY',
     /**
+     * The shared secret a release presents; absent makes the release route refuse.
+     *
+     * Deliberately not `BLONG_RELEASE_TOKEN`: `rc` reads every `BLONG_<intent>_*` variable into the
+     * config under the suffix key, so that name arrived as an unknown root key `TOKEN` once config
+     * validation started judging the platform root. The handlers still accept the old name so a pod
+     * started from a Deployment written by an older operator can roll itself forward.
+     */
+    releaseToken: 'BLONG_OPERATOR_TOKEN',
+    /**
      * `true` to let a pass remove what the declaration stopped naming.
      *
      * A word of its own rather than part of `apply`, because a converge and a removal are different

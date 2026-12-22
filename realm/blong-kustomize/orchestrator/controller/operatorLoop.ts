@@ -1,6 +1,6 @@
+import type {VocabularyProxy} from '@feasibleone/blong';
 import {OPERATOR_ENV} from '../../operator.ts';
 import type {IPlanConfig} from '../../plan.ts';
-import type {VocabularyProxy} from '@feasibleone/blong';
 
 /**
  * operatorLoop.ts — the operator's loop: started by config or by the generated Deployment, resyncing
@@ -104,8 +104,16 @@ export const startController = (self: {
     // so the other CRs are covered by the watch and by nothing else. Naming them here would need a
     // list the loop cannot take — it has `request` and no adapter — which is why the gap is written
     // down instead of closed (see the `from: 'cr'` block in `kustomizeReconcileRun`).
+    let running = false;
     const timer = setInterval(() => {
-        void pass();
+        // One interval pass at a time: serialisePass queues every call, so a pass waiting on a step
+        // used to let the timer pile more onto the queue every 60s. The watch still queues its own
+        // passes; the timer's job is the safety net, and one pass is enough for that.
+        if (running) return;
+        running = true;
+        void pass().finally(() => {
+            running = false;
+        });
     }, interval * 1000);
     // The loop must not keep the process alive on its own: a short-lived intent that happens to be
     // configured with an interval should still exit.

@@ -21,7 +21,7 @@ posterDark={require('../concepts/img/diagrams/blong-deployment-dark.png').defaul
 
 The suite's tree never carries the operator: it carries the CR, and the bindings the operator needs
 in the suite's namespaces. The operator's own install tree carries the CRD, its RBAC, the
-`BLONG_RELEASE_TOKEN` reference and the ingress. The two are applied from `system/operator/local`
+`BLONG_OPERATOR_TOKEN` reference and the ingress. The two are applied from `system/operator/local`
 and the suite's `system/kustomize/local` respectively.
 
 A CR can be applied before the artifact it names exists, which is the order a tenant installing a

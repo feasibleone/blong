@@ -48,7 +48,13 @@ export default handler(({lib: {group}}) => ({
             async function aMissingOperatorTokenRefuses(assert: IAssert) {
                 assert.equal(
                     await refusalOf(
-                        approveRelease(announcement('given'), undefined, async () => ({}), {} as IMeta, errors),
+                        approveRelease(
+                            announcement('given'),
+                            undefined,
+                            async () => ({}),
+                            {} as IMeta,
+                            errors,
+                        ),
                     ),
                     'kustomize.release.tokenMissing',
                     'an operator with no token is closed, not open',

@@ -15,6 +15,8 @@ import {
     DIST_GLOB,
     FORBIDDEN_ARTIFACT_PACKAGES,
     IMAGE_PROJECT,
+    OPERATOR_FRAMEWORK_PACKAGES,
+    OPERATOR_PROJECT,
 } from './artifactPolicy.ts';
 import {removeTopLevelProperty} from './jsonc.ts';
 
@@ -76,9 +78,10 @@ export function devPathMatch(path: string): string | undefined {
     return DEV_PATTERNS.find(({matcher}) => matcher.test(path))?.pattern;
 }
 
-export function readExtractorMetadata(
-    root: string,
-): {metadata?: IExtractorMetadata; finding?: ITreeFinding} {
+export function readExtractorMetadata(root: string): {
+    metadata?: IExtractorMetadata;
+    finding?: ITreeFinding;
+} {
     const path = join(root, EXTRACTOR_METADATA);
     if (!existsSync(path)) {
         return {
@@ -221,8 +224,12 @@ export function validateArtifactTree(
         }
         if (!isImage) {
             const platform = new Set(frameworkProjects.map(project => project.projectName));
+            const operatorArtifact = metadata.mainProjectName === OPERATOR_PROJECT;
             for (const project of metadata.projects) {
                 if (!platform.has(project.projectName)) continue;
+                if (operatorArtifact && OPERATOR_FRAMEWORK_PACKAGES.includes(project.projectName)) {
+                    continue;
+                }
                 findings.push({
                     kind: 'platform-project',
                     path: project.path,
@@ -272,7 +279,14 @@ export function validateArtifactTree(
         }
         if (existsSync(join(path, 'dist'))) {
             const mainIsImage = metadata.mainProjectName === IMAGE_PROJECT;
-            if (!mainIsImage && project.projectName !== metadata.mainProjectName) {
+            const operatorFramework =
+                metadata.mainProjectName === OPERATOR_PROJECT &&
+                OPERATOR_FRAMEWORK_PACKAGES.includes(project.projectName);
+            if (
+                !mainIsImage &&
+                project.projectName !== metadata.mainProjectName &&
+                !operatorFramework
+            ) {
                 findings.push({
                     kind: 'extra-dist',
                     path: `${project.path}/dist`,
@@ -301,7 +315,10 @@ export function validateArtifactTree(
             path: EXTRACTOR_METADATA,
             message: `main project ${metadata.mainProjectName} is not in the tree's project list`,
         });
-    } else if (metadata.mainProjectName !== IMAGE_PROJECT && !existsSync(join(treeRoot, main.path, 'dist', 'index.html'))) {
+    } else if (
+        metadata.mainProjectName !== IMAGE_PROJECT &&
+        !existsSync(join(treeRoot, main.path, 'dist', 'index.html'))
+    ) {
         findings.push({
             kind: 'missing-dist',
             path: `${main.path}/dist/index.html`,

@@ -3,6 +3,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'tap';
 
+import {removeTopLevelProperty} from './jsonc.ts';
 import {
     EXTRACTOR_METADATA,
     globToRegExp,
@@ -11,7 +12,6 @@ import {
     pnpmPackageName,
     validateArtifactTree,
 } from './validateTree.ts';
-import {removeTopLevelProperty} from './jsonc.ts';
 
 const writeJson = (path: string, value: unknown): void => {
     mkdirSync(join(path, '..'), {recursive: true});
@@ -161,6 +161,54 @@ test('a platform project in a suite tree and missing framework metadata are find
                     finding.message.includes('@feasibleone/blong-lib'),
             ),
             'a platform project left in a suite artifact is reported',
+        );
+    } finally {
+        rmSync(dir, {recursive: true, force: true});
+    }
+    t.end();
+});
+
+test('the operator artifact may carry the framework packages it imports', t => {
+    const {dir, tree, frameworkRoot} = fixture();
+    try {
+        writeJson(join(tree, 'extractor-metadata.json'), {
+            mainProjectName: '@feasibleone/blong-kustomize',
+            projects: [
+                {projectName: '@feasibleone/blong-kustomize', path: 'realm/blong-kustomize'},
+                {projectName: '@feasibleone/blong', path: 'core/blong'},
+                {projectName: '@feasibleone/blong-fn', path: 'core/blong-fn'},
+            ],
+            links: [],
+            files: [],
+        });
+        mkdirSync(join(tree, 'realm', 'blong-kustomize', 'dist'), {recursive: true});
+        writeFileSync(
+            join(tree, 'realm', 'blong-kustomize', 'dist', 'index.html'),
+            '<html></html>\n',
+        );
+        writeJson(join(tree, 'realm', 'blong-kustomize', 'package.json'), {
+            name: '@feasibleone/blong-kustomize',
+            version: '1.0.0',
+        });
+        mkdirSync(join(tree, 'core', 'blong', 'dist'), {recursive: true});
+        writeJson(join(tree, 'core', 'blong', 'package.json'), {
+            name: '@feasibleone/blong',
+            version: '1.0.0',
+        });
+        writeFileSync(join(tree, 'core', 'blong', 'dist', 'types.js'), 'export {};\n');
+        mkdirSync(join(tree, 'core', 'blong-fn'), {recursive: true});
+        writeJson(join(tree, 'core', 'blong-fn', 'package.json'), {
+            name: '@feasibleone/blong-fn',
+            version: '1.0.0',
+        });
+        const findings = validateArtifactTree(tree, {frameworkRoot});
+        t.notOk(
+            findings.some(finding => finding.kind === 'platform-project'),
+            'the operator artifact may carry the two framework packages it imports',
+        );
+        t.notOk(
+            findings.some(finding => finding.kind === 'extra-dist'),
+            'the imported framework package keeps the dist its exports resolve',
         );
     } finally {
         rmSync(dir, {recursive: true, force: true});

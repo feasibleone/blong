@@ -14,6 +14,20 @@ import {parseRushProjects, stripJsonComments} from '../publish/packedTarball.ts'
 import {lineIndentAt, topLevelProperties, upsertTopLevelProperty} from './jsonc.ts';
 
 export const IMAGE_PROJECT = '@feasibleone/blong-gogo';
+/** The deployment realm whose artifact is the operator's own install. */
+export const OPERATOR_PROJECT = '@feasibleone/blong-kustomize';
+/**
+ * Platform packages the operator artifact carries instead of linking from the image.
+ *
+ * The operator fills the artifact it is about to run with the fill script of the process already
+ * running, so its own artifact cannot depend on a linking step only newer fill scripts know. The
+ * framework packages its entry imports travel in the artifact; suites still exclude the whole
+ * platform closure and receive the links from their fill script.
+ */
+export const OPERATOR_FRAMEWORK_PACKAGES: readonly string[] = [
+    '@feasibleone/blong',
+    '@feasibleone/blong-fn',
+];
 export const DIST_GLOB = 'dist/**';
 export const RUSH_CONFIG_DIR = 'common/config/rush';
 const SCENARIO_FILE = /^deploy(?:-[a-z0-9-]+)?\.json$/;
@@ -163,10 +177,7 @@ export const dependencyNamesOf = (manifest: IRepoManifest): string[] => [
 ];
 
 /** Local project closure from a root package, following the package extractor's dependency maps. */
-export function localClosure(
-    projects: readonly IRepoProject[],
-    rootPackage: string,
-): Set<string> {
+export function localClosure(projects: readonly IRepoProject[], rootPackage: string): Set<string> {
     const byName = new Map(projects.map(project => [project.packageName, project]));
     const seen = new Set<string>();
     const queue = [rootPackage];
@@ -220,9 +231,7 @@ export function readScenarioJson(text: string): IScenarioJson {
 }
 
 export function scenarioFile(scenario: string): string {
-    return scenario === 'default' || scenario === ''
-        ? 'deploy.json'
-        : `deploy-${scenario}.json`;
+    return scenario === 'default' || scenario === '' ? 'deploy.json' : `deploy-${scenario}.json`;
 }
 
 /**
@@ -243,29 +252,41 @@ export function scenarioSettings(
         throw new Error(`${file} names no deploymentProjectNames`);
     }
     const isImage = file === 'deploy.json' || mainProjectName === IMAGE_PROJECT;
+    const isOperator = mainProjectName === OPERATOR_PROJECT;
+    const keptFramework = new Set(isOperator ? OPERATOR_FRAMEWORK_PACKAGES : []);
     const deployed = localClosure(projects, mainProjectName);
     const platform = platformClosure(projects);
     const platformPackages = [...platform].sort();
+    const excludedPlatform = platformPackages.filter(name => !keptFramework.has(name));
     const settings: IProjectSetting[] = [];
     for (const project of projects) {
         if (!deployed.has(project.packageName)) continue;
-        if (!isImage && platform.has(project.packageName)) continue;
+        if (
+            !isImage &&
+            platform.has(project.packageName) &&
+            !keptFramework.has(project.packageName)
+        )
+            continue;
         const setting: IProjectSetting = {projectName: project.packageName};
         if (!isImage) {
             const declared = new Set(dependencyNamesOf(project.manifest));
             const excluded = [
                 ...new Set([
                     ...(policy.browserOnlyDependencies[project.packageName] ?? []),
-                    ...platformPackages,
+                    ...excludedPlatform,
                 ]),
             ]
                 .filter(name => declared.has(name))
                 .sort();
             if (excluded.length) setting.dependenciesToExclude = excluded;
         }
+        const keepsDist =
+            isImage ||
+            project.packageName === mainProjectName ||
+            keptFramework.has(project.packageName);
         setting.patternsToExclude = [
             ...policy.devPathGlobs,
-            ...(!isImage && project.packageName !== mainProjectName ? [policy.distGlob] : []),
+            ...(!keepsDist ? [policy.distGlob] : []),
         ];
         settings.push(setting);
     }

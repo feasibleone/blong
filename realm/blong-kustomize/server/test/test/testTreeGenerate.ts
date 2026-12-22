@@ -1,4 +1,10 @@
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
+import {
+    API_DOCS_FILE,
+    API_DOCS_MOUNT_DIR,
+    buildApiDocsDocument,
+    parseApiDocs,
+} from '@feasibleone/blong-fn/apiDocs';
 import {execFileSync} from 'node:child_process';
 import {
     cpSync,
@@ -36,12 +42,6 @@ import {
     volumeIdentity,
     writeKustomizeTree,
 } from '../../../generator.ts';
-import {
-    API_DOCS_FILE,
-    API_DOCS_MOUNT_DIR,
-    buildApiDocsDocument,
-    parseApiDocs,
-} from '@feasibleone/blong-fn/apiDocs';
 import {materializeGeneratedTree, materializeSplitTree} from '../../../materialize.ts';
 import {
     appliesUpdate,
@@ -2919,7 +2919,9 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     const tree = plan(suite);
                     const job = tree.get(jobOf(tree)) as {
                         spec?: {
-                            template?: {spec?: {containers?: Array<{env?: Array<{name?: string}>}>}};
+                            template?: {
+                                spec?: {containers?: Array<{env?: Array<{name?: string}>}>};
+                            };
                         };
                     };
                     return (job.spec?.template?.spec?.containers?.[0]?.env ?? []).map(
@@ -3577,9 +3579,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                             },
                         };
                         const stamped = stampSpecHash(masked as never) as KustomizeResource;
-                        return (
-                            serializeKustomizeTree(new Map([[file, stamped]])).get(file) ?? text
-                        );
+                        return serializeKustomizeTree(new Map([[file, stamped]])).get(file) ?? text;
                     };
                     pin(
                         assert,
@@ -3717,6 +3717,49 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 });
             },
 
+            async function theOperatorDeploymentIsProbedAndUsesTheRenamedToken(assert: IAssert) {
+                // The operator runs under node --watch, so a process that failed to start used to
+                // stay Ready and serve nothing; the TCP probes make that a failed rollout. The
+                // release token env var avoids the BLONG_<intent>_ prefix rc reads as config.
+                const tree = buildKustomizeTree(lib.installPlan());
+                const deployment = tree.get('deployments/blong-operator.yaml') as {
+                    spec?: {
+                        template?: {
+                            spec?: {
+                                containers?: Array<{
+                                    name?: string;
+                                    env?: Array<{name?: string}>;
+                                    readinessProbe?: unknown;
+                                    livenessProbe?: unknown;
+                                }>;
+                            };
+                        };
+                    };
+                };
+                const container = deployment.spec?.template?.spec?.containers?.find(
+                    entry => entry.name === 'operator',
+                );
+                assert.deepEqual(
+                    container?.readinessProbe,
+                    {tcpSocket: {port: 'rpc'}},
+                    'the operator is Ready only while its process listens, so a failed start is not a rollout',
+                );
+                assert.deepEqual(
+                    container?.livenessProbe,
+                    {tcpSocket: {port: 'rpc'}},
+                    'and a dead process is restarted rather than left under node --watch',
+                );
+                assert.ok(
+                    container?.env?.some(entry => entry.name === 'BLONG_OPERATOR_TOKEN'),
+                    'the release token env var avoids the BLONG_<intent>_ prefix rc reads as config',
+                );
+                assert.equal(
+                    container?.env?.some(entry => entry.name === 'BLONG_RELEASE_TOKEN'),
+                    false,
+                    'and the colliding name is not written into a new tree',
+                );
+            },
+
             async function theOperatorEntryIsWhereItsArtifactPutsIt(assert: IAssert) {
                 // The entry inside an artifact is the file's path *in the repository* under the mount,
                 // because `rush deploy` mirrors the category folders — the suite's entry carries its
@@ -3758,9 +3801,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 );
             },
 
-            async function prometheusScrapeAnnotationsFollowTheDeclaration(
-                assert: IAssert,
-            ) {
+            async function prometheusScrapeAnnotationsFollowTheDeclaration(assert: IAssert) {
                 // Prometheus discovers Blong pods with `role: pod` Kubernetes SD and the standard
                 // `prometheus.io/*` annotations (`@@D-1459` @@D-1460). Every process Deployment
                 // carries the scrape contract by default; a declaration that opts out leaves the
@@ -3835,8 +3876,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     'and leaves the process Deployment unchanged apart from the annotations',
                 );
                 const crOf = (tree: ReturnType<typeof buildKustomizeTree>) =>
-                    (tree.get('blongdeployment.yaml') as {spec?: Record<string, unknown>})
-                        ?.spec;
+                    (tree.get('blongdeployment.yaml') as {spec?: Record<string, unknown>})?.spec;
                 assert.equal(
                     crOf(defaultTree)?.prometheus,
                     undefined,
@@ -3915,9 +3955,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     'and a plan without node writes no command either',
                 );
 
-                const plainInstall = buildKustomizeTree(
-                    lib.installPlan() as IDeploymentPlan,
-                );
+                const plainInstall = buildKustomizeTree(lib.installPlan() as IDeploymentPlan);
                 const watchedInstall = buildKustomizeTree(
                     lib.installPlan({nodeRequest: {watch: true}}) as IDeploymentPlan,
                 );
@@ -4317,9 +4355,7 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 );
             },
 
-            async function theApiDocsInventoryFlattensNamespacesAcrossDeployments(
-                assert: IAssert,
-            ) {
+            async function theApiDocsInventoryFlattensNamespacesAcrossDeployments(assert: IAssert) {
                 // One row per namespace across the whole deployment, carrying its serving realm,
                 // the Deployment that answers it and that realm's package version — not the
                 // suite's (`@@D-1313`). Every suite process mounts the ConfigMap as a directory so
@@ -4506,13 +4542,18 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     }) as IDeploymentPlan,
                 );
                 const monolithDocs = parseApiDocs(
-                    (monolith.get(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`) as {
-                        data?: Record<string, string>;
-                    }).data?.[API_DOCS_FILE] ?? '',
+                    (
+                        monolith.get(`configmaps/${API_DOCS_CONFIG_MAP}.yaml`) as {
+                            data?: Record<string, string>;
+                        }
+                    ).data?.[API_DOCS_FILE] ?? '',
                 );
                 assert.deepEqual(
                     monolithDocs.map(entry => [entry.docName, entry.docDeployment]),
-                    [['core', 'shop'], ['marine', 'shop']],
+                    [
+                        ['core', 'shop'],
+                        ['marine', 'shop'],
+                    ],
                     'a monolith lists every namespace against its one Deployment',
                 );
 

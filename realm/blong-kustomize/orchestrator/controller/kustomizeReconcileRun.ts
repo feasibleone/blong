@@ -1,5 +1,5 @@
-import {handler, type IMeta} from '@feasibleone/blong';
 import type {VocabularyProxy} from '@feasibleone/blong';
+import {handler, type IMeta} from '@feasibleone/blong';
 import {
     GENERATED_CREDENTIALS_LABEL,
     INSTANCE_LABEL,
@@ -37,6 +37,21 @@ import {serialisePass} from '../../queue.ts';
 import {DEFAULT_SERVICES_NAMESPACE} from '../../services.ts';
 
 type ClusterCall = (params: unknown, $meta: IMeta) => Promise<unknown>;
+
+/** How long a step may take before a reconcile reports it rather than waiting on it. */
+export const STEP_TIMEOUT_SECONDS = 300;
+const STEP_POLL_MILLIS = 3000;
+
+/**
+ * When a step has to be finished, measured from when the Job started rather than from this pass.
+ *
+ * A Job that has been running for hours is reported immediately instead of buying another 300s of
+ * waiting every pass, which is what kept a stuck Job saturating the serialised pass queue.
+ */
+export const stepDeadline = (startedAt: string | undefined, fallback: number): number => {
+    const parsed = startedAt ? Date.parse(startedAt) : Number.NaN;
+    return (Number.isFinite(parsed) ? parsed : fallback) + STEP_TIMEOUT_SECONDS * 1000;
+};
 
 const message = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -454,10 +469,6 @@ export default handler(({handler}) => {
         return candidate(params, meta);
     };
 
-    /** How long a step may take before a reconcile reports it rather than waiting on it. */
-    const STEP_TIMEOUT_SECONDS = 300;
-    const STEP_POLL_MILLIS = 3000;
-
     /**
      * How many replicas of each Deployment the plan wants are actually available.
      *
@@ -517,7 +528,7 @@ export default handler(({handler}) => {
     ): Promise<string | undefined> => {
         if (!find) return 'no lookup verb to wait on';
         const name = object.metadata?.name ?? '';
-        const deadline = Date.now() + STEP_TIMEOUT_SECONDS * 1000;
+        const passStartedAt = Date.now();
         let looked = 0;
         for (;;) {
             const found = (await find(
@@ -528,19 +539,26 @@ export default handler(({handler}) => {
                 $meta,
             )) as {
                 items?: Array<{
+                    metadata?: {creationTimestamp?: string};
                     status?: {
                         succeeded?: number;
+                        startTime?: string;
                         conditions?: Array<{type?: string; status?: string; reason?: string}>;
                     };
                 }>;
             };
             looked = found?.items?.length ?? 0;
-            const status = found?.items?.[0]?.status;
+            const item = found?.items?.[0];
+            const status = item?.status;
             const failed = status?.conditions?.find(
                 condition => condition.type === 'Failed' && condition.status === 'True',
             );
             if (failed) return `the step failed: ${failed.reason ?? 'no reason given'}`;
             if ((status?.succeeded ?? 0) > 0) return undefined;
+            const deadline = stepDeadline(
+                status?.startTime ?? item?.metadata?.creationTimestamp,
+                passStartedAt,
+            );
             if (Date.now() > deadline)
                 return (
                     `the step did not finish within ${STEP_TIMEOUT_SECONDS}s ` +

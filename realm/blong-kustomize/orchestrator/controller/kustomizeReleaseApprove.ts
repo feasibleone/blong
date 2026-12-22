@@ -2,7 +2,17 @@ import {timingSafeEqual} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {OPERATOR_ENV} from '../../operator.ts';
 import type {IReleaseNotify} from './kustomizeReleaseNotify.ts';
+
+/**
+ * The shared secret this process was started with.
+ *
+ * The legacy name is read beside the current one so a Deployment written by an older operator —
+ * which still sets `BLONG_RELEASE_TOKEN` — works until its next tree renames the variable.
+ */
+export const releaseToken = (): string | undefined =>
+    process.env[OPERATOR_ENV.releaseToken] ?? process.env['BLONG_RELEASE_TOKEN'];
 
 /** The announcement a release makes, plus the token that permits it. */
 export interface IReleaseApprove extends IReleaseNotify {
@@ -73,10 +83,7 @@ export default handler(
             errorKustomizeReleaseMalformed,
         },
     }) => ({
-        async kustomizeReleaseApprove(
-            params: IReleaseApprove,
-            $meta?: IMeta,
-        ): Promise<unknown> {
+        async kustomizeReleaseApprove(params: IReleaseApprove, $meta?: IMeta): Promise<unknown> {
             const notify = (handler as Record<string, unknown>)['kustomizeReleaseNotify'] as
                 | NotifyCall
                 | undefined;
@@ -87,17 +94,11 @@ export default handler(
             }
             // The token is spent in `approveRelease`: the notify handler's contract is the release,
             // and passing the secret on would put it in every answer and every log the call touches.
-            return approveRelease(
-                params,
-                process.env['BLONG_RELEASE_TOKEN'],
-                notify,
-                $meta as IMeta,
-                {
-                    tokenMissing: () => errorKustomizeReleaseTokenMissing(),
-                    tokenMismatch: () => errorKustomizeReleaseTokenMismatch(),
-                    malformed: reason => errorKustomizeReleaseMalformed({params: {reason}}),
-                },
-            );
+            return approveRelease(params, releaseToken(), notify, $meta as IMeta, {
+                tokenMissing: () => errorKustomizeReleaseTokenMissing(),
+                tokenMismatch: () => errorKustomizeReleaseTokenMismatch(),
+                malformed: reason => errorKustomizeReleaseMalformed({params: {reason}}),
+            });
         },
     }),
 );

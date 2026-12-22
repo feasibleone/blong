@@ -12,7 +12,7 @@ import {
     OPERATOR_PLURAL,
     OPERATOR_VERSION,
 } from '../../operator.ts';
-import {tokensMatch} from './kustomizeReleaseApprove.ts';
+import {releaseToken, tokensMatch} from './kustomizeReleaseApprove.ts';
 
 /**
  * kustomize.release.status — what became of a release, read back from the declaration.
@@ -114,10 +114,12 @@ export const frameworkManifestPath = (frameworkRoot: string): string =>
 const IMAGE_PACKAGE = '@feasibleone/blong' + '-gogo';
 
 /** Resolve the framework manifest from the framework root, then the argv/cwd fallback. */
-export const resolveFrameworkManifest = (options: {
-    env?: NodeJS.ProcessEnv;
-    starts?: string[];
-} = {}): IPackageManifest | undefined => {
+export const resolveFrameworkManifest = (
+    options: {
+        env?: NodeJS.ProcessEnv;
+        starts?: string[];
+    } = {},
+): IPackageManifest | undefined => {
     const fromRoot = readManifest(frameworkManifestPath(frameworkRootOf(options.env)));
     if (fromRoot) return fromRoot;
     const starts = (options.starts ?? [process.argv[1], process.cwd()]).filter(
@@ -256,18 +258,11 @@ export default handler(({handler, errors: runtime}) => {
             const find = call<ClusterFind>('clusterCustomFind');
             const namespace = (this as unknown as {config?: {namespace?: string}}).config
                 ?.namespace;
-            return readReleaseStatus(
-                params,
-                process.env['BLONG_RELEASE_TOKEN'],
-                find,
-                namespace,
-                $meta as IMeta,
-                {
-                    tokenMissing: () => runtime.errorKustomizeReleaseTokenMissing(),
-                    tokenMismatch: () => runtime.errorKustomizeReleaseTokenMismatch(),
-                    malformed: reason => runtime.errorKustomizeReleaseMalformed({params: {reason}}),
-                },
-            );
+            return readReleaseStatus(params, releaseToken(), find, namespace, $meta as IMeta, {
+                tokenMissing: () => runtime.errorKustomizeReleaseTokenMissing(),
+                tokenMismatch: () => runtime.errorKustomizeReleaseTokenMismatch(),
+                malformed: reason => runtime.errorKustomizeReleaseMalformed({params: {reason}}),
+            });
         },
     };
 });

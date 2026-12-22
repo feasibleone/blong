@@ -2877,6 +2877,30 @@ workload, and the generator adds its Service, 1Gi claim and prometheus.yml Confi
 writes the cluster-scoped pod-read grant for the suite ServiceAccount only when the declaration opts
 it in, because a reconcile pass may not write cluster-scoped identity.
 
+### D-1487 — The operator artifact carries the framework packages it imports
+
+> _2026-12-22 · realm/blong-kustomize · active · sha256:81635734ebb7_
+
+The operator fills the artifact it is about to run with the fill-script ConfigMap written by the
+running operator, so an older fill script cannot link framework packages that the new operator
+artifact imports. Sending the fill script in the release request does not cross that boundary
+because the older operator does not know the parameter. The operator scenario therefore keeps
+`@feasibleone/blong` and `@feasibleone/blong-fn` in the artifact, and keeps the built `dist` of
+`@feasibleone/blong` because its package exports resolve the default condition to `dist/types.js`
+while the framework image runs with the TS source path; the artifact policy and the `extra-dist`
+validation allow that only for the operator's framework packages. Suite scenarios still exclude the
+whole platform closure and receive its links from their own fill script.
+
+A step wait is measured from the Job's start time rather than from each pass, because a Job that has
+been running for hours was buying another full 300s on every reconcile and saturating the serialised
+pass queue. The interval timer is also skipped while a pass is still running for the same reason.
+
+The release token env var is BLONG_OPERATOR_TOKEN. BLONG_RELEASE_TOKEN collides with the shared rc
+env prefix blong_release_ and rc turns it into an unknown root key TOKEN, which the stricter config
+validation refuses. The approve and status handlers still read the legacy name as a fallback, and
+operator-entry declares legacy TOKEN and blob keys so a pod from an older Deployment can start and
+roll itself forward.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

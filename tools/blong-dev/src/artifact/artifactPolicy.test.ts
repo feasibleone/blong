@@ -30,9 +30,7 @@ test('an artifact scenario excludes dev paths, browser-only deps and non-main di
         'deploy-sport.json',
     );
     const sport = settings.find(setting => setting.projectName === '@feasibleone/blong-sport');
-    const browser = settings.find(
-        setting => setting.projectName === '@feasibleone/blong-browser',
-    );
+    const browser = settings.find(setting => setting.projectName === '@feasibleone/blong-browser');
     const realm = settings.find(setting => setting.projectName === '@feasibleone/blong-realm');
     t.ok(sport, 'the main project gets settings');
     t.ok(browser, 'the browser project gets settings');
@@ -54,10 +52,7 @@ test('an artifact scenario excludes dev paths, browser-only deps and non-main di
         DEV_PATH_GLOBS.every(glob => sport!.patternsToExclude?.includes(glob) === true),
         'every dev path glob is on the main project',
     );
-    t.ok(
-        !sport!.patternsToExclude?.includes('dist/**'),
-        'the main portal keeps its dist tree',
-    );
+    t.ok(!sport!.patternsToExclude?.includes('dist/**'), 'the main portal keeps its dist tree');
     t.ok(
         browser!.patternsToExclude?.includes('dist/**') === true,
         'every other project excludes dist/**',
@@ -89,6 +84,50 @@ test('an artifact scenario excludes dev paths, browser-only deps and non-main di
     t.ok(
         browser!.dependenciesToExclude?.includes('@feasibleone/blong-chain') === true,
         'browser-only platform packages are excluded where a project pulls them',
+    );
+    t.end();
+});
+
+test('the operator scenario keeps the framework packages its entry imports', t => {
+    const projects = readRepoProjects(repoRoot);
+    const policy = artifactPolicy(repoRoot);
+    const settings = scenarioSettings(
+        projects,
+        policy,
+        readScenarioJson('{"deploymentProjectNames":["@feasibleone/blong-kustomize"]}'),
+        'deploy-operator.json',
+    );
+    const names = settings.map(setting => setting.projectName);
+    t.ok(
+        names.includes('@feasibleone/blong'),
+        'the framework package travels in the operator artifact',
+    );
+    t.ok(names.includes('@feasibleone/blong-fn'), 'and so does the fn package');
+    const kustomize = settings.find(
+        setting => setting.projectName === '@feasibleone/blong-kustomize',
+    );
+    t.notOk(
+        kustomize?.dependenciesToExclude?.includes('@feasibleone/blong'),
+        'the operator realm does not exclude the framework package it imports',
+    );
+    t.notOk(
+        kustomize?.dependenciesToExclude?.includes('@feasibleone/blong-fn'),
+        'nor the fn package',
+    );
+    const framework = settings.find(setting => setting.projectName === '@feasibleone/blong');
+    t.notOk(
+        framework?.patternsToExclude?.includes('dist/**'),
+        'the framework package keeps its built dist, which its exports resolve',
+    );
+    const suite = scenarioSettings(
+        projects,
+        policy,
+        readScenarioJson('{"deploymentProjectNames":["@feasibleone/blong-sport"]}'),
+        'deploy-sport.json',
+    );
+    t.notOk(
+        suite.some(setting => setting.projectName === '@feasibleone/blong'),
+        'a suite still excludes the platform closure',
     );
     t.end();
 });

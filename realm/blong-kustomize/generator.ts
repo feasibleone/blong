@@ -11,6 +11,13 @@
  * deterministic output (deep-sorted keys, no line folding) so a regenerated tree
  * is byte-identical and reviewable in git.
  */
+import {
+    API_DOCS_FILE,
+    API_DOCS_MOUNT_DIR,
+    buildApiDocsDocument,
+    sortApiDocEntries,
+    type IApiDocEntry,
+} from '@feasibleone/blong-fn/apiDocs';
 import {createHash} from 'node:crypto';
 import {
     existsSync,
@@ -24,13 +31,6 @@ import {
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parse, stringify} from 'yaml';
-import {
-    API_DOCS_FILE,
-    API_DOCS_MOUNT_DIR,
-    type IApiDocEntry,
-    buildApiDocsDocument,
-    sortApiDocEntries,
-} from '@feasibleone/blong-fn/apiDocs';
 import {GENERATED_CREDENTIALS_LABEL, isClusterResource, stampSpecHash} from './apply.ts';
 import {
     FILL_ENV,
@@ -1295,13 +1295,13 @@ const operatorClusterRoleBindingResource = (plan: IDeploymentPlan): Record<strin
 });
 
 /**
- * The operator's process: the suite artifact, the write identity, and no ports.
+ * The operator's process: the suite artifact, the write identity and its two serving surfaces.
  *
- * It serves nothing, so it declares no ports and no probes — a probe would report a
- * healthy pod for a loop that is not running. It mounts the same read-only suite volume
- * the deployments do, because the plan it reconciles is derived from the registry that
- * artifact carries. Emitted only when the suite asks for it: until the reconcile loop
- * lands  an enabled Deployment starts a process with nothing to do.
+ * It serves the internal dispatch and the deployment UI's gateway, so both ports carry the same TCP
+ * probes a suite container carries: without them a `node --watch` process that failed to start is
+ * still Ready, which is how a release replaced a working operator with a pod that served nothing.
+ * It mounts the suite volume the way the deployments do, because the plan it reconciles is derived
+ * from the registry that artifact carries.
  */
 const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unknown> => {
     const name = OPERATOR_NAME;
@@ -1388,8 +1388,10 @@ const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unkno
                                 // is the installer's to create and an operator that starts before
                                 // it must refuse a release (`tokenMissing`) rather than wait in
                                 // `CreateContainerConfigError`; the handler is what closes the gate.
+                                // The name avoids the `BLONG_<intent>_` prefix `rc` reads as config
+                                // (`BLONG_RELEASE_TOKEN` arrived as an unknown root key `TOKEN`).
                                 {
-                                    name: 'BLONG_RELEASE_TOKEN',
+                                    name: OPERATOR_ENV.releaseToken,
                                     valueFrom: {
                                         secretKeyRef: {
                                             name: 'blong-operator-release',
@@ -1414,6 +1416,8 @@ const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unkno
                                 {name: 'rpc', containerPort: 8091, protocol: 'TCP'},
                                 {name: 'http', containerPort: 8080, protocol: 'TCP'},
                             ],
+                            livenessProbe: {tcpSocket: {port: 'rpc'}},
+                            readinessProbe: {tcpSocket: {port: 'rpc'}},
                             // Sized for the process *and* the generation child it runs in itself, not
                             // like the suites it deploys: the two share this container's cgroup
                             // (@@D-749). Copied, because the constant is readonly and a manifest is a
@@ -3551,7 +3555,8 @@ const placeholderize = (value: unknown, owned: Map<string, string>): unknown => 
 /** The suite volume of a workload, as the object carries it. */
 const suiteVolumeOf = (object: Record<string, unknown>): Record<string, unknown> | undefined => {
     const spec = object.spec as
-        {template?: {spec?: {volumes?: Record<string, unknown>[]}}} | undefined;
+        | {template?: {spec?: {volumes?: Record<string, unknown>[]}}}
+        | undefined;
     return (spec?.template?.spec?.volumes ?? []).find(volume => volume.name === 'suite');
 };
 
@@ -3655,7 +3660,8 @@ const labelPatch = (object: Record<string, unknown>): Record<string, unknown> =>
 /** The containers of a workload's pod template, as the object carries them. */
 const containersOf = (object: Record<string, unknown>): Record<string, unknown>[] => {
     const spec = object.spec as
-        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
+        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
+        | undefined;
     return spec?.template?.spec?.containers ?? [];
 };
 
@@ -3671,7 +3677,8 @@ const containersOf = (object: Record<string, unknown>): Record<string, unknown>[
  */
 const withoutCredentialsEnv = (object: Record<string, unknown>): Record<string, unknown> => {
     const spec = object.spec as
-        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
+        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
+        | undefined;
     const containers = spec?.template?.spec?.containers;
     if (!containers?.some(container => container.envFrom !== undefined)) return object;
     return {
@@ -3733,7 +3740,8 @@ const imagesOf = (object: Record<string, unknown>): Array<{name: string; image: 
  */
 const withPlaceholderImages = (object: Record<string, unknown>): Record<string, unknown> => {
     const spec = object.spec as
-        {template?: {spec?: {containers?: Record<string, unknown>[]}}} | undefined;
+        | {template?: {spec?: {containers?: Record<string, unknown>[]}}}
+        | undefined;
     const containers = spec?.template?.spec?.containers;
     if (!containers?.length) return object;
     return {
@@ -3877,7 +3885,8 @@ interface IInstantiation {
 /** The node a fill Job is pinned to, read off the selector the tree gave it. */
 const nodeOf = (object: Record<string, unknown>): string | undefined => {
     const spec = object.spec as
-        {template?: {spec?: {nodeSelector?: Record<string, string>}}} | undefined;
+        | {template?: {spec?: {nodeSelector?: Record<string, string>}}}
+        | undefined;
     return spec?.template?.spec?.nodeSelector?.['kubernetes.io/hostname'];
 };
 

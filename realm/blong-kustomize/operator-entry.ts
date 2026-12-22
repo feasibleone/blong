@@ -38,6 +38,14 @@ export default server(() => ({
     ],
     config: {
         default: {
+            // Legacy keys an operator upgraded from an older tree still carries: `rc` reads
+            // `BLONG_RELEASE_TOKEN` as the root key `TOKEN` (the shared rc prefix for the release
+            // intent is `blong_release_`) and a `blong-secrets` written before the blob block became
+            // optional carries a plain `blob`. Declaring them here keeps them in the allow-list so
+            // the process starts; its next tree renames the env var and its first pass migrates the
+            // secret to `blob?`.
+            TOKEN: {},
+            blob: {},
             // The cluster adapter is this process's own, so a call to it must resolve *in* this
             // process — a deployed process is the case the framework cannot see for itself — and it is
             // left `true`, which also lets the two writing legs resolve locally.

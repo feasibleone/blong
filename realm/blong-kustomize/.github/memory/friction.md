@@ -2042,6 +2042,28 @@ that does not load the blob realm refused its whole config with `unknown key 'bl
 suiteSecretsConfig writes blob? and mergeSuiteSecrets migrates an existing plain blob block;
 operator starts with secrets unchanged.
 
+### F-1024 — Operator release hung 10m and installed a dead operator
+
+> _2026-12-22 · realm/blong-kustomize · resolved · sha256:d9a144e7a714_
+
+The release request waited ten minutes at the ingress and then got an SSL EOF because the operator's
+serialised pass queue was saturated: the periodic timer kept enqueuing passes while the step wait
+bought 300s from each pass for fill and migrate Jobs that had been running for hours. The pass
+eventually ran and filled the filtered operator artifact with the fill-script ConfigMap written by
+the old running operator, which predated framework linking, so the new operator failed with Cannot
+find package `@feasibleone/blong`. The node watch supervisor kept the pod Ready and serving nothing.
+The new entry also refused the legacy plain blob key in blong-secrets and the TOKEN key that rc
+derives from BLONG_RELEASE_TOKEN under the blong_release_ prefix. The first self-contained artifact
+then failed because the artifact excludes `dist` for non-main projects while the package exports
+resolve to `dist/types.js`; the operator scenario now keeps that `dist` too.
+
+Fixes: the operator scenario keeps `@feasibleone/blong` and `@feasibleone/blong-fn` with the built
+`dist` so its artifact boots under any fill script; the step deadline is measured from the Job's own
+start time; the interval timer does not enqueue while a pass is running; the operator Deployment
+carries TCP probes; the token env var is BLONG_OPERATOR_TOKEN with the legacy name read as a
+fallback; and operator-entry carries legacy blob and TOKEN keys so an upgrade pod starts and lets
+its next tree and ensure pass migrate them.
+
 ## Retired
 
 - F-405 — pruned 2026-10-13 — duplicate of F-404, same title and body

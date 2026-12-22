@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 8f44dacacf611d1d
+    blong.feasible.one/spec-hash: 089db4017eb50d85
   name: blong-operator
 spec:
   replicas: 1
@@ -49,13 +49,16 @@ spec:
               value: "true"
             - name: NODE_EXTRA_CA_CERTS
               value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-            - name: BLONG_RELEASE_TOKEN
+            - name: BLONG_OPERATOR_TOKEN
               valueFrom:
                 secretKeyRef:
                   key: token
                   name: blong-operator-release
                   optional: true
           image: PLACEHOLDER
+          livenessProbe:
+            tcpSocket:
+              port: rpc
           name: operator
           ports:
             - containerPort: 8091
@@ -64,6 +67,9 @@ spec:
             - containerPort: 8080
               name: http
               protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: rpc
           resources:
             limits:
               cpu: "1"
