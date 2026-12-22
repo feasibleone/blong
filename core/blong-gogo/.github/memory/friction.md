@@ -1015,6 +1015,16 @@ resourceCreatedAt/By and resourceUpdated/By back. The generic edit wrote them to
 and MySQL rejected them as unknown columns. stripAuditFields now removes own-table and
 resource-backed audit columns from write payloads before the stamp.
 
+### F-1025 — npm token is rejected when publishing the node-rdkafka fork
+
+> _2026-12-22 · core/blong-gogo · open · sha256:23ba73a6e3a8_
+
+Publishing `@feasibleone/node-rdkafka` from the fork failed even though the package itself was
+ready. `npm whoami` returned E401 Unauthorized and `npm publish` returned E404 on the PUT for the
+new scoped package, while `npm publish --dry-run` passed. The `~/.npmrc` entry at registry.npmjs.org
+has a token that npm rejects, so the registry authentication must be refreshed before the package
+can be published.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

@@ -517,6 +517,9 @@ importers:
       '@feasibleone/lukaot':
         specifier: workspace:^
         version: link:../lukaot
+      '@feasibleone/node-rdkafka':
+        specifier: ^3.8.0
+        version: 3.8.0
       '@keycloak/keycloak-admin-client':
         specifier: ^26.6.2
         version: 26.6.2
@@ -586,9 +589,6 @@ importers:
       mysql2:
         specifier: ^3.26.6
         version: 3.26.6(@types/node@24.12.0)
-      node-rdkafka:
-        specifier: ^3.6.1
-        version: 3.6.1
       node-vault:
         specifier: ^0.13.0
         version: 0.13.0(supports-color@10.2.2)
@@ -5526,6 +5526,10 @@ packages:
     peerDependencies:
       ajv-formats: ^3.0.1
       typebox: ^1.1.14
+
+  '@feasibleone/node-rdkafka@3.8.0':
+    resolution: {integrity: sha512-ifumpLxCbZGU7N+7EApGsmpoEOSKxj9httgybDyL0KBaIEUNjIEZ5Dwm/lYdvOPSiFUd2bP9TszLkV4sDuMn0g==}
+    engines: {node: '>=16'}
 
   '@gar/promise-retry@1.0.3':
     resolution: {integrity: sha512-GmzA9ckNokPypTg10pgpeHNQe7ph+iIKKmhKu3Ob9ANkswreCx7R3cKmY781K8QK3AqVL3xVh9A42JvIAbkkSA==}
@@ -12671,10 +12675,6 @@ packages:
     resolution: {integrity: sha512-RM5oyBy45cLEoHqCeh+MNuFAxO0vTFBLskvQbOKnEE7YTTSN4tbN8QWDIPQ6L+WvKsB/qLEGpYe2ZZ9d4W9OIQ==}
     engines: {node: '>=8'}
 
-  node-rdkafka@3.6.1:
-    resolution: {integrity: sha512-sfpTbrT35429cs0RE8Yb9avGX9BiRRvpV7aweQsghKTjtrVZP3jBrKOPItWXAqHb8doyh3SkuGuUVBLgig1SRg==}
-    engines: {node: '>=16'}
-
   node-releases@2.0.36:
     resolution: {integrity: sha512-TdC8FSgHz8Mwtw9g5L4gR/Sh9XhSP/0DEkQxfEFXOpiul5IiHgHan2VhYYb6agDSfp4KuvltmGApc8HMgUrIkA==}
 
@@ -19318,6 +19318,11 @@ snapshots:
     dependencies:
       ajv-formats: 3.0.1
       typebox: 1.4.10
+
+  '@feasibleone/node-rdkafka@3.8.0':
+    dependencies:
+      bindings: 1.5.0
+      nan: 2.26.2
 
   '@gar/promise-retry@1.0.3': {}
 
@@ -28118,11 +28123,6 @@ snapshots:
   node-preload@0.2.1:
     dependencies:
       process-on-spawn: 1.1.0
-
-  node-rdkafka@3.6.1:
-    dependencies:
-      bindings: 1.5.0
-      nan: 2.26.2
 
   node-releases@2.0.36: {}
 

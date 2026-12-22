@@ -9,7 +9,7 @@
  * (a subscription put to work, `@@D-1036`).
  */
 import {adapter, type IMeta} from '@feasibleone/blong/types';
-import Kafka from 'node-rdkafka';
+import Kafka from '@feasibleone/node-rdkafka';
 import {Duplex} from 'stream';
 
 import {

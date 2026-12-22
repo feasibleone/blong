@@ -1211,6 +1211,28 @@ two generations are byte-identical and every fixture satisfies the normalized-eq
   cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
   ```
 
+### T-1584 — Publish @feasibleone/node-rdkafka 3.8.0 and run rush update
+
+> _2026-12-22 · core/blong-gogo · open · sha256:d3cc3c715151_
+
+Publish the `@feasibleone/node-rdkafka` 3.8.0 fork to npm and then run `rush update` in blong. The
+fork lives at /home/kalin/work/blong/node-rdkafka and is pushed to origin/master;
+`npm publish --dry-run` succeeds, but publishing failed with E401 and a 404 PUT because the token in
+~/.npmrc is rejected by `npm whoami`. After refreshing the token, run `npm publish` in the fork and
+then `rush update` in blong so `core/blong-gogo` resolves `@feasibleone/node-rdkafka` from the
+registry. Until then, a temporary symlink at core/blong-gogo/node_modules/@feasibleone/node-rdkafka
+points at the fork so the local Kafka tests pass.
+
+### T-1585 — Add linux-arm64 prebuilds to @feasibleone/node-rdkafka if needed
+
+> _2026-12-22 · core/blong-gogo · open · sha256:919597fb2d6e_
+
+The `@feasibleone/node-rdkafka` fork bundles prebuilds only for linux-x64 (Node 24 ABI 137 and Node
+26 ABI 147). Other platforms, architectures and Node versions fall back to `node-gyp rebuild`
+through `lib/install.js`. If a blong deployment runs on linux-arm64, build those prebuilds with
+`ci/build-prebuilds.sh` in an arm64 Debian bookworm builder with the librdkafka development
+libraries.
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

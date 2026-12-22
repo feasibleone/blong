@@ -1,5 +1,5 @@
 // Coverage matrix: test/blong-int-adapter/README.md#kafka-coverage — keep this file in step.
-import type {Message} from 'node-rdkafka';
+import type {Message} from '@feasibleone/node-rdkafka';
 import {test} from 'tap';
 
 import {consumeLoopDelayMs, consumeLoopTimeoutMs} from '../impl/kafka/clients.ts';

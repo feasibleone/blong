@@ -3719,6 +3719,21 @@ indented under `BEGIN`. Because knex 3's MySQL compiler has no `from()` hook (th
 in `columns()`), the subclass formats the compiled statement in `toSQL()` with the shared formatter
 instead of re-implementing clause compilation with regexes.
 
+### D-1489 — blong-gogo uses the @feasibleone/node-rdkafka fork with bundled Linux prebuilds
+
+> _2026-12-22 · core/blong-gogo · active · sha256:15165894615a_
+
+blong-gogo depends on the `@feasibleone/node-rdkafka` fork (version 3.8.0) instead of
+`node-rdkafka`. The fork merges upstream PRs 1141, 1153, 1155, 1157, 1158, 1159, 1160 and 1162 (the
+fix that frees pending messages before destroying a consumer client). It bundles prebuilt Linux x64
+modules under `prebuilds/linux-x64/abi137/` (Node 24) and `abi147/` (Node 26), each holding
+`Release/node-librdkafka.node` and `deps/librdkafka.so.1` plus `deps/librdkafka++.so.1` so the
+existing `$ORIGIN/../deps` linker path resolves. The modules are compiled in a Debian bookworm
+(glibc 2.36) builder with the librdkafka development libraries, so they run on newer hosts and in
+the `node:24.22.2-slim` release image; the release image already installs every runtime library they
+need. `lib/install.js` skips node-gyp when a matching prebuild exists and builds from source
+otherwise, and `NODE_RDKAFKA_BUILD=1` forces a source build for development.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

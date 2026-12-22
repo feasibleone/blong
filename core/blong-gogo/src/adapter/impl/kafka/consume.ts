@@ -2,9 +2,16 @@
  * Reading records: the batch read an explorer asks for, and the long watch a page opens.
  */
 import type {IMeta, VocabularyProxy} from '@feasibleone/blong/types';
-import type {Message} from 'node-rdkafka';
+import type {Message} from '@feasibleone/node-rdkafka';
 
-import {boundConsumeLoop, freshGroup, type IKafkaClients, type KafkaConfig, messageOf, whenReady} from './clients.ts';
+import {
+    boundConsumeLoop,
+    freshGroup,
+    type IKafkaClients,
+    type KafkaConfig,
+    messageOf,
+    whenReady,
+} from './clients.ts';
 
 /**
  * A consumed record, narrowed to the fields an operator reads.

@@ -6,7 +6,7 @@
  * broker behind it (`@@T-782`). Each is the subset the adapter calls — nothing is described that
  * the adapter does not use, so a stand-in stays small.
  */
-import Kafka, {type Message} from 'node-rdkafka';
+import Kafka, {type Message} from '@feasibleone/node-rdkafka';
 
 export type KafkaConfig = ConstructorParameters<typeof Kafka.KafkaConsumer>[0];
 export type KafkaTopicConfig = ConstructorParameters<typeof Kafka.KafkaConsumer>[1];
