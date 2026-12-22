@@ -15,8 +15,8 @@ import {
     mkdirSync,
     openSync,
     readdirSync,
-    readlinkSync,
     readFileSync,
+    readlinkSync,
     readSync,
     realpathSync,
     renameSync,
@@ -27,7 +27,7 @@ import {
     writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, isAbsolute, join, relative} from 'node:path';
+import {basename, dirname, isAbsolute, join, relative} from 'node:path';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
@@ -356,7 +356,7 @@ export const download = async (url: string, to: string): Promise<void> => {
  * rather than written into.
  */
 export const fillArtifact = async (request: IFillRequest): Promise<void> => {
-    const {source, target} = request;
+    const {source, target, keep} = request;
     rmSync(join(target, ARTIFACT_READY), {force: true});
     rmSync(target, {recursive: true, force: true});
     mkdirSync(target, {recursive: true});
@@ -377,7 +377,31 @@ export const fillArtifact = async (request: IFillRequest): Promise<void> => {
     relativizeLinks(target);
     if (isFilteredArtifact(target)) linkFramework(target);
     writeFileSync(join(target, ARTIFACT_READY), '');
-    if (request.keep !== undefined) keepNewest(dirname(target), request.keep);
+    if (keep !== undefined) keepNewest(dirname(target), keep);
+};
+
+/**
+ * Fill an artifact beside its final path and move it into place in one rename.
+ *
+ * The operator's cache and a fill Job's node volume both serve readers while a fill can run, so a
+ * directory must never be visible half-written or with a marker from one process while another
+ * rewrites its files (@@F-407). The cache is filled through this path because an operator rollout
+ * can have two processes holding the same claim during the brief overlap; each writes its own
+ * staging directory, and only a complete tree is renamed over the target (@@D-468).
+ */
+export const fillAtomically = async (request: IFillRequest): Promise<void> => {
+    const {target, keep, ...fill} = request;
+    const staging = join(dirname(target), `.staging-${basename(target)}-${process.pid}`);
+    rmSync(staging, {recursive: true, force: true});
+    mkdirSync(staging, {recursive: true});
+    try {
+        await fillArtifact({...fill, target: staging});
+        rmSync(target, {recursive: true, force: true});
+        renameSync(staging, target);
+    } finally {
+        rmSync(staging, {recursive: true, force: true});
+    }
+    if (keep !== undefined) keepNewest(dirname(target), keep);
 };
 
 /**

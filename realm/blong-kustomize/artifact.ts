@@ -70,6 +70,7 @@ export {
     DEFAULT_FRAMEWORK_ROOT,
     FILL_ENV,
     fillArtifact,
+    fillAtomically,
     FRAMEWORK_LINK_PACKAGES,
     FRAMEWORK_ROOT_ENV,
     isFilteredArtifact,

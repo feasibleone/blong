@@ -4,7 +4,7 @@ import {cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {promisify} from 'node:util';
-import {artifactEntry, type KustomizeTree} from '../../generator.ts';
+import {artifactEntry, artifactEntryPath, type KustomizeTree} from '../../generator.ts';
 import {materializeGeneratedTree} from '../../materialize.ts';
 import {OPERATOR_ENV} from '../../operator.ts';
 import {DEFAULT_RETENTION, type IBlongDeploymentSpec, type IPlanConfig} from '../../plan.ts';
@@ -118,6 +118,7 @@ export default handler(({handler}) => ({
                 // The same number the volumes are kept by, because the two caches hold the same thing and
                 // an operator's cache is per suite (@@D-471).
                 retention: spec.suiteVolume?.retention ?? DEFAULT_RETENTION,
+                entry: artifactEntryPath(spec.entry),
             },
             $meta,
         )) as {dir: string};

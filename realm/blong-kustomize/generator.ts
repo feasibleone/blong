@@ -4584,12 +4584,13 @@ const writeSplitTree = (
  * already relative, and an artifact with no entry of its own falls back to `index.ts` at its root,
  * which is what `rush deploy` produces for a package whose entry is the conventional one.
  */
-export const artifactEntry = (dir: string, entry?: string): string => {
-    const relative = entry?.startsWith(`${SUITE_MOUNT}/`)
+export const artifactEntryPath = (entry?: string): string =>
+    entry?.startsWith(`${SUITE_MOUNT}/`)
         ? entry.slice(SUITE_MOUNT.length + 1)
         : (entry ?? 'index.ts');
-    return join(dir, relative);
-};
+
+export const artifactEntry = (dir: string, entry?: string): string =>
+    join(dir, artifactEntryPath(entry));
 
 /**
  * Read a tree back from disk.

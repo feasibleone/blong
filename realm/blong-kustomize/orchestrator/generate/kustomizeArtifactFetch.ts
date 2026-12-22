@@ -1,7 +1,8 @@
 import {handler} from '@feasibleone/blong';
+import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {artifactDir, artifactReady, fillArtifact} from '../../artifact.ts';
+import {artifactDir, artifactReady, fillAtomically} from '../../artifact.ts';
 import type {IPlanConfig, ISuiteArtifact} from '../../plan.ts';
 
 /**
@@ -28,9 +29,18 @@ export default handler(() => ({
         cacheDir?: string;
         /** How many artifact directories this suite's cache keeps; nothing is pruned without it. */
         retention?: number;
+        /**
+         * The entry point relative to the artifact root that a cache hit must still hold.
+         *
+         * A marker says a fill finished, but an older cache — or a directory a rollout replaced
+         * mid-fill — can carry the marker without the tree (@@F-407). Checking the entry makes
+         * that read as a miss and refetches instead of handing the generator a path that is not
+         * there.
+         */
+        entry?: string;
     }) {
         const self = this as unknown as {config?: IPlanConfig};
-        const {suite, version, artifact, cacheDir, retention} = params;
+        const {suite, version, artifact, cacheDir, retention, entry} = params;
         if (artifact?.source === 'path' && artifact.path) {
             return {dir: artifact.path, fetched: false, source: 'path' as const};
         }
@@ -43,14 +53,15 @@ export default handler(() => ({
         const root =
             cacheDir ?? self.config?.artifactCacheDir ?? join(homedir(), '.blong', 'artifacts');
         const dir = artifactDir(root, suite, version, artifact);
-        if (artifactReady(dir)) return {dir, fetched: false, source: 'url' as const};
+        const ready = artifactReady(dir) && (entry === undefined || existsSync(join(dir, entry)));
+        if (ready) return {dir, fetched: false, source: 'url' as const};
         const running = inFlight.get(dir);
         if (running) return running;
         // In this process rather than in a Job: the module fetches, unpacks and links by itself, which is
         // what lets the framework image drop `curl` and `unzip` (@@D-518).
         const fetching = (async () => {
             try {
-                await fillArtifact({
+                await fillAtomically({
                     source: {url: artifact.url},
                     target: dir,
                     // The cache's own retention, which counts this fetch's directory among the ones that

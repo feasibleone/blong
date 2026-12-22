@@ -188,6 +188,63 @@ export default handler(({lib: {group}, handler: {kustomizeArtifactFetch}}) => ({
                 }
             },
 
+            async function aMarkerWithoutItsEntryIsNotACacheHit(
+                assert: IAssert,
+                {$meta}: {$meta: IMeta},
+            ) {
+                // A marker is only evidence when the tree under it is whole. A cache directory
+                // left with the marker but no entry must read as a miss and fetch again, rather
+                // than hand the generator a path that is not there (@@F-407).
+                const root = mkdtempSync(join(tmpdir(), 'kustomize-cache-'));
+                try {
+                    const cached = join(root, 'demo', '6');
+                    mkdirSync(cached, {recursive: true});
+                    writeFileSync(join(cached, ARTIFACT_READY), '');
+                    writeFileSync(join(cached, 'create-links.js'), '// link script');
+                    await assert.rejects(
+                        async () =>
+                            kustomizeArtifactFetch(
+                                {
+                                    suite: 'demo',
+                                    version: '6',
+                                    artifact: {
+                                        source: 'url',
+                                        url: 'http://127.0.0.1:9/suite.zip',
+                                    },
+                                    cacheDir: root,
+                                    entry: 'suite/demo/index.ts',
+                                },
+                                $meta,
+                            ),
+                        /fetch failed|connect/i,
+                        'a marker whose entry is missing fetches instead of reusing the directory',
+                    );
+                    mkdirSync(join(cached, 'suite', 'demo'), {recursive: true});
+                    writeFileSync(join(cached, 'suite', 'demo', 'index.ts'), 'export {};\n');
+                    const answer = (await kustomizeArtifactFetch(
+                        {
+                            suite: 'demo',
+                            version: '6',
+                            artifact: {
+                                source: 'url',
+                                url: 'http://example.invalid/suite.zip',
+                            },
+                            cacheDir: root,
+                            entry: 'suite/demo/index.ts',
+                        },
+                        $meta,
+                    )) as {dir: string; fetched: boolean};
+                    assert.equal(
+                        answer.dir,
+                        cached,
+                        'a marker with its entry is the cached directory',
+                    );
+                    assert.equal(answer.fetched, false, 'and no fetch runs for it');
+                } finally {
+                    rmSync(root, {recursive: true, force: true});
+                }
+            },
+
             async function anArtifactWithNoSourceIsRefused(
                 assert: IAssert,
                 {$meta}: {$meta: IMeta},

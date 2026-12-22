@@ -326,23 +326,6 @@ nameless entry and an entry with no externalName, so the failure now names the f
 open is the migration: a CR whose shape changed needs a story, because kubectl apply will not tell
 anyone.
 
-### F-407 — The artifact's readiness marker was written before the artifact was whole
-
-> _2026-10-06 · realm/blong-kustomize · open · sha256:80a237d8d44e_
-
-artifactReady looked for create-links.js in the cache directory, and the fetch command was curl,
-unzip, then run that script. The file is not a marker at all: it is a root entry of the archive, and
-unzip writes in archive order, so it appears early - measured, the directory held create-links.js
-and extractor-metadata.json while suite/ was still absent. A pass that arrived in that window
-treated a half-unpacked artifact as ready and handed its entry to the child, which answered 'No
-entry point found in /cache/blong-suite/1.13.0'. Two things were wrong at once: the marker was not
-written by the step it was standing for, and two passes could fetch into one directory concurrently,
-which is how the window opened (a watch pass and the interval behind it both saw an absent
-artifact). Fixed with a marker of our own that the fetch removes first and touches last, and an
-in-process map that makes a second caller wait for the first fetch instead of starting its own.
-Lesson: a marker has to be written by the operation it marks, and 'is it there' is not 'is it
-finished'.
-
 ### F-416 — The operator regenerated the tree and applied nothing
 
 > _2026-10-07 · realm/blong-kustomize · open · sha256:fb39abd7403c_
@@ -1061,6 +1044,29 @@ answer only appeared after rendering the same Role out of the operator's own cac
 as the operator with impersonation, where the refusal lists the impossible pairs one per line.
 Reading a rule as a matrix rather than as a list of resources is what would have saved the
 patch-and-wait cycle.
+
+### F-407 — The artifact's readiness marker was written before the artifact was whole
+
+> _2026-10-06 · realm/blong-kustomize · open · sha256:43a891e1533d_
+
+artifactReady looked for create-links.js in the cache directory, and the fetch command was curl,
+unzip, then run that script. The file is not a marker at all: it is a root entry of the archive, and
+unzip writes in archive order, so it appears early - measured, the directory held create-links.js
+and extractor-metadata.json while suite/ was still absent. A pass that arrived in that window
+treated a half-unpacked artifact as ready and handed its entry to the child, which answered 'No
+entry point found in /cache/blong-suite/1.13.0'. Two things were wrong at once: the marker was not
+written by the step it was standing for, and two passes could fetch into one directory concurrently,
+which is how the window opened (a watch pass and the interval behind it both saw an absent
+artifact). Fixed with a marker of our own that the fetch removes first and touches last, and an
+in-process map that makes a second caller wait for the first fetch instead of starting its own.
+
+Recurred in Kustomize E2E #324 (run 51054694520): the operator cache was filled directly into its
+target, so the old and new operator pods overlapping during the runbook's rollout restart could
+replace the tree around the marker, and the generator answered 'No entry point found in
+/cache/blong-suite/1.24.4' while the cluster and suite pods were healthy. The cache now fills into a
+per-process staging directory and renames the whole tree over the target, and a cache hit requires
+the entry point to exist so a marker without its tree is treated as a miss and refetched. The
+in-process map never covered a second pod, which is why the atomic swap is the part that holds.
 
 ## Resolved
 

@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readdirSync,
     readlinkSync,
     rmSync,
     statSync,
@@ -22,6 +23,7 @@ import {
     FRAMEWORK_ROOT_ENV,
     chownTree,
     fillArtifact,
+    fillAtomically,
     fillFromEnvironment,
     linkFramework,
     relativizeLinks,
@@ -587,6 +589,81 @@ export default handler(({lib: {group}}) => ({
                     assert.ok(
                         !existsSync(join(root, ignored)),
                         'while an import fills nothing at all, which is what being a library means',
+                    );
+                } finally {
+                    rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function anAtomicFillSwapsTheTreeUnderAMarker(assert: IAssert) {
+                // The operator's cache can have two fills in the same directory during a rollout,
+                // so a fill is staged beside the target and renamed only when whole: a reader sees
+                // the previous tree or the new one, never a half-unpacked directory with a marker
+                // written by another process (@@F-407).
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-atomic-'));
+                try {
+                    const source = join(dir, 'source');
+                    mkdirSync(join(source, 'suite'), {recursive: true});
+                    writeFileSync(join(source, 'suite', 'index.ts'), 'export {};\n');
+                    const target = join(dir, 'cache', 'demo', '1');
+                    mkdirSync(target, {recursive: true});
+                    writeFileSync(join(target, 'stale.txt'), 'old');
+                    writeFileSync(join(target, ARTIFACT_READY), '');
+                    await fillAtomically({source: {path: source}, target});
+                    assert.ok(
+                        existsSync(join(target, 'suite', 'index.ts')),
+                        'the new tree is in the target after the round trip',
+                    );
+                    assert.ok(
+                        existsSync(join(target, ARTIFACT_READY)),
+                        'and the marker is on the target, not the staging directory',
+                    );
+                    assert.equal(
+                        existsSync(join(target, 'stale.txt')),
+                        false,
+                        'the target is replaced rather than merged',
+                    );
+                    assert.deepEqual(
+                        readdirSync(join(dir, 'cache', 'demo')).filter(name =>
+                            name.startsWith('.staging-'),
+                        ),
+                        [],
+                        'and no staging directory is left behind',
+                    );
+                } finally {
+                    rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function aFailedAtomicFillLeavesTheCacheAlone(assert: IAssert) {
+                // A failed download must not take the old tree with it: the staging directory is
+                // the only thing the failure can leave behind.
+                const dir = mkdtempSync(join(tmpdir(), 'kustomize-atomic-fail-'));
+                try {
+                    const target = join(dir, 'cache', 'demo', '1');
+                    mkdirSync(target, {recursive: true});
+                    writeFileSync(join(target, 'whole.txt'), 'still here');
+                    writeFileSync(join(target, ARTIFACT_READY), '');
+                    await assert.rejects(
+                        async () =>
+                            fillAtomically({
+                                source: {url: 'http://127.0.0.1:9/suite.zip'},
+                                target,
+                            }),
+                        /fetch failed|connect/i,
+                        'a fetch that cannot reach its source fails',
+                    );
+                    assert.ok(
+                        existsSync(join(target, 'whole.txt')) &&
+                            existsSync(join(target, ARTIFACT_READY)),
+                        'and the tree that was ready before the failed fill is still ready',
+                    );
+                    assert.deepEqual(
+                        readdirSync(join(dir, 'cache', 'demo')).filter(name =>
+                            name.startsWith('.staging-'),
+                        ),
+                        [],
+                        'and its staging directory is cleaned up',
                     );
                 } finally {
                     rmSync(dir, {recursive: true, force: true});
