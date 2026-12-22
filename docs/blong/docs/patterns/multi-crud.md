@@ -206,7 +206,11 @@ paths), rewrites it only when the content differs, and syncs it through the exis
 (`information_schema.ROUTINES` comparison skips unchanged bodies). Writing is best effort when the
 deployed source tree is read-only; procedure sync still uses the generated SQL. The `upgrade` intent
 loads model handlers so migration can generate the procedures; release/microservice runs verify the
-procedure exists and fall back to the inline path with a warning when it is missing.
+procedure exists and fall back to the inline path with a warning when it is missing. Generated
+procedure text is rendered by a literal-safe formatter (`sqlFormat.ts`) that uppercases keywords and
+indents clauses, block bodies and comma lists while leaving literals, backtick identifiers, comments
+and token separators byte-identical; the output differs only in whitespace and keyword case, so the
+`normalizeSQL` comparison in procedure sync stays stable.
 
 ### Payload and SQL
 
@@ -232,7 +236,10 @@ error handler. The same builder powers ad-hoc custom sequences through
 `runAdHocProcedure`/wrapped-knex `adhocProcedure`: a safe random name is created, called, its
 resultsets read, and the procedure dropped in `finally` on success and failure. MySQL procedure DDL
 implicitly commits, so ad-hoc sequences cannot nest inside a caller transaction and generated
-procedures are called on the top-level query builder.
+procedures are called on the top-level query builder. Procedure text compiles through the
+compile-only pretty MySQL `QueryCompiler` subclass (`prettyCompiler.ts`); that client never connects
+and is used solely for procedure rendering — the runtime adapter connection keeps the stock `mysql2`
+compiler.
 
 ### Resultset pair protocol
 

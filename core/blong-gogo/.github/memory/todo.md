@@ -1119,98 +1119,6 @@ OpenAPI adapter paths once merged.
 - verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
   tests changed and the branch each closes.
 
-### T-1575 — Add the literal-safe SQL scanner and statement formatter
-
-> _2026-12-21 · core/blong-gogo · open · sha256:677fb8806824_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Create `core/blong-gogo/src/adapter/schema/knex/sqlFormat.ts` exporting `formatSqlFragment(sql)` and
-the shared scanner. The scanner treats `'...'`/`"..."` strings (with doubled-quote and backslash
-escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
-`--`/`#`/`/* ... */` comments as opaque; only code spans are transformed. Uppercase the
-generated-SQL keyword set, reflow existing whitespace runs into 4-space indented clauses, list items
-and blocks (`SELECT` list, `FROM`, `JOIN`, `ON`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `SET`
-assignments, `JSON_TABLE ... COLUMNS`, `AND`/`OR`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `BEGIN`/`END`),
-and keep `formatSqlFragment(formatSqlFragment(sql)) === formatSqlFragment(sql)`. Never create or
-remove a whitespace separator so `normalizeSQL(formatSqlFragment(sql)) === normalizeSQL(sql)` for
-generated statements. Add `sqlFormat.test.ts` with literal/identifier preservation
-(`'Rock and Roll'`, `'$."athlete"."athleteId"'`, `''` and `\'`, a backticked `and`, `N'...'`,
-`X'abcd'`), layout, idempotence and normalized-equality cases.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/sqlFormat.test.ts"`
-
-### T-1576 — Add a compile-only pretty MySQL query compiler for procedure text
-
-> _2026-12-21 · core/blong-gogo · open · sha256:c0290516838c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Create `core/blong-gogo/src/adapter/schema/knex/prettyCompiler.ts` with `PrettyQueryCompiler`
-extending knex's `QueryCompiler_MySQL` (formats `query.sql` in `toSQL()` with `formatSqlFragment`,
-preserving bindings), `PrettyMySQLClient` extending `Client_MySQL2` whose `queryCompiler()` returns
-it, and a `prettyKnex()` factory with no `connection` so no driver or pool starts. Load the knex
-internal modules through `createRequire(import.meta.url)` with a local minimal type. Keep the module
-internal to the schema/knex procedure path; do not touch the runtime knex creation in
-`adapter/server/knex.ts` or `adapter/schema/knex/json.ts`. Test that select/insert/update/delete
-builders compile to pretty SQL with unchanged bindings, and that a plain
-`KnexLib({client: 'mysql2'})` instance still produces the stock lowercase compiler output.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/prettyCompiler.test.ts"`
-
-### T-1577 — Format every generated procedure in `ProcedureBuilder.compile`
-
-> _2026-12-21 · core/blong-gogo · open · sha256:1f2fcbfcb0e7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Point `sqlCompiler()` in `procedure.ts` at `prettyKnex()`. In `compile()`, format each recorded
-statement once after `inlineBindings` (knex chains, `qb.raw` fragments and `metadataSql`) and indent
-the handler, transaction and body inside the `CREATE PROCEDURE … BEGIN … END` wrapper; keep the
-generated header comment and single-line parameter list intact. `runAdHocProcedure` continues to use
-the same builder. Extend `procedure.test.ts` for the pretty chained/adhoc output, determinism and
-the ad-hoc create/call/drop flow, and add a `utils.test.ts` (and/or `schemaMysql` sync) assertion
-that `normalizeSQL(extractProcedureBody(pretty))` equals the unformatted body so
-`schemaProcedureSyncImpl` skips an unchanged formatted procedure.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
-
-### T-1578 — Make multi-crud raw blocks render cleanly through the formatter
-
-> _2026-12-21 · core/blong-gogo · open · sha256:c3de43238e48_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-`multiCrud.ts` emits compounded raw fragments: the `IF pOperation … ELSEIF … END IF` dispatch,
-per-detail `IF EXISTS … SIGNAL …` guards, `INSERT … SELECT … FROM JSON_TABLE`,
-`UPDATE … SET … WHERE`, `DELETE … JOIN …` and resultset `SELECT`s. Split the dispatch/compound
-blocks at top-level semicolons where the formatter needs statement boundaries, without changing SQL
-tokens, aliases or JSON paths, and verify clauses, `SET` assignments, `SELECT` columns and
-`JSON_TABLE` `COLUMNS` entries are rendered one per indented line. Extend `multiCrud.test.ts` with
-layout and token/normalized-equality assertions alongside the golden comparison.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
-
-### T-1579 — Update the procedure golden fixtures to the pretty layout
-
-> _2026-12-21 · core/blong-gogo · open · sha256:238178ba20a0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Regenerate `core/blong-gogo/src/adapter/schema/knex/fixtures/procedure.chained.sql`,
-`procedure.adhoc.sql`, `procedure.adhoc-run.create.sql`, `procedure.adhoc-run-fail.create.sql`,
-`multiCrud.athlete.sql`, `multiCrud.auto-increment.sql`, `multiCrud.no-details.sql` and
-`multiCrud.resource-edge.sql` from the generator; never hand-edit them. Update assertions that
-assume single-line lowercase SQL (the `multiCrud.test.ts` regexes need `m`/multiline patterns, and
-`json.test.ts` checks the `CREATE PROCEDURE` line) while keeping the semantic assertions. Confirm
-two generations are byte-identical and every fixture satisfies the normalized-equality invariant.
-
-- verify:
-
-  ```bash
-  cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
-  ```
-
 ### T-1584 — Publish @feasibleone/node-rdkafka 3.8.0 and run rush update
 
 > _2026-12-22 · core/blong-gogo · open · sha256:d3cc3c715151_
@@ -2617,6 +2525,135 @@ the injected `signal`, and each keeps the sentence the loop would otherwise log.
 
 five framework schedule signals declared and raised by the loop
 
+### T-966 — Discover the audit columns and stamp them beside the knex helpers
+
+> _2026-12-10 · core/blong-gogo · done · sha256:3b440fafc509_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+New `core/blong-gogo/src/adapter/schema/knex/audit.ts`, beside `binary.ts` and `datetime.ts`:
+`discoverAuditColumns(knex)` reads `INFORMATION_SCHEMA.COLUMNS` once and returns
+`table -> {createdAt?, createdBy?, updatedAt?, updatedBy?, legacy: {...}}`, matching the prefixed
+suffixes and the bare legacy names; `auditStamp(map, table, mode, $meta, now)` returns the prefixed
+values for the mode (`create` = all four, `update` = the updated pair) plus the legacy mirror, with
+the actor from `$meta.auth.actorId` and `now` the caller's `qb.fn.now()`. `ready()` calls the
+discovery after the schema sync and **before the seed phase** — a seed is the first writer that
+needs it and the sync is what creates the columns — and binds
+`context.auditStamp(table, mode, $meta, now)` there, which is how a realm's custom db handler
+reaches the same function. The binary/date/relations discoveries stay where they are. Unit test in
+the same folder.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/schema/knex/audit.test.ts`
+
+Added discoverAuditColumns and auditStamp beside the knex helpers, plus auditUpdateColumns for the
+merge conflict branch; unit tests cover discovery, stamping, legacy mirror and actor replacement.
+
+### T-967 — Fill the audit columns in every generic write
+
+> _2026-12-10 · core/blong-gogo · done · sha256:e4595e42c824_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`knex.ts` calls `auditStamp` in `add`, `edit`, `insert`, `update` and `merge`, and on the detail-row
+inserts those cases perform, passing `qb.fn.now()` and the map entry for the table; a table absent
+from the map is written unchanged. A resource-backed table (`resource: true` in the resolved
+options) gets its `core_resource` row stamped in the same transaction instead — `add` and `merge`
+already write that row, so the stamp joins the existing statement rather than adding one. `merge`
+puts the created pair in the rows and passes `{updatedAt: qb.fn.now(), updatedBy}` to `.merge()`, so
+a re-run keeps the created pair. Caller-supplied audit values are overwritten.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Generic add, edit, insert, update and merge plus detail-row inserts stamp the audit map;
+resource-backed writes stamp core_resource in the same transaction and merge preserves the created
+pair.
+
+### T-968 — Dispatch seeds with the migration actor in $meta
+
+> _2026-12-10 · core/blong-gogo · done · sha256:53bc4f54c7d6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`processSeedAssets` in `knex.ts` calls
+`ctx.handle(params, {method, auth: {actorId:   MIGRATION_ACTOR_ID}})` for both `db.asset` and
+`dbTest.asset` files, so every seed merge and every seed handler sees the actor. Keep the change to
+the two `ctx.handle` calls; the asset parsing and ordering stay as they are.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+processSeedAssets dispatches YAML and JSON seed assets with $meta.auth.actorId set to
+MIGRATION_ACTOR_ID.
+
+### T-969 — Verify the audit writer across add, edit, merge and update
+
+> _2026-12-10 · core/blong-gogo · done · sha256:b0121a0a7d36_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A tap test for `adapter/schema/knex/audit.ts` and the adapter: `add` writes all four prefixed
+columns; `edit`/`insert`/`update` write the updated pair only; `merge` keeps the created pair on a
+second run and advances the updated pair; the timestamps are a `Raw`, not a `Date`; a
+caller-supplied actor is replaced; a table absent from the map is untouched; a table with legacy
+bare columns gets both; a resource-backed table writes `core_resource` and not the entity row. Use a
+discovered map fixture for the helper and one live-DB assertion under the existing knex test
+fixture.
+
+- verify: `cd core/blong-gogo && node --run ci-test` — the package's full tap run, which includes
+  `src/adapter/schema/knex/audit.test.ts` and `src/adapter/server/knex-audit.test.ts`.
+
+Audit helper and adapter SQL tests cover add, edit, merge, update, actor overwrite and legacy
+fallback; live realm tests and generated-procedure tests verify written rows carry the contract.
+
+### T-983 — Verify every seeded schema declares the prefixed contract
+
+> _2026-12-10 · core/blong-gogo · done · sha256:5422a00a71e3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+A test that loads each touched realm's schema module and asserts, for every table a seed merge
+writes, that either the table declares the four prefixed columns or its PK is an FK to
+`core.resource.resourceId`. It also asserts that no schema declares a bare `createdAt` without the
+prefixed twin beside it. The table list is a constant in the test, so a new seed that forgets the
+contract fails here rather than in production.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+knex-audit.test.ts proves every seeded schema declares the prefixed contract or is resource-backed
+and that legacy createdAt has a prefixed twin.
+
+### T-986 — Return the audit columns from the generic read path
+
+> _2026-12-10 · core/blong-gogo · done · sha256:cfbda1db5a69_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`get`, `list` and `find` select the four columns under their prefixed names; for a resource-backed
+table they come from the `core_resource` join that `joinResourceNames` already performs, so the
+entity table needs no duplicate. While a table still carries its legacy bare column, the select is
+`COALESCE(<object>CreatedAt, createdAt)` (and the updated pair), so a reader between the deploy and
+the backfill still sees a value. Keep the keys out of the generated validation (the columns are
+nullable, so a form may omit them) and out of the gateway's required set.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Generic get and find select the prefixed audit columns with legacy COALESCE fallback, and read
+resource-backed rows through the core_resource join.
+
+### T-987 — Verify a written row reads back with its provenance
+
+> _2026-12-10 · core/blong-gogo · done · sha256:6ac8e1ec634a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+Assert that a row written by `add` and then read by `get` returns the same four prefixed values, and
+that a resource-backed row returns the values written on `core_resource`; assert a caller cannot
+send an audit value and see it returned.
+
+- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
+
+Unit tests cover SQL provenance selection; access migration-user test reads back resource audit
+columns, and live procedure and generic writes were verified in the dev databases.
+
 ### T-1021 — Record each adapter's handler-group config in load order
 
 > _2026-12-12 · core/blong-gogo · done · sha256:2f37a7b3fb12_
@@ -2928,6 +2965,23 @@ assistant message and does not append a new event to the session.
 copilotSessionEvents, engineEvents, engine.session.events handler and SDK/real-runtime tests;
 blong-gogo ci-test pass
 
+### T-1206 — Annotate gateway auth and MLE hooks as non-route handlers for CodeQL
+
+> _2026-12-17 · core/blong-gogo · done · sha256:077a8ffbf937_
+
+Fix the 2 `js/missing-rate-limiting` findings at `core/blong-gogo/src/jwt.ts` (lines 194-204) and
+`core/blong-gogo/src/mle.ts` (lines 101-176) with inline
+`// codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route` comments on the
+flagged hook callbacks (state that rate limiting belongs to the API gateway boundary). Do not add a
+rate-limit plugin to the hooks. Record the deferred in-process limiter as a memory todo for
+`core/blong-gogo` during this task.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: local CodeQL reports no `js/missing-rate-limiting` alerts in `jwt.ts`/`mle.ts`
+
+Annotated fastify preValidation hooks with codeql suppression and recorded deferred rate limiter
+todo T-1338; blong-gogo tests pass.
+
 ### T-1269 — Serve Swagger UI under each namespace's `/documentation/<namespace>` path
 
 > _2026-12-17 · core/blong-gogo · done · sha256:978304ff9738_
@@ -2970,23 +3024,6 @@ IRegistryDescription.realmPkg and IRegistry.setRealmPackages added; load.ts reco
 mod.pkg by name separate from the suite pkg; Registry.describe exposes realmPkg; kustomize
 IDescribeCapable/IRegistryView expose realmPkg; tests cover distinct realm/suite versions and
 missing manifest
-
-### T-1206 — Annotate gateway auth and MLE hooks as non-route handlers for CodeQL
-
-> _2026-12-17 · core/blong-gogo · done · sha256:077a8ffbf937_
-
-Fix the 2 `js/missing-rate-limiting` findings at `core/blong-gogo/src/jwt.ts` (lines 194-204) and
-`core/blong-gogo/src/mle.ts` (lines 101-176) with inline
-`// codeql[js/missing-rate-limiting] -- fastify preValidation hook, not a route` comments on the
-flagged hook callbacks (state that rate limiting belongs to the API gateway boundary). Do not add a
-rate-limit plugin to the hooks. Record the deferred in-process limiter as a memory todo for
-`core/blong-gogo` during this task.
-
-- verify: `cd core/blong-gogo && blong-dev test`
-- verify: local CodeQL reports no `js/missing-rate-limiting` alerts in `jwt.ts`/`mle.ts`
-
-Annotated fastify preValidation hooks with codeql suppression and recorded deferred rate limiter
-todo T-1338; blong-gogo tests pass.
 
 ### T-1322 — Compile chained knex statements into a MySQL procedure body
 
@@ -3125,135 +3162,6 @@ Generic get/add/edit routes opted-in models through the generated procedure via 
 payload preparation, CALL execution and response/error assembly; multiCrudExec.test.ts covers
 payloads, CALLs and error mapping.
 
-### T-967 — Fill the audit columns in every generic write
-
-> _2026-12-10 · core/blong-gogo · done · sha256:e4595e42c824_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`knex.ts` calls `auditStamp` in `add`, `edit`, `insert`, `update` and `merge`, and on the detail-row
-inserts those cases perform, passing `qb.fn.now()` and the map entry for the table; a table absent
-from the map is written unchanged. A resource-backed table (`resource: true` in the resolved
-options) gets its `core_resource` row stamped in the same transaction instead — `add` and `merge`
-already write that row, so the stamp joins the existing statement rather than adding one. `merge`
-puts the created pair in the rows and passes `{updatedAt: qb.fn.now(), updatedBy}` to `.merge()`, so
-a re-run keeps the created pair. Caller-supplied audit values are overwritten.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-Generic add, edit, insert, update and merge plus detail-row inserts stamp the audit map;
-resource-backed writes stamp core_resource in the same transaction and merge preserves the created
-pair.
-
-### T-968 — Dispatch seeds with the migration actor in $meta
-
-> _2026-12-10 · core/blong-gogo · done · sha256:53bc4f54c7d6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`processSeedAssets` in `knex.ts` calls
-`ctx.handle(params, {method, auth: {actorId:   MIGRATION_ACTOR_ID}})` for both `db.asset` and
-`dbTest.asset` files, so every seed merge and every seed handler sees the actor. Keep the change to
-the two `ctx.handle` calls; the asset parsing and ordering stay as they are.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-processSeedAssets dispatches YAML and JSON seed assets with $meta.auth.actorId set to
-MIGRATION_ACTOR_ID.
-
-### T-969 — Verify the audit writer across add, edit, merge and update
-
-> _2026-12-10 · core/blong-gogo · done · sha256:b0121a0a7d36_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A tap test for `adapter/schema/knex/audit.ts` and the adapter: `add` writes all four prefixed
-columns; `edit`/`insert`/`update` write the updated pair only; `merge` keeps the created pair on a
-second run and advances the updated pair; the timestamps are a `Raw`, not a `Date`; a
-caller-supplied actor is replaced; a table absent from the map is untouched; a table with legacy
-bare columns gets both; a resource-backed table writes `core_resource` and not the entity row. Use a
-discovered map fixture for the helper and one live-DB assertion under the existing knex test
-fixture.
-
-- verify: `cd core/blong-gogo && node --run ci-test` — the package's full tap run, which includes
-  `src/adapter/schema/knex/audit.test.ts` and `src/adapter/server/knex-audit.test.ts`.
-
-Audit helper and adapter SQL tests cover add, edit, merge, update, actor overwrite and legacy
-fallback; live realm tests and generated-procedure tests verify written rows carry the contract.
-
-### T-983 — Verify every seeded schema declares the prefixed contract
-
-> _2026-12-10 · core/blong-gogo · done · sha256:5422a00a71e3_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-A test that loads each touched realm's schema module and asserts, for every table a seed merge
-writes, that either the table declares the four prefixed columns or its PK is an FK to
-`core.resource.resourceId`. It also asserts that no schema declares a bare `createdAt` without the
-prefixed twin beside it. The table list is a constant in the test, so a new seed that forgets the
-contract fails here rather than in production.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-knex-audit.test.ts proves every seeded schema declares the prefixed contract or is resource-backed
-and that legacy createdAt has a prefixed twin.
-
-### T-986 — Return the audit columns from the generic read path
-
-> _2026-12-10 · core/blong-gogo · done · sha256:cfbda1db5a69_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`get`, `list` and `find` select the four columns under their prefixed names; for a resource-backed
-table they come from the `core_resource` join that `joinResourceNames` already performs, so the
-entity table needs no duplicate. While a table still carries its legacy bare column, the select is
-`COALESCE(<object>CreatedAt, createdAt)` (and the updated pair), so a reader between the deploy and
-the backfill still sees a value. Keep the keys out of the generated validation (the columns are
-nullable, so a form may omit them) and out of the gateway's required set.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-Generic get and find select the prefixed audit columns with legacy COALESCE fallback, and read
-resource-backed rows through the core_resource join.
-
-### T-987 — Verify a written row reads back with its provenance
-
-> _2026-12-10 · core/blong-gogo · done · sha256:6ac8e1ec634a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-Assert that a row written by `add` and then read by `get` returns the same four prefixed values, and
-that a resource-backed row returns the values written on `core_resource`; assert a caller cannot
-send an audit value and see it returned.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/server/knex-audit.test.ts`
-
-Unit tests cover SQL provenance selection; access migration-user test reads back resource audit
-columns, and live procedure and generic writes were verified in the dev databases.
-
-### T-966 — Discover the audit columns and stamp them beside the knex helpers
-
-> _2026-12-10 · core/blong-gogo · done · sha256:3b440fafc509_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-New `core/blong-gogo/src/adapter/schema/knex/audit.ts`, beside `binary.ts` and `datetime.ts`:
-`discoverAuditColumns(knex)` reads `INFORMATION_SCHEMA.COLUMNS` once and returns
-`table -> {createdAt?, createdBy?, updatedAt?, updatedBy?, legacy: {...}}`, matching the prefixed
-suffixes and the bare legacy names; `auditStamp(map, table, mode, $meta, now)` returns the prefixed
-values for the mode (`create` = all four, `update` = the updated pair) plus the legacy mirror, with
-the actor from `$meta.auth.actorId` and `now` the caller's `qb.fn.now()`. `ready()` calls the
-discovery after the schema sync and **before the seed phase** — a seed is the first writer that
-needs it and the sync is what creates the columns — and binds
-`context.auditStamp(table, mode, $meta, now)` there, which is how a realm's custom db handler
-reaches the same function. The binary/date/relations discoveries stay where they are. Unit test in
-the same folder.
-
-- verify: `cd core/blong-gogo && node --run ci-test -- src/adapter/schema/knex/audit.test.ts`
-
-Added discoverAuditColumns and auditStamp beside the knex helpers, plus auditUpdateColumns for the
-merge conflict branch; unit tests cover discovery, stamping, legacy mirror and actor replacement.
-
 ### T-1408 — Keep Watch and typebox-codegen out of the browser bundle
 
 > _2026-12-20 · core/blong-gogo · done · sha256:5abc8b4a0c98_
@@ -3276,44 +3184,6 @@ must still validate the config that names the watch block if it appears in a sui
 Removed watch from the browser platform (kept on server transport for tap), extracted browser-safe
 LayerLoader and opaque Watch import, and verified portal builds contain no Watch or typebox-codegen
 assets; gogo tests pass.
-
-### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
-
-> _2026-12-20 · core/blong-gogo · done · sha256:e695aa5d6dc4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
-model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
-generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
-`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
-registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
-Keep the helpers pure enough for the browser platform.
-
-- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
-Moved validation/withDefaults/modelWarnings into core/blong; blong-mock re-exports them; Registry
-lib injects sqlDateTime, cipherPair and the three model helpers; ILib extended; registry.lib tests
-cover them.
-
-### T-1478 — Verify the runtime helper surface and lib injection
-
-> _2026-12-20 · core/blong-gogo · done · sha256:529012720d89_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
-`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
-exports are declared for packaging and that the browser build pulls no server-only helper.
-
-- verify: `cd core/blong && blong-dev test && blong-dev lint`;
-  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-mock && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
-core/blong 207 tests pass, core/blong-gogo registry tests pass, blong-mock and blong-lib tests pass,
-browser model vitest 36 pass; lint green; publish-able subpaths declared.
 
 ### T-1424 — Compute unknown config keys directly and drop TypeBox false-schema errors
 
@@ -3497,6 +3367,151 @@ cite the old rule. Keep `T-340` for required/nested enforcement.
 `- verify: blong-dev memory check --refs` and `blong-dev memory comply`.
 
 Updated D-547 to cite D-1419..D-1423 and refreshed comments; reference and compliance checks pass.
+
+### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
+
+> _2026-12-20 · core/blong-gogo · done · sha256:e695aa5d6dc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
+model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
+generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
+`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
+registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
+Keep the helpers pure enough for the browser platform.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+Moved validation/withDefaults/modelWarnings into core/blong; blong-mock re-exports them; Registry
+lib injects sqlDateTime, cipherPair and the three model helpers; ILib extended; registry.lib tests
+cover them.
+
+### T-1478 — Verify the runtime helper surface and lib injection
+
+> _2026-12-20 · core/blong-gogo · done · sha256:529012720d89_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
+`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
+exports are declared for packaging and that the browser build pulls no server-only helper.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-mock && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+core/blong 207 tests pass, core/blong-gogo registry tests pass, blong-mock and blong-lib tests pass,
+browser model vitest 36 pass; lint green; publish-able subpaths declared.
+
+### T-1575 — Add the literal-safe SQL scanner and statement formatter
+
+> _2026-12-21 · core/blong-gogo · done · sha256:e75ba0792248_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/sqlFormat.ts` exporting `formatSqlFragment(sql)` and
+the shared scanner. The scanner treats `'...'`/`"..."` strings (with doubled-quote and backslash
+escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
+`--`/`#`/`/* ... */` comments as opaque; only code spans are transformed. Uppercase the
+generated-SQL keyword set, reflow existing whitespace runs into 4-space indented clauses, list items
+and blocks (`SELECT` list, `FROM`, `JOIN`, `ON`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `SET`
+assignments, `JSON_TABLE ... COLUMNS`, `AND`/`OR`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `BEGIN`/`END`),
+and keep `formatSqlFragment(formatSqlFragment(sql)) === formatSqlFragment(sql)`. Never create or
+remove a whitespace separator so `normalizeSQL(formatSqlFragment(sql)) === normalizeSQL(sql)` for
+generated statements. Add `sqlFormat.test.ts` with literal/identifier preservation
+(`'Rock and Roll'`, `'$."athlete"."athleteId"'`, `''` and `\'`, a backticked `and`, `N'...'`,
+`X'abcd'`), layout, idempotence and normalized-equality cases.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/sqlFormat.test.ts"`
+
+Added sqlFormat.ts scanner and formatSqlFragment with literal-safe preservation, layout, idempotence
+and normalizeSQL tests.
+
+### T-1576 — Add a compile-only pretty MySQL query compiler for procedure text
+
+> _2026-12-21 · core/blong-gogo · done · sha256:5213cd3836c9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/prettyCompiler.ts` with `PrettyQueryCompiler`
+extending knex's `QueryCompiler_MySQL` (formats `query.sql` in `toSQL()` with `formatSqlFragment`,
+preserving bindings), `PrettyMySQLClient` extending `Client_MySQL2` whose `queryCompiler()` returns
+it, and a `prettyKnex()` factory with no `connection` so no driver or pool starts. Load the knex
+internal modules through `createRequire(import.meta.url)` with a local minimal type. Keep the module
+internal to the schema/knex procedure path; do not touch the runtime knex creation in
+`adapter/server/knex.ts` or `adapter/schema/knex/json.ts`. Test that select/insert/update/delete
+builders compile to pretty SQL with unchanged bindings, and that a plain
+`KnexLib({client: 'mysql2'})` instance still produces the stock lowercase compiler output.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/prettyCompiler.test.ts"`
+
+Added compile-only prettyCompiler.ts with PrettyQueryCompiler, PrettyMySQLClient and prettyKnex;
+tests pin stock mysql2 compiler and unchanged bindings.
+
+### T-1577 — Format every generated procedure in `ProcedureBuilder.compile`
+
+> _2026-12-21 · core/blong-gogo · done · sha256:990b2101b74c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Point `sqlCompiler()` in `procedure.ts` at `prettyKnex()`. In `compile()`, format each recorded
+statement once after `inlineBindings` (knex chains, `qb.raw` fragments and `metadataSql`) and indent
+the handler, transaction and body inside the `CREATE PROCEDURE … BEGIN … END` wrapper; keep the
+generated header comment and single-line parameter list intact. `runAdHocProcedure` continues to use
+the same builder. Extend `procedure.test.ts` for the pretty chained/adhoc output, determinism and
+the ad-hoc create/call/drop flow, and add a `utils.test.ts` (and/or `schemaMysql` sync) assertion
+that `normalizeSQL(extractProcedureBody(pretty))` equals the unformatted body so
+`schemaProcedureSyncImpl` skips an unchanged formatted procedure.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
+
+ProcedureBuilder now compiles through prettyKnex and formats handler, transaction and statements;
+utils/procedure tests cover layout, determinism and normalizeSQL stability.
+
+### T-1578 — Make multi-crud raw blocks render cleanly through the formatter
+
+> _2026-12-21 · core/blong-gogo · done · sha256:c85639d9586a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+`multiCrud.ts` emits compounded raw fragments: the `IF pOperation … ELSEIF … END IF` dispatch,
+per-detail `IF EXISTS … SIGNAL …` guards, `INSERT … SELECT … FROM JSON_TABLE`,
+`UPDATE … SET … WHERE`, `DELETE … JOIN …` and resultset `SELECT`s. Split the dispatch/compound
+blocks at top-level semicolons where the formatter needs statement boundaries, without changing SQL
+tokens, aliases or JSON paths, and verify clauses, `SET` assignments, `SELECT` columns and
+`JSON_TABLE` `COLUMNS` entries are rendered one per indented line. Extend `multiCrud.test.ts` with
+layout and token/normalized-equality assertions alongside the golden comparison.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
+
+Multi-crud compound blocks render through the formatter with indented dispatch, clauses, SET
+assignments, SELECT lists and JSON_TABLE COLUMNS; layout and token/normalized tests added.
+
+### T-1579 — Update the procedure golden fixtures to the pretty layout
+
+> _2026-12-21 · core/blong-gogo · done · sha256:8e0280df8018_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Regenerate `core/blong-gogo/src/adapter/schema/knex/fixtures/procedure.chained.sql`,
+`procedure.adhoc.sql`, `procedure.adhoc-run.create.sql`, `procedure.adhoc-run-fail.create.sql`,
+`multiCrud.athlete.sql`, `multiCrud.auto-increment.sql`, `multiCrud.no-details.sql` and
+`multiCrud.resource-edge.sql` from the generator; never hand-edit them. Update assertions that
+assume single-line lowercase SQL (the `multiCrud.test.ts` regexes need `m`/multiline patterns, and
+`json.test.ts` checks the `CREATE PROCEDURE` line) while keeping the semantic assertions. Confirm
+two generations are byte-identical and every fixture satisfies the normalized-equality invariant.
+
+- verify:
+
+  ```bash
+  cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
+  ```
+
+Regenerated all eight procedure/multiCrud fixtures through the generator and updated multiline regex
+assertions.
 
 ## Retired
 

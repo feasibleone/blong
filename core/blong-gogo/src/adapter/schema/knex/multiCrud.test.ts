@@ -9,6 +9,8 @@ import type {IModelSpec} from '@feasibleone/blong/types';
 import type {ISchemaTable} from './types.ts';
 
 import {generateMultiCrudProcedure, multiCrudProcedureName, resolveMultiCrudLayout} from './multiCrud.ts';
+import {formatSqlFragment, scanSqlTokens} from './sqlFormat.ts';
+import {normalizeSQL} from './utils.ts';
 
 const sqlFixture = (name: string): string =>
     readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
@@ -87,6 +89,47 @@ test('generateMultiCrudProcedure emits the phase-3 protocol for the athlete mode
     t.equal(name, '_sport_athleteMultiCrud');
     t.equal(layout.details.length, 3);
     t.equal(sql, sqlFixture('multiCrud.athlete.sql'));
+    t.match(
+        sql,
+        /\n    IF pOperation = 'add' THEN\n        IF JSON_UNQUOTE/,
+        'dispatch and nested guards are indented',
+    );
+    t.match(
+        sql,
+        /\n        INSERT INTO `sport_athlete` \(`athleteId`,\n            `athleteStatus`,/,
+        'insert column lists break at existing separators',
+    );
+    t.match(
+        sql,
+        /\n        SELECT\n            IF\(`mainRow`\.`has_athleteId`/,
+        'select lists break one item per line',
+    );
+    t.match(
+        sql,
+        /\n        FROM JSON_TABLE\(pPayload, '\$\."athlete"' COLUMNS \(athleteId VARCHAR\(64\) PATH '\$\."athleteId"' NULL ON EMPTY,\n            has_athleteId TINYINT EXISTS PATH/,
+        'JSON_TABLE COLUMNS entries are indented',
+    );
+    t.match(
+        sql,
+        /\n        UPDATE `sport_athlete` AS m\n        JOIN JSON_TABLE/,
+        'UPDATE and JOIN clauses start their own lines',
+    );
+    t.match(
+        sql,
+        /\n        SET\n            m\.`athleteStatus` = IF/,
+        'SET assignments are one per indented line',
+    );
+    t.match(
+        sql,
+        /\n    ELSEIF pOperation = 'edit' THEN/,
+        'ELSEIF aligns with IF',
+    );
+    t.equal(formatSqlFragment(sql), sql, 'generated procedure is already pretty and stable');
+    t.equal(
+        normalizeSQL(formatSqlFragment(sql)),
+        normalizeSQL(sql),
+        'formatting preserves the normalized procedure',
+    );
     t.end();
 });
 
@@ -235,44 +278,69 @@ test('audit tables are stamped by the procedure and callers cannot override them
     });
     t.match(
         sql,
-        /INSERT INTO `sport_thing` .*CURRENT_TIMESTAMP.*FROM_BASE64\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\)\).*CURRENT_TIMESTAMP/,
+        /INSERT INTO `sport_thing`[\s\S]*CURRENT_TIMESTAMP[\s\S]*FROM_BASE64\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\)\)[\s\S]*CURRENT_TIMESTAMP/,
         'the main insert stamps the created and updated pairs from the database clock and payload actor',
     );
     t.match(
         sql,
-        /INSERT INTO `sport_thingLine` .*CURRENT_TIMESTAMP.*FROM_BASE64\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\)\).*CURRENT_TIMESTAMP/,
+        /INSERT INTO `sport_thingLine`[\s\S]*CURRENT_TIMESTAMP[\s\S]*FROM_BASE64\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\)\)[\s\S]*CURRENT_TIMESTAMP/,
         'detail inserts are stamped too',
     );
     t.notMatch(
         sql,
-        /UPDATE `sport_thing` AS m .*m\.`thingCreatedAt` = IF/,
+        /UPDATE `sport_thing` AS m[\s\S]*m\.`thingCreatedAt` = IF/,
         'an edit never overwrites the created timestamp',
     );
     t.match(
         sql,
-        /UPDATE `sport_thing` AS m .*m\.`thingUpdatedAt` = CURRENT_TIMESTAMP/m,
+        /UPDATE `sport_thing` AS m[\s\S]*m\.`thingUpdatedAt` = CURRENT_TIMESTAMP/,
         'an edit advances the updated timestamp unconditionally',
     );
     t.notMatch(
         sql,
-        /UPDATE `sport_thing` AS m .*m\.`thingCreatedBy`/,
+        /UPDATE `sport_thing` AS m[\s\S]*m\.`thingCreatedBy`/,
         'an edit protects the creator column',
     );
     t.match(
         sql,
-        /UPDATE `sport_thing` AS m .*m\.`thingUpdatedBy` = IF\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\) IS NULL OR JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\) IN \('', 'null'\), NULL, FROM_BASE64/m,
+        /UPDATE `sport_thing` AS m[\s\S]*m\.`thingUpdatedBy` = IF\(JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\) IS NULL[\s\S]*JSON_UNQUOTE\(JSON_EXTRACT\(pPayload, '\$\."\$audit"\."actorId"'\)\) IN \('', 'null'\), NULL, FROM_BASE64/,
         'an edit stamps the actor from the payload, defaulting to null',
     );
     t.notMatch(
         sql,
-        /UPDATE `sport_thingLine` AS d .*d\.`thingLineCreatedAt` = IF/,
+        /UPDATE `sport_thingLine` AS d[\s\S]*d\.`thingLineCreatedAt` = IF/,
         'detail edits keep their created pair',
     );
     t.match(
         sql,
-        /UPDATE `sport_thingLine` AS d .*d\.`thingLineUpdatedAt` = CURRENT_TIMESTAMP/m,
+        /UPDATE `sport_thingLine` AS d[\s\S]*d\.`thingLineUpdatedAt` = CURRENT_TIMESTAMP/,
         'detail edits advance the updated pair',
     );
+    t.end();
+});
+
+test('multi-crud raw blocks keep literals and tokens while normalizing equally', t => {
+    const raw = `IF pOperation = 'add' THEN
+INSERT INTO \`sport_team\` (\`teamId\`, \`teamName\`) SELECT IF(\`mainRow\`.\`has_teamId\` = 1, FROM_BASE64(\`mainRow\`.\`teamId\`), NULL), IF(\`mainRow\`.\`has_teamName\` = 1, \`mainRow\`.\`teamName\`, NULL) FROM JSON_TABLE(pPayload, '$."team"' COLUMNS (teamId VARCHAR(64) PATH '$."teamId"' NULL ON EMPTY, has_teamId TINYINT EXISTS PATH '$."teamId"')) AS \`mainRow\`;
+ELSEIF pOperation = 'edit' THEN
+UPDATE \`sport_team\` AS m JOIN JSON_TABLE(pPayload, '$."team"' COLUMNS (teamId VARCHAR(64) PATH '$."teamId"' NULL ON EMPTY)) AS \`mainRow\` ON 1 = 1 SET m.\`teamName\` = IF(\`mainRow\`.\`has_teamName\` = 1, \`mainRow\`.\`teamName\`, m.\`teamName\`) WHERE m.\`teamId\` = FROM_BASE64(mainRow.\`teamId\`);
+END IF`;
+    const pretty = formatSqlFragment(raw);
+    t.equal(formatSqlFragment(pretty), pretty, 'idempotent');
+    t.equal(normalizeSQL(pretty), normalizeSQL(raw), 'normalized equality');
+    const rawTokens = scanSqlTokens(raw);
+    const prettyTokens = scanSqlTokens(pretty);
+    t.equal(prettyTokens.length, rawTokens.length, 'token count is unchanged');
+    for (let i = 0; i < rawTokens.length; i += 1) {
+        const before = rawTokens[i]!;
+        const after = prettyTokens[i]!;
+        t.equal(after.kind, before.kind, `token kind at ${i}`);
+        if (before.kind === 'word') {
+            t.equal(after.text.toUpperCase(), before.text.toUpperCase(), `word token at ${i}`);
+        } else {
+            t.equal(after.text, before.text, `opaque token at ${i}`);
+        }
+    }
     t.end();
 });
 

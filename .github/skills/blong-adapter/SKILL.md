@@ -252,7 +252,10 @@ handler. `knex.callProcedure(name, params)` CALLs a procedure and normalizes the
 into `{metadata, data}[]`, detecting the reserved `__error` pair and discarding partial pairs;
 `knex.adhocProcedure(build, params, {name})` creates a random-named procedure, calls it and drops it
 in `finally`. Procedure DDL implicitly commits, so call ad-hoc sequences and generated model
-procedures on the top-level query builder, not inside an existing transaction.
+procedures on the top-level query builder, not inside an existing transaction. Generated procedure
+text uses a literal-safe formatter (`sqlFormat.ts`) and a compile-only pretty MySQL compiler
+(`prettyCompiler.ts`); it differs only in whitespace/keyword case so `normalizeSQL` sync stays
+stable, and the runtime knex connection keeps the stock `mysql2` compiler.
 
 An opted-in model (`IModelSpec.storedProcedure: true`) has its generic `get`/`add`/`edit` routed
 through the generated `_<subject>_<object>MultiCrud` procedure: the adapter prepares the normalized

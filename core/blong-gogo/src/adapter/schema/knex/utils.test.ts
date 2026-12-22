@@ -9,7 +9,8 @@
 
 import {test} from 'tap';
 
-import {addColumn} from './utils.ts';
+import {formatSqlFragment} from './sqlFormat.ts';
+import {addColumn, extractProcedureBody, normalizeSQL} from './utils.ts';
 
 /** Record what the schema builder was asked for, and stay chainable. */
 function fakeTable() {
@@ -60,5 +61,23 @@ test('a declared length of exactly 65 535 stays TEXT', t => {
     const {builder, calls} = fakeTable();
     addColumn(builder as never, 'bodyText', {type: 'string', maxLength: 65535}, false);
     t.same(calls, [{method: 'text', args: ['bodyText']}]);
+    t.end();
+});
+
+test('formatting a generated procedure body keeps normalizeSQL stable', t => {
+    const plain = `BEGIN
+START TRANSACTION;
+insert into \`demo_item\` (\`itemId\`, \`itemName\`) values ('abcd', 'a''b');
+IF pOperation = 'add' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'bad'; END IF;
+COMMIT;
+END`;
+    const pretty = formatSqlFragment(plain);
+    t.equal(formatSqlFragment(pretty), pretty, 'formatted procedure body is idempotent');
+    t.equal(normalizeSQL(pretty), normalizeSQL(plain), 'whitespace/keyword changes collapse away');
+    t.equal(
+        normalizeSQL(extractProcedureBody(pretty)),
+        normalizeSQL(extractProcedureBody(plain)),
+        'schemaProcedureSyncImpl sees the same body',
+    );
     t.end();
 });

@@ -9,9 +9,10 @@
  * odd-metadata / even-data resultset pair protocol (`@@D-1345` `@@D-1347`
  * `@@D-1349`).
  */
-import KnexLib from 'knex';
 import {type Knex} from '@feasibleone/blong/types';
 import {randomBytes} from 'node:crypto';
+import {prettyKnex} from './prettyCompiler.ts';
+import {formatSqlFragment} from './sqlFormat.ts';
 
 /** The reserved metadata resultset name for a failed procedure call (`@@D-1347`). */
 export const ERROR_RESULTSET = '__error';
@@ -165,11 +166,19 @@ interface IStep {
     build: TProcedureStep;
 }
 
-/** Compiler used only to render query builders to MySQL SQL; it never connects. */
+/** Compiler used only to render query builders to MySQL SQL; it never connects (`@@D-1482`). */
 let compiler: Knex | undefined;
 function sqlCompiler(): Knex {
-    compiler ??= KnexLib({client: 'mysql2'}) as unknown as Knex;
+    compiler ??= prettyKnex();
     return compiler;
+}
+
+function indentBlock(sql: string, level: number): string {
+    const prefix = '    '.repeat(Math.max(0, level));
+    return sql
+        .split('\n')
+        .map(line => (line.trim().length > 0 ? `${prefix}${line}` : line))
+        .join('\n');
 }
 
 /** Wrap a knex builder so awaiting it records its SQL instead of executing it. */
@@ -312,16 +321,20 @@ export class ProcedureBuilder {
         const operation = this.params.some(p => p.name === 'pOperation')
             ? 'pOperation'
             : sqlLiteral('unknown');
-        const handler = `DECLARE EXIT HANDLER FOR SQLEXCEPTION
+        const handler = indentBlock(
+            formatSqlFragment(`DECLARE EXIT HANDLER FOR SQLEXCEPTION
 BEGIN
     GET DIAGNOSTICS CONDITION 1 @_blongSqlState = RETURNED_SQLSTATE, @_blongErrno = MYSQL_ERRNO, @_blongError = MESSAGE_TEXT;
     ROLLBACK;
     SELECT ${sqlLiteral(ERROR_RESULTSET)} AS resultSetName, JSON_OBJECT('operation', ${operation}) AS details;
     SELECT ${sqlLiteral(PROCEDURE_ERROR_NAME)} AS errorName, @_blongError AS errorMessage, JSON_OBJECT('sqlState', @_blongSqlState, 'mysqlErrno', @_blongErrno) AS errorDetails;
-END;`;
-        const inner = body.length ? `${body.join(';\n')};` : '';
+END;`),
+            1,
+        );
+        const formatted = body.map(statement => indentBlock(formatSqlFragment(statement), 1));
+        const inner = formatted.length ? `${formatted.join(';\n')};` : '';
         const transaction = this.#transaction
-            ? `START TRANSACTION;\n${inner}\nCOMMIT;`
+            ? `${indentBlock('START TRANSACTION;', 1)}\n${inner}\n${indentBlock('COMMIT;', 1)}`
             : inner;
         return `CREATE PROCEDURE ${quoteIdentifier(this.name)}${params}
 BEGIN

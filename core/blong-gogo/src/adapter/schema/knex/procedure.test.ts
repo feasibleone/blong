@@ -16,6 +16,7 @@ import {
     sqlExpr,
     sqlLiteral,
 } from './procedure.ts';
+import {formatSqlFragment} from './sqlFormat.ts';
 
 const sqlFixture = (name: string): string =>
     readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
@@ -76,6 +77,15 @@ test('ProcedureBuilder compiles a deterministic chained procedure', async t => {
     const sql = await builder.compile();
     t.equal(sql, sqlFixture('procedure.chained.sql'));
     t.equal(await builder.compile(), sql, 'compilation is deterministic');
+    t.match(
+        sql,
+        /^CREATE PROCEDURE `_demo_itemMultiCrud`\(IN pOperation VARCHAR\(16\), IN pPayload JSON\)\nBEGIN\n    DECLARE EXIT HANDLER/,
+        'procedure header and handler use the pretty layout',
+    );
+    t.match(sql, /\n    START TRANSACTION;\n    INSERT INTO `demo_item`/, 'body is indented under transaction');
+    t.match(sql, /\n    COMMIT;\nEND$/, 'wrapper closes at the outer indent');
+    t.notMatch(sql, /\binsert into\b|\bselect\s+`itemId`/, 'keywords are uppercase');
+    t.equal(formatSqlFragment(sql), sql, 'pretty procedure is stable');
     t.end();
 });
 
@@ -86,6 +96,8 @@ test('ProcedureBuilder supports raw statements and transaction-less ad-hoc bodie
     });
     const sql = await builder.compile();
     t.equal(sql, sqlFixture('procedure.adhoc.sql'));
+    t.match(sql, /\n    DELETE\n    FROM t\n    WHERE id = 7;/, 'raw statement is reflowed and indented');
+    t.equal(formatSqlFragment(sql), sql, 'transaction-less procedure is stable');
     t.end();
 });
 

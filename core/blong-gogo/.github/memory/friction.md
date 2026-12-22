@@ -2257,6 +2257,18 @@ change should be checked against the loader's post-processing before another Typ
 Resolved by stripping Type.Promise in Watch.ts generation and updating committed generated schemas;
 recorded as D-1450.
 
+### F-1027 — Artifact regeneration scripts must mirror loader schema and model wrapping
+
+> _2026-12-22 · core/blong-gogo · resolved · sha256:0ab02e9b6780_
+
+A one-off regeneration script calling collectModelProcedures failed with 'main table schema not
+found' until the schema module's table map was wrapped under its subject ({sport: schema}) and the
+model wrapper was called twice (await (await mod.default())()): the loader normally performs both
+steps. Future artifact regeneration from a script must mirror those two shapes.
+
+Used the subject-wrapped schema and double-called model wrapper in the regeneration script;
+artifacts regenerated and second run was unchanged.
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free
