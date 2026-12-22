@@ -16,8 +16,10 @@ entity the predicate acts on.
 
 ## Conventions
 
-- **Reuse a standard predicate before inventing one**: `get`, `find`, `add`, `edit`, `remove`,
-  `merge` for a single record; `insert`, `update`, `delete` for many.
+- **Reuse a standard predicate before inventing one**: the four single-record verbs are **AGER**
+  (`add`, `get`, `edit`, `remove`), Blong's alternative to CRUD; together with `find`, `merge`,
+  `insert`, `update` and `delete` they make **FUMIGRADE**, the nine standard predicates. To align an
+  external vocabulary to Blong is to _fumigrade_ it.
 - **Two-word properties**: `userName`, not `name`; `customerId`, not `id`.
 - **One handler per file**, so `ctrl+p` plus the first letters of the triple finds it.
 - **Injected library functions** are named the same way but are not exposed: a function whose name

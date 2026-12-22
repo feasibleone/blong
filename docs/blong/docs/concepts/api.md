@@ -21,8 +21,10 @@ See [gateway](./gateway.md) for more information.
 ## Internal API
 
 This is the API, which handlers use to call each other or to be called from the gateway. The
-internal API is the backbone and **lingua franca** of the framework, as it is used for all
-interactions between the components of the framework. It is:
+internal API is the backbone and the **Bislama** of the framework, as it is used for all
+interactions between the components of the framework — a common tongue all of them speak, whatever
+external system each one talks to. See the [Bislama blong Blong](/blog/bislama-blong-blong) post for
+the parallel the name draws. It is:
 
 - The native language of all the [orchestrators](./orchestrator.md)
 - The language to and from which the [adapters](./adapter.md) translate the external API calls

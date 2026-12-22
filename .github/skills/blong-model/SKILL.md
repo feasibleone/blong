@@ -729,10 +729,10 @@ validation fails.
 
 - **Procedure-backed persistence (`storedProcedure: true`)** — an opted-in model persists
   `get`/`add`/`edit` through the generated MySQL procedure `_<subject>_<object>MultiCrud` instead of
-  the inline generic path. The aggregate response still carries sibling detail arrays and writes
-  still send per-table `{added, edited, deleted}` envelopes; the server generates keys, stamps the
-  host FK, filters columns, encodes binary/date values and enforces host scope in SQL. Migration
-  generates the procedure from `meta/type/schema.ts` and writes the tracked
+  the inline generic path. The data integrity aggregate response still carries sibling detail arrays
+  and writes still send per-table `{added, edited, deleted}` envelopes; the server generates keys,
+  stamps the host FK, filters columns, encodes binary/date values and enforces host scope in SQL.
+  Migration generates the procedure from `meta/type/schema.ts` and writes the tracked
   `meta/model/_<subject>_<object>MultiCrud.sql` beside the model; kukum's model template sets
   `storedProcedure: true`, while the `blong-kopi` realm scaffold leaves it off. The athlete is the
   reference: `sport.athlete` declares `participation`, `campaign` (`presentation: 'card'`,

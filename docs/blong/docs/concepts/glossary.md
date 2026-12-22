@@ -9,12 +9,18 @@ not the territory. The entries are kept in order and checked with `blong-dev glo
 **adapter** — A component that exposes an external system as a high-level handler API and hides the
 protocol it speaks. See [adapter](./adapter.md) and the [adapter pattern](../patterns/adapter.md).
 
+**AGER** — Blong's internal name for CRUD: the four single-record standard predicates `add`, `get`,
+`edit` and `remove`. See [naming](./naming.md).
+
 **API definition** — The TypeBox schema or OpenAPI spec a handler derives its contract from, and the
 source of truth for validation and docs. See [API](./api.md) and [OpenAPI](./openapi.md).
 
 **asset server** — The process that serves a suite's browser bundle under /s/, with the security and
 cache headers a page needs; not a realm, and not the blob store, which serves the files people put
 in it. See [kustomize](../patterns/kustomize.md) and [blob](./blob.md).
+
+**Bislama** — The Vanuatu creole the framework borrows its vocabulary from, and the name for the
+internal API every component speaks. See [API](./api.md).
 
 **blob** — Content the framework stores for a realm under a generated key, held as bytes plus the
 record that says what it is; see [blob](./blob.md).
@@ -45,6 +51,10 @@ holder renews it and the release gives it back. See the [ticket pattern](../patt
 **codec** — A handler group an adapter lists in its imports to serialize the messages of a protocol
 and match its responses. See [codec](../patterns/codec.md).
 
+**data integrity aggregate** — The whole record a multi-crud operation reads and saves as one unit:
+the main object and the rows of its related tables as sibling keys. See
+[multi-crud](./multi-crud.md) and [data integrity logic](./definitions.md).
+
 **deployment granularity** — How many processes a suite becomes when it is deployed, chosen by a
 kustomize profile rather than by the code. See [kustomize](./kustomize.md), the
 [pattern](../patterns/kustomize.md) and the [rationale](../rationale/kustomize.md).
@@ -56,8 +66,15 @@ the run. See [expected errors](./expected-errors.md).
 about it, and the picture of the region they kept. See [feedback](./feedback.md) and the
 [pattern](../patterns/feedback.md).
 
+**FUMIGRADE** — Blong's internal name for the nine standard predicates — `find`, `update`, `merge`,
+`insert`, `get`, `remove`, `add`, `delete` and `edit` — and the verb for aligning an external
+vocabulary to them: to fumigrade an API. See [naming](./naming.md).
+
 **gateway** — The public JSON-RPC and REST surface of a suite, which validates and documents the API
 and carries little business logic. See [gateway](./gateway.md).
+
+**gogo** — A Bislama marker for an action that keeps going, and the runtime that loads, wires and
+keeps a suite running. See [wiring pipeline](../rationale/wiring-pipeline.md).
 
 **handler** — A single function in a single file, named as a `subjectObjectPredicate` triple. See
 [naming](./naming.md) and the [handler pattern](../patterns/handler.md).
@@ -95,7 +112,7 @@ out hands the ticket back to the pool. See the [ticket pattern](../patterns/tick
 `blong-access`. See the [rationale](../rationale/library-realms.md) and [realm](./realm.md).
 
 **lukaot** — One declared vocabulary for what a process reports — a line, an error, a captured
-payload or a decision, each named once beside the code. See [lukaot](./lukaot.md).
+payload or a decision — named for the Bislama look out. See [lukaot](./lukaot.md).
 
 **memory file** — A markdown note an agent keeps for frictions, todos and decisions, written through
 `blong-dev memory`. See [memory files](./memory.md).
@@ -106,6 +123,10 @@ the external id beside its own. See the [ticket pattern](../patterns/ticket.md).
 **model system** — The browser mechanism that generates Browse, New, Open and Report pages from an
 `IModelSpec`. See the [model system](./blong-model.md) and
 [schema based UI](../patterns/blong-model.md).
+
+**multi-crud** — Editing one main record together with the rows of its related tables as one
+operation: one data integrity aggregate read, one change payload and one database transaction. See
+[multi-crud](./multi-crud.md).
 
 **orchestrator** — The component that coordinates adapters and defines an API namespace, and the
 place business logic lives. See [orchestrator](./orchestrator.md) and the

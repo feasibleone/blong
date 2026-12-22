@@ -13,9 +13,9 @@ them one at a time, and the locks wait for the conversation to finish.
 
 Multi-crud puts that sequence where the data is. The application sends one JSON payload — the main
 object plus only the child rows that changed — and a generated stored procedure performs all the
-writes in one transaction and returns the refreshed aggregate. Stored procedures were always part of
-the plan; what is new is that knex builds them from the table declarations, so a future dialect does
-not mean hand-maintaining another procedure for every model.
+writes in one transaction and returns the refreshed data integrity aggregate. Stored procedures were
+always part of the plan; what is new is that knex builds them from the table declarations, so a
+future dialect does not mean hand-maintaining another procedure for every model.
 
 <!-- truncate -->
 
@@ -25,8 +25,8 @@ An edit page shows one record, but the record owns rows elsewhere. In the worked
 page edits the athlete together with participations, campaigns and qualifications. A save might add
 two participations, withdraw one and delete a campaign — all from one click.
 
-The contract is deliberately small. Reads return the aggregate with the main object and the related
-tables as sibling keys:
+The contract is deliberately small. Reads return the data integrity aggregate with the main object
+and the related tables as sibling keys:
 
 ```json
 {
@@ -66,14 +66,14 @@ flowchart LR
         B1["save"] --> B2["BEGIN"]
         B2 --> B3["insert main row"]
         B3 --> B4["insert / update / delete child rows"]
-        B4 --> B5["read the aggregate back"]
+        B4 --> B5["read the data integrity aggregate back"]
         B5 --> B6["COMMIT"]
     end
     subgraph after["through a generated procedure"]
         direction TB
         A1["save<br/>main object + change envelopes"] --> A2["one CALL<br/>JSON payload"]
         A2 --> A3["one transaction inside the database<br/>all statements, local"]
-        A3 --> A4["resultset pairs<br/>the fresh aggregate"]
+        A3 --> A4["resultset pairs<br/>the fresh data integrity aggregate"]
     end
     classDef nowrap white-space:nowrap
     class B1,B2,B3,B4,B5,B6,A1,A2,A3,A4 nowrap
@@ -84,8 +84,8 @@ arrow crosses the network, and the transaction and its locks last as long as the
 the second there is one call carrying only data. The procedure turns the JSON into row sources
 (`JSON_TABLE` on MySQL), performs the inserts, updates and deletes under one transaction, and
 returns two resultsets per involved table: an odd metadata row naming the table and operation, then
-an even data resultset with its rows. The adapter assembles those pairs into the same aggregate the
-read returns.
+an even data resultset with its rows. The adapter assembles those pairs into the same data integrity
+aggregate the read returns.
 
 Three things travel with the call instead of being re-implemented in each handler:
 
@@ -93,7 +93,7 @@ Three things travel with the call instead of being re-implemented in each handle
   scopes every edited or deleted row to the host key. A client cannot move a row to another record
   or touch a row it does not own.
 - **The rollback.** A `DECLARE EXIT HANDLER` rolls the transaction back and returns a reserved
-  `__error` pair instead of leaving half the aggregate written.
+  `__error` pair instead of leaving half the data integrity aggregate written.
 - **The provenance.** Tables that declare audit columns get them stamped from the database clock and
   the caller's actor; caller-supplied audit values are ignored. No page code touches them.
 
@@ -111,10 +111,10 @@ TypeScript handlers when the logic outgrows SQL. The old question, "why not stor
 everything?", was a warning that hand-written procedures are hard to test, version and refactor. It
 was never a rejection of the database doing the work.
 
-Multi-crud removes the reason for the warning rather than overriding it. Nobody writes the aggregate
-procedure by hand: schema sync derives it from the model and table declarations, and the rules it
-enforces (keys, foreign key, scope, audit) live once in the generator. Hand-written procedures
-remain for logic that is genuinely bespoke.
+Multi-crud removes the reason for the warning rather than overriding it. Nobody writes the procedure
+for the data integrity aggregate by hand: schema sync derives it from the model and table
+declarations, and the rules it enforces (keys, foreign key, scope, audit) live once in the
+generator. Hand-written procedures remain for logic that is genuinely bespoke.
 
 ## Why knex is the interesting part
 

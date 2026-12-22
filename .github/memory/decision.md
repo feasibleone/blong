@@ -2445,6 +2445,18 @@ helper functions (decodeMleParams, jwtPreValidation, restoreSnapshot) called by 
 plugin callback, so the query no longer attributes the work to a route handler. Do not add a no-op
 limiter to a hook; the lukaot restore is registered as a plugin awaiting the same ready state.
 
+### D-1488 — AGER, FUMIGRADE and data integrity aggregate name the vocabulary
+
+> _2026-12-22 · cross-cutting · active · sha256:fc2f393f210c_
+
+The framework's verb vocabulary is now in the glossary: AGER is the internal name for the four
+single-record standard predicates add, get, edit and remove, Blong's alternative to CRUD; FUMIGRADE
+is the internal name for all nine standard predicates find, update, merge, insert, get, remove, add,
+delete and edit, and also a verb for aligning an external vocabulary to Blong (to fumigrade an API).
+The multi-crud concept keeps its name because external developers already understand it, while the
+aggregate it reads and writes is named data integrity aggregate, after the data integrity logic
+definition, and the docs use that term instead of bare aggregate. Chosen by the user on 2026-12-22.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

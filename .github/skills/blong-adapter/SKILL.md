@@ -256,9 +256,9 @@ procedures on the top-level query builder, not inside an existing transaction.
 
 An opted-in model (`IModelSpec.storedProcedure: true`) has its generic `get`/`add`/`edit` routed
 through the generated `_<subject>_<object>MultiCrud` procedure: the adapter prepares the normalized
-aggregate/envelope payload (server-owned keys, host FK, schema column filtering, binary/date
-encoding), CALLs the procedure, maps an error pair to `knex.procedure`, and assembles the
-`{main, detail…}` response. Non-opted models and legacy inline details keep the existing inline
+data integrity aggregate/envelope payload (server-owned keys, host FK, schema column filtering,
+binary/date encoding), CALLs the procedure, maps an error pair to `knex.procedure`, and assembles
+the `{main, detail…}` response. Non-opted models and legacy inline details keep the existing inline
 path.
 
 ### 4. Webhook Adapter

@@ -1429,6 +1429,45 @@ decision rather than `@@D-1118`.
 - verify: `blong-dev lint --files docs/blong/docs/patterns/ticket.md` and
   `blong-dev memory refs --dangling`
 
+### T-1580 — Regenerate the checked-in generated procedure SQL artifacts
+
+> _2026-12-21 · cross-cutting · open · sha256:52a00701b8a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Regenerate `realm/blong-sport/meta/model/_sport_athleteMultiCrud.sql` and
+`test/blong-int-adapter/mysql/meta/model/_sql_assignMultiCrud.sql`, `_sql_crudMultiCrud.sql`,
+`_sql_docMultiCrud.sql` through the generator/model-collection path, never by hand. Confirm the diff
+contains formatting-only changes (normalized bodies equal the previous artifacts), that a second
+regeneration produces no diff, and that hand-written procedures under
+`realm/blong-core/meta/db/schema/` are untouched.
+
+- verify:
+
+  ```bash
+  git diff --stat -- 'realm/blong-sport/meta/model/*.sql' 'test/blong-int-adapter/mysql/meta/model/*.sql'
+  ```
+
+### T-1581 — Document pretty procedure SQL and the compile-only compiler boundary
+
+> _2026-12-21 · docs · open · sha256:ea4f3b2c3276_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Update `docs/blong/docs/patterns/multi-crud.md` under the generated-procedure/artifact and payload
+sections with a short note: generated procedures are formatted by a literal-safe formatter whose
+output differs only in whitespace and keyword case, so the existing `normalizeSQL` comparison stays
+stable; the pretty MySQL `QueryCompiler` subclass is compile-only and used solely to render
+procedure text, never the runtime connection. Add one matching line to the procedure-builder
+sections of `.github/skills/blong-adapter/SKILL.md` and `.github/skills/blong-schema/SKILL.md`.
+Follow the docs tier split and keep the rationale out of the pattern page.
+
+- verify:
+
+  ```bash
+  blong-dev lint --files docs/blong/docs/patterns/multi-crud.md .github/skills/blong-adapter/SKILL.md .github/skills/blong-schema/SKILL.md
+  ```
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

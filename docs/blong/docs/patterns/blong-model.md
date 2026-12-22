@@ -3,7 +3,7 @@
 How to define model specs in a realm.
 
 See [Model System](../concepts/blong-model.md) for the concept overview and the blong-model skill
-for agent assistance with model development. For related-table editing and the
+for agent assistance with model development. For related-table editing and the data integrity
 aggregate/change-envelope contract see [Multi-crud](multi-crud.md).
 
 ---
@@ -375,8 +375,8 @@ report cannot be narrowed from its own filter fields yet.
 ## Related details and stored-procedure persistence
 
 A public model can declare related detail entities in `IModelSpec.details`
-(`{object, keyField?, foreignKey?, presentation?, tab?}`). The aggregate response carries each
-detail as a sibling array beside the main object, and writes send a per-table
+(`{object, keyField?, foreignKey?, presentation?, tab?}`). The data integrity aggregate response
+carries each detail as a sibling array beside the main object, and writes send a per-table
 `{added, edited, deleted}` envelope; the related table's FK points at the master PK and is
 server-owned. A detail can render as its own generated tab/page or as a `presentation: 'card'`
 inside an existing tab (`{object: 'campaign', presentation: 'card', tab: 'olympic'}`).
@@ -386,9 +386,9 @@ stored procedure `_<subject>_<object>MultiCrud` instead of the generic inline pa
 generates the procedure from the model's table and detail schemas after tables and constraints,
 writes the deterministic `.sql` artifact beside the model
 (`meta/model/_<subject>_<object>MultiCrud.sql`) and syncs it; release/microservice runs verify it
-exists and fall back to inline CRUD when missing. The procedure consumes the normalized
-aggregate/envelope payload through `JSON_TABLE`, enforces keys/FK scope in SQL, emits metadata/data
-resultset pairs (reserved `__error` on failure) and delegates resource/edge bookkeeping to core's
-`_core_*` helper procedures. The athlete model is the reference: participation, campaign and
-qualification details ride on `sport.athlete`'s procedure. See [Multi-crud](./multi-crud.md) for the
-full contract.
+exists and fall back to inline CRUD when missing. The procedure consumes the normalized data
+integrity aggregate/envelope payload through `JSON_TABLE`, enforces keys/FK scope in SQL, emits
+metadata/data resultset pairs (reserved `__error` on failure) and delegates resource/edge
+bookkeeping to core's `_core_*` helper procedures. The athlete model is the reference:
+participation, campaign and qualification details ride on `sport.athlete`'s procedure. See
+[Multi-crud](./multi-crud.md) for the full contract.

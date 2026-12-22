@@ -43,8 +43,8 @@ description:
 - **[AUDIT]** Every table a seed writes declares the four audit columns once by spreading
   `...type.audit('<object>')`; they stay nullable, their prefix is the table's object name, and a
   resource-backed table (PK = FK to `core.resource.resourceId`) declares nothing and reuses
-  `core_resource`'s `resource*` columns (`@@D-1147` `@@D-1149` `@@D-1152`). No schema repeats the four
-  columns literally.
+  `core_resource`'s `resource*` columns (`@@D-1147` `@@D-1149` `@@D-1152`). No schema repeats the
+  four columns literally.
 
 Canonical framework rules + archetype: `.github/skills/_shared/conventions.md` →
 `[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: SCHEMA_TABLE]`.
@@ -466,8 +466,8 @@ dispatched as a method call against the adapter's handle function.
 
 The method name = `basename(filename).split('-').pop()` (the part after the last `-`).
 
-The adapter dispatches every seed with the migration actor in `$meta.auth.actorId` (`@@D-1154`);
-the write path stamps the audit columns, so a seed must not send `<object>CreatedBy` or
+The adapter dispatches every seed with the migration actor in `$meta.auth.actorId` (`@@D-1154`); the
+write path stamps the audit columns, so a seed must not send `<object>CreatedBy` or
 `<object>UpdatedBy` itself.
 
 ### Three main seed patterns
@@ -699,13 +699,13 @@ A model with `storedProcedure: true` gets one private procedure `_<subject>_<obj
 handling `get`/`add`/`edit` for its main table and declared `details`. Schema sync generates it
 after tables and constraints from the resolved table schemas, writes the deterministic `.sql` file
 beside the model (`meta/model/_<subject>_<object>MultiCrud.sql`, only when content differs) and
-syncs it through the normal procedure sync. The generated procedure consumes the normalized
-aggregate/envelope JSON payload through `JSON_TABLE`, owns a transaction with an `SQLEXCEPTION`
-rollback/error handler, and emits odd metadata / even data resultset pairs per involved table with
-the reserved `__error` pair on failure (`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and
-`procedure.ts`). The `upgrade` intent loads model handlers so migration can generate them;
-release/microservice runs verify the procedure exists and warn/fall back to inline CRUD when
-missing.
+syncs it through the normal procedure sync. The generated procedure consumes the normalized data
+integrity aggregate/envelope JSON payload through `JSON_TABLE`, owns a transaction with an
+`SQLEXCEPTION` rollback/error handler, and emits odd metadata / even data resultset pairs per
+involved table with the reserved `__error` pair on failure
+(`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and `procedure.ts`). The `upgrade` intent
+loads model handlers so migration can generate them; release/microservice runs verify the procedure
+exists and warn/fall back to inline CRUD when missing.
 
 Core-schema bookkeeping is delegated to private helper procedures in
 `realm/blong-core/meta/db/schema/` — `_core_typeEnsure`, `_core_resourceEnsure`,

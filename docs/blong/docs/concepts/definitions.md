@@ -15,6 +15,10 @@ We will use the following definitions:
   an atomic and logically correct way. A common place to find such logic is in a database stored
   procedure.
 
+- `Data integrity aggregate` - the whole record a [multi-crud](./multi-crud.md) operation reads and
+  saves as one unit: the main object and the rows of its related tables as sibling keys. It is the
+  unit the `data integrity logic` persists.
+
 - `Business process` / `workflow` - part of the business logic, that operates on top of the
   `data integrity logic` and coordinates it. Note that there is no strict boundary between the
   `business process` and the `data integrity logic`, but often the `data integrity logic` does not

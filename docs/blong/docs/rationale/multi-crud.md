@@ -6,14 +6,14 @@ A page that edits a record and its children is one user action, but it is rarely
 page edits the athlete, its participations, campaigns and qualifications; saving it may insert some
 child rows, update others and delete a few. The straightforward implementation turns that into a fan
 of queries: insert the main row, insert every added row, update every edited row, delete every
-removed key, then read the aggregate back.
+removed key, then read the data integrity aggregate back.
 
 Doing it from the application has two costs. Each statement is a separate round trip over the
 network, and if the writes must be atomic the transaction stays open while the client sends them one
 by one, so locks are held for the duration of the conversation. The rules around the rows — which
 key is generated, which foreign key it belongs to, which host owns it, what the audit columns say —
 are also repeated in every handler that writes a related table, and a forgotten transaction or a
-missing scope predicate silently produces a half-written aggregate.
+missing scope predicate silently produces a half-written data integrity aggregate.
 
 The obvious answer is to move the sequence into a stored procedure. Then there is one call, one
 transaction and the database does all the work locally. The catch is maintenance: hand-written
@@ -22,14 +22,14 @@ become a second schema to keep in sync.
 
 ## The approach
 
-Multi-crud takes the aggregate and its change envelope as the unit of work and generates the
-procedure that applies it. The client sends only data: the main object, and for each related table
-whose rows changed, the `{added, edited, deleted}` lists. The server normalises it — generating
-missing keys, stamping the host foreign key, filtering columns to the table schema — and sends one
-`CALL` with a JSON payload. Inside the database the generated procedure turns the JSON into row
-sources (`JSON_TABLE` in MySQL), applies every write in one transaction, and returns the refreshed
-aggregate as metadata/data resultset pairs. If anything fails, the transaction rolls back and the
-reserved `__error` pair is returned instead of partial data.
+Multi-crud takes the data integrity aggregate and its change envelope as the unit of work and
+generates the procedure that applies it. The client sends only data: the main object, and for each
+related table whose rows changed, the `{added, edited, deleted}` lists. The server normalises it —
+generating missing keys, stamping the host foreign key, filtering columns to the table schema — and
+sends one `CALL` with a JSON payload. Inside the database the generated procedure turns the JSON
+into row sources (`JSON_TABLE` in MySQL), applies every write in one transaction, and returns the
+refreshed data integrity aggregate as metadata/data resultset pairs. If anything fails, the
+transaction rolls back and the reserved `__error` pair is returned instead of partial data.
 
 The model declaration is the trigger, not the requirement. Multi-crud is the abstract pattern for
 editing several tables atomically; the model system is a way to automate its most common shape — one
@@ -42,7 +42,7 @@ flowchart LR
     U["one save<br/>main object + change envelopes"] -- "one CALL, data only" --> P["generated procedure<br/>one transaction"]
     G --> P
     P --> T["main table<br/>+ related tables"]
-    T --> R["metadata/data resultset pairs<br/>the fresh aggregate"]
+    T --> R["metadata/data resultset pairs<br/>the fresh<br/>data integrity aggregate"]
     R --> U
     classDef nowrap white-space:nowrap
     class S,G,U,P,T,R nowrap
@@ -59,8 +59,8 @@ to test, version and refactor.
 
 Multi-crud does not reverse that trade-off. It removes the reason for it: the procedure is generated
 from the same TypeBox table declarations that create the tables, so it does not drift, and it exists
-only for the repeated aggregate-write pattern. Hand-written procedures remain a deliberate,
-reviewable choice for logic that is genuinely bespoke.
+only for the repeated data integrity aggregate-write pattern. Hand-written procedures remain a
+deliberate, reviewable choice for logic that is genuinely bespoke.
 
 ## What is new: knex builds the procedure
 

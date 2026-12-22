@@ -1,9 +1,10 @@
 # Multi-crud
 
 Edit one main record together with rows of related tables through the model pages. The model
-declares the related tables through `details`, the aggregate response carries them as sibling keys,
-and writes send a per-table `{added, edited, deleted}` envelope. For the idea and its trade-offs see
-the [concept](../concepts/multi-crud.md) and the [rationale](../rationale/multi-crud.md).
+declares the related tables through `details`, the data integrity aggregate response carries them as
+sibling keys, and writes send a per-table `{added, edited, deleted}` envelope. For the idea and its
+trade-offs see the [concept](../concepts/multi-crud.md) and the
+[rationale](../rationale/multi-crud.md).
 
 An opted-in model (`storedProcedure: true`) persists `get`/`add`/`edit` through one generated MySQL
 stored procedure; a model without the opt-in keeps the generic path, and a handler that needs to
@@ -70,10 +71,10 @@ model with no cards falls back to the editable table row editor.
 
 ---
 
-## Aggregate responses
+## Data integrity aggregate responses
 
-Reads and save responses return the full aggregate keyed by the main object and the related table
-names:
+Reads and save responses return the full data integrity aggregate keyed by the main object and the
+related table names:
 
 ```json
 {
@@ -130,8 +131,8 @@ mode, replaces the form value and baseline with the response, and switches from 
 response's generated keys become the new baseline, so the next save sends only deltas against the
 server state; a row the server returned without a key remains in `added`.
 
-The main model's standard `get`/`add`/`edit` actions carry the aggregate and envelope. No separate
-multi-crud action names are introduced.
+The main model's standard `get`/`add`/`edit` actions carry the data integrity aggregate and
+envelope. No separate multi-crud action names are introduced.
 
 ---
 
@@ -177,10 +178,10 @@ The server owns keys, the foreign key and row scope:
 
 ### Handler-managed path
 
-Without a generated procedure, the handler that owns the aggregate performs these writes. The
-athlete profile (`realm/blong-sport/adapter/db/profile.ts`) is the worked example: `sport.athlete`'s
-PK is shared with `party_person`, so the helper splits the flat payload, calls the party handler and
-then writes the sport half and its details. With `storedProcedure: true` it calls
+Without a generated procedure, the handler that owns the data integrity aggregate performs these
+writes. The athlete profile (`realm/blong-sport/adapter/db/profile.ts`) is the worked example:
+`sport.athlete`'s PK is shared with `party_person`, so the helper splits the flat payload, calls the
+party handler and then writes the sport half and its details. With `storedProcedure: true` it calls
 `_sport_athleteMultiCrud` for the athlete table and all three detail envelopes; the party person
 call stays outside the procedure and outside its transaction. A profile without a procedure falls
 back to one knex transaction that writes the profile row and applies the related envelopes with the
@@ -209,8 +210,8 @@ procedure exists and fall back to the inline path with a warning when it is miss
 
 ### Payload and SQL
 
-The normalized aggregate/envelope payload is processed through `JSON_TABLE` sources generated from
-each table schema: the main row from `$.<object>`, added/edited/deleted rows from
+The normalized data integrity aggregate/envelope payload is processed through `JSON_TABLE` sources
+generated from each table schema: the main row from `$.<object>`, added/edited/deleted rows from
 `$.<detail>.added[*]`, `$.<detail>.edited[*]` and `$.<detail>.deleted[*]`. Binary `binary(16)`
 columns use `FROM_BASE64`, date strings are normalized to the column day, presence flags keep
 omitted edit columns unchanged, and static schema defaults apply on insert. When a table declares
@@ -281,9 +282,9 @@ unchanged.
   `multiCrudExec.test.ts`).
 - Kukum and `blong-kopi` template tests pin the model opt-in on and the scaffold default off.
 
-The aggregate key names, row identity rules and envelope semantics above are the contract the
-browser, validation generator and procedure consume rather than re-derive. See `@@D-1318`,
-`@@D-1319`, `@@D-1320`, `@@D-1321`, `@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`, `@@D-1333`,
-`@@D-1334`, `@@D-1335`, `@@D-1336`, `@@D-1337`, `@@D-1338`, `@@D-1339`, `@@D-1340`, `@@D-1341`,
-`@@D-1345`, `@@D-1346`, `@@D-1347`, `@@D-1348`, `@@D-1349`, `@@D-1350`, `@@D-1351`, `@@D-1352`,
-`@@D-1353`, `@@D-1354`, `@@D-1355`, `@@D-1363`.
+The data integrity aggregate key names, row identity rules and envelope semantics above are the
+contract the browser, validation generator and procedure consume rather than re-derive. See
+`@@D-1318`, `@@D-1319`, `@@D-1320`, `@@D-1321`, `@@D-1322`, `@@D-1323`, `@@D-1324`, `@@D-1325`,
+`@@D-1333`, `@@D-1334`, `@@D-1335`, `@@D-1336`, `@@D-1337`, `@@D-1338`, `@@D-1339`, `@@D-1340`,
+`@@D-1341`, `@@D-1345`, `@@D-1346`, `@@D-1347`, `@@D-1348`, `@@D-1349`, `@@D-1350`, `@@D-1351`,
+`@@D-1352`, `@@D-1353`, `@@D-1354`, `@@D-1355`, `@@D-1363`.

@@ -192,6 +192,8 @@ words:
   - fspiop
   - Fulfillment
   - FULLTEXT
+  - FUMIGRADE
+  - fumigrade
   - Fungiidae
   - GBIF
   - Georgi
@@ -241,6 +243,7 @@ words:
   - inputnumber
   - inputtext
   - inputtextarea
+  - insaed
   - insync
   - Interscheme
   - introspected
@@ -269,6 +272,7 @@ words:
   - kubeconfig
   - kubelet
   - kukum
+  - kumala
   - kustomization
   - kustomizations
   - labeled
@@ -288,6 +292,7 @@ words:
   - lockup
   - logviewer
   - LONGTEXT
+  - Luganville
   - lukaot
   - Mandarinfish
   - Marlin
@@ -529,6 +534,7 @@ words:
   - Synchiropus
   - tabmenu
   - tabmenuitem
+  - tabu
   - tabview
   - Taekwondo
   - tapjs
