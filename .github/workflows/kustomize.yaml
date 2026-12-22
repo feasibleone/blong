@@ -453,14 +453,24 @@ jobs:
         run: test/integration/wait-operator.sh Ready "the operator reports Ready with the database it brought"
       - name: Run the runbook with a service switched off
         # The variant: `SERVICE_OFF=mysql` adds the switch to the generation, and the runbook is the
-        # same one — one variable, because what differs is a field on the declaration, not a step.
+        # same one — the switch is a field on the declaration, not a step. `REFRESH=0` keeps the
+        # operator pod that is already running (the artifact is unchanged), so the pass that prunes
+        # writes the obsolete report the next step reads from its log (@@F-1026).
         working-directory: suite/blong-suite
         env:
           CLUSTER: kustomize
           SERVICE_OFF: mysql
+          # The switch changes only the declaration and the tree; the artifact
+          # is the same one the previous phase ran, so there is no process to
+          # restart and no need to replace the operator pod whose pass reports
+          # the obsolete objects the next step asserts on.
+          REFRESH: '0'
           ARTIFACT_URL: http://blong-artifact.default.svc.cluster.local/suite.zip
           OPERATOR_ARTIFACT_URL: http://blong-artifact.default.svc.cluster.local/kustomize.zip
-        run: node --conditions=development ../../test/blong-int-kustomize/bin/blongIntKustomize.ts suite deploy
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-marks"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/ci-marks/switch-off-at"
+          node --conditions=development ../../test/blong-int-kustomize/bin/blongIntKustomize.ts suite deploy
       - name: Wait for the operator to converge on the switch
         # The CR is what the operator regenerates from, so this is the pass that decides whether the
         # switch reached the declaration or was pruned on the way in (T-279).
@@ -529,10 +539,22 @@ jobs:
               exit 1
             fi
           done
-          echo "the workload in blong-services is untouched, and reported obsolete"
-          obsolete="$(kubectl -n blong-suite get bdep blong-suite -o jsonpath='{.status.lastResult.obsolete}')"
-          test "${obsolete:-0}" -ge 1
-          echo "the pass reports ${obsolete} object(s) it no longer owns, and deleted $(kubectl -n blong-suite get bdep blong-suite -o jsonpath='{.status.lastResult.deleted}')"
+          # lastResult is the newest pass, and a later resync that finds nothing left reports 0.
+          # The pass that pruned is the operator log's record, and the timestamp recorded before
+          # the switch confines the search to this phase (@@F-1026).
+          since="$(cat "$RUNNER_TEMP/ci-marks/switch-off-at")"
+          operator_log="$(kubectl -n blong-system logs deployment/blong-operator \
+            --since-time="${since}" 2>&1 || true)"
+          reported="$(grep -E 'pass from cr, apply yes: .* [1-9][0-9]* obsolete' \
+            <<<"${operator_log}" | tail -1)"
+          if [ -z "${reported}" ]; then
+            echo 'FAIL: no pass since the switch reported obsolete objects' >&2
+            echo '--- operator log since the switch:' >&2
+            printf '%s\n' "${operator_log}" >&2
+            exit 1
+          fi
+          echo "the workload in blong-services is untouched, and the pass reported it obsolete:"
+          echo "${reported}"
       - name: Collect the cluster state when a step failed
         # What a stalled deployment needs and what a wait cannot show: whether the pods exist, what
         # the fill and migrate Jobs wrote, whether the backing service the suite dials has endpoints,

@@ -1277,6 +1277,22 @@ Running realm ci-test suites in parallel reused ports 8080 and 5173 and produced
 each suite had to run alone. The kukum e2e fixture also duplicates fixed widget names on a database
 left by a previous run; dropping the e2e dev database before the run makes it deterministic.
 
+### F-1026 — E2E prune assertion read a lastResult overwritten by the restarted operator
+
+> _2026-12-22 · ci · open · sha256:7344ba48347c_
+
+Kustomize E2E #325 failed at "Assert what a prune reaches and what it leaves" because the assertion
+read status.lastResult.obsolete after the runbook's workload refresh had restarted the operator: the
+old pod, still running while the rolling update waited for the new pod to become ready, handled the
+CR update, pruned the alias and credentials, and wrote obsolete >= 1; the new pod then reconciled
+the same generation, reported 0 obsolete, and overwrote lastResult before the step ran.
+wait-operator.sh also checked only status.phase, so a stale Ready from the previous generation
+counted as convergence. The switch-off runbook now runs with REFRESH=0 (same artifact, no restart
+needed), the assertion greps the operator log since a timestamp captured before the runbook for a
+pass reporting obsolete objects, and wait-operator.sh requires observedGeneration to match
+metadata.generation. Lesson: a test asserting a particular pass's counts cannot read lastResult
+after another pass can run, and a phase-only wait is not a settled generation.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms

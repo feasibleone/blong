@@ -31,12 +31,40 @@ phase_now() {
   kubectl -n "${namespace}" get bdep "${name}" -o jsonpath='{.status.phase}' 2>/dev/null || true
 }
 
+observed_now() {
+  kubectl -n "${namespace}" get bdep "${name}" -o jsonpath='{.status.observedGeneration}' 2>/dev/null || true
+}
+
+generation_now() {
+  kubectl -n "${namespace}" get bdep "${name}" -o jsonpath='{.metadata.generation}' 2>/dev/null || true
+}
+
+# A Ready from the previous declaration is not this declaration's answer: the
+# CR's generation moves on a spec write, and the pass that answers it carries
+# that generation back as observedGeneration. A sticky phase is otherwise read
+# as convergence the moment a wait step starts (@@F-1026).
+settled_phase() {
+  local phase observed generation
+  phase="$(phase_now)"
+  observed="$(observed_now)"
+  generation="$(generation_now)"
+  if [ -n "${observed}" ] && [ -n "${generation}" ] && [ "${observed}" != "${generation}" ]; then
+    return 0
+  fi
+  printf '%s' "${phase}"
+}
+
 # Everything the resource knows, on stderr, where a failing step belongs.
 report() {
-  local phase
+  local phase observed generation
   phase="$(phase_now)"
+  observed="$(observed_now)"
+  generation="$(generation_now)"
   {
     echo "the operator reports ${phase:-no phase} instead of ${expected} (${awaited})"
+    if [ -n "${generation}" ]; then
+      echo "observedGeneration: ${observed:-none} of ${generation}"
+    fi
     echo "status.message: $(kubectl -n "${namespace}" get bdep "${name}" \
       -o jsonpath='{.status.message}' 2>/dev/null || true)"
     kubectl -n "${namespace}" get bdep "${name}" -o yaml 2>&1 || true
@@ -44,7 +72,7 @@ report() {
 }
 
 while [ "${elapsed}" -lt "${timeout}" ]; do
-  phase="$(phase_now)"
+  phase="$(settled_phase)"
   if [ "${phase}" = "${expected}" ]; then
     echo "the operator reports ${expected} (${awaited})"
     kubectl -n "${namespace}" get bdep

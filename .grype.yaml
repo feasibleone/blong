@@ -39,6 +39,7 @@ ignore:
     # perl-base in the node:24 slim base; Debian has no fixed package (grype DB 6.1.11).
     - vulnerability: CVE-2026-151128
     - vulnerability: CVE-2026-151129
+    - vulnerability: CVE-2026-8926
 # Set output format defaults
 output:
     - 'table'
