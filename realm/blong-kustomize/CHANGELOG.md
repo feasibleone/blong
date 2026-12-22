@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.1...blong-kustomize-v0.20.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* CI failure ([3487a66](https://github.com/feasibleone/blong/commit/3487a660080ee46c4a0b6a77ffb372217afc0d07))
+
 ## [0.20.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.0...blong-kustomize-v0.20.1) (2026-12-22)
 
 
