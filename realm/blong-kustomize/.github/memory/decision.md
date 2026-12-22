@@ -2901,6 +2901,23 @@ validation refuses. The approve and status handlers still read the legacy name a
 operator-entry declares legacy TOKEN and blob keys so a pod from an older Deployment can start and
 roll itself forward.
 
+### D-1490 — The operator release pass does not wait for its fill Jobs
+
+> _2026-12-22 · realm/blong-kustomize · active · sha256:757574d03783_
+
+The operator's own release pass applies its fill Jobs and Deployment but does not wait for the fill
+Jobs. The rollout is asynchronous and the Deploy workflow polls `kustomize.release.status` for the
+new process, while a fill Job on a cold node can spend ten minutes pulling the new framework image
+and a blocking release request was cut off at the ingress (300s step deadline, ten-minute ingress
+window). The Deployment pod waits on the volume the fill creates; a failed fill leaves the release
+status without the new version rather than reporting a false success.
+
+The install sweep also sorts Jobs by their creation timestamp. The generated Kubernetes client
+returns `creationTimestamp` as a `Date`, whose `String` starts with the weekday, so an older
+Wednesday sorted above a newer Tuesday and the sweep deleted the in-flight fill Jobs instead of the
+old ones. The timestamp helper now normalizes a Date to its ISO string and `stepDeadline` accepts
+either a string or a Date.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

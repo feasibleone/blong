@@ -1068,6 +1068,23 @@ per-process staging directory and renames the whole tree over the target, and a 
 the entry point to exist so a marker without its tree is treated as a miss and refetched. The
 in-process map never covered a second pod, which is why the atomic swap is the part that holds.
 
+### F-1031 — Operator release failed on slow fill pull and weekday-sorted jobs
+
+> _2026-12-22 · realm/blong-kustomize · open · sha256:2e5a56903ca0_
+
+The 0.20.1 operator release failed twice in one pass: a cold pull of
+`ghcr.io/feasibleone/blong-gogo:v1.73.0` took 9m59s, so the 300s step deadline expired and the
+release approve answer reported both fill Jobs as timed out. The CR pass that ran immediately
+afterwards then deleted those two in-flight fill Jobs: the Kubernetes client returns
+`creationTimestamp` as a Date, and sorting `String(Date)` compares the leading weekday, so the old
+October Wednesday jobs outranked the new December Tuesday ones in `fillJobsPastRetention`. The
+stuck 0.20.1 pod then had no hostPath directory to mount.
+
+The release pass now skips waiting for Jobs (the caller polls status), and timestamps normalize Date
+values before sorting. Verify an operator rollout where the framework image is not cached: the
+approve call must return before the pull finishes and the status poll must see the new version once
+the fill completes.
+
 ## Resolved
 
 ### F-371 — The browser login fails while the same handler authenticates the token

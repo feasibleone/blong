@@ -48,8 +48,13 @@ const STEP_POLL_MILLIS = 3000;
  * A Job that has been running for hours is reported immediately instead of buying another 300s of
  * waiting every pass, which is what kept a stuck Job saturating the serialised pass queue.
  */
-export const stepDeadline = (startedAt: string | undefined, fallback: number): number => {
-    const parsed = startedAt ? Date.parse(startedAt) : Number.NaN;
+export const stepDeadline = (startedAt: string | Date | undefined, fallback: number): number => {
+    const parsed =
+        startedAt instanceof Date
+            ? startedAt.getTime()
+            : startedAt
+              ? Date.parse(startedAt)
+              : Number.NaN;
     return (Number.isFinite(parsed) ? parsed : fallback) + STEP_TIMEOUT_SECONDS * 1000;
 };
 
@@ -319,8 +324,16 @@ export const prunableByObsolescence = (obsolete: IClusterObject[]): IClusterObje
             object.metadata?.labels?.[SUITE_SECRETS_LEGACY_LABEL] === undefined,
     );
 
-const timestampOf = (object: IClusterObject): string =>
-    String((object.metadata as {creationTimestamp?: string} | undefined)?.creationTimestamp ?? '');
+const timestampOf = (object: IClusterObject): string => {
+    // The API server's JSON carries a string, while the generated Kubernetes client turns
+    // `creationTimestamp` into a Date. String(Date) starts with the weekday — "Wed Oct 28 …" —
+    // so comparing those strings ranked an older Wednesday above a newer Tuesday and the retention
+    // sweep deleted the in-flight Job instead of the old one.
+    const value = (object.metadata as {creationTimestamp?: string | Date} | undefined)
+        ?.creationTimestamp;
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+    return String(value ?? '');
+};
 
 /**
  * Whether an existing object of this kind can be told to become the desired one.
@@ -539,10 +552,10 @@ export default handler(({handler}) => {
                 $meta,
             )) as {
                 items?: Array<{
-                    metadata?: {creationTimestamp?: string};
+                    metadata?: {creationTimestamp?: string | Date};
                     status?: {
                         succeeded?: number;
-                        startTime?: string;
+                        startTime?: string | Date;
                         conditions?: Array<{type?: string; status?: string; reason?: string}>;
                     };
                 }>;
@@ -1062,7 +1075,14 @@ export default handler(({handler}) => {
             // what they wrote. So the loop waits here rather than rolling a process against a
             // volume or a schema that is not ready yet — and the unchanged ones are waited on
             // too, because a Job that failed in an earlier pass is still a step not taken.
-            if (group.resourceType === 'job') {
+            //
+            // The operator's own release is the exception: its rollout is asynchronous and the
+            // caller polls `kustomize.release.status` for the new process, so blocking the
+            // request on a fill Job that may spend ten minutes pulling the new framework image
+            // fails the release at the ingress (@@D-1490). The Deployment is still applied in
+            // this pass; its pod waits on the volume the fill creates, and a failed fill leaves
+            // the release status without the new version rather than reporting a false success.
+            if (group.resourceType === 'job' && !params.release) {
                 const findStep = call(wireName(group.resourceType, 'Find'));
                 for (const entry of [...diff.create, ...diff.update, ...diff.unchanged]) {
                     const failure = await waitForStep(entry.object, findStep, meta);

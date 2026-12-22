@@ -4308,6 +4308,25 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     doomed.sort(),
                     'while the fill Jobs are retired by their label, not by the attempt number',
                 );
+                // The Kubernetes client turns creationTimestamp into a Date, and String(Date)
+                // begins with the weekday: a Wednesday in October sorts above a Tuesday in
+                // December, so the older Job was kept and the in-flight one deleted.
+                const dated = [
+                    fillJob('aaaaaaaa', agent, new Date('2026-10-28T16:20:50Z').toISOString()),
+                    fillJob('bbbbbbbb', agent, new Date('2026-11-11T10:00:00Z').toISOString()),
+                    fillJob('cccccccc', agent, new Date('2026-12-22T18:21:13Z').toISOString()),
+                ].map(job => ({
+                    ...job,
+                    metadata: {
+                        ...job.metadata,
+                        creationTimestamp: new Date(String(job.metadata.creationTimestamp)),
+                    },
+                }));
+                assert.deepEqual(
+                    fillJobsPastRetention(dated as never, 3).map(object => object.metadata?.name),
+                    [`blong-suite-fill-1.13.0-aaaaaaaa-${agent}`],
+                    'a Date creationTimestamp is compared by time, not by its weekday text',
+                );
             },
 
             async function theInstallSweepSelectsOnTheRetentionLabels(assert: IAssert) {

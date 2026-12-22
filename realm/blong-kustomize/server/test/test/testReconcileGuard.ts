@@ -90,6 +90,7 @@ export default handler(
                     // A step is 300s from when its Job started, not 300s from every pass that looks at it:
                     // a stuck Job used to buy another full wait on every reconcile, saturating the
                     // serialised pass queue and leaving release requests unanswered behind it.
+                    // The operator's own release pass skips this wait entirely (@@D-1490).
                     const now = Date.parse('2026-12-22T12:00:00Z');
                     const stale = stepDeadline('2026-12-20T14:31:59Z', now);
                     assert.ok(
@@ -100,6 +101,11 @@ export default handler(
                         stepDeadline('2026-12-22T11:59:00Z', now),
                         Date.parse('2026-12-22T11:59:00Z') + STEP_TIMEOUT_SECONDS * 1000,
                         'a fresh Job gets its full window measured from its start',
+                    );
+                    assert.equal(
+                        stepDeadline(new Date('2026-12-22T11:59:00Z'), now),
+                        Date.parse('2026-12-22T11:59:00Z') + STEP_TIMEOUT_SECONDS * 1000,
+                        'and the Date the Kubernetes client returns parses the same as the API string',
                     );
                     assert.equal(
                         stepDeadline(undefined, now),
