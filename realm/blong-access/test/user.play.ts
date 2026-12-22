@@ -44,6 +44,7 @@ test.describe('Access User', () => {
         details: [
             {
                 object: 'credential',
+                tab: 'User',
                 fields: {
                     credentialType: {widget: 'select', value: 'Password'},
                     isActive: {widget: 'checkbox', value: true},
@@ -53,6 +54,7 @@ test.describe('Access User', () => {
             },
             {
                 object: 'role',
+                tab: 'User',
                 pivot: true,
                 // Name the role this spec means to grant. The pivot lists every
                 // role in the graph — the order is the order the rows were
@@ -70,5 +72,32 @@ test.describe('Access User', () => {
             // users, so capturing it here would drift as other specs mutate them.
             {object: 'effective', tab: 'Access', allowAdd: false, screenshots: {empty: false}},
         ],
+    });
+
+    test('a seeded user shows its granted role ticked in the Role card', async ({portal}) => {
+        test.setTimeout(120_000);
+        await portal.menuClick('access.user.browse');
+        await portal.waitForTableData();
+        await portal.page.getByTestId('browse-search').fill('testAdmin');
+        await portal.page.waitForTimeout(600);
+        await portal.waitForTableData();
+        await portal.page
+            .locator('.p-datatable-tbody tr')
+            .filter({hasNotText: 'No available options'})
+            .first()
+            .click();
+        await portal.page.getByTestId('action-component-access-user-open').first().click();
+        await portal.waitForFormLoad();
+        await portal.waitForFormData();
+
+        // The Role card lives on the first tab, so no tab switch is needed.
+        const filter = portal.page.getByTestId('role-filter-roleName');
+        await filter.waitFor({state: 'visible'});
+        await filter.fill('Admin');
+        await portal.page.waitForTimeout(500);
+        const adminRow = portal.page
+            .locator('[data-testid="role"] .p-datatable-tbody tr')
+            .filter({has: portal.page.locator('td:first-child', {hasText: /^Admin$/})});
+        await expect(adminRow.locator('td').nth(1).locator('i.pi-check')).toBeVisible();
     });
 });

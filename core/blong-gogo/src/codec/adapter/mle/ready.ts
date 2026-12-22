@@ -166,7 +166,9 @@ export default handler<{
                         };
                     };
                     // The gateway MLE-encrypts the response with the handshake
-                    // keys, so decrypt the result before reading the token.
+                    // keys, so decrypt both halves before reading the token or
+                    // the refusal's type and message.
+                    await decrypt(body as object, 'error');
                     await decrypt(body as object, 'result');
                     if (body?.error || (statusCode != null && statusCode >= 400)) {
                         clearTokens();

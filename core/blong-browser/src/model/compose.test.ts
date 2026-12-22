@@ -3,6 +3,7 @@ import type {IModelSpec, IResolvedModelSpec} from '@feasibleone/blong';
 import {renderHook} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 import {useLayout} from '../hooks/useLayout.js';
+import {useAppStore} from '../state/appStore.js';
 import component from './component/subjectObjectComponent.js';
 import {resolveModelReferences} from './compose.js';
 
@@ -305,6 +306,30 @@ describe('subjectObjectComponent references', () => {
 
         expect(PageComponent).toBeTypeOf('function');
         expect(blong.handler.subjectObjectSchema).not.toHaveBeenCalled();
+    });
+
+    it('prompts login when a deferred schema read fails with an auth error', async () => {
+        useAppStore.setState(s => ({...s, loginPrompt: false, error: null}));
+        const authError = Object.assign(new Error('Session expired'), {
+            type: 'login.sessionExpired',
+        });
+        const {components, blong} = await aggregate([
+            {
+                subject: 'sport',
+                object: 'club',
+                nameField: 'club.clubName',
+                schema: {properties: {club: {properties: {clubName: {title: 'Name'}}}}},
+            },
+        ]);
+        (blong.handler.subjectObjectSchema as ReturnType<typeof vi.fn>).mockRejectedValue(
+            authError,
+        );
+        const page = (await components['sport.club.open']()) as {
+            component: () => Promise<unknown>;
+        };
+        await expect(page.component()).rejects.toBe(authError);
+        expect(useAppStore.getState().loginPrompt).toBe(true);
+        expect(useAppStore.getState().error).toBeNull();
     });
 });
 

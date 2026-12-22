@@ -23,6 +23,7 @@ export function LoginPopup() {
     const t = useTranslate();
     const prompt = useAppStore(s => s.loginPrompt);
     const setLoginPrompt = useAppStore(s => s.setLoginPrompt);
+    const clearError = useAppStore(s => s.clearError);
     const {handler} = useBlong();
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -33,6 +34,7 @@ export function LoginPopup() {
 
     const close = () => {
         setLoginPrompt(false);
+        clearError();
         setError(undefined);
         setPassword('');
     };

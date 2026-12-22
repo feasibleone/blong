@@ -340,7 +340,7 @@ export default handler(
                     const result = await accessUserGet<{
                         user: {userId: string};
                         credential: unknown[];
-                        role: Array<{roleId: string; roleName: string}>;
+                        role: Array<{roleId: string; roleName: string; granted: boolean}>;
                     }>({userId: created.userId}, $meta);
                     assert.equal(result.user.userId, created.userId, 'user get returns the user');
                     assert.ok(
@@ -348,6 +348,11 @@ export default handler(
                         'user get returns credential array',
                     );
                     assert.ok(Array.isArray(result.role), 'user get returns role array');
+                    assert.ok(result.role.length > 0, 'user get returns the granted role');
+                    assert.ok(
+                        result.role.every(role => role.granted === true),
+                        'every returned role row is marked granted',
+                    );
                     return created;
                 },
 

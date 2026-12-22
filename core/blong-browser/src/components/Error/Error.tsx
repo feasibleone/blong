@@ -3,48 +3,21 @@
  */
 import {Dialog} from '../../primereact/shell.js';
 
-import {useBlong} from '../../context/BlongContext.js';
+import {useEffect} from 'react';
+import {isAuthError, promptLogin} from '../../lib/authError.js';
 import {useAppStore} from '../../state/appStore.js';
 import {Button} from '../Button/Button.js';
-
-/**
- * Error types that indicate an expired or invalid session.  The primary path
- * for these is the LoginPopup (raised by `wrapHandlerProxy`); this dialog is
- * the fallback when a 401 is surfaced directly via `showError`.
- */
-const AUTH_ERROR_TYPES = new Set([
-    'identity.unauthenticated',
-    'identity.invalidCredentials',
-    'identity.sessionExpired',
-    'rpc.jwtInvalid',
-    'rpc.refreshFailed',
-    'gateway.jwtMissingHeader',
-    'login.refreshTokenExpired',
-    'login.sessionNotFound',
-    'login.sessionRevoked',
-    'login.sessionInactive',
-    'login.sessionExpired',
-    'login.invalidCookie',
-]);
-
-function isAuthError(type?: string) {
-    return !!type && AUTH_ERROR_TYPES.has(type);
-}
 
 export function ErrorDialog() {
     const error = useAppStore(s => s.error);
     const clearError = useAppStore(s => s.clearError);
-    const {config: {portal}} = useBlong();
-    const loginRoute = portal?.loginRoute;
+    const unauthorized = !!error && isAuthError(error);
 
-    if (!error) return null;
+    useEffect(() => {
+        if (unauthorized) promptLogin();
+    }, [unauthorized, error]);
 
-    const unauthorized = isAuthError(error.type);
-
-    const handleLogin = () => {
-        clearError();
-        if (loginRoute) window.location.href = loginRoute;
-    };
+    if (!error || unauthorized) return null;
 
     return (
         <Dialog
@@ -54,8 +27,8 @@ export function ErrorDialog() {
                     <i className="pi pi-exclamation-circle blong-error-dialog__icon" /> Error
                 </span>
             }
-            onHide={unauthorized ? () => {} : clearError}
-            closable={!unauthorized}
+            onHide={clearError}
+            closable
             className="blong-error-dialog"
             style={{width: '480px'}}
             modal
@@ -73,19 +46,11 @@ export function ErrorDialog() {
                 )}
             </div>
             <div className="blong-error-dialog__footer">
-                {unauthorized ? (
-                    <Button
-                        label="Login"
-                        icon="pi pi-sign-in"
-                        onClick={handleLogin}
-                    />
-                ) : (
-                    <Button
-                        label="Close"
-                        icon="pi pi-times"
-                        onClick={clearError}
-                    />
-                )}
+                <Button
+                    label="Close"
+                    icon="pi pi-times"
+                    onClick={clearError}
+                />
             </div>
         </Dialog>
     );

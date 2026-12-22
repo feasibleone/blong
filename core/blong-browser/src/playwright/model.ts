@@ -446,7 +446,11 @@ function capital(s: string): string {
  * detail's `tab` when given, otherwise the capitalised object name.
  */
 async function switchToDetailTab(page: Page, label: string): Promise<void> {
-    await page.locator('.p-tabmenu-nav .p-tabmenuitem').filter({hasText: label}).first().click();
+    const tab = page.locator('.p-tabmenu-nav .p-tabmenuitem').filter({hasText: label}).first();
+    // A card-presented detail lives on an existing tab rather than a tab of its
+    // own, so there is nothing to switch to — stay on the current tab.
+    if ((await tab.count()) === 0) return;
+    await tab.click();
 }
 
 /**
@@ -547,9 +551,12 @@ async function editDetailRow(
     fields: FieldMap,
     alreadyEditing = false,
 ): Promise<void> {
-    // `:visible` scopes to the active tab panel — sibling detail tables stay in
-    // the DOM (hidden) and would otherwise match these selectors too.
-    const row = page.locator('.p-datatable-tbody tr:visible').nth(rowIndex);
+    // Scope to the detail's own table: several details can share one tab now
+    // (cards on the first edit tab), and each table's rows are only `:visible`
+    // while its tab panel is active.
+    const row = page
+        .locator(`[data-testid="${object}"] .p-datatable-tbody tr:visible`)
+        .nth(rowIndex);
     if (!alreadyEditing) {
         // The row-editor column's edit button (PrimeReact RowEditor — accessible
         // name "Edit Row" in the current version).  A toggle-only pivot (every
@@ -832,7 +839,7 @@ export function createAndEditModel(
                     // Pivot rows come from the dropdown — wait for a real row in
                     // the visible tab panel (`:visible` excludes hidden siblings).
                     await portal.page
-                        .locator('.p-datatable-tbody tr:visible')
+                        .locator(`[data-testid="${detail.object}"] .p-datatable-tbody tr`)
                         .filter({hasNotText: 'No available options'})
                         .first()
                         .waitFor({state: 'visible', timeout: BLONG_ELEMENT_TIMEOUT});
@@ -846,7 +853,7 @@ export function createAndEditModel(
                     // View/toggle-only table (e.g. allowAdd: false) — wait for
                     // the visible table body to render (may be the empty state).
                     await portal.page
-                        .locator('.p-datatable-tbody:visible')
+                        .locator(`[data-testid="${detail.object}"] .p-datatable-tbody`)
                         .first()
                         .waitFor({state: 'visible', timeout: BLONG_ELEMENT_TIMEOUT});
                 }
@@ -931,7 +938,7 @@ export function createAndEditModel(
                     await switchToDetailTab(portal.page, detail.tab ?? capital(detail.object));
                     await applyDetailFilters(portal.page, detail.object, detail.filters);
                     await portal.page
-                        .locator('.p-datatable-tbody:visible')
+                        .locator(`[data-testid="${detail.object}"] .p-datatable-tbody`)
                         .first()
                         .waitFor({state: 'visible', timeout: BLONG_ELEMENT_TIMEOUT});
                     if (detail.screenshots?.open !== false) {

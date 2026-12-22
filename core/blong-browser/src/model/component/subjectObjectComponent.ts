@@ -1,5 +1,6 @@
 import type {IAdapter, IComponent, IHandlerProxy, IModelSpec} from '@feasibleone/blong';
 import type {IPortalConfig} from '../../index.js';
+import {guardAuthHandler} from '../../lib/authError.js';
 import {mergePortalConfigs} from '../../portalConfig.js';
 import {addMenuEntry, menuGroups, type IMenuNode} from '../menu.js';
 import {resolveModelReferences} from '../compose.js';
@@ -25,6 +26,13 @@ export default async function component(
     blong: IHandlerProxy<unknown>,
 ) {
     const {withDefaults, modelWarnings} = blong.lib;
+    const guardedHandler = guardAuthHandler(blong.handler);
+    const guardedBlong = new Proxy(blong, {
+        get(target, prop, receiver) {
+            if (prop === 'handler') return guardedHandler;
+            return Reflect.get(target, prop, receiver);
+        },
+    });
     const components: Record<string, () => Promise<IComponent | IPortalConfig>> = {};
     this.config!.context ||= {menus: {}};
     this.config!.context.menus = {};
@@ -42,10 +50,10 @@ export default async function component(
             this.signal?.browserModelIncomplete?.({warning});
         if (model.pages === 'none') continue;
         if (model.pages === 'all') {
-            components[`${subject}.${object}.browse`] = await subjectObjectBrowse(model, blong);
-            components[`${subject}.${object}.new`] = await subjectObjectNew(model, blong);
+            components[`${subject}.${object}.browse`] = await subjectObjectBrowse(model, guardedBlong);
+            components[`${subject}.${object}.new`] = await subjectObjectNew(model, guardedBlong);
         }
-        components[`${subject}.${object}.open`] = await subjectObjectOpen(model, blong);
+        components[`${subject}.${object}.open`] = await subjectObjectOpen(model, guardedBlong);
         if (model.pages === 'all' && model.report?.permission) {
             // Default report — always registered when report permission is set
             components[`${subject}.${object}.report`] = await subjectObjectReport(model, blong);
@@ -53,7 +61,7 @@ export default async function component(
             for (const reportId of Object.keys(model.reports)) {
                 components[`${subject}.${object}.report.${reportId}`] = await subjectObjectReport(
                     model,
-                    blong,
+                    guardedBlong,
                     reportId,
                 );
             }

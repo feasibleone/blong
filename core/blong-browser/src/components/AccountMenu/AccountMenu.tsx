@@ -3,6 +3,7 @@ import './AccountMenu.css';
 import React, {useEffect, useMemo, useRef} from 'react';
 import {useBlong} from '../../context/BlongContext.js';
 import {useText} from '../../hooks/useText.js';
+import {isAuthError, promptLogin} from '../../lib/authError.js';
 import {deriveInitials} from '../../lib/initials.js';
 import type {MenuItem} from '../../primereact/shell.js';
 import {Avatar, Menu} from '../../primereact/shell.js';
@@ -137,8 +138,19 @@ export function AccountMenu({profilePage, profileGet}: IAccountMenuProps) {
                 title: resolved.title ?? profileLabel ?? '',
                 component,
             });
-        } catch {
-            // The tab stays closed; the dispatch may have surfaced the error.
+        } catch (err) {
+            // The tab stays closed; an auth failure raises the login popup and a
+            // non-auth failure is reported once through the error dialog.
+            if (isAuthError(err)) {
+                promptLogin();
+            } else if (!useAppStore.getState().error) {
+                const failure = err as {type?: string; message?: string; print?: string};
+                useAppStore.getState().showError({
+                    type: failure.type ?? 'error.component.load',
+                    message: failure.message ?? String(err),
+                    print: failure.print,
+                });
+            }
         }
     }, [page, handler, openTab, profileLabel]);
 

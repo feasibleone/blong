@@ -40,14 +40,16 @@ export default handler(
                     userId: bufToBase64(user.userId),
                 };
                 result.credential = await listCredentials(qb, hex);
-                result.role = await edgeRowsWithNames(
-                    qb,
-                    hex,
-                    'hasRole',
-                    'access_role',
-                    'roleId',
-                    'roleName',
-                );
+                result.role = (
+                    await edgeRowsWithNames(
+                        qb,
+                        hex,
+                        'hasRole',
+                        'access_role',
+                        'roleId',
+                        'roleName',
+                    )
+                ).map(row => ({...row, granted: true}));
                 result.effective = (
                     await accessAclList<{items: Array<Record<string, unknown>>}>(
                         {principalType: 'user', principalId: bufToBase64(user.userId)},

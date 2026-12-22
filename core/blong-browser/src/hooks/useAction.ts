@@ -5,6 +5,7 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo} from 'react';
 import {useBlong} from '../context/BlongContext.js';
+import {isAuthError, promptLogin} from '../lib/authError.js';
 import {ulid} from '../lib/ulid.js';
 import {useAppStore} from '../state/appStore.js';
 import type {
@@ -143,7 +144,11 @@ export function useAction<TResult = unknown>(
                     message: `Action "${actionName}" not found`,
                 });
             } catch (err) {
-                showError({type: 'error.component.load', message: String(err)});
+                if (isAuthError(err)) {
+                    promptLogin();
+                } else {
+                    showError({type: 'error.component.load', message: String(err)});
+                }
             }
         },
         [actions, actionName, mergedParams, openTab, showError, handler],

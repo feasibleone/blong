@@ -3,6 +3,7 @@ import {useEffect} from 'react';
 import {ErrorDialog} from '../components/Error/Error.js';
 import {Portal} from '../components/Portal/Portal.js';
 import {useBlong} from '../index.js';
+import {isAuthError, promptLogin} from '../lib/authError.js';
 import {useAppStore} from '../state/appStore.js';
 import type {ITab} from '../types/portal.js';
 
@@ -34,7 +35,9 @@ export function Model({
                     component: (await component?.component(params)) as React.ComponentType,
                 };
                 store.openTab(tab);
-            } catch {}
+            } catch (err) {
+                if (isAuthError(err)) promptLogin();
+            }
         })();
 
         return () => {

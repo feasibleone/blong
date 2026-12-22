@@ -359,73 +359,6 @@ the database layer as last. Until then `browser.config` is the rc file alone.
 - verify: a suite that names the method answers the served document's database half in
   `browser.config.get`, and one that does not names nothing and makes no call
 
-### T-1492 — Centralize browser auth-error classification and login prompting
-
-> _2026-12-21 · core/blong-browser · open · sha256:7ce54115f45f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Add `src/lib/authError.ts` exporting `AUTH_ERROR_TYPES`, `isAuthError(error)` and `promptLogin()`
-(which sets `loginPrompt: true` and clears the error dialog). Include the current
-identity/login/rpc/gateway auth types and 401 status shapes (`statusCode`, `res.statusCode`,
-`response.statusCode`, including a nested `params.code` for codec-wrapped responses where present).
-Replace the duplicate sets in `src/context/BlongContext.tsx` and `src/components/Error/Error.tsx`,
-and use the helper from `Portal`, `AccountMenu`, `useAction`, `Model` and `LoginPopup`. Add
-`src/lib/authError.test.ts` covering each type and status shape, including
-`login.refreshTokenExpired`, `login.sessionExpired`, `rpc.refreshFailed`, nested
-`res.statusCode: 401`, `response.statusCode: 401`, and a non-auth error remaining false.
-
-- verify: `cd core/blong-browser && npm test -- src/lib/authError.test.ts`
-
-### T-1494 — Guard model page descriptors and page-open paths against auth errors
-
-> _2026-12-21 · core/blong-browser · open · sha256:6a6744eea49d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Wrap the handler proxy passed to `subjectObjectComponent` / `subjectObjectBrowse`,
-`subjectObjectNew`, `subjectObjectOpen` and `subjectObjectReport` with the shared auth guard so
-their deferred `subjectObjectSchema` reads invoke `promptLogin()` on auth failures. Update
-`Portal.command`, `AccountMenu.openProfile`, `useAction.open` and `Model` catch blocks to call
-`promptLogin()` for auth errors before swallowing; for non-auth errors preserve existing reporting
-(`useAction.open` still raises `error.component.load`, `Portal` leaves dispatch's error behavior
-intact). Add unit tests using a fake handler whose `subjectObjectSchema` rejects with a 401/typed
-auth error, asserting `loginPrompt` becomes true and no tab is opened.
-
-- verify: `cd core/blong-browser && npm test -- src/components/Portal`
-
-### T-1495 — Route auth errors away from the error dialog to the login popup
-
-> _2026-12-21 · core/blong-browser · open · sha256:a81b5c4b7886_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Update `src/components/Error/Error.tsx` so an auth-classified `error` does not render the error
-dialog: trigger `promptLogin()`, clear the stored error and render nothing for that error. Ensure
-`wrapHandlerProxy` clears an existing error dialog when it opens the login prompt and that
-`LoginPopup` closes cleanly and clears any pending error on successful `authLogin`. Keep non-auth
-errors rendering the existing error dialog with its Close action. Add tests asserting an auth error
-results in the login popup and no error dialog, while a validation/server error still renders the
-error dialog.
-
-- verify: `cd core/blong-browser && npm test -- src/components/Error src/components/LoginPopup`
-
-### T-1499 — Cover menu-click session expiry and refresh-token expiry in browser integration tests
-
-> _2026-12-21 · core/blong-browser · open · sha256:80dc27ba5d39_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Add focused tests (portal shell plus `LoginPopup`/`ErrorDialog`, with a fake handler proxy) for the
-two reported flows: (1) click a menu entry while `subjectObjectSchema` fails with an auth error →
-login popup appears, no error dialog, no tab; (2) a handler call failing with
-`login.refreshTokenExpired` (and the raw `rpc.refreshFailed` fallback) → login popup appears, not
-`ErrorDialog`; (3) a non-auth failure still shows `ErrorDialog` and leaves `loginPrompt` false. Also
-cover the success path: submitting valid credentials closes the popup and clears the pending error
-while keeping the current tab.
-
-- verify: `cd core/blong-browser && npm test -- src/components/App`
-
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1734,6 +1667,87 @@ where it becomes unnecessary.
 subject.validation reads lib.validation; browser model composition reads withDefaults/modelWarnings
 from blong.lib and passes them into compose; Storybook mock moved behind storybookMock entry;
 browser model tests 36 pass, lint green.
+
+### T-1492 — Centralize browser auth-error classification and login prompting
+
+> _2026-12-21 · core/blong-browser · done · sha256:ff213c1fe7fb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Add `src/lib/authError.ts` exporting `AUTH_ERROR_TYPES`, `isAuthError(error)` and `promptLogin()`
+(which sets `loginPrompt: true` and clears the error dialog). Include the current
+identity/login/rpc/gateway auth types and 401 status shapes (`statusCode`, `res.statusCode`,
+`response.statusCode`, including a nested `params.code` for codec-wrapped responses where present).
+Replace the duplicate sets in `src/context/BlongContext.tsx` and `src/components/Error/Error.tsx`,
+and use the helper from `Portal`, `AccountMenu`, `useAction`, `Model` and `LoginPopup`. Add
+`src/lib/authError.test.ts` covering each type and status shape, including
+`login.refreshTokenExpired`, `login.sessionExpired`, `rpc.refreshFailed`, nested
+`res.statusCode: 401`, `response.statusCode: 401`, and a non-auth error remaining false.
+
+- verify: `cd core/blong-browser && npm test -- src/lib/authError.test.ts`
+
+Added src/lib/authError.ts (AUTH_ERROR_TYPES, isAuthError covering typed and 401 shapes,
+promptLogin, guardAuthHandler), removed duplicate sets in BlongContext/Error, added
+authError.test.ts; all browser tests pass.
+
+### T-1494 — Guard model page descriptors and page-open paths against auth errors
+
+> _2026-12-21 · core/blong-browser · done · sha256:1f309999f051_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Wrap the handler proxy passed to `subjectObjectComponent` / `subjectObjectBrowse`,
+`subjectObjectNew`, `subjectObjectOpen` and `subjectObjectReport` with the shared auth guard so
+their deferred `subjectObjectSchema` reads invoke `promptLogin()` on auth failures. Update
+`Portal.command`, `AccountMenu.openProfile`, `useAction.open` and `Model` catch blocks to call
+`promptLogin()` for auth errors before swallowing; for non-auth errors preserve existing reporting
+(`useAction.open` still raises `error.component.load`, `Portal` leaves dispatch's error behavior
+intact). Add unit tests using a fake handler whose `subjectObjectSchema` rejects with a 401/typed
+auth error, asserting `loginPrompt` becomes true and no tab is opened.
+
+- verify: `cd core/blong-browser && npm test -- src/components/Portal`
+
+Guarded model page descriptors at subjectObjectComponent boundary;
+Portal/AccountMenu/useAction/Model catches route auth failures to promptLogin with non-auth
+reporting preserved; compose guard test added.
+
+### T-1495 — Route auth errors away from the error dialog to the login popup
+
+> _2026-12-21 · core/blong-browser · done · sha256:8c534639384f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Update `src/components/Error/Error.tsx` so an auth-classified `error` does not render the error
+dialog: trigger `promptLogin()`, clear the stored error and render nothing for that error. Ensure
+`wrapHandlerProxy` clears an existing error dialog when it opens the login prompt and that
+`LoginPopup` closes cleanly and clears any pending error on successful `authLogin`. Keep non-auth
+errors rendering the existing error dialog with its Close action. Add tests asserting an auth error
+results in the login popup and no error dialog, while a validation/server error still renders the
+error dialog.
+
+- verify: `cd core/blong-browser && npm test -- src/components/Error src/components/LoginPopup`
+
+ErrorDialog renders null and triggers promptLogin for auth errors; LoginPopup clears pending error
+on close/success; tests added and full browser suite passes.
+
+### T-1499 — Cover menu-click session expiry and refresh-token expiry in browser integration tests
+
+> _2026-12-21 · core/blong-browser · done · sha256:2514682f5475_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Add focused tests (portal shell plus `LoginPopup`/`ErrorDialog`, with a fake handler proxy) for the
+two reported flows: (1) click a menu entry while `subjectObjectSchema` fails with an auth error →
+login popup appears, no error dialog, no tab; (2) a handler call failing with
+`login.refreshTokenExpired` (and the raw `rpc.refreshFailed` fallback) → login popup appears, not
+`ErrorDialog`; (3) a non-auth failure still shows `ErrorDialog` and leaves `loginPrompt` false. Also
+cover the success path: submitting valid credentials closes the popup and clears the pending error
+while keeping the current tab.
+
+- verify: `cd core/blong-browser && npm test -- src/components/App`
+
+Added sessionExpiry.test.tsx covering menu-click expiry, refreshTokenExpired/rpc.refreshFailed popup
+routing, non-auth error dialog, and successful re-login keeping the tab; full browser suite passes.
 
 ## Retired
 

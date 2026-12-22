@@ -1021,38 +1021,6 @@ overrides are unchanged; revert accidental churn before hand-off.
 - verify: `node common/scripts/install-run-rush.js install`
 - verify: `git diff --stat common/config/rush/pnpm-lock.yaml`
 
-### T-1493 — Decrypt failed token-refresh responses and preserve the server error type
-
-> _2026-12-21 · core/blong-gogo · open · sha256:9a89aacd951b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-In `core/blong-gogo/src/codec/adapter/mle/ready.ts`, update the automatic `refresh()` path so it
-decrypts `body.error` as well as `body.result` before inspecting `body?.error`. Build the thrown
-error from the decrypted error's `type`, `message` and `statusCode` (falling back to
-`rpc.refreshFailed` and 401 only when absent), keep `auth: true`, and clear the in-memory tokens on
-refusal. Add a tap test in `core/blong-gogo/src/codec/adapter/mle/ready.test.ts` (or the nearest
-existing codec test harness) that feeds an encrypted `login.refreshTokenExpired` error through the
-refresh path and asserts the thrown error has that type, the server message, 401 and cleared tokens;
-also assert a missing type still yields `rpc.refreshFailed`.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/codec/adapter/mle/*.test.ts"`
-
-### T-1500 — Verify the refresh-error decryption with a codec-level regression test
-
-> _2026-12-21 · core/blong-gogo · open · sha256:cc86e2ff605f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-If not already covered by the Group 1 codec test, add a test around `mle/ready.ts` (or the codec
-test harness) that constructs the server's encrypted error envelope for `login.refreshTokenExpired`,
-runs the automatic refresh path, and asserts the thrown error is classified as
-`login.refreshTokenExpired` with status 401 rather than a generic `rpc.refreshFailed`; assert
-`refreshToken`/`token` are cleared and a subsequent call carries no Authorization header. Keep the
-existing MLE codec flow test green.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/codec/**/*.test.ts" "src/mle.test.ts"`
-
 ### T-1522 — Resolve referenced types in Watch generated handler schemas
 
 > _2026-12-21 · core/blong-gogo · open · sha256:523eb1b2163a_
@@ -3512,6 +3480,44 @@ two generations are byte-identical and every fixture satisfies the normalized-eq
 
 Regenerated all eight procedure/multiCrud fixtures through the generator and updated multiline regex
 assertions.
+
+### T-1493 — Decrypt failed token-refresh responses and preserve the server error type
+
+> _2026-12-21 · core/blong-gogo · done · sha256:87a6312a4f37_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+In `core/blong-gogo/src/codec/adapter/mle/ready.ts`, update the automatic `refresh()` path so it
+decrypts `body.error` as well as `body.result` before inspecting `body?.error`. Build the thrown
+error from the decrypted error's `type`, `message` and `statusCode` (falling back to
+`rpc.refreshFailed` and 401 only when absent), keep `auth: true`, and clear the in-memory tokens on
+refusal. Add a tap test in `core/blong-gogo/src/codec/adapter/mle/ready.test.ts` (or the nearest
+existing codec test harness) that feeds an encrypted `login.refreshTokenExpired` error through the
+refresh path and asserts the thrown error has that type, the server message, 401 and cleared tokens;
+also assert a missing type still yields `rpc.refreshFailed`.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/codec/adapter/mle/*.test.ts"`
+
+ready.ts refresh() decrypts body.error before inspecting it and keeps server type/message/status;
+added ready.test.ts covering encrypted refusal, fallback type and cleared tokens.
+
+### T-1500 — Verify the refresh-error decryption with a codec-level regression test
+
+> _2026-12-21 · core/blong-gogo · done · sha256:ed2eec9a5227_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+If not already covered by the Group 1 codec test, add a test around `mle/ready.ts` (or the codec
+test harness) that constructs the server's encrypted error envelope for `login.refreshTokenExpired`,
+runs the automatic refresh path, and asserts the thrown error is classified as
+`login.refreshTokenExpired` with status 401 rather than a generic `rpc.refreshFailed`; assert
+`refreshToken`/`token` are cleared and a subsequent call carries no Authorization header. Keep the
+existing MLE codec flow test green.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/codec/**/*.test.ts" "src/mle.test.ts"`
+
+ready.test.ts proves encrypted refreshTokenExpired survives, fallback rpc.refreshFailed, cleared
+tokens and no Authorization header on the next call; existing MLE tests pass.
 
 ## Retired
 

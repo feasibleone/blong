@@ -1,8 +1,12 @@
 import {act} from '@testing-library/react';
-import {describe, expect, it} from 'vitest';
+import {beforeEach, describe, expect, it} from 'vitest';
 import {useAppStore} from '../../state/appStore.js';
 import {render, screen} from '../../test/render.js';
 import {ErrorDialog} from './Error.js';
+
+beforeEach(() => {
+    useAppStore.setState(s => ({...s, error: null, loginPrompt: false}));
+});
 
 describe('ErrorDialog', () => {
     it('renders nothing when there is no error', () => {
@@ -44,5 +48,31 @@ describe('ErrorDialog', () => {
         render(<ErrorDialog />);
         expect(screen.getByText(/Invalid email/)).toBeInTheDocument();
         expect(screen.getByText(/Required/)).toBeInTheDocument();
+    });
+
+    it('routes an auth error to the login popup instead of rendering a dialog', () => {
+        act(() => {
+            useAppStore.setState(s => ({
+                ...s,
+                error: {type: 'login.refreshTokenExpired', message: 'Session expired'},
+            }));
+        });
+        const {container} = render(<ErrorDialog />);
+        expect(container.querySelector('.blong-error-dialog')).toBeNull();
+        expect(useAppStore.getState().loginPrompt).toBe(true);
+        expect(useAppStore.getState().error).toBeNull();
+    });
+
+    it('still renders the dialog for a non-auth server error', () => {
+        act(() => {
+            useAppStore.setState(s => ({
+                ...s,
+                error: {type: 'server.error', message: 'Server unavailable'},
+            }));
+        });
+        render(<ErrorDialog />);
+        expect(screen.getByText('Server unavailable')).toBeInTheDocument();
+        expect(document.querySelector('.blong-error-dialog')).not.toBeNull();
+        expect(useAppStore.getState().loginPrompt).toBe(false);
     });
 });

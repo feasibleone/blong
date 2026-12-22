@@ -315,3 +315,16 @@ one, so a boot keeps both the row count and the password. Verified against blong
 rows for 6 users before the change and exactly 1698 after a full boot. The duplicate rows already
 stacked in existing databases are left in place; removing them is a one-off delete of all but the
 oldest per user.
+
+### F-1029 — blong-dev test on an access flow handler file reports no tests found
+
+> _2026-12-22 · realm/blong-access · resolved · sha256:adb044527d57_
+
+The plan verify line for T-1496 named `server/test/test/testAccessModelFlow.ts`, but that file is a
+handler group whose steps are registered through `integration.watch.test` and run by
+`index.test.ts`; invoking `blong-dev test` on the file alone reports no tests and exits zero after
+skipping. Running `blong-dev test index.test.ts` exercises the group and passed all sixty-six
+assertions.
+
+Verified the access flow by running index.test.ts, which exercises the integration.watch.test
+groups.

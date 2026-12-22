@@ -20,6 +20,7 @@ import {feedbackAttributes, portalFeedbackId} from '../../feedback/ids.js';
 import {useFeedbackActive} from '../../feedback/useFeedbackTarget.js';
 import {usePortal} from '../../hooks/usePortal.js';
 import {useTranslate} from '../../hooks/useText.js';
+import {isAuthError, promptLogin} from '../../lib/authError.js';
 import {normalizeMethodId} from '../../lib/permission.js';
 import testid from '../../lib/testid.js';
 import {invalidateDropdowns} from '../../model/dropdownRegistry.js';
@@ -275,8 +276,21 @@ export function Portal({logo, menubarEnd, className = ''}: IPortalProps) {
                         title,
                         component: opened,
                     });
-                } catch {
-                    // Tab stays as loading spinner; dispatch may have shown an error already
+                } catch (err) {
+                    if (isAuthError(err)) {
+                        promptLogin();
+                    } else if (!useAppStore.getState().error) {
+                        const failure = err as {
+                            type?: string;
+                            message?: string;
+                            print?: string;
+                        };
+                        useAppStore.getState().showError({
+                            type: failure.type ?? 'error.component.load',
+                            message: failure.message ?? String(err),
+                            print: failure.print,
+                        });
+                    }
                 }
             })();
         },

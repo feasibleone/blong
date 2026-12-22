@@ -141,51 +141,6 @@ Keep the capability role maps unchanged.
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-access`
 - verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-core`
 
-### T-1496 — Return `granted: true` for the roles returned by `access.user.get`
-
-> _2026-12-21 · realm/blong-access · open · sha256:843f3a057c95_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-In `realm/blong-access/adapter/db/accessUserGet.ts`, map the `edgeRowsWithNames` role rows to
-`{...row, granted: true}` so the `role` pivot overlay ticks assigned roles. Keep `roleId` and
-`roleName` serialized exactly as today and keep unassigned dropdown slots absent from the response
-(they remain unticked). Extend `server/test/test/testAccessModelFlow.ts` so `getUserDetails` asserts
-every returned role has `granted === true`.
-
-- verify: `cd realm/blong-access && blong-dev test "server/test/test/testAccessModelFlow.ts"`
-
-### T-1497 — Put Credential below User Details and Role to its right in the first user tab
-
-> _2026-12-21 · realm/blong-access · open · sha256:59a5cf91bc29_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Change `realm/blong-access/meta/model/accessUserModel.ts` `layouts.edit`: make the first item
-`{id: 'edit', label: 'User', widgets: [['edit', 'details-credential'], 'details-role']}` and remove
-the separate `credential` and `role` tab items, leaving `access` and `matrix` tabs unchanged. Keep
-`details: [{object: 'credential'}, {object: 'role'}]` so both arrays remain in the save payload, and
-keep the generated `details-credential` / `details-role` cards. The grouped widgets render User
-Details and Credential stacked in the left column and Role in the next column.
-
-- verify: `blong-dev lint --files realm/blong-access/meta/model/accessUserModel.ts`
-
-### T-1498 — Update the access user Playwright spec and card-detail handling
-
-> _2026-12-21 · realm/blong-access · open · sha256:7290ba7b7730_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-Update `realm/blong-access/test/user.play.ts` for the new layout: both `credential` and `role`
-details live on the first tab (`tab: 'User'` when the helper needs a label), and add an assertion
-that the loaded granted role row is checked after the role pivot renders. Update the generic
-Playwright model helper in `core/blong-browser/src/playwright/model.ts` if necessary so a
-card-presented detail does not click a non-existent tab (stay on the current tab when no matching
-TabMenu item exists), and refresh the affected `access-user-*` snapshots. Run the spec after the
-`accessUserGet` and layout changes so the granted tick and card placement are both captured.
-
-- verify: `cd realm/blong-access && blong-dev playwright test/user.play.ts --update-snapshots`
-
 ### T-1517 — Type access authorization and user validations
 
 > _2026-12-21 · realm/blong-access · open · sha256:399deec6fac9_
@@ -420,3 +375,58 @@ realm's test.
 
 Access seed tables declare type.audit and custom ACL/profile/registration writes stamp their audit
 columns.
+
+### T-1496 — Return `granted: true` for the roles returned by `access.user.get`
+
+> _2026-12-21 · realm/blong-access · done · sha256:1e225a8f990f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+In `realm/blong-access/adapter/db/accessUserGet.ts`, map the `edgeRowsWithNames` role rows to
+`{...row, granted: true}` so the `role` pivot overlay ticks assigned roles. Keep `roleId` and
+`roleName` serialized exactly as today and keep unassigned dropdown slots absent from the response
+(they remain unticked). Extend `server/test/test/testAccessModelFlow.ts` so `getUserDetails` asserts
+every returned role has `granted === true`.
+
+- verify: `cd realm/blong-access && blong-dev test "server/test/test/testAccessModelFlow.ts"`
+
+accessUserGet maps hasRole rows to granted:true; testAccessModelFlow asserts every returned role is
+granted; access integration tests pass.
+
+### T-1497 — Put Credential below User Details and Role to its right in the first user tab
+
+> _2026-12-21 · realm/blong-access · done · sha256:3ba8b665c429_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Change `realm/blong-access/meta/model/accessUserModel.ts` `layouts.edit`: make the first item
+`{id: 'edit', label: 'User', widgets: [['edit', 'details-credential'], 'details-role']}` and remove
+the separate `credential` and `role` tab items, leaving `access` and `matrix` tabs unchanged. Keep
+`details: [{object: 'credential'}, {object: 'role'}]` so both arrays remain in the save payload, and
+keep the generated `details-credential` / `details-role` cards. The grouped widgets render User
+Details and Credential stacked in the left column and Role in the next column.
+
+- verify: `blong-dev lint --files realm/blong-access/meta/model/accessUserModel.ts`
+
+accessUserModel layouts.edit first tab uses [['edit','details-credential'],'details-role'];
+credential/role tabs removed; access/matrix tabs kept.
+
+### T-1498 — Update the access user Playwright spec and card-detail handling
+
+> _2026-12-21 · realm/blong-access · done · sha256:bdf1b9c48e5f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+Update `realm/blong-access/test/user.play.ts` for the new layout: both `credential` and `role`
+details live on the first tab (`tab: 'User'` when the helper needs a label), and add an assertion
+that the loaded granted role row is checked after the role pivot renders. Update the generic
+Playwright model helper in `core/blong-browser/src/playwright/model.ts` if necessary so a
+card-presented detail does not click a non-existent tab (stay on the current tab when no matching
+TabMenu item exists), and refresh the affected `access-user-*` snapshots. Run the spec after the
+`accessUserGet` and layout changes so the granted tick and card placement are both captured.
+
+- verify: `cd realm/blong-access && blong-dev playwright test/user.play.ts --update-snapshots`
+
+user.play.ts details on User tab, seeded Admin role tick assertion, Playwright model helper stays on
+current tab when no matching tab and scopes detail rows to their table; snapshots updated and spec
+passes.

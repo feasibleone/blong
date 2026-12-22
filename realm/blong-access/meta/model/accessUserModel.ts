@@ -194,13 +194,11 @@ export default model(
                 layouts: {
                     edit: {
                         items: [
-                            {id: 'edit', label: 'User', widgets: ['edit']},
                             {
-                                id: 'credential',
-                                label: 'Credential',
-                                widgets: ['details-credential'],
+                                id: 'edit',
+                                label: 'User',
+                                widgets: [['edit', 'details-credential'], 'details-role'],
                             },
-                            {id: 'role', label: 'Role', widgets: ['details-role']},
                             {id: 'access', label: 'Access', widgets: ['details-effective']},
                             {
                                 id: 'matrix',

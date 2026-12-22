@@ -1128,6 +1128,18 @@ event.stopPropagation() on submit keeps the inner validation/submit local.
 
 Inner detail-row Form wrapped so submit stops propagating to the Editor form.
 
+### F-1028 — Playwright detail-row selectors assumed one detail table per tab
+
+> _2026-12-22 · core/blong-browser · resolved · sha256:ee981fd639bd_
+
+Before this plan every detail had its own tab, so the generic Playwright helper selected rows with
+`.p-datatable-tbody tr:visible` and `nth(rowIndex)` without naming the table. Once credential and
+role became cards on the first User tab, the role pivot edit clicked the credential row and the
+`role-0-granted` checkbox was never found, timing out for sixty seconds. The helper now scopes row
+selection to `[data-testid="${object}"] .p-datatable-tbody` for the detail it is driving.
+
+Fixed by scoping detail-row selectors in the Playwright model helper; the user spec passes.
+
 ## Retired
 
 - F-962 — retired 2026-12-13 — renumbered to F-965 because realm/blong-agent holds F-962

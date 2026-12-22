@@ -6,6 +6,7 @@ import type {IHandlerProxy, ILogger, IMeta} from '@feasibleone/blong';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {createContext, use, useMemo, type ReactNode} from 'react';
 import {isExpectedError} from '../expected.js';
+import {isAuthError, promptLogin} from '../lib/authError.js';
 import {blongEvents} from '../lib/eventBus.js';
 import {schemaRegistry as defaultSchemaRegistry} from '../schema/registry.js';
 import {useAppStore, type TranslationDict} from '../state/appStore.js';
@@ -163,38 +164,6 @@ function createQueryClient() {
 }
 
 /**
- * Runtime error types that indicate an expired/invalid session.  The MLE
- * codec already attempts a token renewal; when that fails the
- * remaining 401 surfaces here and the user is asked to log in again.
- */
-const AUTH_ERROR_TYPES = new Set([
-    'identity.unauthenticated',
-    'identity.invalidCredentials',
-    'identity.sessionExpired',
-    'rpc.jwtInvalid',
-    'rpc.refreshFailed',
-    'gateway.jwtMissingHeader',
-    'login.refreshTokenExpired',
-    'login.sessionNotFound',
-    'login.sessionRevoked',
-    'login.sessionInactive',
-    'login.sessionExpired',
-    'login.invalidCookie',
-]);
-
-/** Whether an error indicates the session is no longer usable (needs re-login). */
-function isAuthError(error: unknown): boolean {
-    const e = error as {
-        type?: string;
-        statusCode?: number;
-        res?: {statusCode?: number};
-    };
-    return (
-        e?.res?.statusCode === 401 || e?.statusCode === 401 || AUTH_ERROR_TYPES.has(e?.type ?? '')
-    );
-}
-
-/**
  * Wrap the handler proxy so all method calls emit action events and surface
  * non-validation errors via the global error dialog automatically.
  * Field-validation errors are intentionally left for the form to handle.
@@ -243,7 +212,7 @@ function wrapHandlerProxy(handler: AnyHandlerProxy['handler']): AnyHandlerProxy[
                         if (isAuthError(err)) {
                             // Token renewal already failed in the codec — ask the
                             // user to log in again via the popup (no auto-retry).
-                            useAppStore.getState().setLoginPrompt(true);
+                            promptLogin();
                         } else {
                             useAppStore.getState().showError({
                                 type: blongErr.type ?? 'error',
