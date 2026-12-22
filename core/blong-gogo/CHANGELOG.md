@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.73.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.72.1...blong-gogo-v1.73.0) (2026-12-22)
+
+
+### Features
+
+* route session expiry to login popup and show user role cards ([22b7e2e](https://github.com/feasibleone/blong/commit/22b7e2e8a8ec46d4b93955069db6e2a7df151d4d))
+
+
+### Bug Fixes
+
+* switch to Kafka fork for bug fixes ([72ab30a](https://github.com/feasibleone/blong/commit/72ab30a6ffdb73d00eb9fd838c2a5fa0427c0723))
+
 ## [1.72.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.72.0...blong-gogo-v1.72.1) (2026-12-21)
 
 

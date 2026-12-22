@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.0...blong-kustomize-v0.20.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* CI E2E failure ([831dea8](https://github.com/feasibleone/blong/commit/831dea8755b911cc5c9ce374dff964abe8382824))
+* operator policy ([17cb3ce](https://github.com/feasibleone/blong/commit/17cb3ceab07c2dfc001f641f54092dfe2c13f200))
+
 ## [0.20.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.19.0...blong-kustomize-v0.20.0) (2026-12-21)
 
 

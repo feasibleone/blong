@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.0](https://github.com/feasibleone/blong/compare/blong-access-v1.33.0...blong-access-v1.34.0) (2026-12-22)
+
+
+### Features
+
+* route session expiry to login popup and show user role cards ([22b7e2e](https://github.com/feasibleone/blong/commit/22b7e2e8a8ec46d4b93955069db6e2a7df151d4d))
+
+
+### Bug Fixes
+
+* CI failure ([3fdb9c0](https://github.com/feasibleone/blong/commit/3fdb9c028d3911152587f2c2eb3d0af3719e18a7))
+
 ## [1.33.0](https://github.com/feasibleone/blong/compare/blong-access-v1.32.0...blong-access-v1.33.0) (2026-12-20)
 
 
