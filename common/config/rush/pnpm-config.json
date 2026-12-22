@@ -261,6 +261,7 @@
         // },
         // "pnpm": { "futurePnpmFeature": true }
     },
+    "minimumReleaseAgeExclude": ["@feasibleone/node-rdkafka"],
     "globalAllowBuilds": {
         "@swc/core": true,
         "core-js": true,
