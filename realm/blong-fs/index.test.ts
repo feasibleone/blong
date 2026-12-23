@@ -24,13 +24,13 @@ import {
     FS_TEST_ROOT,
     FS_TEST_SUITE_ROOT,
     FS_TEST_TARGET_POD,
-} from './source/testConfig.ts';
+} from './server/tests/testConfig.ts';
 import {
     FS_TEST_CLUSTER_TOKEN,
     freePort,
     loginToken,
     startFakeCluster,
-} from './source/testSupport.ts';
+} from './server/tests/testSupport.ts';
 
 const gatewayPort = await freePort();
 const cluster = await startFakeCluster();

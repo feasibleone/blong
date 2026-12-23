@@ -24,6 +24,7 @@ import {
 import {WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
 import {placementProblems} from '@feasibleone/blong-lib/placements';
 import {checkModel} from './definitionCheck.ts';
+import {logConformanceProblem} from './discovery.ts';
 import type {Dirent} from 'node:fs';
 import merge from 'ut-function.merge';
 
@@ -115,8 +116,12 @@ export default class LayerLoader<
         message: string,
         severity: IConformanceProblem['severity'] = 'error',
     ): void {
-        const problem: IConformanceProblem = {file, kind: kindValue || 'placement', severity, message};
-        let added = false;
+        const problem: IConformanceProblem = {
+            file,
+            kind: kindValue || 'placement',
+            severity,
+            message,
+        };
         if (this.discovery) {
             const exists = this.discovery.problems.some(
                 existing =>
@@ -126,17 +131,8 @@ export default class LayerLoader<
             );
             if (exists) return;
             this.discovery.problems.push(problem);
-            added = true;
-        } else {
-            added = true;
         }
-        if (added) {
-            this.signal?.frameworkConformanceProblem?.({
-                kind: problem.kind,
-                file: problem.file,
-                message: problem.message,
-            });
-        }
+        logConformanceProblem(this.discovery, this.signal, problem);
     }
 
     /** Check one imported file against the shared placement table. */

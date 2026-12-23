@@ -1,6 +1,6 @@
 import {type Knex, handler} from '@feasibleone/blong';
 
-import {withDeadlockTimeout} from './withDeadlockTimeout.ts';
+import {withDeadlockTimeout} from '../../source/withDeadlockTimeout.ts';
 
 /**
  * Integration-test helper (adapter handler): drives a genuine MySQL deadlock

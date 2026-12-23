@@ -1,7 +1,7 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 import {featureToSteps, type IStepContext} from '@feasibleone/blong-cucumber';
 
-import aclDiagnosticsFeature from '../feature/aclDiagnostics.ts';
+import aclDiagnosticsFeature from '../../feature/aclDiagnostics.ts';
 import type {IAclFixtureResult} from './aclFixture.ts';
 import {ACL_TARGET_PERSONS, type IAclMatrixResult} from './aclMatrix.ts';
 

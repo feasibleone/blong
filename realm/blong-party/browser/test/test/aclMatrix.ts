@@ -3,7 +3,7 @@ import {type IMeta, library} from '@feasibleone/blong';
 /**
  * `aclMatrix` — the ACL-specific half of the matrix test (group `test.acl.matrix`).
  *
- * Reads a Gherkin Data Table (see `browser/test/feature/aclMatrix.ts`), signs in
+ * Reads a Gherkin Data Table (see `browser/feature/aclMatrix.ts`), signs in
  * as the harness user to resolve the subject persons, then signs in as each
  * viewer and probes `party.person.get` **through the gateway** — RBAC lives in
  * the gateway's preHandler, so an in-process call would answer 404 for a caller

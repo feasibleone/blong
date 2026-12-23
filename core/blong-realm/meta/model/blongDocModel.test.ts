@@ -31,7 +31,7 @@ test('the blong.doc model declares the API docs card page', async t => {
     t.equal(spec.menu?.title, 'API docs');
     t.equal(spec.menu?.icon, 'pi pi-book');
     t.equal(spec.keyField, 'docId');
-    t.equal(spec.nameField, 'docName');
+    t.equal(spec.nameField, 'doc.docName');
     t.equal(spec.browser?.detail, false);
     t.equal(spec.browser?.permission?.browse, 'blong.doc.find');
     t.same(spec.browser?.toolbar, [], 'there is no CRUD toolbar');

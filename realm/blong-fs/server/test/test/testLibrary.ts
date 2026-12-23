@@ -16,7 +16,7 @@ import {
 } from '../../../fs/fsOps.ts';
 import {fsResolvePath} from '../../../fs/fsPath.ts';
 import {fsShellRun} from '../../../fs/fsShell.ts';
-import {FS_TEST_ROOT} from '../../../source/testConfig.ts';
+import {FS_TEST_ROOT} from '../../../server/tests/testConfig.ts';
 
 const readAll = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
     const chunks: Buffer[] = [];

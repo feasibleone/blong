@@ -140,9 +140,9 @@ export const PLACEMENTS: readonly Placement[] = [
     },
     {
         pattern: 'server/test/<name>.ts',
-        accepts: ['handler'],
+        accepts: ['handler', 'orchestrator', 'lib', 'validation', 'api'],
         file: true,
-        note: 'server/test layer files are handlers',
+        note: 'server/test layer files are handlers or dispatch ports',
     },
     {
         pattern: 'server/test/<group>',
@@ -162,9 +162,9 @@ export const PLACEMENTS: readonly Placement[] = [
     },
     {
         pattern: 'test/<name>.ts',
-        accepts: ['handler', 'play'],
+        accepts: ['handler', 'play', 'orchestrator', 'lib', 'validation', 'api'],
         file: true,
-        note: 'browser test helpers and handlers live in test/',
+        note: 'test dispatch ports and test handlers live in test/',
     },
     {
         pattern: 'browser/api/<group>',
@@ -196,9 +196,14 @@ export const PLACEMENTS: readonly Placement[] = [
     },
     {
         pattern: 'browser/test/<name>.ts',
-        accepts: ['handler', 'play'],
+        accepts: ['handler', 'play', 'orchestrator', 'lib', 'validation', 'api'],
         file: true,
         note: 'browser test definitions live in browser/test',
+    },
+    {
+        pattern: 'browser/test/<group>',
+        accepts: ['handler', 'lib', 'validation', 'api', 'orchestrator'],
+        note: 'browser test groups live one folder deep, in a handler group',
     },
     {
         pattern: 'component/<name>.ts',

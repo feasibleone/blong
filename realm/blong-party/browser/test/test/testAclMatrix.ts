@@ -1,7 +1,7 @@
 import {handler} from '@feasibleone/blong';
 import {featureToSteps} from '@feasibleone/blong-cucumber';
 
-import aclMatrixFeature from '../feature/aclMatrix.ts';
+import aclMatrixFeature from '../../feature/aclMatrix.ts';
 import {ACL_TARGET_CONSENTS, ACL_TARGET_PERSONS, ACL_TARGET_RULES} from './aclMatrix.ts';
 
 /**
