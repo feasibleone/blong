@@ -1054,6 +1054,16 @@ ResolutionDiscovery.ts imports ut-bus/resolver.ts, which is not present in node_
 importing the module in a tap test failed. The other low-cost unit targets (GatewayClient, timeout,
 loadBrowser, JSON-RPC receive, OpenAPI load/ready) were tested instead.
 
+### F-1039 — knex delete error path queried core_resource on a database without it
+
+> _2026-12-23 · core/blong-gogo · open · sha256:96dd495e25c5_
+
+CI failed mysql/test/test/testMysqlSchemaLifecycle.ts: assert.rejects got ER_NO_SUCH_TABLE for
+core_resource instead of the foreign-key refusal, because existingResource ran for any binary key
+and only the local shared DB carried core_resource from another package. existingResource now treats
+ER_NO_SUCH_TABLE as no resource row; verified locally with the table renamed and focused knex tests
+(839 pass).
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

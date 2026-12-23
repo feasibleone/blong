@@ -324,12 +324,25 @@ export async function collectModelProcedures(
     return result;
 }
 
-/** Whether a `core_resource` row exists for `id` — a shared PK may be one. */
+/**
+ * Whether a `core_resource` row exists for `id` — a shared PK may be one.
+ *
+ * A database that only carries a realm's own tables has no `core_resource`: the
+ * binary key is then not resource-backed, and the table's own foreign keys are
+ * the only references to count. Asking about a table that is not there used to
+ * replace the foreign-key refusal with `ER_NO_SUCH_TABLE`.
+ */
 async function existingResource(qb: Knex, id: Buffer): Promise<unknown> {
-    const row = (await qb('core_resource').where('resourceId', id).first('resourceId')) as
-        | {resourceId?: unknown}
-        | undefined;
-    return row?.resourceId;
+    try {
+        const row = (await qb('core_resource').where('resourceId', id).first('resourceId')) as
+            | {resourceId?: unknown}
+            | undefined;
+        return row?.resourceId;
+    } catch (error) {
+        const {errno, code} = (error ?? {}) as {errno?: unknown; code?: unknown};
+        if (errno === 1146 || code === 'ER_NO_SUCH_TABLE') return undefined;
+        throw error;
+    }
 }
 
 /**
