@@ -3,6 +3,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 import {type IAssert, type IMeta, handler} from '@feasibleone/blong';
+import {Type} from 'typebox';
 
 import {collectManifests, diffResources, sweptResourceTypes} from '../../../apply.ts';
 import {resolveHelp} from '../../../bin/help.ts';
@@ -16,6 +17,7 @@ import {
     stepDeadline,
 } from '../../../orchestrator/controller/kustomizeReconcileRun.ts';
 import type {IDeploymentPlan} from '../../../plan.ts';
+import kustomizeServer from '../../../server.ts';
 
 /** One manifest as the tree holds it, with the two keys a tree needs to be recognised. */
 const object = (kind: string, name: string, namespace?: string): Record<string, unknown> => ({
@@ -704,6 +706,25 @@ export default handler(
                             `${resourceType} stays the install’s`,
                         );
                     }
+                },
+
+                async function theOperatorProcessActivatesEveryLayerItNeeds(assert: IAssert) {
+                    // The operator runs this realm with the `release` intent alone, and no plan
+                    // hands it `--kustomize.<layer>` flags: its install tree is generated from
+                    // `operator-entry.ts`, which names no layers. A folder whose activation names
+                    // no active intent is skipped before it is imported (`@@D-1168`), and a skipped
+                    // `error` layer made the release handlers throw `Error
+                    // 'errorKustomizeReleaseTokenMissing' not found` at startup — the operator
+                    // pod went into CrashLoopBackOff and every Kustomize E2E run failed there.
+                    const definition = await kustomizeServer({type: Type});
+                    const release = (
+                        definition.config as {release?: Record<string, unknown>} | undefined
+                    )?.release;
+                    assert.deepEqual(
+                        Object.keys(release ?? {}).sort(),
+                        ['adapter', 'error', 'gateway', 'lukaot'],
+                        'the release block names the layers the operator process runs with',
+                    );
                 },
             ]),
     }),

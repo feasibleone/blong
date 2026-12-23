@@ -1085,6 +1085,26 @@ values before sorting. Verify an operator rollout where the framework image is n
 approve call must return before the pull finishes and the status poll must see the new version once
 the fill completes.
 
+### F-1037 — Operator release lost its layers and its tree raced the rollout
+
+> _2026-12-23 · realm/blong-kustomize · open · sha256:62484aac47c5_
+
+The Kustomize E2E workflow went red after the conformance rollout (`1fbcef39`), which made
+`discoverLayerFolders` skip a well-known layer folder whose activation names no active intent
+(`@@D-1168`). The operator process runs the kustomize realm with the `release` intent alone and no
+plan hands it `--<realm>.<layer>` flags — its install tree is written from `operator-entry.ts` — so
+the `error`, `lukaot`, `adapter` and `gateway` folders were skipped and the pod died at handler
+creation with `Error 'errorKustomizeReleaseTokenMissing' not found`. The realm now names those
+folders in a `release` config block beside the `cli` one it already had.
+
+A second E2E failure (`#333`) came from two operator pods reconciling during the runbook's rollout
+restart into one per-suite generation directory: one pod's `rmSync(outputDir)` removed the other's
+overlay after its base copy, and the compose saw a base with no overlay — objects with no namespace
+at all — which the pass then applied into the `default` namespace (16 failed steps, 23 objects
+deleted). `kustomizeSuiteGenerate` now writes into a per-process staging directory, composes the
+tree from it and swaps it over the target once complete, the same fix the artifact cache got for
+`@@F-407`.
+
 ## Resolved
 
 ### F-371 — The browser login fails while the same handler authenticates the token

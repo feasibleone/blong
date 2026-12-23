@@ -24,5 +24,15 @@ export default realm(() => ({
         // the tree-writing command is not this process at all: it re-runs the framework in a child
         // with the `k8s` intent.
         cli: {error: {}, adapter: {}, orchestrator: {}},
+        // The layers the operator process runs with. `release` is recorded in no entry of
+        // `WELL_KNOWN_LAYERS` either, because a deployed suite takes its layers from the
+        // `--<realm>.<layer>` flags its plan wrote — and the operator's install tree names none,
+        // since it is written from `operator-entry.ts` rather than planned from a suite. An
+        // inactive folder is skipped before it is imported (`@@D-1168`), so the realm names the
+        // folders the operator needs itself: the typed errors a handler throws, the cluster
+        // adapter the reconcile reaches the cluster through, the gateway the deployment page and
+        // release trigger answer on, and the vocabulary signals the pass reports with.
+        // `orchestrator` and `meta` load under every intent through their `layer.server.ts`.
+        release: {error: {}, lukaot: {}, adapter: {}, gateway: {}},
     },
 }));
