@@ -213,8 +213,9 @@ export default model(
                         widgets: [
                             'ticket.ticketTitle',
                             'ticket.ticketTypeId',
-                            'ticket.ticketDescription',
+                            'ticket.externalUrl',
                             'ticket.tagText',
+                            'assignee',
                         ],
                     },
                     // Not named after the object: `ticket` is the card the browse page's table
@@ -283,8 +284,8 @@ export default model(
                 // assignee table, and all of it reads top to bottom. A tab strip would hide two
                 // thirds of the page behind a click for no gain (`@@T-892`).
                 layouts: {
-                    newEdit: ['create'],
-                    edit: ['ticketFields', 'details', 'history'],
+                    newEdit: ['create', 'details'],
+                    edit: [['ticketFields', 'history'], 'details'],
                 },
 
                 browser: {
