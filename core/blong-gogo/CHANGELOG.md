@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.73.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.73.0...blong-gogo-v1.73.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* CI failure ([599dfc8](https://github.com/feasibleone/blong/commit/599dfc8d18c40a8fb8c771df846f28e5a430c7a0))
+* ticket sync ([768d0d2](https://github.com/feasibleone/blong/commit/768d0d2904fba954f59b09ee3cd098a997008f7b))
+
 ## [1.73.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.72.1...blong-gogo-v1.73.0) (2026-12-22)
 
 
