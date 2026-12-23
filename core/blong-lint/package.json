@@ -21,7 +21,7 @@
         "typescript": "^6.0.3"
     },
     "devDependencies": {
-        "@types/node": "^24",
-        "tap": "^21.6.3"
+        "@types/node": "^24.19.5",
+        "tap": "^21.8.2"
     }
 }

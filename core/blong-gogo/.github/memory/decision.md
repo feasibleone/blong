@@ -3734,6 +3734,15 @@ the `node:24.22.2-slim` release image; the release image already installs every 
 need. `lib/install.js` skips node-gyp when a matching prebuild exists and builds from source
 otherwise, and `NODE_RDKAFKA_BUILD=1` forces a source build for development.
 
+### D-1498 — TypeBox 1.4.10 had already landed before this plan executed
+
+> _2026-12-23 · core/blong-gogo · active · sha256:5bd94e546b04_
+
+When #574 began executing, #573's TypeBox migration had already landed on main: every workspace
+package declares `typebox` `^1.4.10` and the lockfile resolves `typebox@1.4.10`. This plan therefore
+leaves TypeBox untouched and the lockfile audit proves the 1.4.10 resolution did not drift; no
+source or manifest change for TypeBox belongs in #574.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

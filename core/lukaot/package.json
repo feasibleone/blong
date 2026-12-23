@@ -52,7 +52,7 @@
     },
     "dependencies": {
         "cacache": "^20.0.4",
-        "fastify": "^5.12.7",
+        "fastify": "^5.12.10",
         "pino": "^10.3.1",
         "pino-abstract-transport": "^3.0.0",
         "pino-pretty": "^13.1.3",
@@ -60,8 +60,8 @@
     },
     "devDependencies": {
         "@types/cacache": "^20.0.1",
-        "@types/node": "^24",
-        "tap": "^21.6.3",
+        "@types/node": "^24.19.5",
+        "tap": "^21.8.2",
         "typescript": "^6.0.3"
     }
 }

@@ -5,18 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-1442 — Pass the framework boot suite against the upgraded gogo
-
-> _2026-12-20 · test/framework · open · sha256:0c6c1890c756_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-Run `cd test/framework && blong-dev test --jobs=1`. This boots the framework through the workspace
-`@feasibleone/blong-gogo` link and is the downstream check that the loader, gateway and adapters
-start with the upgraded dependency tree.
-
-- verify: `cd test/framework && blong-dev test --jobs=1` exits 0.
-
 ### T-1524 — Type framework demo handlers and gateway validations
 
 > _2026-12-21 · test/framework · open · sha256:5776e2eac349_
@@ -90,3 +78,17 @@ in `Gateway.ts` without relying on a test double for the socket path.
 Streaming group covers plain text, plain binary, sealed binary, keepalive frames, non-iterable
 producer error, coalesced text/binary batches and reader abort over real HTTP; notes the non-stream
 caller path answers normally because envelopeOf guards the stream route.
+
+### T-1442 — Pass the framework boot suite against the upgraded gogo
+
+> _2026-12-20 · test/framework · done · sha256:740848e6fcb7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Run `cd test/framework && blong-dev test --jobs=1`. This boots the framework through the workspace
+`@feasibleone/blong-gogo` link and is the downstream check that the loader, gateway and adapters
+start with the upgraded dependency tree.
+
+- verify: `cd test/framework && blong-dev test --jobs=1` exits 0.
+
+test/framework blong-dev test --jobs=1 exited 0: 46 tests and 3 test files passed.

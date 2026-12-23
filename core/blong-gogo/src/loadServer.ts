@@ -78,6 +78,9 @@ const mkdirRecursiveSync = (path: string): void => {
     mkdirSync(path, {recursive: true});
 };
 
+const readFile = (path: string, options?: {encoding: BufferEncoding}): string | Buffer =>
+    options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path);
+
 export default load.bind(null, {
     platform: 'server',
     readdir: async (path: string) => readdir(path, {withFileTypes: true}),
@@ -91,7 +94,7 @@ export default load.bind(null, {
     loadConfig,
     resolve,
     relative,
-    readFileSync,
+    readFileSync: readFile,
     writeFileSync,
     mkdirSync: mkdirRecursiveSync,
     statSync,

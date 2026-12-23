@@ -140,15 +140,16 @@
         // with "Executable doesn't exist at …/chromium_headless_shell-<revision>". Pinning
         // both halves here makes every leg — Playwright specs, `blong-dev playwright` and
         // the Storybook test runner — launch the same browser build.
-        "playwright": "1.63.0",
-        "playwright-core": "1.63.0",
+        "@playwright/test": "1.66.1",
+        "playwright": "1.66.1",
+        "playwright-core": "1.66.1",
         // One mermaid for the whole workspace, for the reason the Playwright lines give: the docs
         // site gets it from `@docusaurus/theme-mermaid` (`>=11.6.0`) and every portal from
         // `blong-browser`, and one copy is what keeps a second parser out of a browser bundle. The
         // version is 12 because its parser (`@mermaid-js/parser` 2) dropped langium, whose deep
         // import of `vscode-jsonrpc/lib/common/*` was what a newer `vscode-jsonrpc` refused.
         "mermaid": "12.3.0",
-        "tap": "21.8.0"
+        "tap": "21.8.2"
         // "example1": "^1.0.0",
         // "example2": "npm:@company/example2@^1.0.0"
     },

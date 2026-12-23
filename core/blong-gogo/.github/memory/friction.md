@@ -1064,6 +1064,16 @@ and only the local shared DB carried core_resource from another package. existin
 ER_NO_SUCH_TABLE as no resource row; verified locally with the table renamed and focused knex tests
 (839 pass).
 
+### F-1042 — browser-check needs an explicit Chromium path and a running suite backend
+
+> _2026-12-23 · core/blong-gogo · open · sha256:9feae2d8c647_
+
+`node --run browser-check` only starts Vite and probes `/usr/bin/chromium-browser`, while the page
+calls `/rpc/login/.well-known/mle` through the Vite proxy. Without `CHROMIUM_PATH` set to the
+installed Playwright browser and the suite backend listening on 8080, the proxy returns 502 and the
+MLE adapter throws. It also leaves Vite's child process behind after the summary. Run it with the
+backend up and the browser path explicit, then clean up port 5173.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

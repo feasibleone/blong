@@ -1,4 +1,4 @@
-import {monitorEventLoopDelay, type IntervalHistogram} from 'node:perf_hooks';
+import {monitorEventLoopDelay, type ELDHistogram} from 'node:perf_hooks';
 
 import type {IMetricsRegistry} from '@feasibleone/blong/types';
 
@@ -26,7 +26,7 @@ export function registerProcessMetrics(registry: IMetricsRegistry): IProcessMetr
         return (usage.user + usage.system) / 1_000_000;
     });
 
-    const histogram: IntervalHistogram = monitorEventLoopDelay({resolution: 1000});
+    const histogram: ELDHistogram = monitorEventLoopDelay({resolution: 1000});
     histogram.enable();
     (histogram as unknown as {unref?: () => void}).unref?.();
     registry.gauge('node_event_loop_lag_seconds').setReader(() => {

@@ -1132,39 +1132,6 @@ phase-history wording.
 
 - verify: `blong-dev lint --fix --files <changed markdown>` and `blong-dev docs check`.
 
-### T-1437 — Retarget the workspace Playwright and tap overrides
-
-> _2026-12-20 · cross-cutting · open · sha256:e6a63262a6d5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-Edit `common/config/rush/pnpm-config.json` so `globalOverrides` pins `@playwright/test`,
-`playwright` and `playwright-core` to `1.66.1` and `tap` to `21.8.2`. Add `@playwright/test` to the
-existing Playwright block because `@playwright/test` 1.63.0 depends on `playwright` 1.63.0 exactly;
-without it the workspace would run a 1.63.0 runner against a 1.66.1 driver. Keep the comments
-explaining why the workspace has one Playwright and one tap.
-
-- verify: `git diff -- common/config/rush/pnpm-config.json` shows only those four values; the
-  `globalOverrides` block has no other version change.
-
-### T-1438 — Refresh and audit the pnpm lockfile
-
-> _2026-12-20 · cross-cutting · open · sha256:5b56ceae9116_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-From the repository root run `node common/scripts/install-run-rush.js update` (plain update, not
-`--full` or `--no-prefer-frozen-lockfile`, `@@F-424`). If installation fails with
-`ERR_PNPM_IGNORED_BUILDS` for a newly required native package, add only that package to
-`globalAllowBuilds` in `pnpm-config.json` with a reason (`@@F-820`). Inspect
-`git diff -- common/config/rush/pnpm-lock.yaml`: only `core/blong-gogo`'s targeted packages and the
-Playwright/tap override entries may change; `typebox` must remain 1.1.8 everywhere, and no unrelated
-importer may drift (`@@F-827`). If either happens, revert the lockfile and re-run the plain update.
-
-- verify: `git diff -- common/config/rush/pnpm-lock.yaml` matches the target list in
-  `dependency-audit.md`, and a search for typebox resolutions in the lockfile still reports 1.1.8
-  only.
-
 ### T-1513 — Give divergent custom CRUD handlers typed validations
 
 > _2026-12-21 · cross-cutting · open · sha256:d4fbfe761569_
@@ -4346,6 +4313,43 @@ capability grant).
 
 Updated blong-core, blong-model and blong-validation skills with the seed grant rule and check
 command.
+
+### T-1437 — Retarget the workspace Playwright and tap overrides
+
+> _2026-12-20 · cross-cutting · done · sha256:fb47e284fef2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Edit `common/config/rush/pnpm-config.json` so `globalOverrides` pins `@playwright/test`,
+`playwright` and `playwright-core` to `1.66.1` and `tap` to `21.8.2`. Add `@playwright/test` to the
+existing Playwright block because `@playwright/test` 1.63.0 depends on `playwright` 1.63.0 exactly;
+without it the workspace would run a 1.63.0 runner against a 1.66.1 driver. Keep the comments
+explaining why the workspace has one Playwright and one tap.
+
+- verify: `git diff -- common/config/rush/pnpm-config.json` shows only those four values; the
+  `globalOverrides` block has no other version change.
+
+globalOverrides now pins @playwright/test, playwright, playwright-core to 1.66.1 and tap to 21.8.2;
+comments retained.
+
+### T-1438 — Refresh and audit the pnpm lockfile
+
+> _2026-12-20 · cross-cutting · done · sha256:24aa2eee1c9e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+From the repository root run `node common/scripts/install-run-rush.js update` (plain update, not
+`--full` or `--no-prefer-frozen-lockfile`, `@@F-424`). Shared target declarations were aligned
+across workspace packages so `rush check` is consistent and a single copy of each package resolves
+(`@@D-1497`). If installation fails with `ERR_PNPM_IGNORED_BUILDS` for a newly required native
+package, add only that package to `globalAllowBuilds` in `pnpm-config.json` with a reason
+(`@@F-820`). Inspect `git diff -- common/config/rush/pnpm-lock.yaml`: only the targeted packages,
+their transitive dependencies and the Playwright/tap override entries may change; TypeBox must
+remain on the 1.4.10 resolution already landed by #573 (`@@D-1426`), and no unrelated importer may
+drift (`@@F-827`). If either happens, revert the lockfile and re-run the plain update.
+
+- verify: `git diff -- common/config/rush/pnpm-lock.yaml` matches the target list in
+  `dependency-audit.md`, and a search for `typebox@` resolutions reports 1.4.10 only.
 
 ## Retired
 

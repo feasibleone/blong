@@ -1305,6 +1305,16 @@ and the reason lived only in the job log. The test must unmount the React root i
 the portal ready handler, which also silences the act warnings. The publish path still carries no
 witness for an unhandled post-test error.
 
+### F-1041 — Partial dependency bumps collide with ensureConsistentVersions and hoisted peer types
+
+> _2026-12-23 · cross-cutting · open · sha256:c7346bc8b790_
+
+The plan moved only `core/blong-gogo/package.json`, but `ensureConsistentVersions` made
+`rush update` refuse 19 shared ranges. Allowing alternatives then left fastify 5.12.7 and 5.12.10
+resolved, so plugin type augmentations bound to the old hoisted copy and tsc failed at 40 sites.
+Updating every workspace declaration of the shared ranges removed both problems; the blong-gogo-only
+scope cannot work while sibling packages share those dependencies.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms

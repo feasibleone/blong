@@ -2457,6 +2457,19 @@ The multi-crud concept keeps its name because external developers already unders
 aggregate it reads and writes is named data integrity aggregate, after the data integrity logic
 definition, and the docs use that term instead of bare aggregate. Chosen by the user on 2026-12-22.
 
+### D-1497 — Align shared dependency ranges across the workspace instead of allowing alternatives
+
+> _2026-12-23 · cross-cutting · active · sha256:3b4694485682_
+
+Plain `rush update` with strict blong-gogo ranges required `allowedAlternativeVersions`
+(`@@D-1496`), which left two fastify copies resolved; `fastify-plugin` and `@fastify/*` type
+augmentations then bound to the hoisted `5.12.7` copy and `tsc` reported 40 errors. Following
+`@@D-1433`, every workspace package declaring one of the shared target dependencies was moved to the
+same target range and the alternative entries removed. `rush check` is clean and single versions
+resolve. Two `@types/node` 24.19.5 source breaks were fixed: `ELDHistogram` replaces
+`IntervalHistogram` in `processMetrics.ts`, and `loadServer.ts` narrows `readFileSync` through a
+wrapper matching `IPlatformApi`.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci
@@ -2682,6 +2695,23 @@ Superseded by `D-1363`.
 
 Superseded by D-1363: the phase-3 generator, adapter routing and tracked .sql artifact implement the
 contract.
+
+### D-1496 — Keep sibling declarations on old ranges through allowedAlternativeVersions
+
+> _2026-12-23 · cross-cutting · superseded · sha256:59cf2e587646_
+
+The plan updates only `core/blong-gogo/package.json`, but `rush.json` sets
+`ensureConsistentVersions: true`, so plain `rush update` refused with 18 mis-matching dependencies
+before touching the lockfile. Following `@@D-1433`'s alternative for strict-scope upgrades,
+`common/config/rush/common-versions.json` `allowedAlternativeVersions` now lists the 18 sibling
+ranges while blong-gogo's new ranges become the inferred usual version. Sibling manifests stay
+untouched, `rush check` passes, and pnpm is steered to the new ranges rather than installing
+duplicate copies.
+
+Dual resolved copies broke fastify type augmentation; workspace declarations are now aligned
+instead.
+
+Superseded by `D-1497`.
 
 ## Retired
 

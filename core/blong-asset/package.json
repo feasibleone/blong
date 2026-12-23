@@ -20,14 +20,14 @@
         "ci-test": "blong-dev test"
     },
     "dependencies": {
-        "@fastify/static": "^10.1.6",
-        "fastify": "^5.12.7",
-        "fastify-plugin": "^6.0.0"
+        "@fastify/static": "^10.1.12",
+        "fastify": "^5.12.10",
+        "fastify-plugin": "^6.0.1"
     },
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",
-        "@types/node": "^24",
-        "tap": "^21.6.3",
+        "@types/node": "^24.19.5",
+        "tap": "^21.8.2",
         "typescript": "^6.0.3"
     }
 }

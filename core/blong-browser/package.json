@@ -85,7 +85,7 @@
         "@feasibleone/blong-template": "workspace:*",
         "@speed-highlight/core": "^2.1.0",
         "@tanstack/react-query": "^5.67.3",
-        "ky": "^1.14.2",
+        "ky": "^1.14.3",
         "mermaid": "^12.0.0",
         "zustand": "^5.0.4"
     },
@@ -105,7 +105,7 @@
         "@testing-library/jest-dom": "^6.6.3",
         "@testing-library/react": "^16.3.0",
         "@testing-library/user-event": "^14.6.1",
-        "@types/node": "^24",
+        "@types/node": "^24.19.5",
         "@types/react": "^19.1.2",
         "@types/react-dom": "^19.1.2",
         "@vitejs/plugin-react": "^6.0.1",
@@ -121,7 +121,7 @@
         "rollup-plugin-gzip": "4.2.0",
         "storybook": "^10.3.6",
         "typescript": "^6.0.3",
-        "vite": "^8.3.5",
+        "vite": "^8.4.4",
         "vite-plugin-dts": "^4.5.4",
         "vitest": "^4.1.5"
     },
