@@ -356,7 +356,7 @@ When a suite's `ci-test` uses `blong-dev playwright --coverage`:
 The `ci-coverage` Rush bulk command runs `run-coverage.sh`, which:
 
 1. Collects all `.json` coverage files from each package's `.tap/coverage/` directory into a
-   single folder. The default set is the 42 maintained packages that boot or test the framework
+   single folder. The default set is the 46 maintained packages that boot or test the framework
    (`blong-gogo`, `framework`, `blong-int-adapter`, `blong-int-sql`, `blong-sim-api`,
    `blong-sim-tcp`, `blong-int-kustomize`, the realms, `config-hot-reload`, demo/suite and tooling
    packages). `blong-core` maps to `realm/blong-core`; the old missing `semantic-log` path is

@@ -18,7 +18,8 @@ import gateway from './primitives/gateway.ts';
 
 const host: PrimitiveHost = {
     existsSync,
-    readFileSync,
+    readFileSync: (path, options) =>
+        options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path),
     writeFileSync: (path, data) => {
         mkdirSync(dirname(path), {recursive: true});
         writeFileSync(path, data);

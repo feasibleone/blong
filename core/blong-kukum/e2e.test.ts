@@ -36,7 +36,8 @@ import {ADDED_OBJECT, FIXTURE, SUBJECT, regenerateFixture} from './fixture.ts';
 
 const host: PrimitiveHost = {
     existsSync,
-    readFileSync,
+    readFileSync: (path, options) =>
+        options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path),
     writeFileSync,
     mkdirSync: path => mkdirSync(path, {recursive: true}),
     scan: async (...path: string[]) => readdir(join(...path), {withFileTypes: true}),

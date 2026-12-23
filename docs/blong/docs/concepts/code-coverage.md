@@ -68,7 +68,7 @@ The aggregation is orchestrated by `core/blong-gogo/run-coverage.sh`, invoked th
    every run, so stale coverage can never distort the aggregated report.
 2. **Merges raw V8 coverage JSON** — copies every `*.json` from each configured package's
    `.tap/coverage/` (tap + Playwright), prefixed by package name.
-3. **Chooses which packages contribute** — the default set is the 42 maintained packages that
+3. **Chooses which packages contribute** — the default set is the 46 maintained packages that
    exercise the framework, including `blong-gogo`, `framework` (`test/framework`),
    `blong-int-adapter`, `blong-int-sql`, `blong-sim-api`, `blong-sim-tcp`, `blong-int-kustomize`,
    the realms (`blong-agent`, `blong-chat`, `blong-kustomize`, `blong-core`, `blong-party`,

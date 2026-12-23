@@ -24,7 +24,7 @@ import library from './primitives/library.ts';
 const host: PrimitiveHost = {
     existsSync,
     readFileSync: (path, options) =>
-        readFileSync(path, options as {encoding: BufferEncoding} | undefined),
+        options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path),
     writeFileSync: (path, data, options) => {
         mkdirSync(dirname(path), {recursive: true});
         writeFileSync(path, data, options as {encoding: BufferEncoding} | undefined);

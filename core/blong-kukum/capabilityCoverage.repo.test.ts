@@ -19,7 +19,8 @@ import {checkCapabilityCoverage, summarizeCapabilityCoverage} from './capability
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const host: PrimitiveHost = {
     existsSync,
-    readFileSync,
+    readFileSync: (path, options) =>
+        options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path),
     writeFileSync: (path, data) => {
         mkdirSync(dirname(path), {recursive: true});
         writeFileSync(path, data);

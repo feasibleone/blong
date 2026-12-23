@@ -70,6 +70,19 @@ used to check a slimmed realm's layout. Verified the tree with git status and th
 the command's help says it reports the layer/group/file layout on disk, which is what made the
 result look plausible.
 
+### F-1043 — A workspace-wide @types/node bump broke kukum test host adapters
+
+> _2026-12-23 · core/blong-kukum · open · sha256:cc6bd3ce700b_
+
+Bumping `@types/node` to ^24.19.5 workspace-wide made `blong-gogo` lint green after two local fixes,
+but `blong-kukum` still had 10 `tsc` errors: `PrimitiveHost` test hosts assign
+`node:fs.readFileSync` directly (or cast `options` to an optional object), which the new overloads
+reject. The same errors also failed `index.test.ts`'s `engine.ts has no lint errors` check via
+`kukum.source.check`, so the lint job and the tests job went red together in run #848. Each host
+adapter now calls `readFileSync(path, {encoding: options.encoding})` only when options are present.
+With `ensureConsistentVersions`, a shared dev-dependency move reaches every package, so run
+workspace-wide lint (`rush ci-lint`) before pushing a bump.
+
 ## Resolved
 
 ### F-122 — A record-driven route map collapsed onto one empty key

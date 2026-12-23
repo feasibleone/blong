@@ -15,7 +15,7 @@ COVER_PKGS=()
 if [ -n "${COVERAGE_PACKAGES:-}" ]; then
     read -r -a COVER_PKGS <<< "$COVERAGE_PACKAGES"
 else
-    COVER_PKGS=(blong-gogo framework blong-int-adapter blong-marine blong-suite blong-cli blong-kukum blong-kopi blong-party blong-realm blong-access blong-gateway blong-commander blong-core blong-int-sql blong-int-runtime blong-sim-api blong-sim-tcp blong-int-kustomize blong-agent blong-kustomize blong-chat config-hot-reload blong-sport blong-chain blong-lib blong-cucumber blong-blob blong-feedback blong-ticket blong-viewer blong-ci-report blong-log blong-ttk blong-allure blong-asset blong-fn blong-mle blong-mock blong-template blong-analytics blong-fs lukaot)
+    COVER_PKGS=(blong-gogo framework blong-int-adapter blong-marine blong-suite blong-cli blong-kukum blong-eip blong-generate handler-test-poc blong-dev blong-kopi blong-party blong-realm blong-access blong-gateway blong-commander blong-core blong-int-sql blong-int-runtime blong-sim-api blong-sim-tcp blong-int-kustomize blong-agent blong-kustomize blong-chat config-hot-reload blong-sport blong-chain blong-lib blong-cucumber blong-blob blong-feedback blong-ticket blong-viewer blong-ci-report blong-log blong-ttk blong-allure blong-asset blong-fn blong-mle blong-mock blong-template blong-analytics blong-fs lukaot)
 fi
 
 # Map a coverage package name to its path relative to the repo root.
@@ -27,6 +27,10 @@ pkg_path() {
         blong-marine)      echo "demo/blong-marine" ;;
         blong-suite)       echo "suite/blong-suite" ;;
         blong-cli)         echo "demo/blong-cli" ;;
+        blong-eip)         echo "demo/blong-eip" ;;
+        blong-generate)    echo "demo/blong-generate" ;;
+        handler-test-poc)  echo "demo/handler-test-poc" ;;
+        blong-dev)         echo "tools/blong-dev" ;;
         blong-kukum)       echo "core/blong-kukum" ;;
         blong-kopi)        echo "core/blong-kopi" ;;
         blong-realm)       echo "core/blong-realm" ;;

@@ -12,7 +12,8 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 
 const host: PrimitiveHost = {
     existsSync,
-    readFileSync,
+    readFileSync: (path, options) =>
+        options ? readFileSync(path, {encoding: options.encoding}) : readFileSync(path),
     writeFileSync: () => undefined,
     scan: async (...path: string[]) => readdirSync(join(...path), {withFileTypes: true}),
     statSync,
