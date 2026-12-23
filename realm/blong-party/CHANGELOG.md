@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.26.0](https://github.com/feasibleone/blong/compare/blong-party-v1.25.1...blong-party-v1.26.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* restore CI after conformance rollout ([1025673](https://github.com/feasibleone/blong/commit/1025673a74c2b0bd0075d5f28c63b473f116c36f))
+
 ## [1.25.1](https://github.com/feasibleone/blong/compare/blong-party-v1.25.0...blong-party-v1.25.1) (2026-12-21)
 
 

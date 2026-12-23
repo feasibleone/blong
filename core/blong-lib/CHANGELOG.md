@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.18.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.17.1...blong-lib-v1.18.0) (2026-12-23)
+
+
+### Features
+
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* restore CI after conformance rollout ([1025673](https://github.com/feasibleone/blong/commit/1025673a74c2b0bd0075d5f28c63b473f116c36f))
+
 ## [1.17.1](https://github.com/feasibleone/blong/compare/blong-lib-v1.17.0...blong-lib-v1.17.1) (2026-12-21)
 
 

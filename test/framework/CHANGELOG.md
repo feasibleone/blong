@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.17.0](https://github.com/feasibleone/blong/compare/test-v1.16.4...test-v1.17.0) (2026-12-23)
+
+
+### Features
+
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* restore CI after conformance rollout ([1025673](https://github.com/feasibleone/blong/commit/1025673a74c2b0bd0075d5f28c63b473f116c36f))
+* restore CI fixtures after conformance rollout ([5b5ce95](https://github.com/feasibleone/blong/commit/5b5ce95dacb8041606f8dec74a4776135fbe0a9d))
+
 ## [1.16.4](https://github.com/feasibleone/blong/compare/test-v1.16.3...test-v1.16.4) (2026-12-21)
 
 

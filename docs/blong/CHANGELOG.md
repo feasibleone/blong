@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.67.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.66.1...blong-docs-v1.67.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+
+
+### Bug Fixes
+
+* repair CI failures from the dependency upgrade ([5a68356](https://github.com/feasibleone/blong/commit/5a683568d585eb7a554a51b5fc85b521ac028fb3))
+
 ## [1.66.1](https://github.com/feasibleone/blong/compare/blong-docs-v1.66.0...blong-docs-v1.66.1) (2026-12-22)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.4...blong-suite-v1.25.0) (2026-12-23)
+
+
+### Features
+
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
 ## [1.24.4](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.3...blong-suite-v1.24.4) (2026-12-21)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.37.0](https://github.com/feasibleone/blong/compare/blong-dev-v1.36.2...blong-dev-v1.37.0) (2026-12-23)
+
+
+### Features
+
+* isolated BYOK plan lifecycle e2e with real copilot runtime ([440d9c7](https://github.com/feasibleone/blong/commit/440d9c7757273b16aba6a15625b5d0408f1f1d2b))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
 ## [1.36.2](https://github.com/feasibleone/blong/compare/blong-dev-v1.36.1...blong-dev-v1.36.2) (2026-12-22)
 
 
