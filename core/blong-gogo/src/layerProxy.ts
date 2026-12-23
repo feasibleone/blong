@@ -182,7 +182,8 @@ function createHandlerClosure(
                 case 'function:lib': {
                     const libSource = sourceOf(what);
                     what = await what(layerApi);
-                    reportProblems(checkFactory, what, 'lib', libSource);
+                    if (what !== undefined)
+                        reportProblems(checkFactory, what, 'lib', libSource);
                     if (typeof what === 'function')
                         (lib as unknown as Record<string, unknown>)[what.name] = what;
                     else merge(lib, what);

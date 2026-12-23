@@ -10,14 +10,14 @@
 import load from '@feasibleone/blong-gogo';
 import tap from 'tap';
 
-import {createByokScenario} from './server/test/byokScenario.ts';
-import {startByokSim} from './server/test/byokSim.ts';
-import {createByokStage, setByokRun, verifyStageIsolation} from './server/test/byokStage.ts';
+import {createByokScenario} from './source/byok/byokScenario.ts';
+import {startByokSim} from './source/byok/byokSim.ts';
+import {createByokStage, setByokRun, verifyStageIsolation} from './source/byok/byokStage.ts';
 import {
     runtimeBinary,
     runtimeBinarySkip,
     startCopilotRuntime,
-} from './server/test/copilotRuntime.ts';
+} from './source/byok/copilotRuntime.ts';
 
 const binary = runtimeBinary();
 if (!binary) {

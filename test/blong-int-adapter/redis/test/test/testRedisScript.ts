@@ -1,7 +1,7 @@
 import {handler} from '@feasibleone/blong';
 import type Assert from 'node:assert';
 
-import {echoScript, KEY_PREFIX} from '../fixtures/keys.ts';
+import {echoScript, KEY_PREFIX} from '../../source/fixtures/keys.ts';
 
 type StepMeta = {$meta: Record<string, unknown>};
 

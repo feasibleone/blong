@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {testPassword, testUser, updatedUser} from '../fixtures/user.ts';
+import {testPassword, testUser, updatedUser} from '../../source/fixtures/user.ts';
 
 type UserResult = {
     id?: string;

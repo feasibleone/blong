@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {testGroup, updatedGroup} from '../fixtures/group.ts';
+import {testGroup, updatedGroup} from '../../source/fixtures/group.ts';
 
 type GroupResult = {id?: string; name?: string; path?: string};
 type CreateResult = {id: string};

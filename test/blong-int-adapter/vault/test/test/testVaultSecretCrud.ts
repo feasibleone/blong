@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {SECRET_PREFIX, secrets, updatedSecret} from '../fixtures/secret.ts';
+import {SECRET_PREFIX, secrets, updatedSecret} from '../../source/fixtures/secret.ts';
 
 type SecretData = Record<string, unknown>;
 type ListResult = {keys?: string[]};

@@ -1,6 +1,6 @@
 import {handler, type IAssert} from '@feasibleone/blong';
 
-import {mergedUnit, units, updatedUnit} from '../fixtures/unit.ts';
+import {mergedUnit, units, updatedUnit} from '../../source/fixtures/unit.ts';
 
 type UnitRow = {unitId?: number; unitName?: string; unitDescription?: string};
 type AddResult = {unit: {unitId: number}};

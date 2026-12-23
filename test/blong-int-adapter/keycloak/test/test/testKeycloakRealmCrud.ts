@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {testRealm, updatedRealm} from '../fixtures/realm.ts';
+import {testRealm, updatedRealm} from '../../source/fixtures/realm.ts';
 
 type RealmResult = {realm?: string; displayName?: string; enabled?: boolean};
 type StepMeta = {$meta: IMeta};

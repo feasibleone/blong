@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {byokRun, readByokCounters, verifyStageIsolation} from '../byokStage.ts';
+import {byokRun, readByokCounters, verifyStageIsolation} from '../../../source/byok/byokStage.ts';
 import {
     BYOK_APPROVAL_ANNOUNCEMENT,
     BYOK_APPROVAL_CARD_PREFIX,
@@ -20,8 +20,8 @@ import {
     BYOK_PERSON_PROMPT,
     BYOK_SCOPE_ANSWER,
     BYOK_SCOPE_QUESTION,
-} from '../byokScenario.ts';
-import type {ISlackPromptCard} from '../slackPerson.ts';
+} from '../../../source/byok/byokScenario.ts';
+import type {ISlackPromptCard} from '../../../source/byok/slackPerson.ts';
 import {
     slackChannelCreates,
     slackClickPromptCard,
@@ -31,7 +31,7 @@ import {
     slackPromptCards,
     slackPurposes,
     slackTopics,
-} from '../slackPerson.ts';
+} from '../../../source/byok/slackPerson.ts';
 
 interface ITicketRead {
     ticket?: Record<string, unknown>;

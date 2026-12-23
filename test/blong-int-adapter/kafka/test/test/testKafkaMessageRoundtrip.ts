@@ -2,7 +2,7 @@
 import {handler} from '@feasibleone/blong';
 import type Assert from 'node:assert';
 
-import {messages} from '../fixtures/message.ts';
+import {messages} from '../../source/fixtures/message.ts';
 
 type ProduceResult = {sent?: boolean; topic?: string; partition?: number};
 type StepMeta = {$meta: Record<string, unknown>};

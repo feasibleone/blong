@@ -6,7 +6,7 @@
  */
 import {handler} from '@feasibleone/blong';
 
-import {feedState} from '../../test/fixtures/feedState.ts';
+import {feedState} from '../../source/fixtures/feedState.ts';
 
 export default handler(() => ({
     kafkaFeedCounterGet: async () => ({...feedState, offsets: [...feedState.offsets]}),

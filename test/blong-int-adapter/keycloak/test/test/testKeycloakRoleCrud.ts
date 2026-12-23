@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {testRole, updatedRole} from '../fixtures/role.ts';
+import {testRole, updatedRole} from '../../source/fixtures/role.ts';
 
 type RoleResult = {id?: string; name?: string; description?: string};
 type StepMeta = {$meta: IMeta};

@@ -1,6 +1,6 @@
 import {handler, type IAssert, type IMeta} from '@feasibleone/blong';
 
-import {copiedKey, objects, objectWithMetadata, PREFIX} from '../fixtures/object.ts';
+import {copiedKey, objects, objectWithMetadata, PREFIX} from '../../source/fixtures/object.ts';
 
 type PutResult = {key: string; etag?: string} | string;
 type GetResult = {

@@ -1,7 +1,7 @@
 import {handler} from '@feasibleone/blong';
 import type Assert from 'node:assert';
 
-import {stringKey} from '../fixtures/keys.ts';
+import {stringKey} from '../../source/fixtures/keys.ts';
 
 /**
  * testRedisList — integration test for the commander explore vocabulary of

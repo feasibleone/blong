@@ -13,7 +13,7 @@
  */
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {feedState} from '../../test/fixtures/feedState.ts';
+import {feedState} from '../../source/fixtures/feedState.ts';
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 

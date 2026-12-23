@@ -1,6 +1,6 @@
 import {handler, type IAssert} from '@feasibleone/blong';
 
-import {documents, mergeDocument, TEST_TAG, updatedFields} from '../fixtures/document.ts';
+import {documents, mergeDocument, TEST_TAG, updatedFields} from '../../source/fixtures/document.ts';
 
 type DocResult = {
     documentId?: unknown;

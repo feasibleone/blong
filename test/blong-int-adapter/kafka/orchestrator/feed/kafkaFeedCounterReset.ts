@@ -3,7 +3,7 @@
  */
 import {handler} from '@feasibleone/blong';
 
-import {feedReset} from '../../test/fixtures/feedState.ts';
+import {feedReset} from '../../source/fixtures/feedState.ts';
 
 export default handler(() => ({
     kafkaFeedCounterReset: async () => {
