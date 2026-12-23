@@ -158,6 +158,11 @@ const SCRUBBED_ENV = [
     'GITHUB_TOKEN',
     'GH_TOKEN',
     'GITHUB_ENTERPRISE_TOKEN',
+    // GitHub Actions exports these endpoint URLs to every step; a runtime that inherits them would
+    // carry a production endpoint in its environment even with no token.
+    'GITHUB_API_URL',
+    'GITHUB_GRAPHQL_URL',
+    'GITHUB_SERVER_URL',
     'COPILOT_SDK_AUTH_TOKEN',
     'HINDSIGHT_API_KEY',
     'COPILOT_AGENT_SESSION_ID',

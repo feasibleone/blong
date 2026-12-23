@@ -604,7 +604,14 @@ export default handler(context => {
                         false,
                         'and no hindsight rc is reachable in the temp home',
                     );
-                    for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_SDK_AUTH_TOKEN']) {
+                    for (const name of [
+                        'GH_TOKEN',
+                        'GITHUB_TOKEN',
+                        'GITHUB_API_URL',
+                        'GITHUB_GRAPHQL_URL',
+                        'GITHUB_SERVER_URL',
+                        'COPILOT_SDK_AUTH_TOKEN',
+                    ]) {
                         assert.equal(name in runtime.env, false, `${name} does not reach the runtime`);
                     }
                     for (const [key, value] of Object.entries(runtime.env)) {

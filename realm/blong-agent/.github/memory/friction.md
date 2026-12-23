@@ -452,6 +452,16 @@ flags `--headless`, `--no-auto-update`, `--port <n>`, `--host 127.0.0.1`, `--no-
 without a `stream` field, tool results arrive as `role: 'tool'` with `tool_call_id`, and
 `/v1/models` is not probed. The harness and simulator fixtures follow the measured shape.
 
+### F-1038 — GitHub Actions endpoint URLs reach a spawned runtime
+
+> _2026-12-23 · realm/blong-agent · open · sha256:604398ce7be5_
+
+GitHub Actions exports `GITHUB_API_URL`, `GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` to every step,
+so a runtime process whose environment was scrubbed only of tokens still carried a production
+endpoint and the isolation assertion failed on the runner while passing locally. The spawn now drops
+those endpoint variables as well, and the test names them among the values that must not reach the
+runtime.
+
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending
