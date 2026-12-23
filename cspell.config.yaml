@@ -114,6 +114,7 @@ words:
   - criticals
   - crockford
   - CSKA
+  - CTYPE
   - cutoff
   - daemonset
   - dagre
@@ -291,8 +292,10 @@ words:
   - linters
   - Liquibase
   - LM
+  - LOCALAPPDATA
   - lockfiles
   - lockup
+  - LOGNAME
   - logviewer
   - LONGTEXT
   - Luganville
@@ -388,6 +391,7 @@ words:
   - Paracanthurus
   - parentspanid
   - pathed
+  - PATHEXT
   - payeefsp
   - payerfsp
   - payshield
@@ -421,6 +425,7 @@ words:
   - priorityclass
   - Proc
   - processinfo
+  - PROGRAMDATA
   - progressspinner
   - promtool
   - provisionable
@@ -535,6 +540,7 @@ words:
   - surgeonfish
   - svar
   - Synchiropus
+  - SYSTEMROOT
   - tabmenu
   - tabmenuitem
   - tabu
@@ -618,6 +624,7 @@ words:
   - wcmp
   - webcamera
   - WHATWG
+  - WINDIR
   - wordmark
   - wordprocessingml
   - worldtimeapi

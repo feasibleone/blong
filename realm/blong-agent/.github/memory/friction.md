@@ -452,16 +452,6 @@ flags `--headless`, `--no-auto-update`, `--port <n>`, `--host 127.0.0.1`, `--no-
 without a `stream` field, tool results arrive as `role: 'tool'` with `tool_call_id`, and
 `/v1/models` is not probed. The harness and simulator fixtures follow the measured shape.
 
-### F-1038 — GitHub Actions endpoint URLs reach a spawned runtime
-
-> _2026-12-23 · realm/blong-agent · open · sha256:604398ce7be5_
-
-GitHub Actions exports `GITHUB_API_URL`, `GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` to every step,
-so a runtime process whose environment was scrubbed only of tokens still carried a production
-endpoint and the isolation assertion failed on the runner while passing locally. The spawn now drops
-those endpoint variables as well, and the test names them among the values that must not reach the
-runtime.
-
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending
@@ -819,3 +809,18 @@ blong ./index.ts microservice integration dev, matching index.test.ts, and land 
 blong-agent-copilot database.
 
 Recorded in plan decisions/frictions; integration run uses microservice integration dev
+
+### F-1038 — The runtime inherited CI endpoint variables and needed an allowlisted environment
+
+> _2026-12-23 · realm/blong-agent · resolved · sha256:271de51d3e14_
+
+The runner's environment leaked into the spawned runtime twice: GitHub Actions exports
+`GITHUB_API_URL`, `GITHUB_GRAPHQL_URL` and `GITHUB_SERVER_URL` to every step, and the reports site
+exports `CI_REPORTS_BASE`, whose value names `feasible.one`. Each broke the isolation assertion on
+CI while passing locally, and a blacklist only chased the next variable. The spawn now builds the
+runtime's environment from an allowlist of OS shell variables (PATH, HOME, TMPDIR, locale, Windows
+system names) and sets only `COPILOT_HOME`, `HOME`, `COPILOT_CONNECTION_TOKEN` and
+`HINDSIGHT_DISABLED` itself; `GITHUB_ACTIONS` and `CI_REPORTS_BASE` are asserted absent in the test.
+
+copilotRuntime now sandboxes the runtime environment to OS shell variables and sets only its own
+COPILOT_* values; isolation test names CI variables as absent.

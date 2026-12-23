@@ -610,6 +610,8 @@ export default handler(context => {
                         'GITHUB_API_URL',
                         'GITHUB_GRAPHQL_URL',
                         'GITHUB_SERVER_URL',
+                        'GITHUB_ACTIONS',
+                        'CI_REPORTS_BASE',
                         'COPILOT_SDK_AUTH_TOKEN',
                     ]) {
                         assert.equal(name in runtime.env, false, `${name} does not reach the runtime`);

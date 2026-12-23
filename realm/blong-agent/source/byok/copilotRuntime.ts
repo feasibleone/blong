@@ -40,7 +40,7 @@ export interface ICopilotRuntimeOptions {
     idleTimeoutSeconds?: number;
     /** Ready wait; generous because a cold runtime can take seconds to bind. */
     readyTimeoutMs?: number;
-    /** Base environment; the process environment when absent. */
+    /** Base environment; the process environment when absent. Only known OS variables survive. */
     env?: NodeJS.ProcessEnv;
 }
 
@@ -50,7 +50,7 @@ const platformKey = (): string => {
     return `${platform}-${arch}`;
 };
 
-/** The repository root, derived from this file: realm/blong-agent/server/test/. */
+/** The repository root, derived from this file: realm/blong-agent/source/byok/. */
 const repoRoot = (): string => {
     try {
         return fileURLToPath(new URL('../../../../', import.meta.url));
@@ -154,33 +154,48 @@ const pathWith = (basePath: string | undefined, workspace: string): string => {
     return entries.join(':');
 };
 
-const SCRUBBED_ENV = [
-    'GITHUB_TOKEN',
-    'GH_TOKEN',
-    'GITHUB_ENTERPRISE_TOKEN',
-    // GitHub Actions exports these endpoint URLs to every step; a runtime that inherits them would
-    // carry a production endpoint in its environment even with no token.
-    'GITHUB_API_URL',
-    'GITHUB_GRAPHQL_URL',
-    'GITHUB_SERVER_URL',
-    'COPILOT_SDK_AUTH_TOKEN',
-    'HINDSIGHT_API_KEY',
-    'COPILOT_AGENT_SESSION_ID',
-    'COPILOT_CLI',
-    'BLONG_CHANNEL_PLATFORM',
-    'BLONG_CHANNEL_ACCOUNT',
-    'BLONG_CHANNEL_ID',
-    'BLONG_CHANNEL_NAME',
-    'BLONG_CHANNEL_WORKFLOW',
-    'BLONG_GITHUB_LOGIN',
-    'BLONG_SESSION_ID',
-    'BLONG_HOST',
-    'BLONG_CONTEXT_SOCKET',
-    'BLONG_MASTER_KEY',
-    'MLE_TARGET',
-    'MLE_USERNAME',
-    'MLE_PASSWORD',
-];
+/**
+ * The only process variables the spawned runtime inherits.
+ *
+ * Inheriting the whole CI environment is what broke the isolation assertion twice: GitHub Actions
+ * exports endpoint URLs (`GITHUB_API_URL`, `GITHUB_GRAPHQL_URL`, `GITHUB_SERVER_URL`) and the
+ * reports site (`CI_REPORTS_BASE`) to every step, and a blacklist can only chase the next variable.
+ * The runtime needs a shell PATH and a temporary HOME, and nothing else from the caller's
+ * environment: everything else is dropped (`@@D-1372`).
+ */
+const INHERITED_ENV = new Set([
+    'PATH',
+    'HOME',
+    'USER',
+    'LOGNAME',
+    'SHELL',
+    'LANG',
+    'LC_ALL',
+    'LC_CTYPE',
+    'TERM',
+    'TZ',
+    'TMPDIR',
+    'TEMP',
+    'TMP',
+    'SYSTEMROOT',
+    'COMSPEC',
+    'PATHEXT',
+    'WINDIR',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'USERPROFILE',
+    'PROGRAMFILES',
+    'PROGRAMDATA',
+]);
+
+const sandboxEnv = (base: NodeJS.ProcessEnv, workspace: string): NodeJS.ProcessEnv => {
+    const env: NodeJS.ProcessEnv = {};
+    for (const [name, value] of Object.entries(base)) {
+        if (value !== undefined && INHERITED_ENV.has(name.toUpperCase())) env[name] = value;
+    }
+    env.PATH = pathWith(base['PATH'] ?? base['Path'] ?? '', workspace);
+    return env;
+};
 
 export const stopProcessGroup = async (child: ChildProcess): Promise<void> => {
     if (child.exitCode !== null || child.signalCode !== null) return;
@@ -221,14 +236,12 @@ export const startCopilotRuntime = async (
     mkdirSync(options.workspace, {recursive: true});
     const port = await freePort();
     const env: NodeJS.ProcessEnv = {
-        ...(options.env ?? process.env),
+        ...sandboxEnv(options.env ?? process.env, options.workspace),
         COPILOT_HOME: copilotState,
         HOME: home,
         COPILOT_CONNECTION_TOKEN: token,
         HINDSIGHT_DISABLED: '1',
     };
-    for (const name of SCRUBBED_ENV) delete env[name];
-    env.PATH = pathWith(env.PATH, options.workspace);
 
     const args = [
         '--headless',

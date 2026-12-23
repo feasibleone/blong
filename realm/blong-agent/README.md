@@ -664,6 +664,7 @@ them with `plan: greeting #<ticketId>`, and that the same session continues into
 ticket moves `inProgress` with `plan-host:byok` and the account login, then to `review` with the host
 tag and assignee cleared, the feature is committed, the runtime's events include real `bash` and
 `askHuman` tool executions, and the BYOK requests carry the `byok-sim` model and the `bash`,
-`askHuman` and `finish` catalogue. GitHub tokens and endpoint URLs, the runtime's Hindsight switch
-and any production URL are asserted absent, no remote exists in the temporary repo, and the test
-database's counters are read directly.
+`askHuman` and `finish` catalogue. GitHub tokens and CI endpoint variables, the runtime's Hindsight
+switch and any production URL are asserted absent — the runtime is started with an allowlisted
+environment (OS shell variables only) so nothing the runner exports leaks in — no remote exists in
+the temporary repo, and the test database's counters are read directly.
