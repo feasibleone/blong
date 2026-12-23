@@ -166,9 +166,10 @@ export default handler(
                 },
                 $meta,
             );
-            if (remote.externalUpdatedAt)
-                patch.externalUpdatedAt = sqlDateTime(remote.externalUpdatedAt);
-
+            // The mirror's revision is a sync column, written by `ticket.sync.record` below: adding
+            // it to the edit patch made every pull an edit, so the ticket's `updatedAt` (the
+            // browse model's "Updated" column) moved on every scheduled pull even when the merge
+            // changed nothing (`@@D-1492`).
             const title = merge(
                 String(ticket.ticketTitle ?? ''),
                 remote.ticketTitle,

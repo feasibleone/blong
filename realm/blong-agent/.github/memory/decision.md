@@ -1533,6 +1533,21 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/585).
 makes the bound meaningful across pod restarts (the dev cluster already provides `local-path`). The
 Deployment requests small CPU/memory limits so it stays lightweight beside the back ends.
 
+### D-1491 — A parked session whose ticket lease is gone is stopped, not renewed for ever
+
+> _2026-12-23 · realm/blong-agent · active · sha256:18511377cc2a_
+
+When the worker tick renews the leases of this host's suspended sessions, a ticket that no longer
+names the worker — the lease expired and `ticket.ticket.expire` moved it to review and cleared the
+holder (`@@D-1269`), or another worker holds it — answers `ticketNotClaimable` (or `ticketNotFound`
+when the row is gone). The renewal can never succeed, so retrying it every tick logged the same
+refusal at error level three times per tick for ever while the parked row stayed suspended. The tick
+now stops such a session through `agent.session.stop` with the reason that the lease is no longer
+held: the stop withdraws the question, marks the session `stopped` and leaves the work for a person
+to continue with a prompt. Any other renewal failure is still left for the next tick, because a
+database that could not answer once is not a lost lease. Observed on 2026-12-23 in `blong-agent` on
+a session parked since 2026-12-21 on a ticket that had been moved to review on 2026-12-21 20:31.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

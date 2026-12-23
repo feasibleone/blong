@@ -298,6 +298,37 @@ export default handler(context => {
 
                 // The issue's status is where the ticket is, and the label is what an older push
                 // left behind — read only when the issue answers no status (`@@D-1109`).
+                /**
+                 * A pull that changed nothing is bookkeeping, not an edit: the ten-minute
+                 * scheduled pull must not mark every mirrored ticket as freshly edited in the
+                 * browse table's Updated column (`@@D-1492`).
+                 */
+                async function anUnchangedPullDoesNotMoveTheUpdatedColumn(assert: IAssert) {
+                    await setMirror(true);
+                    const {ticketId} = await mirroredTicket(`Quiet pull ${Date.now()}`);
+                    const before = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket: Record<string, unknown>;
+                    };
+                    // The column keeps whole seconds; a pull inside the creation's second would
+                    // move the value invisibly and the assertion would hold for the wrong reason.
+                    await new Promise(resolve => setTimeout(resolve, 1_100));
+                    const pulled = (await ticketSyncPull({ticketId}, $meta)) as {merged?: number};
+                    assert.equal(pulled.merged, 0, 'the pull merged nothing');
+                    const after = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(after.ticket.updatedAt ?? ''),
+                        String(before.ticket.updatedAt ?? ''),
+                        'the Updated column stays where it was',
+                    );
+                    assert.notEqual(
+                        String(after.ticket.syncedAt ?? ''),
+                        String(before.ticket.syncedAt ?? ''),
+                        'while the sync watermark moves',
+                    );
+                },
+
                 async function aStatusOnTheMirrorMovesTheTicket(assert: IAssert) {
                     await setMirror(true);
                     const {ticketId, issueNumber} = await mirroredTicket(`Status ${Date.now()}`);

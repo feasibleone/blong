@@ -45,6 +45,7 @@ export default handler(context => {
     const {
         agentSessionAdd,
         agentSessionEdit,
+        agentSessionGet,
         agentTicketClaim,
         agentTicketRelease,
         agentSessionRun,
@@ -317,6 +318,53 @@ export default handler(context => {
                         String(read.ticket?.workerId ?? ''),
                         '',
                         'and the dead worker no longer holds the lease',
+                    );
+                },
+
+                /**
+                 * A parked session whose ticket is no longer held cannot be renewed: the lease
+                 * expired and the ticket was handed to review (`@@D-1269`). Retrying the renewal
+                 * every tick logged the same refusal for ever while the row stayed suspended, so
+                 * the tick stops the session and a person continues it with a prompt (`@@D-1491`).
+                 */
+                async function aParkedSessionWhoseLeaseIsGoneIsStopped(assert: IAssert) {
+                    const host = `host-parked-${randomUUID().slice(0, 8)}`;
+                    const ticketId = await seedTicket(ticketTicketAdd, $meta, {
+                        ticketTitle: 'A ticket whose parked lease is gone',
+                        pool: false,
+                    });
+                    const sessionId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId,
+                            ticketTitle: 'A parked session whose lease is gone',
+                            status: 'suspended',
+                            engineAdapter: 'engine',
+                            engineAccount: 'local',
+                            engineMode: 'step',
+                            workerId: host,
+                            workspacePath: '/var/lib/blong/workspaces',
+                            workspaceKind: 'local',
+                        },
+                        $meta,
+                    );
+                    const tick = (await agentWorkerTick(
+                        {
+                            workerId: host,
+                            engineAccount: 'local',
+                            ticket: {tagName: `nothing-${randomUUID().slice(0, 8)}`},
+                        },
+                        $meta,
+                    )) as {claimed?: boolean};
+                    assert.equal(tick.claimed, false, 'the dead ticket is not claimed again');
+                    const found = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(found.session?.status ?? ''),
+                        'stopped',
+                        'the parked session whose lease is gone is stopped',
                     );
                 },
 

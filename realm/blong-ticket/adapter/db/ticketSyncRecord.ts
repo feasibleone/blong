@@ -37,9 +37,11 @@ export default handler(({lib: {idBuf, idStr}, errors: {ticketNotFound}}) => ({
         const qb = this.config?.context?.queryBuilder;
         if (!qb) throw new Error('Database not available');
         const key = idBuf(params.ticketId);
-        const row: Record<string, unknown> = {
-            ...qb.audit($meta, 'update', 'ticket', 'ticket'),
-        };
+        // Sync bookkeeping is not an edit to the ticket: the sync columns are what say when the
+        // exchange happened, and stamping the audit pair here moved the legacy `updatedAt` the
+        // browse model shows as "Updated" on every pull even when the merge changed nothing
+        // (`@@D-1492`).
+        const row: Record<string, unknown> = {};
         for (const column of [
             'mirrorId',
             'externalId',

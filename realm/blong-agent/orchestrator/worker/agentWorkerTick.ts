@@ -3,7 +3,6 @@ import {handler, type IMeta} from '@feasibleone/blong';
 
 import {agentSignalVocabulary} from '../../lukaot/signal.ts';
 import {inPeakWindow} from '../peakWindow.ts';
-import {isWorkerReserved} from './workerPool.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {
     AGENT_ACTIVE_STATUSES,
@@ -12,6 +11,7 @@ import {
     ticketFilterOf,
     type IAgentDispatchPort,
 } from '../settings.ts';
+import {isWorkerReserved} from './workerPool.ts';
 
 /**
  * `agent.worker.tick` — one pass per worker: the inbox, then a claim.
@@ -100,6 +100,23 @@ export interface IWorkerIdentity {
     engineAccount: string;
 }
 
+/**
+ * Whether a failed lease renewal says the ticket is no longer this worker's (`@@D-1491`).
+ *
+ * `ticket.ticket.renew` refuses a ticket that names another holder or nobody, and one that is gone:
+ * the lease expired and the ticket was handed to review (`@@D-1269`), or another worker claimed it.
+ * A declared error arrives thrown in-process, as an array from the error factory, or rendered in a
+ * row across a dispatch, so the identifier is read from any of the three shapes.
+ */
+const leaseLost = (error: unknown): boolean => {
+    const first = Array.isArray(error) ? error[0] : error;
+    const failure = first as {type?: string; code?: string; message?: string} | undefined;
+    const id = String(failure?.type ?? failure?.code ?? '');
+    if (id === 'ticketNotClaimable' || id === 'ticketNotFound') return true;
+    if (id !== '') return false;
+    return /cannot be claimed by|does not exist/i.test(String(failure?.message ?? ''));
+};
+
 /** What one worker's pass answered; the aggregate tick keeps one of these per worker. */
 export interface IWorkerTickResult {
     workerId: string;
@@ -157,6 +174,7 @@ export default handler(
             'db/agentAnswerConsume': agentAnswerConsume,
             agentSessionResume,
             agentSessionRevive,
+            agentSessionStop,
             agentTicketClaim,
             agentChatQueuedRun,
             agentSessionRun,
@@ -292,8 +310,11 @@ export default handler(
                             // is the name in `lukaot/error.ts` — and reading `code` there matched nothing, so
                             // this branch never ran and one session that could not be replayed failed the whole tick (`@@T-718`).
                             const failure = err as {type?: string; code?: string};
-                            if ((failure.type ?? failure.code) !== 'agentCheckpointMissing') throw err;
-                            port.signal?.agentSessionUnrecoverable?.({sessionId: String(sessionId)});
+                            if ((failure.type ?? failure.code) !== 'agentCheckpointMissing')
+                                throw err;
+                            port.signal?.agentSessionUnrecoverable?.({
+                                sessionId: String(sessionId),
+                            });
                             continue;
                         }
                         resumed += 1;
@@ -319,12 +340,40 @@ export default handler(
                 for (const session of parked.sessions ?? []) {
                     const ticketId = String(session.ticketId ?? '');
                     if (!ticketId || String(session.source ?? 'ticket') !== 'ticket') continue;
-                    await (
-                        taskTicketRenew(
+                    try {
+                        await (taskTicketRenew(
                             {ticketId, workerId: worker.workerId, leaseMs: settings.leaseMs},
                             $meta,
-                        ) as Promise<unknown>
-                    ).catch(() => undefined);
+                        ) as Promise<unknown>);
+                    } catch (error) {
+                        // A lease that cannot be renewed because the ticket no longer names this
+                        // worker stays lost on every later tick: retrying logs the same refusal for
+                        // ever, and a parked question resumed without a lease would let the pool hand
+                        // the ticket to a second worker. Stop the session so the question is
+                        // withdrawn and a person continues it with a prompt (`@@D-1491`).
+                        if (!leaseLost(error)) continue;
+                        const sessionId = String(session.sessionId ?? '');
+                        if (!sessionId) continue;
+                        await Promise.resolve(
+                            agentSessionStop(
+                                {
+                                    sessionId,
+                                    reason: 'the ticket lease is no longer held by this worker',
+                                },
+                                $meta,
+                            ),
+                        ).catch(stopError => {
+                            port.log?.warn?.({
+                                agentWorkerTick:
+                                    'a parked session whose lease was lost could not be stopped',
+                                sessionId,
+                                error:
+                                    stopError instanceof Error
+                                        ? stopError.message
+                                        : String(stopError),
+                            });
+                        });
+                    }
                 }
                 return resumed;
             };

@@ -503,6 +503,23 @@ The rail reads `filterBy: {stateId: 'backlog'}` and the grid query is partitione
 the handler flag keeps its Browse meaning (`sprintId IS NULL`) and no API contract changes. This
 keeps the fix inside the board page and its pure model.
 
+### D-1492 — A sync bookkeeping write does not move the ticket's Updated time
+
+> _2026-12-23 · realm/blong-ticket · active · sha256:48a26f8867db_
+
+A pull or push records its outcome with `ticket.sync.record`, which writes the sync columns on every
+exchange, and it stamped `qb.audit($meta, 'update', 'ticket', 'ticket')`, whose stamp writes the
+audit pair and the legacy `updatedAt` mirror. The pull also put `remote.externalUpdatedAt` into the
+edit patch, so a pull with any revision called `ticket.ticket.edit` even when the merge changed
+nothing. The browse model's Updated column reads `updatedAt`, so the ten-minute `ticket.sync.pull`
+schedule (from the agent deployment) made every mirrored issue returned by GitHub look freshly
+edited: `syncedAt`, `updatedAt` and `ticketUpdatedAt` all carried the pull time and `merged` was 0
+with no `ticket_event` written. The sync columns already say when the exchange happened and
+`externalUpdatedAt` is among them, so the handler no longer stamps the audit columns and the pull
+leaves `externalUpdatedAt` to the sync record; `updatedAt` moves only on the writes that actually
+change the ticket. Verified in the dev cluster on 2026-12-23: fifteen tickets shared identical
+`syncedAt`, `updatedAt` and `ticketUpdatedAt` values after two consecutive pulls with no events.
+
 ## Superseded
 
 ### D-1081 — Browse defaults ride listParams and sort, and a ticket is never deleted

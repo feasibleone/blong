@@ -1060,6 +1060,20 @@ through `lib/install.js`. If a blong deployment runs on linux-arm64, build those
 `ci/build-prebuilds.sh` in an arm64 Debian bookworm builder with the librdkafka development
 libraries.
 
+### T-1586 — Log the declared error type and message in the error field of dispatch errors
+
+> _2026-12-23 · core/blong-gogo · open · sha256:20a5630bff57_
+
+On 2026-12-23 the agent deployment logged `error srv.db(knex) error ticket.ticket.renew` with an
+empty `error` field every tick for hours; the declared error was `ticketNotClaimable`
+(`Ticket ... cannot be claimed by ...: it is held by nobody`), but the pino pretty output printed
+`error` with nothing after it, and `agent.task(http) error task.ticket.renew` likewise. The cause
+had to be reconstructed from the database (`agent_session` was `suspended` while the ticket was in
+`review` with `workerId` null). Make the dispatch error logger print the declared error's `type` and
+interpolated `message` in the `error` field (the object is a Blong error whose `message` is
+non-enumerable, or an array from the error factory), so an operator reading the log can see what was
+refused without querying the database.
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders
