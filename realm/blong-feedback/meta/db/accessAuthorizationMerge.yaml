@@ -1,7 +1,9 @@
 # RBAC production seed — the reviewer's capability (`@@T-458`).
 #
-# Submitting is every signed-in person's right, so `feedback.session.add` rides on
-# `loginCapability` in `blong-access` (the same place the dictionary reads sit).
+# Submitting is every signed-in person's right: the `feedback.session.add` grant
+# rides on `loginCapability` in this realm's own additive merge seed
+# (`loginCapability-accessAuthorizationMerge.yaml`), so every login-capable role
+# keeps the submit right while the grant lives on the realm that owns the route.
 # What is left here is review: reading a submission, its picture, its prose, and
 # changing what it says.
 #

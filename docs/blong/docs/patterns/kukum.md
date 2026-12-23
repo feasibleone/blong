@@ -68,6 +68,7 @@ kukum model find --subject=access
 kukum source get orchestrator/kukum/handlers.ts
 kukum source check --files=orchestrator/kukum/handlers.ts
 kukum audit check --target=../blong-access
+kukum gateway check --target=.                 # capability coverage of public gateway methods
 kukum tree find --target=../blong-access
 kukum activation find
 kukum instruction find --target=.
@@ -90,8 +91,16 @@ kukum instruction find --target=.
 | `--output=json\|text` | output format (default: `json` when stdout is not a TTY)    |
 
 Exit codes: `1` on a usage error, an unresolved method, a thrown error, or a result whose
-diagnostics contain errors or whose audit returned findings. That makes `kukum source check` and
-`kukum audit check` usable as gates.
+diagnostics contain errors or whose audit returned findings. That makes `kukum source check`,
+`kukum audit check` and `kukum gateway check` usable as gates; `add`/`edit` notices on the same
+result shape stay exit `0`.
+
+`kukum gateway check --target=<realm or repository root>` runs the capability-coverage audit. It
+scans explicit gateway validations, `public: true` model operations and `type Handler` validations,
+compares each RBAC-guarded method's required action (`authorizeAs ?? method`) against the owning
+realm's seeds (or the shared access seed only for the library realms), and prints one line per
+finding plus a summary count. `--output=json` returns the structured findings. See
+[rbac](./rbac.md#6-capability-coverage) for the rule and exemptions.
 
 ### JSON-RPC
 

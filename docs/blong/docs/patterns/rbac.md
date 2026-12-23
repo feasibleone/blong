@@ -152,7 +152,47 @@ Removing that capability from a role refuses its logins at the session gate with
 `login.loginNotAllowed` (401); a deactivated user gets `login.userInactive`. See the
 [sessions concept](../concepts/sessions.md).
 
-## 6. Verify inside a handler
+## 6. Capability coverage
+
+Every RBAC-guarded gateway route must be grantable from the realm that owns it. The public surface
+is derived from validations, not from the handler list: explicit `gateway/**/*.ts` validations, the
+operations generated for a `public: true` model (`find`, `get`, `report`, `edit`, `add`, `remove`,
+`scan` and `${subject}.dropdown.list`), and the validations generated from a `type Handler`
+declaration. Each method resolves to one required action — `authorizeAs ?? method` — and a
+capability in the owning realm's production seed (`meta/db`) must name it. Matching uses the same
+`methodId` as the authorize hook, so dots and case are ignored (`sport.athlete.find` and
+`sportAthleteFind` are the same action).
+
+Two details keep the rule honest:
+
+- **Test-only routes** — a method whose implementation sits under `dbTest`, `test`, `sim` or a
+  `.dev` folder may also be covered by the owning realm's `meta/dbTest` seed. A production method
+  granted only in `meta/dbTest` is a finding.
+- **Library realms** — `realm/blong-core` and `core/blong-realm` ship no `adapter/db` and cannot
+  process a seed of their own, so their grants live in the shared
+  `realm/blong-access/meta/db/accessAuthorizationMerge.yaml`. No other realm may use that seed.
+
+Routes with `auth: false`, `auth: 'login'` or `skipAuthorize: true` are not RBAC-guarded; neither
+are the authorize hook `access.authorization.list`, the framework-owned `subject.object.schema`,
+OpenAPI `api()` routes or `.dev` gateway groups. A realm with no database, access dependency or seed
+(`blong-kustomize`) is listed once as an exemption; gaining `meta/db` or an access dependency makes
+that exemption stale and is itself a finding.
+
+A browse-only access model sets `public: false` and publishes explicit read validations for the
+routes its pages call, instead of publishing generated CRUD writes that no capability should grant.
+The rule is checked statically by kukum:
+
+```bash
+kukum gateway check --target=.                 # repository root or one realm
+kukum gateway check --target=realm/blong-agent
+kukum gateway check --target=. --output=json   # structured findings
+```
+
+The command prints one line per finding (realm, method, defining file and definition kind) plus a
+summary count, and exits `1` when any finding exists. The same scanner runs in `core/blong-kukum`'s
+`ci-test` through `capabilityCoverage.repo.test.ts`.
+
+## 7. Verify inside a handler
 
 ```ts
 export default handler(({handler: {accessSessionVerify}}) => ({
@@ -174,7 +214,7 @@ export default handler(({handler: {accessSessionVerify}}) => ({
 `access.session.verify` throws the `access.session.*` (401) family and `acl.notPermitted` (403, with
 a `reason`), so a caller can branch without parsing messages.
 
-## 7. Test it
+## 8. Test it
 
 - **Permission map** — after login, assert the expected action is present:
   `result.permissions.includes('accessTestPrivate')`.
@@ -183,7 +223,7 @@ a `reason`), so a caller can branch without parsing messages.
 - **Group wiring** — a test group runs only when the platform that owns it lists it in
   `integration.watch.test`.
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom                                   | Likely cause                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------ |

@@ -1,0 +1,10 @@
+# Additive seed — the submit right for every login-capable role.
+#
+# `feedback.session.add` is the one write every signed-in person makes. The grant
+# lives on the realm that owns the route (and cannot live in the shared access
+# seed, which is accepted only for the library realms `@@D-636`), while the
+# capability `loginCapability` is the realm-independent login gate every
+# deployment already seeds. No `replace: true`: this file only adds the action
+# to the shared capability and must not retract what another realm contributed.
+capability:
+  loginCapability: feedback.session.add

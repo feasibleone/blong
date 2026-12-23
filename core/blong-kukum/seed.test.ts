@@ -146,29 +146,48 @@ for (const kind of ['prod', 'test']) {
         try {
             const merged = change(planned(root, kind), RBAC_SEED).content;
             t.same(
-                list(merged, 'testManage').slice(-5),
+                list(merged, 'testManage').slice(-6),
                 [
                     'testGadgetAdd',
                     'testGadgetFind',
                     'testGadgetGet',
+                    'testGadgetReport',
                     'testGadgetEdit',
                     'testGadgetRemove',
                 ],
-                'Manage gains every action',
+                'Manage gains every action and report',
+            );
+            t.ok(
+                list(merged, 'testManage').includes('test.dropdown.list'),
+                'Manage carries the subject dropdown list',
             );
             t.same(
-                list(merged, 'testMaintain').slice(-4),
-                ['testGadgetAdd', 'testGadgetFind', 'testGadgetGet', 'testGadgetEdit'],
-                'Maintain gains read + edit but not remove',
+                list(merged, 'testMaintain').slice(-5),
+                [
+                    'testGadgetAdd',
+                    'testGadgetFind',
+                    'testGadgetGet',
+                    'testGadgetReport',
+                    'testGadgetEdit',
+                ],
+                'Maintain gains read + edit and report but not remove',
+            );
+            t.ok(
+                list(merged, 'testMaintain').includes('test.dropdown.list'),
+                'Maintain carries the subject dropdown list',
             );
             t.same(
-                list(merged, 'testView').slice(-2),
-                ['testGadgetFind', 'testGadgetGet'],
-                'View gains the reads only',
+                list(merged, 'testView').slice(-3),
+                ['testGadgetFind', 'testGadgetGet', 'testGadgetReport'],
+                'View gains the reads and report only',
+            );
+            t.ok(
+                list(merged, 'testView').includes('test.dropdown.list'),
+                'View carries the subject dropdown list',
             );
             t.same(
                 list(merged, 'testManage').slice(0, 5),
-                ['testItemAdd', 'testItemFind', 'testItemGet', 'testItemEdit', 'testItemRemove'],
+                ['testItemAdd', 'testItemFind', 'testItemGet', 'testItemReport', 'testItemEdit'],
                 "the template object's actions survive — the grant appends, never replaces",
             );
         } finally {

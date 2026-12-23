@@ -53,20 +53,6 @@ FK needs ON DELETE CASCADE; check the other party objects and the sport realm fo
 Until then, no spec that deletes a person can clean up after itself, and a user removing a person
 with links sees an error.
 
-### T-1149 — Add report and dropdown actions to the party capability seed
-
-> _2026-12-14 · realm/blong-party · open · sha256:1128ea1edbb8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add the four party models' `${subject}.${object}.report` actions beside their `find` grants and add
-`party.dropdown.list` to the party read capabilities in
-`realm/blong-party/meta/db/accessAuthorizationMerge.yaml`. Leave the `meta/dbTest` fixture route
-grant (`matrixFixtureRead: partyFixtureGet`) in place; the scanner accepts a test-only method from a
-test seed.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-party`
-
 ## Done
 
 ### T-631 — The ACL matrix leaves gateway applications with git client secrets
@@ -165,3 +151,19 @@ resource-backed (PK = FK to `core.resource`), so the declaration is a comment po
 
 Party schemas document resource-backed audit reuse and non-resource detail tables declare
 type.audit; profile test seed stamps core_triple.
+
+### T-1149 — Add report and dropdown actions to the party capability seed
+
+> _2026-12-14 · realm/blong-party · done · sha256:79c6272edfce_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add the four party models' `${subject}.${object}.report` actions beside their `find` grants and add
+`party.dropdown.list` to the party read capabilities in
+`realm/blong-party/meta/db/accessAuthorizationMerge.yaml`. Leave the `meta/dbTest` fixture route
+grant (`matrixFixtureRead: partyFixtureGet`) in place; the scanner accepts a test-only method from a
+test seed.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-party`
+
+Added report actions to party view capabilities and party.dropdown.list to the read capabilities.

@@ -22,9 +22,14 @@ description:
   (see `_shared` `[PITFALLS]`).
 - **`public: true` by default + per-operation override** — mark the model public to expose the CRUD
   endpoints on the gateway (without `subject.validation` the generic RPC routes aren't exposed and
-  browse 404s). When ONE operation differs from the auto-generated one (e.g. `add` accepts extra
-  params), keep the model public and add an explicit `gateway/<subject>/<method>.ts` validation
-  override — do NOT make the model non-public.
+  browse 404s). `public: true` publishes `find`, `get`, `report`, `edit`, `add`, `remove`, `scan`
+  (authorized as `remove`) and `${subject}.dropdown.list`; every one is RBAC-guarded public API, so
+  the owning realm's production seed must name its action (`kukum gateway check --target=.`). When
+  ONE operation differs from the auto-generated one (e.g. `add` accepts extra params), keep the
+  model public and add an explicit `gateway/<subject>/<method>.ts` validation override — do NOT make
+  the model non-public for that. A **browse-only** model is the exception: set `public: false` and
+  publish explicit read validations for the routes its pages use, so no generated CRUD writes exist
+  for a capability to grant.
 - **Binary PK round-trip** — `uuid()` PKs are `binary(16)`: `get`/`find` return base64; dropdown
   values for binary PKs must be base64 too.
 - **Model files end in `Model.ts`**, exported from a `{subject}{Object}Model` handler (`.model`
@@ -655,8 +660,12 @@ validation fails.
 ### Model & schema authoring tricks
 
 - **`public: true` + `subject.validation`** — mark a model as public API with `public: true` and it
-  gets default CRUD validations automatically (no config needed). A suite only opts out in rare
-  cases: `srv: {'subject.validation': {validations: false}}` (all) or
+  gets default validations automatically (no config needed): CRUD plus `report`, `scan` and
+  `${subject}.dropdown.list`. All of them are RBAC-checked routes, so grant their actions in the
+  realm's production seed (or the shared access seed only for the two library realms
+  `realm/blong-core` and `core/blong-realm`) and run `kukum gateway check --target=.`. A browse-only
+  model sets `public: false` and ships explicit read validations instead of generated writes. A
+  suite only opts out in rare cases: `srv: {'subject.validation': {validations: false}}` (all) or
   `{validations: {coralModel: false}}` (one model). Without the validation schemas the generic RPC
   routes aren't exposed and browse 404s. **Decision rule for a differing operation** (e.g.
   `invoice.invoice.add` accepts an optional `lines` payload): keep the model `public: true` and

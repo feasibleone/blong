@@ -14,7 +14,7 @@ export default model(
                 subject: 'access',
                 object: 'audit',
                 objectTitle: 'Audit',
-                public: true,
+                public: false,
                 nameField: 'audit.auditId',
 
                 schema: {

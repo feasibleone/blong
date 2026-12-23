@@ -171,19 +171,6 @@ half instead of a bare one. Until then the register seed must not be run against
 uploaded photos. The 2026-12-04 wipe was restored by hand from binlog.000014 (see the decision entry
 recorded with this todo).
 
-### T-1148 — Add report actions to the sport capability seed
-
-> _2026-12-14 · realm/blong-sport · open · sha256:798b65074626_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `${subject}.${object}.report` for the 22 public sport models beside each model's `find` action
-in `sportView`, `sportMaintain` and `sportManage` in
-`realm/blong-sport/meta/db/accessAuthorizationMerge.yaml`, preserving the existing role map.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-sport`
-- verify: `cd realm/blong-sport && node --run ci-test`
-
 ### T-1321 — Close the party and profile cross-realm transaction gap
 
 > _2026-12-18 · realm/blong-sport · open · sha256:1df51aafc0e0_
@@ -1300,3 +1287,18 @@ server-managed fields must be nullable — this is the declaration that comment 
 
 Sport profile and plain time-bound tables declare type.audit; profile handlers and generated athlete
 procedure stamp main and detail rows.
+
+### T-1148 — Add report actions to the sport capability seed
+
+> _2026-12-14 · realm/blong-sport · done · sha256:747ae1d0ec8e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `${subject}.${object}.report` for the 22 public sport models beside each model's `find` action
+in `sportView`, `sportMaintain` and `sportManage` in
+`realm/blong-sport/meta/db/accessAuthorizationMerge.yaml`, preserving the existing role map.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-sport`
+- verify: `cd realm/blong-sport && node --run ci-test`
+
+Added report actions for all 22 public sport models to sportView, sportMaintain and sportManage.

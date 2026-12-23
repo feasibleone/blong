@@ -14,7 +14,7 @@ export default model(
                 subject: 'access',
                 object: 'action',
                 objectTitle: 'Action',
-                public: true,
+                public: false,
                 nameField: 'action.actionName',
 
                 schema: {

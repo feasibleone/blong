@@ -297,21 +297,6 @@ and plan release counts it before it hands the ticket to review. Close it with b
 close once the file is written; a run that closes the ticket without closing this leaves the plan
 saying the work is unfinished.
 
-### T-1145 — Grant the four unseeded agent gateway methods
-
-> _2026-12-14 · realm/blong-agent · open · sha256:d925edf91806_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `agent.session.resume`, `agent.session.suspend`, `agent.worker.tick` and `engine.account.check`
-to the appropriate capabilities in `realm/blong-agent/meta/db/accessAuthorizationMerge.yaml` (at
-least `agentManage`; include the write methods in `agentMaintain` where that ladder is kept). Keep
-the existing role ladder and test accounts unchanged.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-agent` (no
-  findings)
-- verify: `cd realm/blong-agent && node --run ci-test`
-
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2585,3 +2570,21 @@ Prometheus; keep port 9090 in the readiness check and summary.
 Moved the independent Prometheus manifests to test/integration/prometheus-deployment.yaml with its
 kustomization entry; k3d scripts now rely on the normal integration apply/wait, keep port 9090
 checks and print http://localhost:9090.
+
+### T-1145 — Grant the four unseeded agent gateway methods
+
+> _2026-12-14 · realm/blong-agent · done · sha256:3e92636254bd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `agent.session.resume`, `agent.session.suspend`, `agent.worker.tick` and `engine.account.check`
+to the appropriate capabilities in `realm/blong-agent/meta/db/accessAuthorizationMerge.yaml` (at
+least `agentManage`; include the write methods in `agentMaintain` where that ladder is kept). Keep
+the existing role ladder and test accounts unchanged.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-agent` (no
+  findings)
+- verify: `cd realm/blong-agent && node --run ci-test`
+
+Granted agent.session.resume, agent.session.suspend, agent.worker.tick and engine.account.check in
+agentManage/agentMaintain/agentView while keeping the role ladder.

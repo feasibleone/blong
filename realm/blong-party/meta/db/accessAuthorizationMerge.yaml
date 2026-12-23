@@ -8,19 +8,19 @@ role:
   Party Customer: organizationView,personView,unitView,consentView,loginCapability
   Party Guest: organizationView,personView,unitView,consentView,loginCapability
 capability:
-  organizationView: party.organization.find,party.organization.get
+  organizationView: party.organization.find,party.organization.report,party.organization.get,party.dropdown.list
   organizationEdit: party.organization.edit,party.organization.add
   organizationDelete: party.organization.remove
-  personView: party.person.find,party.person.get
+  personView: party.person.find,party.person.report,party.person.get,party.dropdown.list
   personEdit: party.person.edit,party.person.add
   personDelete: party.person.remove
-  unitView: party.unit.find,party.unit.get
+  unitView: party.unit.find,party.unit.report,party.unit.get,party.dropdown.list
   unitEdit: party.unit.edit,party.unit.add
   unitDelete: party.unit.remove
   # Consent is a party object like the other three and its page sits in the menu
   # every deployment shows, so it is granted the same way. A database seeded
   # before these lines keeps the Admin role without them and the page answers
   # 403 on a read the menu already offers.
-  consentView: party.consent.find,party.consent.get
+  consentView: party.consent.find,party.consent.report,party.consent.get,party.dropdown.list
   consentEdit: party.consent.edit,party.consent.add
   consentDelete: party.consent.remove

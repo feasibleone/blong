@@ -11,6 +11,7 @@ import {
     type PrimitiveHost,
 } from './engine.ts';
 import {getPrimitive, PRIMITIVES} from './primitives/index.ts';
+import type {CapabilityCoverageSummary, CapabilityFinding} from './capabilityCoverage.ts';
 
 /**
  * What the operation library functions have in common.
@@ -83,6 +84,10 @@ export interface OperationResult {
     skipped: string[];
     diagnostics?: DiagnosticReport;
     messages?: string[];
+    /** Structured findings for the capability-coverage audit (`kukum gateway check`). */
+    findings?: CapabilityFinding[];
+    /** Coverage summary for the same command, when it ran the coverage audit. */
+    summary?: CapabilityCoverageSummary;
     /**
      * Things the caller should know before trusting the result: files that were
      * replaced (which can drop definitions they used to hold), and hand-written

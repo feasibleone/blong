@@ -932,35 +932,6 @@ Before the ALTER, remove the legacy mirror in auditStamp and the COALESCE fallba
 tools/blong-dev/sql/audit-backfill.sql left no row with a prefixed timestamp NULL beside a non-NULL
 legacy one.
 
-### T-1155 — Document the coverage rule, exemptions and check command
-
-> _2026-12-14 · docs · open · sha256:cc40eea6820a_
-
-Update `docs/blong/docs/patterns/rbac.md` (the rule, methodId matching, the library-realm exception
-for the two `blong-core` realms, test-only routes, `.dev`/no-RBAC exemptions, browse-only models),
-`docs/blong/docs/patterns/feedback.md` (the submit grant lives in the feedback seed),
-`docs/blong/docs/patterns/kukum.md` and `core/blong-kukum/README.md` (the `gateway` audit and
-`kukum gateway check --target=...` command, output and exit code).
-
-- verify:
-  `blong-dev lint --files docs/blong/docs/patterns/rbac.md docs/blong/docs/patterns/feedback.md`
-- verify: `blong-dev lint --files docs/blong/docs/patterns/kukum.md core/blong-kukum/README.md`
-
-### T-1156 — Teach the core, model and validation skills the seed grant rule
-
-> _2026-12-14 · skills · open · sha256:0a0f3b50b45a_
-
-Update `.github/skills/blong-core/SKILL.md` (every RBAC-guarded gateway method must be named by a
-capability in the realm's own production seed; only library realms whose seed cannot be dispatched
-are granted in the shared access seed; run the check), `.github/skills/blong-model/SKILL.md`
-(`public: true` publishes `report`, `scan` and `dropdown.list` too; browse-only models use explicit
-read validations), and `.github/skills/blong-validation/SKILL.md` (gateway validation means
-capability grant).
-
-- verify:
-  `blong-dev lint --files .github/skills/blong-core/SKILL.md .github/skills/blong-model/SKILL.md`
-- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
-
 ### T-1172 — Verify the image gate puts critical findings in the pull-request build summary
 
 > _2026-12-17 · ci · open · sha256:77213cdb635c_
@@ -4340,6 +4311,41 @@ runtime requirement. Keep any new memory references resolvable.
 
 Updated blong-plan and blong-agent skills for ticket drafts, login assignment/clearing, and the byok
 entry.
+
+### T-1155 — Document the coverage rule, exemptions and check command
+
+> _2026-12-14 · docs · done · sha256:b8d11bc97a80_
+
+Update `docs/blong/docs/patterns/rbac.md` (the rule, methodId matching, the library-realm exception
+for the two `blong-core` realms, test-only routes, `.dev`/no-RBAC exemptions, browse-only models),
+`docs/blong/docs/patterns/feedback.md` (the submit grant lives in the feedback seed),
+`docs/blong/docs/patterns/kukum.md` and `core/blong-kukum/README.md` (the `gateway` audit and
+`kukum gateway check --target=...` command, output and exit code).
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/rbac.md docs/blong/docs/patterns/feedback.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kukum.md core/blong-kukum/README.md`
+
+Documented capability coverage, exemptions and check command in rbac/feedback/kukum docs and kukum
+README.
+
+### T-1156 — Teach the core, model and validation skills the seed grant rule
+
+> _2026-12-14 · skills · done · sha256:bd9cdcd8a3b1_
+
+Update `.github/skills/blong-core/SKILL.md` (every RBAC-guarded gateway method must be named by a
+capability in the realm's own production seed; only library realms whose seed cannot be dispatched
+are granted in the shared access seed; run the check), `.github/skills/blong-model/SKILL.md`
+(`public: true` publishes `report`, `scan` and `dropdown.list` too; browse-only models use explicit
+read validations), and `.github/skills/blong-validation/SKILL.md` (gateway validation means
+capability grant).
+
+- verify:
+  `blong-dev lint --files .github/skills/blong-core/SKILL.md .github/skills/blong-model/SKILL.md`
+- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
+
+Updated blong-core, blong-model and blong-validation skills with the seed grant rule and check
+command.
 
 ## Retired
 

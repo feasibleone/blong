@@ -95,10 +95,14 @@ const seed: PrimitiveDescriptor = {
          * one. Written for either kind of seed: the rows a seed carries are not
          * what decides whether the entity may be called.
          */
+        const dropdownList = `${context.subject}.dropdown.list`;
         const grants: [string, string[]][] = [
-            [`${context.subject}Manage`, ['add', 'find', 'get', 'edit', 'remove']],
-            [`${context.subject}Maintain`, ['add', 'find', 'get', 'edit']],
-            [`${context.subject}View`, ['find', 'get']],
+            [
+                `${context.subject}Manage`,
+                ['add', 'find', 'get', 'report', 'edit', 'remove', dropdownList],
+            ],
+            [`${context.subject}Maintain`, ['add', 'find', 'get', 'report', 'edit', dropdownList]],
+            [`${context.subject}View`, ['find', 'get', 'report', dropdownList]],
         ];
         let merged = rbac;
         const missing: string[] = [];
@@ -106,7 +110,11 @@ const seed: PrimitiveDescriptor = {
             const next = appendCommaListValue(
                 merged,
                 capability,
-                actions.map(action => tripleName(context.subject, context.object, action)),
+                actions.map(action =>
+                    action === dropdownList
+                        ? dropdownList
+                        : tripleName(context.subject, context.object, action),
+                ),
             );
             if (next === undefined) missing.push(capability);
             else merged = next;

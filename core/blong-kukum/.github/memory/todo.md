@@ -105,94 +105,6 @@ in index.ts for every intent block, and when it adds a browser or server group i
 matching catalog entry in `src/pages/<subject>TestRunCatalog.ts`. Keep the names in that catalog in
 step with the group names the page loads.
 
-### T-1140 — Extract public gateway methods from validations and public models
-
-> _2026-12-14 · core/blong-kukum · open · sha256:77e186e09628_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `core/blong-kukum/capabilityCoverage.ts` and its AST/YAML helpers. Implement the three surface
-sources (manual `validation()` files, `public: true` model operations, generated `type Handler`
-validations), literal route-option extraction, `.dev`/authorize-hook/OpenAPI exclusions,
-`authorizeAs` resolution and the unparseable-definition finding. Add `yaml` to
-`core/blong-kukum/package.json` dependencies and make `typescript` a dependency so the scanner is
-not dev-only. Cover the rules with temp-realm fixture tests.
-
-- verify: `cd core/blong-kukum && node --run test`
-
-### T-1141 — Read capability grants from realm seed YAML and the shared access seed
-
-> _2026-12-14 · core/blong-kukum · open · sha256:fe9712e33279_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-In the same module parse `meta/db` and `meta/dbTest` YAML for both grant shapes
-(`access.authorization.merge` and `gateway.bundle.merge`), splitting comma/newline/folded values and
-normalizing by `methodId`. Resolve the shared `realm/blong-access/meta/db` seed by walking up to
-`rush.json` (or accept an explicit option in tests) and accept it only from the two library realms
-(`realm/blong-core`, `core/blong-realm`); classify production and test-only methods and reject
-grants that exist only in another realm's seed, including a non-library realm's method on the shared
-seed. Add tests for dotted and handler-name tokens, folded scalars, bundle actions, test-only
-coverage (`party.fixture.get`), library-realm coverage (`core.*`, `blong.*`), refusal of
-`feedback.session.add` in the shared seed and a grant in an unrelated realm.
-
-- verify: `cd core/blong-kukum && node --run test`
-
-### T-1142 — Compare methods with grants and report per-realm findings
-
-> _2026-12-14 · core/blong-kukum · open · sha256:faa1dc8df63a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Compose the extraction and seed readers into `checkCapabilityCoverage(host, root, options?)`, with
-single-realm and repository-root discovery (`realm/*` plus `core/blong-realm`). Add the exemption
-table and stale-entry check for `blong-kustomize`; emit one human-readable line per finding and a
-JSON form. Test covered/missing/exempt/unparseable fixtures and assert a stale kustomize exemption
-fails when the fixture gains a production seed.
-
-- verify: `cd core/blong-kukum && node --run test`
-
-### T-1143 — Expose the coverage audit through `kukum gateway check`
-
-> _2026-12-14 · core/blong-kukum · open · sha256:4b62dd19e1de_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `audit` to `core/blong-kukum/primitives/gateway.ts` delegating to `checkCapabilityCoverage` (a
-realm or a repository root), update `bin/kukum.ts` `exitCodeFor` so a `check` result with messages
-exits 1 while `add` notices stay 0, and document the command in `core/blong-kukum/README.md` and the
-CLI usage text. Running against a scratch realm with an unseeded validation must name the method and
-definition file and exit 1.
-
-- verify: `cd core/blong-kukum && node --run test`
-- verify: `node bin/kukum.ts gateway check --target=../blong-agent` reports the 4 missing methods
-
-### T-1144 — Grant report and dropdown.list in kukum seed scaffolding
-
-> _2026-12-14 · core/blong-kukum · open · sha256:57d68cdc35d2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Extend `grants` in `core/blong-kukum/primitives/seed.ts` so `kukum seed add` appends the entity's
-`report` and `${subject}.dropdown.list` actions beside the CRUD actions in `<subject>Manage`,
-`<subject>Maintain` and `<subject>View`. Update `seed.test.ts` and `e2e.test.ts` expectations and
-keep the append idempotent.
-
-- verify: `cd core/blong-kukum && node --run test`
-
-### T-1154 — Add the repository-wide capability coverage tap gate
-
-> _2026-12-14 · core/blong-kukum · open · sha256:a137b423b5f7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `core/blong-kukum/capabilityCoverage.repo.test.ts` using the same scanner over `realm/` and
-`core/blong-realm` from the repository root; assert zero findings, and add a temp-fixture case that
-removes a capability action and asserts the check reports the method. The test runs under `ci-test`,
-so a new unseeded gateway method or public model fails the package's build.
-
-- verify: `cd core/blong-kukum && node --run ci-test`
-
 ### T-1521 — Type kukum gateway validation from operation types
 
 > _2026-12-21 · core/blong-kukum · open · sha256:d0d57a9faca5_
@@ -360,3 +272,109 @@ green, and the summary's `problems` is empty for a clean suite.
 
 Verified kukum audit tests/lint (586 asserts), gogo new tests (55 asserts) and lint clean, audit 0
 findings e2e/tree and 4 expected findings broken fixture.
+
+### T-1140 — Extract public gateway methods from validations and public models
+
+> _2026-12-14 · core/blong-kukum · done · sha256:88c9c4af28f6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `core/blong-kukum/capabilityCoverage.ts` and its AST/YAML helpers. Implement the three surface
+sources (manual `validation()` files, `public: true` model operations, generated `type Handler`
+validations), literal route-option extraction, `.dev`/authorize-hook/OpenAPI exclusions,
+`authorizeAs` resolution and the unparseable-definition finding. Add `yaml` to
+`core/blong-kukum/package.json` dependencies and make `typescript` a dependency so the scanner is
+not dev-only. Cover the rules with temp-realm fixture tests.
+
+- verify: `cd core/blong-kukum && node --run test`
+
+Added capabilityCoverage.ts with TS AST surface extraction for gateway validations, public models,
+Handler declarations and route options, plus fixture tests.
+
+### T-1141 — Read capability grants from realm seed YAML and the shared access seed
+
+> _2026-12-14 · core/blong-kukum · done · sha256:5fee26786fe3_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+In the same module parse `meta/db` and `meta/dbTest` YAML for both grant shapes
+(`access.authorization.merge` and `gateway.bundle.merge`), splitting comma/newline/folded values and
+normalizing by `methodId`. Resolve the shared `realm/blong-access/meta/db` seed by walking up to
+`rush.json` (or accept an explicit option in tests) and accept it only from the two library realms
+(`realm/blong-core`, `core/blong-realm`); classify production and test-only methods and reject
+grants that exist only in another realm's seed, including a non-library realm's method on the shared
+seed. Add tests for dotted and handler-name tokens, folded scalars, bundle actions, test-only
+coverage (`party.fixture.get`), library-realm coverage (`core.*`, `blong.*`), refusal of
+`feedback.session.add` in the shared seed and a grant in an unrelated realm.
+
+- verify: `cd core/blong-kukum && node --run test`
+
+Added seed YAML parsing for access.authorization.merge and gateway.bundle.merge, methodId
+normalization, shared-seed/library rule, test-only classification and coverage tests.
+
+### T-1142 — Compare methods with grants and report per-realm findings
+
+> _2026-12-14 · core/blong-kukum · done · sha256:92bc224e3a22_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Compose the extraction and seed readers into `checkCapabilityCoverage(host, root, options?)`, with
+single-realm and repository-root discovery (`realm/*` plus `core/blong-realm`). Add the exemption
+table and stale-entry check for `blong-kustomize`; emit one human-readable line per finding and a
+JSON form. Test covered/missing/exempt/unparseable fixtures and assert a stale kustomize exemption
+fails when the fixture gains a production seed.
+
+- verify: `cd core/blong-kukum && node --run test`
+
+Composed checkCapabilityCoverage with realm/repository discovery, kustomize exemption and stale
+check, human/JSON findings and tests.
+
+### T-1143 — Expose the coverage audit through `kukum gateway check`
+
+> _2026-12-14 · core/blong-kukum · done · sha256:d1e385b88341_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `audit` to `core/blong-kukum/primitives/gateway.ts` delegating to `checkCapabilityCoverage` (a
+realm or a repository root), update `bin/kukum.ts` `exitCodeFor` so a `check` result with messages
+exits 1 while `add` notices stay 0, and document the command in `core/blong-kukum/README.md` and the
+CLI usage text. Running against a scratch realm with an unseeded validation must name the method and
+definition file and exit 1.
+
+- verify: `cd core/blong-kukum && node --run test`
+- verify: `node bin/kukum.ts gateway check --target=../blong-agent` reports the 4 missing methods
+
+Added gateway audit hook, gateway check special handling with structured findings/summary, CLI
+exit-code gate and usage/README docs; verified zero and non-zero scratch runs.
+
+### T-1144 — Grant report and dropdown.list in kukum seed scaffolding
+
+> _2026-12-14 · core/blong-kukum · done · sha256:7c7b24c396cf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Extend `grants` in `core/blong-kukum/primitives/seed.ts` so `kukum seed add` appends the entity's
+`report` and `${subject}.dropdown.list` actions beside the CRUD actions in `<subject>Manage`,
+`<subject>Maintain` and `<subject>View`. Update `seed.test.ts` and `e2e.test.ts` expectations and
+keep the append idempotent.
+
+- verify: `cd core/blong-kukum && node --run test`
+
+Extended kukum seed grants with report and ${subject}.dropdown.list, updated seed tests and
+template/e2e fixture seeds.
+
+### T-1154 — Add the repository-wide capability coverage tap gate
+
+> _2026-12-14 · core/blong-kukum · done · sha256:afc684f5ccb5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `core/blong-kukum/capabilityCoverage.repo.test.ts` using the same scanner over `realm/` and
+`core/blong-realm` from the repository root; assert zero findings, and add a temp-fixture case that
+removes a capability action and asserts the check reports the method. The test runs under `ci-test`,
+so a new unseeded gateway method or public model fails the package's build.
+
+- verify: `cd core/blong-kukum && node --run ci-test`
+
+Added capabilityCoverage.repo.test.ts with zero-finding repository gate and missing-grant fixture
+assertion; verified ci-test.

@@ -14,7 +14,7 @@ export default model(
                 subject: 'access',
                 object: 'flow',
                 objectTitle: 'Flow',
-                public: true,
+                public: false,
                 nameField: 'flow.flowName',
 
                 schema: {

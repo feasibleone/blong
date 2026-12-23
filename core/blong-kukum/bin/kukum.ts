@@ -38,6 +38,7 @@ Usage
   kukum instruction find [--target=DIR]        artifacts carrying agent instructions
   kukum tree find [--target=DIR]               layer/group/file layout on disk
   kukum audit check [--target=DIR]             whole-tree placement and shape audit
+  kukum gateway check [--target=DIR]           gateway method capability-coverage audit
   kukum source get PATH [--target=DIR]         print an artifact and its instructions
   kukum source check [--files=a,b] [--target]  lint a package or specific files
   kukum <primitive> find|get|add|edit|check [options]
@@ -66,6 +67,7 @@ Examples
   kukum seed add --subject=demo --object=item --kind=test
   kukum source check --files=orchestrator/kukum/handlers.ts
   kukum audit check --target=realm/blong-ticket
+  kukum gateway check --target=.                      # realm or repository root
   kukum audit check --target=test/fixture/e2e-realm   # zero findings
 `;
 
@@ -109,7 +111,8 @@ function textOf(result: unknown): string {
  * primitive operations return objects, so one generic formatter would print
  * `undefined` for it.
  */
-function textFor(method: string, result: unknown): string {
+function textFor(method: string, result_: unknown): string {
+    const result = result_;
     if (method === 'kukum.primitive.find') {
         const primitives = result as Array<{
             id: string;
@@ -135,6 +138,20 @@ function textFor(method: string, result: unknown): string {
             realms?: Array<{realm: string; groups: string[]; files: string[]}>;
         };
         return (view.realms ?? []).map(r => `${r.realm}:\n  ${r.files.join('\n  ')}`).join('\n');
+    }
+    if (method === 'kukum.gateway.check') {
+        const result = result_ as {
+            messages?: string[];
+            summary?: {findings: number; realms: number; methods: number};
+        };
+        const lines = [...(result.messages ?? [])];
+        if (result.summary) {
+            lines.push(
+                `${result.summary.findings} finding(s) across ${result.summary.realms} realm(s), ` +
+                    `${result.summary.methods} public method(s) checked`,
+            );
+        }
+        return lines.join('\n');
     }
     if (method === 'kukum.audit.check') {
         const audit = result as {
@@ -222,13 +239,21 @@ export const kukumCli: CliOptions = {
     stringFlags: ['target', 'output'],
     command,
     format: textFor,
-    // A `check` that found errors did not do what was asked.
-    exitCodeFor: (_method, result) =>
-        (result as {messages?: string[]; diagnostics?: {errors?: number}} | undefined)?.messages
-            ?.length ||
-        (result as {diagnostics?: {errors?: number}} | undefined)?.diagnostics?.errors
-            ? 1
-            : undefined,
+    // A `check` (or `audit check`) that found findings or errors did not do what was asked.
+    // `add`/`edit` notices on the same result shape are not failures.
+    exitCodeFor: (_method, result) => {
+        const value = result as
+            | {
+                  predicate?: string;
+                  messages?: string[];
+                  diagnostics?: {errors?: number};
+              }
+            | undefined;
+        const errors = value?.diagnostics?.errors ?? 0;
+        if (errors > 0) return 1;
+        const gated = !value?.predicate || value.predicate === 'check';
+        return gated && (value?.messages?.length ?? 0) > 0 ? 1 : undefined;
+    },
     hint: 'Run `kukum primitive find` for the catalogue.',
 };
 

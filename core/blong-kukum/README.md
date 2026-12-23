@@ -36,6 +36,7 @@ kukum source get orchestrator/kukum/handlers.ts
 kukum source check --files=orchestrator/kukum/handlers.ts
 kukum tree find --target=../blong-access
 kukum audit check --target=../blong-access   # whole-tree conformance audit
+kukum gateway check --target=.                # capability coverage of public gateway methods
 kukum instruction find --target=.
 ```
 
@@ -58,9 +59,17 @@ kukum instruction find --target=.
 | `--output=json\|text` | output format (default: `json` when stdout is not a TTY)    |
 
 `kukum` exits `1` on a usage error, on an unresolved method, on a thrown error, and when the result
-carries diagnostics with errors — so `kukum source check` is usable as a gate. `kukum audit check`
-is the whole-tree conformance gate: it runs every descriptor's audit, reports each misplaced or
-malformed primitive once and lints the files it names.
+carries diagnostics with errors or `check` findings — so `kukum source check`, `kukum audit check`
+and `kukum gateway check` are gates (`add`/`edit` notices on the same result shape stay exit `0`).
+
+`kukum gateway check --target=<realm or repository root>` is the capability-coverage gate: every
+RBAC-guarded gateway method (explicit validations, `public: true` model operations and
+`type Handler` validations) must have its required action (`authorizeAs ?? method`) named by a
+capability in the owning realm's production seed — or, only for the library realms
+`realm/blong-core` and `core/blong-realm`, the shared access seed. Output is one line per finding
+naming the realm, method, defining file and definition kind, plus a summary count; `--output=json`
+returns the structured findings. See
+[the RBAC pattern](../../docs/blong/docs/patterns/rbac.md#6-capability-coverage).
 
 ## The API surface
 

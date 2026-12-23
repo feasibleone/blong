@@ -14,7 +14,7 @@ export default model(
                 subject: 'access',
                 object: 'session',
                 objectTitle: 'Session',
-                public: true,
+                public: false,
                 nameField: 'session.sessionId',
 
                 schema: {

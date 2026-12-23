@@ -39,6 +39,11 @@ capability:
   blongRealmRead: >-
     blong.flow.find,blong.flow.get,blong.template.find,
     blong.search.find,blong.digest.get,blong.doc.find
+  # `core.counter.next` belongs to the library realm `blong-core`, which ships no
+  # `adapter/db` and cannot process a seed of its own (`@@D-636`). The capability
+  # is held by the roles a credential uses to allocate memory ids (Admin and the
+  # agent realm's Agent CLI), so the route lives here while the grant stays narrow.
+  coreCounter: core.counter.next
   # The well-known `accessLogin` action — grants the right to establish/renew a
   # session (the login-eligibility gate is always on).  Grant it to any other
   # role that may log in.
@@ -62,15 +67,14 @@ capability:
   loginCapability: >-
     accessLogin,
     core.label.list,core.translation.list,core.dropdown.list,
-    access.profile.get,access.profile.edit,access.profile.password.change,
-    feedback.session.add
+    access.profile.get,access.profile.edit,access.profile.password.change
   # Editing the dictionary is a privilege and stays with the administrator: the two
   # pages that write it are `core.label` and `core.translation` model pages, and they
   # need the reads their browse and open views make as well.
   translationManage: >-
-    core.label.list,core.label.find,core.label.get,
+    core.label.list,core.label.find,core.label.get,core.label.report,
     core.label.add,core.label.edit,core.label.remove,
-    core.translation.list,core.translation.find,core.translation.get,
+    core.translation.list,core.translation.find,core.translation.get,core.translation.report,
     core.translation.add,core.translation.edit,core.translation.remove
   # The configuration editor reads the whole document and writes it back through the gateway.
   configManage: core.config.get,core.config.edit
@@ -88,7 +92,8 @@ capability:
     accessSessionFind,accessSessionGet,accessSessionClose,
     accessAuditFind,
     accessAclFind,accessAclGet,accessAclAdd,accessAclEdit,accessAclRemove,accessAclList,
-    accessDropdownList,subject.object.schema
+    accessDropdownList,subject.object.schema,
+    access.user.report,access.role.report,access.capability.report,access.action.report,access.policy.report,access.flow.report,access.access.report,access.session.report,access.audit.report,access.acl.report,
   # The same access pages without the destructive half: read + create/edit, which
   # is what `Access Manager` holds. `accessPolicy`/`accessFlow`/`accessAccess` are
   # read-only entities in the UI and stay reads here too.
@@ -99,10 +104,11 @@ capability:
     accessActionFind,accessActionGet,
     accessPolicyFind,accessPolicyGet,accessPolicyAdd,accessPolicyEdit,
     accessFlowFind,accessAccessFind,
-    accessSessionFind,accessSessionGet
+    accessSessionFind,accessSessionGet,
     accessAuditFind,
     accessAclFind,accessAclGet,accessAclAdd,accessAclEdit,accessAclList,
-    accessDropdownList,subject.object.schema
+    accessDropdownList,subject.object.schema,
+    access.user.report,access.role.report,access.capability.report,access.action.report,access.policy.report,access.flow.report,access.access.report,access.session.report,access.audit.report,access.acl.report
   # Read-only: what `Access Customer` holds. The pages still render — browse and
   # open are reads, and the dropdown and schema reads are what they load.
   accessModelView: >-
@@ -113,7 +119,8 @@ capability:
     accessFlowFind,accessAccessFind,
     accessSessionFind,accessAuditFind,
     accessAclFind,accessAclGet,accessAclList,
-    accessDropdownList,subject.object.schema
+    accessDropdownList,subject.object.schema,
+    access.user.report,access.role.report,access.capability.report,access.action.report,access.policy.report,access.flow.report,access.access.report,access.session.report,access.audit.report,access.acl.report
 policy:
   password:
     credentialType: password

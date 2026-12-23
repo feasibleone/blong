@@ -14,7 +14,7 @@ export default model(
                 subject: 'access',
                 object: 'access',
                 objectTitle: 'Access',
-                public: true,
+                public: false,
                 nameField: 'access.accessName',
 
                 schema: {

@@ -28,18 +28,6 @@ application page can label its rows — by declaring `resource`/`nameColumn` for
 joining the resource name — give `gateway.subscription` a parent so its browse page navigates
 applications, and re-baseline the page.
 
-### T-1152 — Add report actions to the gateway capability seed
-
-> _2026-12-14 · realm/blong-gateway · open · sha256:52a5fd76e522_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `gateway.application.report`, `gateway.bundle.report` and `gateway.subscription.report` to
-`gatewayManagement` in `realm/blong-gateway/meta/db/accessAuthorizationMerge.yaml`. The `.dev`
-groups' four methods are out of scope by the dev-only rule.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-gateway`
-
 ## Done
 
 ### T-492 — Move the gatewayManagement grant out of the gateway test seed
@@ -105,6 +93,20 @@ has a bare `createdAt`, which stays and is mirrored until it is dropped.
 
 Gateway bundle and subscription declare type.audit; custom create and merge paths stamp them and
 preserve the created pair.
+
+### T-1152 — Add report actions to the gateway capability seed
+
+> _2026-12-14 · realm/blong-gateway · done · sha256:ce867532c61e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `gateway.application.report`, `gateway.bundle.report` and `gateway.subscription.report` to
+`gatewayManagement` in `realm/blong-gateway/meta/db/accessAuthorizationMerge.yaml`. The `.dev`
+groups' four methods are out of scope by the dev-only rule.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-gateway`
+
+Added application, bundle and subscription report actions to gatewayManagement.
 
 ## Retired
 

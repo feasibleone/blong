@@ -26,17 +26,6 @@ it, those edits; or `ticketSyncImport` reads a `plan` label as type `plan`, a `p
 `todo`, and leaves an assignment to another login out of the claim filter, which fixes every future
 handover at the source.
 
-### T-1151 — Add report and dropdown actions to the ticket capability seed
-
-> _2026-12-14 · realm/blong-ticket · open · sha256:09c33b481a50_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `ticket.ticket.report` beside `ticketTicketFind` and add `ticket.dropdown.list` to the ticket
-read/write capabilities in `realm/blong-ticket/meta/db/accessAuthorizationMerge.yaml`.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-ticket`
-
 ### T-1514 — Type ticket gateway validations from the ticket tables
 
 > _2026-12-21 · realm/blong-ticket · open · sha256:2c1cac407c1c_
@@ -952,3 +941,17 @@ file still imports it. Keep the binary-id behavior and tests unchanged.
 
 Ticket db/sync handlers use lib.ulid/sqlDateTime/crockford helpers; actorBuf and feedback core take
 {lib}; removed blong-lib runtime deps; ticket 100 tests and feedback 16 tests pass.
+
+### T-1151 — Add report and dropdown actions to the ticket capability seed
+
+> _2026-12-14 · realm/blong-ticket · done · sha256:31a3bbf6b44f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `ticket.ticket.report` beside `ticketTicketFind` and add `ticket.dropdown.list` to the ticket
+read/write capabilities in `realm/blong-ticket/meta/db/accessAuthorizationMerge.yaml`.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-ticket`
+
+Added ticket.ticket.report beside ticketTicketFind and ticket.dropdown.list to the ticket
+capabilities.

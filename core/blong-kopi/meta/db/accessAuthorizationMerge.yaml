@@ -44,7 +44,7 @@ role:
   $Subject Customer: $subjectView,loginCapability
   $Subject Guest: $subjectView,loginCapability
 capability:
-  $subjectManage: $subject$ObjectAdd,$subject$ObjectFind,$subject$ObjectGet,$subject$ObjectEdit,$subject$ObjectRemove,subject.object.schema
-  $subjectMaintain: $subject$ObjectAdd,$subject$ObjectFind,$subject$ObjectGet,$subject$ObjectEdit,subject.object.schema
-  $subjectView: $subject$ObjectFind,$subject$ObjectGet,subject.object.schema
+  $subjectManage: $subject$ObjectAdd,$subject$ObjectFind,$subject$ObjectGet,$subject$ObjectReport,$subject$ObjectEdit,$subject$ObjectRemove,$subject.dropdown.list,subject.object.schema
+  $subjectMaintain: $subject$ObjectAdd,$subject$ObjectFind,$subject$ObjectGet,$subject$ObjectReport,$subject$ObjectEdit,$subject.dropdown.list,subject.object.schema
+  $subjectView: $subject$ObjectFind,$subject$ObjectGet,$subject$ObjectReport,$subject.dropdown.list,subject.object.schema
 

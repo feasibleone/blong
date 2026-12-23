@@ -501,6 +501,15 @@ The `model` primitive template in `core/blong-kukum/primitives/model.ts` include
 The `blong-kopi/meta/model/$subject$ObjectModel.ts` realm template leaves it unset, so scaffolding a
 new realm keeps the opt-in off by default. Tests pin both template outputs.
 
+### D-1495 — Grant core.counter.next from a shared access capability
+
+> _2026-12-23 · core/blong-kukum · active · sha256:2ca104ac9456_
+
+`core.counter.next` was added to the library realm after the plan was written. Its grant now lives
+as the shared access seed capability `coreCounter: core.counter.next` so the library-realm coverage
+rule is satisfied without widening the shared role map; the agent realm keeps its own `agentCli`
+grant and runtime role behaviour unchanged.
+
 ## Superseded
 
 ### D-087 — kukum add and edit report the files they replaced

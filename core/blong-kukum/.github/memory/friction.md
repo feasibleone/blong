@@ -302,3 +302,17 @@ failure of this shape names its own cause.
 
 Baselines refreshed with kukum:fixture:update and the nested output is now printed when the exit
 status is non-zero.
+
+### F-1040 — Gateway coverage audit collided with conformance fixtures
+
+> _2026-12-23 · core/blong-kukum · resolved · sha256:b2ff05850f67_
+
+The new gateway audit hook runs inside the existing conformance audit loop, so applying capability
+coverage to demo packages and the broken/fixture realms made the pre-existing audit tests fail for
+methods no seed owns. Fixtures are now skipped by the gateway audit and the conformance walk applies
+coverage only to the repository scope (`realm/*` and `core/blong-realm`). The seed grant also had to
+special-case `${subject}.dropdown.list` because it is already a dotted action and must not pass
+through `tripleName`.
+
+Fixtures are skipped by the gateway audit and the conformance loop applies coverage only to the
+realm and core/blong-realm scope; seed dropdown token special-case added.

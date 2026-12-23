@@ -299,7 +299,9 @@ The methods, by layer:
 ### Grants
 
 Submitting is every signed-in person's right, so `feedback.session.add` rides on `loginCapability`
-in `realm/blong-access`. Reviewing is a capability the feedback realm seeds itself:
+in the feedback realm's own additive seed (`meta/db/loginCapability-accessAuthorizationMerge.yaml`)
+— the shared access seed is accepted only for the library realms, and this realm owns the route.
+Reviewing is a capability the feedback realm seeds itself:
 
 ```yaml
 # realm/blong-feedback/meta/db/accessAuthorizationMerge.yaml
@@ -314,6 +316,15 @@ capability:
         feedback.session.find,feedback.session.list,feedback.session.get,
         feedback.session.items,feedback.session.update,feedback.item.edit,
         feedback.shot.get,feedback.prose.render
+```
+
+The submit right is a separate additive merge with no `replace: true`, so it adds the action to the
+login gate without retracting another realm's contribution:
+
+```yaml
+# realm/blong-feedback/meta/db/loginCapability-accessAuthorizationMerge.yaml
+capability:
+    loginCapability: feedback.session.add
 ```
 
 `feedbackMaintain` may read and correct but not take a session out of the queue; `feedbackView`

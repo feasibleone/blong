@@ -27,25 +27,6 @@ items and its picture behind, while the tap flow cleans up after itself. Add a d
 it in the spec's teardown. Until then a repeated UI run grows the database by one processed session
 per run.
 
-### T-1153 — Move the universal feedback submission grant into blong-feedback's own seed
-
-> _2026-12-14 · realm/blong-feedback · open · sha256:d493ac01a800_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-`feedback.session.add` is currently named only in `loginCapability` in
-`realm/blong-access/meta/db/accessAuthorizationMerge.yaml`, which the narrowed rule does not allow
-because `blong-feedback` is not a library realm. Remove it from the access seed and its comment. Add
-`realm/blong-feedback/meta/db/loginCapability-accessAuthorizationMerge.yaml` (the last `-` segment
-`accessAuthorizationMerge.yaml` dispatches `access.authorization.merge`) without `replace: true`,
-declaring `capability: {loginCapability: feedback.session.add}`, so every login-capable role keeps
-the submit right while the grant lives on the owning realm's seed. Update the feedback seed comment
-and `docs/blong/docs/patterns/feedback.md`.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-feedback`
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-access`
-- verify: `cd realm/blong-feedback && node --run ci-test`
-
 ### T-1515 — Type feedback gateway validations from the feedback tables
 
 > _2026-12-21 · realm/blong-feedback · open · sha256:6b39e38cc839_
@@ -236,3 +217,25 @@ framework table" header with the band rule.
   371; `blong-dev lint --files meta/db/db.ts` from realm/blong-feedback
 
 feedback.session 370, item and shot 371 above it.
+
+### T-1153 — Move the universal feedback submission grant into blong-feedback's own seed
+
+> _2026-12-14 · realm/blong-feedback · done · sha256:f69be0f0b76f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+`feedback.session.add` is currently named only in `loginCapability` in
+`realm/blong-access/meta/db/accessAuthorizationMerge.yaml`, which the narrowed rule does not allow
+because `blong-feedback` is not a library realm. Remove it from the access seed and its comment. Add
+`realm/blong-feedback/meta/db/loginCapability-accessAuthorizationMerge.yaml` (the last `-` segment
+`accessAuthorizationMerge.yaml` dispatches `access.authorization.merge`) without `replace: true`,
+declaring `capability: {loginCapability: feedback.session.add}`, so every login-capable role keeps
+the submit right while the grant lives on the owning realm's seed. Update the feedback seed comment
+and `docs/blong/docs/patterns/feedback.md`.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-feedback`
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-access`
+- verify: `cd realm/blong-feedback && node --run ci-test`
+
+Moved feedback.session.add out of the shared access seed into
+blong-feedback/meta/db/loginCapability-accessAuthorizationMerge.yaml and updated docs.

@@ -1,3 +1,7 @@
+import {
+    checkCapabilityCoverage,
+    formatCapabilityCoverage,
+} from '../capabilityCoverage.ts';
 import {capitalize, checkSubject, type PrimitiveDescriptor} from '../engine.ts';
 
 /** `gateway` — an explicit gateway validation, or a REST/OpenAPI namespace. */
@@ -13,6 +17,13 @@ const gateway: PrimitiveDescriptor = {
     roots: ['gateway'],
     check(ctx) {
         return checkSubject(ctx.subject);
+    },
+    async audit({host, root}) {
+        // Test fixtures are not production realms (the same exclusion the
+        // repository walk applies).
+        if (/(^|\/)test\/fixture(\/|$)/.test(root.split('\\').join('/'))) return [];
+        const coverage = await checkCapabilityCoverage(host, root);
+        return formatCapabilityCoverage(coverage);
     },
     files(ctx) {
         const object = ctx.object;

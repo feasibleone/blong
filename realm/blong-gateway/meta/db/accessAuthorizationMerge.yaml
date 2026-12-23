@@ -19,10 +19,12 @@ capability:
     gateway.credit.adjust,
     gateway.application.find,gateway.application.add,gateway.application.edit,
     gateway.application.remove,gateway.application.get,
+    gateway.application.report,
     gateway.bundle.find,gateway.bundle.add,gateway.bundle.edit,
-    gateway.bundle.remove,gateway.bundle.get,
+    gateway.bundle.remove,gateway.bundle.get,gateway.bundle.report,
     gateway.subscription.find,gateway.subscription.add,gateway.subscription.edit,
     gateway.subscription.remove,gateway.subscription.get,
+    gateway.subscription.report,
     gateway.dropdown.list
 role:
   Admin: gatewayManagement

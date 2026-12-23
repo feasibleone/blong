@@ -92,6 +92,14 @@ t.test('the repository tree passes the conformance audit', async t => {
             const messages = new Set<string>();
             for (const descriptor of PRIMITIVES) {
                 if (!descriptor.audit) continue;
+                // Capability coverage is scoped to the production realm walk
+                // (`realm/*` and `core/blong-realm`), not demo/example packages.
+                if (
+                    descriptor.id === 'gateway' &&
+                    !(category === 'realm' || (category === 'core' && entry.name === 'blong-realm'))
+                ) {
+                    continue;
+                }
                 for (const message of (await descriptor.audit({host, root: pkg})) ?? []) {
                     messages.add(message);
                 }

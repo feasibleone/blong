@@ -43,6 +43,12 @@ description:
   the `core_*` schema in its own database, so a `resourceId` is meaningful only there. Another realm
   reaches the two graph operations with `super.<name>` (`core` attached as an early child) and may
   hand over its transaction; never import this package from a realm.
+- **Every RBAC-guarded gateway method must be grantable from its realm's seed** — a capability in
+  the owning realm's `meta/db` production seed must name the method's required action
+  (`authorizeAs ?? method`); `meta/dbTest` covers only test-only routes
+  (`dbTest`/`test`/`sim`/`.dev`). Only the library realms `realm/blong-core` and `core/blong-realm`
+  (no `adapter/db`) grant through the shared `realm/blong-access/meta/db` seed. Run
+  `kukum gateway check --target=.` (the same scanner runs in `core/blong-kukum`'s `ci-test`).
 - **The migration user is a fixed resource id** — `MIGRATION_ACTOR_ID` from `@feasibleone/blong`
   names `migration` (`access.user`, `isActive: 1`, no credential, no role); `core.resource.ensure`
   takes a `resourceId` so every database gets the same id (`@@D-1153`).
@@ -511,7 +517,9 @@ non-dotted handler name.
 - **New action**: seed a row with `resourceType: access.action` + `name` (the NON-dotted handler
   name, e.g. `invoiceInvoiceApprove`) in `meta/db/` (prod) or `meta/dbTest/` (test). Add a gateway
   `validation` wrapper if it should be a public RPC method. Protect it by granting a capability via
-  `hasAction`.
+  `hasAction`. A gateway validation makes the route public API, so the owning realm's production
+  `capability:` grant must name its required action — check with
+  `kukum gateway check --target=<realm>`.
 - **New capability**: seed with `resourceType: access.capability` + `name`; link it to its actions.
 - **New role**: seed with `resourceType: access.role` + `name` and **no bit** — `access.role.merge`
   (and every other creation path, via `access.role.ensure`) allocates

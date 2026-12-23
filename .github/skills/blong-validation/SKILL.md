@@ -10,8 +10,8 @@ description:
 # Implementing Validation
 
 > **Scaffold, don't transcribe.** Gateway overrides come from
-> `kukum gateway add --subject=<realm> --object=<method> --kind=validation`
-> (`[KUKUM_API]` in `_shared/conventions.md`).
+> `kukum gateway add --subject=<realm> --object=<method> --kind=validation` (`[KUKUM_API]` in
+> `_shared/conventions.md`).
 >
 > **`~.schema.ts` is GENERATED — never hand-write it.** The framework derives it from each handler's
 > `type Handler` declaration (`Watch._generate()` + `TypeScriptToBox.Generate`); writing it by hand
@@ -25,6 +25,12 @@ description:
 - **Enums via union literals** for fixed value sets; make truly-optional fields optional.
 - **Wire validations in the orchestrator `activation`:**
   `validations: ['realmname.entity.validation']` or regex `/^realmname\.\w+\.validation$/`.
+- **A gateway validation means a capability grant** — every explicit `gateway/**/*.ts` validation
+  (or `type Handler` generated validation) is RBAC-guarded by default and needs its required action
+  (`authorizeAs ?? method`) named by a capability in the owning realm's production seed (`meta/db`);
+  only `realm/blong-core` and `core/blong-realm` grant through the shared access seed, and
+  `meta/dbTest` covers only test-only routes. `auth: false`, `auth: 'login'` and
+  `skipAuthorize: true` opt out. Run `kukum gateway check --target=<realm>`.
 - **Document error responses** (`responses`) for OpenAPI.
 
 Canonical framework rules + archetype: `.github/skills/_shared/conventions.md` →
@@ -339,12 +345,8 @@ export default validation(
     async ({lib: {type}}) =>
         function handlerName() {
             return {
-                params: type.Object({
-                    /* ... */
-                }),
-                result: type.Object({
-                    /* ... */
-                }),
+                params: type.Object({/* ... */}),
+                result: type.Object({/* ... */}),
 
                 // Override defaults
                 auth: false, // Disable authentication
@@ -359,9 +361,7 @@ export default validation(
                 responses: {
                     '200': {
                         description: 'Success',
-                        content: type.Object({
-                            /* ... */
-                        }),
+                        content: type.Object({/* ... */}),
                     },
                     '400': {
                         description: 'Bad request',

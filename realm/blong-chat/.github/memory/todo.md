@@ -80,21 +80,6 @@ seven persona channels at the time of writing, all with `bindingKind: persona`. 
 a conversation then patches the title and renames its session; `blong-dev log` shows nothing under
 `chatChannelNameUnavailable` once the scope is right.
 
-### T-1150 — Add report and dropdown actions to the chat capability seed
-
-> _2026-12-14 · realm/blong-chat · open · sha256:4ebf3b8a21c6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `${subject}.${object}.report` for `chat.account` and `chat.workspace` beside their `find` grants
-and add `chat.dropdown.list` to `chatView`/`chatManage` in
-`realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`. Replace the chat-local `gateway/chat/*.ts`
-loop in `realm/blong-chat/orchestrator/authorizationSeed.test.ts` with a pointer to the shared gate,
-keeping the viewer-specific `chat.account.identity` assertion.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-chat`
-- verify: `cd realm/blong-chat && node --run ci-test`
-
 ### T-1516 — Type chat gateway payloads from the chat contract
 
 > _2026-12-21 · realm/blong-chat · open · sha256:5d0a819170d5_
@@ -531,6 +516,24 @@ slackSim assigns a distinct deterministic channel id per name and remembers it f
 conversations.info, auth.test answers a stable team id/url, and testSupport exposes signed
 person-message and block_actions helpers, prompt-card extraction and outbound/topic readers; chat
 suite green.
+
+### T-1150 — Add report and dropdown actions to the chat capability seed
+
+> _2026-12-14 · realm/blong-chat · done · sha256:26852d403461_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `${subject}.${object}.report` for `chat.account` and `chat.workspace` beside their `find` grants
+and add `chat.dropdown.list` to `chatView`/`chatManage` in
+`realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`. Replace the chat-local `gateway/chat/*.ts`
+loop in `realm/blong-chat/orchestrator/authorizationSeed.test.ts` with a pointer to the shared gate,
+keeping the viewer-specific `chat.account.identity` assertion.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-chat`
+- verify: `cd realm/blong-chat && node --run ci-test`
+
+Added report actions and chat.dropdown.list to chatView/chatManage, and replaced the chat-local
+gateway loop with the shared coverage gate pointer.
 
 ## Retired
 
