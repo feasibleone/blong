@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.19.0...blong-agent-v0.19.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* ticket sync ([768d0d2](https://github.com/feasibleone/blong/commit/768d0d2904fba954f59b09ee3cd098a997008f7b))
+
 ## [0.19.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.18.1...blong-agent-v0.19.0) (2026-12-21)
 
 
