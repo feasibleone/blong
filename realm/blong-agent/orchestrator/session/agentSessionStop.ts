@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {sessionIsActive} from '../settings.ts';
+import {sessionIsActive} from '../../source/settings.ts';
 import {sessionRunControl, waitForSessionRunControl} from './sessionControl.ts';
 
 /**

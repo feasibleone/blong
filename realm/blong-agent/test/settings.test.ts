@@ -9,7 +9,7 @@
 
 import {test} from 'tap';
 
-import {PLAN_HOST_TAG_PREFIX, ticketFilterOf} from '../orchestrator/settings.ts';
+import {PLAN_HOST_TAG_PREFIX, ticketFilterOf} from '../source/settings.ts';
 
 test('a claim names its own host eligibility when the deployment names no tag', async t => {
     t.equal(PLAN_HOST_TAG_PREFIX, 'plan-host:', 'the prefix is the plan tooling’s own word');

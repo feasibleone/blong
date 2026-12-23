@@ -13,6 +13,7 @@
         "./copilotSession": "./copilotSession.ts",
         "./layers": "./layers.ts",
         "./perf": "./perf.ts",
+        "./placements": "./placements.ts",
         "./secret": "./secret.ts",
         "./template": "./template.ts"
     },

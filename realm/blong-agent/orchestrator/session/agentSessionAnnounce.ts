@@ -1,7 +1,7 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {recordChannelSender} from '../channelSender.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {recordChannelSender} from '../../source/channelSender.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.session.announce` — say in the ticket's own conversation that the work has started.

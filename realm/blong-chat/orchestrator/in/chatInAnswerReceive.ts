@@ -2,7 +2,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatAnswer, IChatInbound} from '@feasibleone/blong/types';
 
 import {pendingTakeMatching} from '../prompt/pending.ts';
-import {forwardTarget, type IChatDispatchPort} from '../settings.ts';
+import {forwardTarget, type IChatDispatchPort} from '../../source/settings.ts';
 
 /**
  * `chat.in.answer.receive` — the answer to a question, delivered once.

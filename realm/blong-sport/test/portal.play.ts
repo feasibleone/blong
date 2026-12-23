@@ -17,7 +17,7 @@
  * who fills in a form.
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {snapshotName} from './sportPlay.js';
+import {snapshotName} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

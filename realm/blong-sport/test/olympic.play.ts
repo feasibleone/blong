@@ -8,7 +8,7 @@
  * the row created by the previous attempt stayed behind.
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel, quiet} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel, quiet} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

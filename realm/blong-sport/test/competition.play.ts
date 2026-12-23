@@ -14,7 +14,7 @@
 import {fillFields} from '@feasibleone/blong-browser/playwright/model';
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
 import type {Page} from '@playwright/test';
-import {browseModel, cleanupModel, createAndEditModel, quiet} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel, quiet} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

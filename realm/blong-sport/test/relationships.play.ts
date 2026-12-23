@@ -7,7 +7,7 @@
  * retry re-evaluates the file, so a minted name would change under it. @@D-600
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel, quiet} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel, quiet} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

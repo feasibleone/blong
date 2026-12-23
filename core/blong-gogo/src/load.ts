@@ -13,6 +13,8 @@ import {
     type IModuleConfig,
     type IPlatformApi,
     type IRegistry,
+    type IConformanceProblem,
+    type IDiscoveryReport,
     type ILukaotHelpers,
     type Kind,
     type Kinds,
@@ -21,10 +23,11 @@ import {
 import {contribute as contributeLukaot, declare as declareLukaot} from '@feasibleone/lukaot';
 
 import {SLOW_STEP_MS, withProgress} from '@feasibleone/blong-lib';
-import {WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
+import {activationActive, KNOWN_INTENTS, WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
 import {Type, type TSchema} from 'typebox';
 import merge from 'ut-function.merge';
 import {methodParts} from './lib.ts';
+import {addDiscoveryProblem, createDiscoveryReport, recordLayer, recordRealm} from './discovery.ts';
 
 import {
     assertNoOptionalKeyPairs,
@@ -52,6 +55,9 @@ import type {IWatch} from './Watch.ts';
  * from this module's own url keeps the meaning while leaving those specifiers opaque.
  */
 const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+
+/** Components the framework ships beside a realm; they are not realms in the ledger. */
+const FRAMEWORK_COMPONENTS = new Set(['codec', 'orchestrator', 'adapter']);
 
 /** The lukaot declaration helpers wired to every `lukaot/` file the loader processes. */
 const LUKAOT_HELPERS: ILukaotHelpers = {
@@ -151,12 +157,19 @@ function topoSort(items: InfraItem[]): InfraItem[] {
 /**
  * Discover layer folders in a realm directory that are not already listed as children.
  * Returns a map of folderName -> activation config.
+ *
+ * A folder whose activation names no active intent is skipped before it is
+ * imported and recorded in the ledger with its reason (@@D-1168).
  */
 async function discoverLayerFolders(
     {existsSync, join}: IPlatformApi,
     base: string,
     kind_: 'server' | 'browser',
     explicitChildren: Set<string>,
+    mergedConfig: Record<string, unknown>,
+    configNames: readonly string[],
+    report: IDiscoveryReport | undefined,
+    realmName: string,
 ): Promise<[string, object][]> {
     const result: [string, object][] = [];
     for (const name of Object.keys(WELL_KNOWN_LAYERS)) {
@@ -164,14 +177,64 @@ async function discoverLayerFolders(
         const layerFolder = join(base, name);
         if (!existsSync(layerFolder)) continue;
         const layerFile = join(base, name, `${LAYER_FILE}.${kind_}.ts`);
+        let activation: unknown;
         if (existsSync(layerFile)) {
             // Read activation from layer.server.ts / layer.browser.ts
             const mod = await import(/* @vite-ignore */ layerFile).catch(() => null);
-            const activation = mod?.default ?? {default: true};
-            result.push([name, activation]);
+            activation = mod?.default ?? {default: true};
         } else if (name in WELL_KNOWN_LAYERS && WELL_KNOWN_LAYERS[name][kind_]) {
-            result.push([name, WELL_KNOWN_LAYERS[name][kind_]]);
+            activation = WELL_KNOWN_LAYERS[name][kind_];
+        } else {
+            if (report) {
+                recordLayer(report, {
+                    realm: realmName,
+                    layer: name,
+                    origin: 'discovered',
+                    declared: [],
+                    active: [...configNames],
+                    loaded: false,
+                    reason: 'skipped: platform',
+                });
+            }
+            continue;
         }
+        const declared =
+            activation && typeof activation === 'object'
+                ? Object.keys(activation as Record<string, unknown>).filter(key =>
+                      KNOWN_INTENTS.includes(key),
+                  )
+                : [];
+        const hasConfigBlock = Boolean(
+            (mergedConfig as Record<string, unknown>)[name],
+        );
+        const active =
+            hasConfigBlock ||
+            (layerFile ? activationActive(activation, configNames) : activationActive(WELL_KNOWN_LAYERS[name][kind_], configNames));
+        if (!active) {
+            if (report) {
+                recordLayer(report, {
+                    realm: realmName,
+                    layer: name,
+                    origin: 'discovered',
+                    declared,
+                    active: [...configNames],
+                    loaded: false,
+                    reason: 'skipped: no active intent (not imported)',
+                });
+            }
+            continue;
+        }
+        if (report) {
+            recordLayer(report, {
+                realm: realmName,
+                layer: name,
+                origin: 'discovered',
+                declared,
+                active: [...configNames],
+                loaded: true,
+            });
+        }
+        result.push([name, activation as object]);
     }
     return result;
 }
@@ -446,6 +509,10 @@ export default async function loadRealm<T extends TSchema>(
          * `ConfigRuntime` runs before installing a reloaded snapshot (@@D-548).
          */
         configValidators?: Array<(snapshot: object) => void>;
+        /** The process's active intents, shared with the registry and watcher. */
+        configNames?: string[];
+        /** The shared discovery ledger for this process. */
+        discovery?: IDiscoveryReport;
     } & {
         [key: string]: {init?: () => Promise<unknown>};
     },
@@ -510,7 +577,10 @@ export default async function loadRealm<T extends TSchema>(
                     };
                 } catch {}
             }
-            const testMethods = await discoverRealmTestMethods(platformApi, realmBase);
+            const testMethods =
+                configNames.includes('integration') || configNames.includes('playwright')
+                    ? await discoverRealmTestMethods(platformApi, realmBase)
+                    : [];
             const realmChild = Object.defineProperty(
                 async function () {
                     return {default: def};
@@ -607,6 +677,7 @@ export default async function loadRealm<T extends TSchema>(
                 objectSchema: api?.registry?.objectSchema,
                 platform: platformApi,
                 lukaot: api?.lukaot ?? LUKAOT_HELPERS,
+                discovery: api?.discovery,
             },
         );
         return browserLoader.load<T>(...args);
@@ -627,6 +698,19 @@ export default async function loadRealm<T extends TSchema>(
     // a suite's children sees the factory and can read nothing off it (F-194).
     if (typeof (mod as {url?: unknown}).url === 'string') {
         api?.loadedRealmUrls?.add(normaliseUrl((mod as {url?: string}).url as string));
+    }
+    if (
+        api?.discovery &&
+        defKind === 'solution' &&
+        !FRAMEWORK_COMPONENTS.has(name)
+    ) {
+        recordRealm(api.discovery, {
+            realm: name,
+            platform: rootKind ?? platformApi.platform,
+            ...(typeof (mod as {url?: unknown}).url === 'string'
+                ? {source: (mod as {url: string}).url}
+                : {}),
+        });
     }
     if (!('pkg' in mod) && platformApi.platform === 'server')
         mod.pkg = platformApi.createRequire?.(mod.url)('./package.json');
@@ -654,6 +738,8 @@ export default async function loadRealm<T extends TSchema>(
             // One reload validator per module, filled as each module validates its
             // own config block and read by the root's validator hook (@@D-548).
             configValidators: [],
+            configNames,
+            discovery: createDiscoveryReport(),
         } as unknown as typeof api;
         // Retained so the "an intent's `false` wins" reconciliation can re-assert
         // these after every source has merged (see below).
@@ -1314,6 +1400,22 @@ export default async function loadRealm<T extends TSchema>(
             : platformApi.dirname(mergedConfig.url)
         : '';
     mergedConfig.base = base;
+    if (base && platformApi.platform === 'server') {
+        const rootGroupFile = platformApi.join(base, 'handlerGroup.ts');
+        if (platformApi.existsSync(rootGroupFile)) {
+            const raw = platformApi.relative(base, rootGroupFile).split('\\').join('/');
+            const problem: IConformanceProblem = {
+                file: raw,
+                kind: 'handler-group',
+                severity: 'error',
+                message:
+                    'handlerGroup.ts sits at the realm root outside any handler group; ' +
+                    'move it into <layer>/<group>/handlerGroup.ts',
+            };
+            if (api?.registry?.recordProblems) api.registry.recordProblems([problem]);
+            else if (api?.discovery) addDiscoveryProblem(api.discovery, problem);
+        }
+    }
     const children = Array.isArray(mod.children) ? mod.children : [];
     const extraChildren: (
         | string
@@ -1324,6 +1426,7 @@ export default async function loadRealm<T extends TSchema>(
               isDirectory?: Record<string, () => Promise<unknown>>;
           }
     )[] = [];
+    const discoveredFolderNames = new Set<string>();
     if (base && platformApi.platform === 'server' && defKind !== 'server') {
         const explicitChildren = new Set(
             children.filter(c => typeof c === 'string').map(c => platformApi.basename(c as string)),
@@ -1331,13 +1434,23 @@ export default async function loadRealm<T extends TSchema>(
         const discoveredFolders = await withProgress(
             stepLog(),
             `discover layers of ${name}`,
-            discoverLayerFolders(platformApi, base, rootKind, explicitChildren),
+            discoverLayerFolders(
+                platformApi,
+                base,
+                rootKind,
+                explicitChildren,
+                mergedConfig as unknown as Record<string, unknown>,
+                configNames,
+                api?.discovery,
+                String((mergedConfig as {name?: unknown}).name ?? name),
+            ),
             {slowMs},
         );
         for (const [folderName, activation] of discoveredFolders) {
             if (!(folderName in mergedConfig))
                 merge(mergedConfig, {[platformApi.basename(folderName)]: activation});
             extraChildren.push(`./${folderName}`);
+            discoveredFolderNames.add(platformApi.basename(folderName));
         }
     }
     if (mod.children && !Array.isArray(mod.children)) {
@@ -1595,15 +1708,20 @@ export default async function loadRealm<T extends TSchema>(
     // came with them and its `token.ts` needs a gateway that does not exist there, so
     // the whole tap process died before a test (T-114). `rootKind` is what the rest of
     // this loader already asks that question with.
+    const frameworkChildInfo = new Map<
+        unknown,
+        {name: string; specifier: string; intents?: readonly string[]}
+    >();
     const frameworkChildren =
         isPlatformRoot && rootKind === 'server'
-            ? frameworkRealms.map(({name, specifier, intents}) => {
+            ? frameworkRealms.map(info => {
+                  const {name, specifier, intents} = info;
                   // The loop below looks a child's config up by its name and skips
                   // the child when there is none, so a realm loaded this way needs a
                   // block here. A suite that declares its own keeps it: this fills a
                   // gap rather than overriding one.
                   mergedConfig[name] ??= {};
-                  return Object.defineProperty(
+                  const childFn = Object.defineProperty(
                       async (): Promise<unknown> => {
                           const realms = (
                               mergedConfig as {framework?: {realms?: Record<string, unknown>}}
@@ -1657,6 +1775,8 @@ export default async function loadRealm<T extends TSchema>(
                       'name',
                       {value: name},
                   );
+                  frameworkChildInfo.set(childFn, {name, specifier, intents});
+                  return childFn;
               })
             : [];
 
@@ -1695,21 +1815,96 @@ export default async function loadRealm<T extends TSchema>(
     // matters for a shared namespace such as `test`: the last port to claim it
     // serves the method, and a suite's test runner must load after the framework
     // realms that also contribute test groups.
+    const INFRA_COMPONENTS = new Set([
+        'log',
+        'apiSchema',
+        'port',
+        'error',
+        'watch',
+        'local',
+        'resolution',
+        'remote',
+        'registry',
+        'codec',
+        'orchestrator',
+        'adapter',
+        'gateway',
+        'apiGateway',
+        'restFs',
+        'systemDebug',
+        'mcp',
+        'metrics',
+        'rpcServer',
+    ]);
+    const ledgerRealm = String((mergedConfig as {name?: unknown}).name ?? name);
+    const ledgerOrigin = (itemName: string, isFramework: boolean): string | undefined => {
+        if (INFRA_COMPONENTS.has(itemName) && !isFramework) return undefined;
+        if (isFramework) return 'framework';
+        if (discoveredFolderNames.has(itemName)) return undefined;
+        return 'explicit';
+    };
     for (let item of items
         .concat(frameworkChildren)
         .concat(children.map(trackChild) as [])
         .concat(extraChildren)) {
+        const itemNameForLedger =
+            typeof item === 'string' ? platformApi.basename(item) : item.name;
+        const frameworkInfo =
+            typeof item === 'function' ? frameworkChildInfo.get(item) : undefined;
+        const origin = api?.discovery
+            ? ledgerOrigin(String(itemNameForLedger), Boolean(frameworkInfo))
+            : undefined;
+        const recordLayerOutcome = (entry: {
+            loaded: boolean;
+            reason?: string;
+            declared?: string[];
+        }): void => {
+            if (!api?.discovery || !origin) return;
+            recordLayer(api.discovery, {
+                realm: ledgerRealm,
+                layer: String(itemNameForLedger),
+                origin,
+                declared: entry.declared ?? [],
+                active: [...configNames],
+                loaded: entry.loaded,
+                ...(entry.reason ? {reason: entry.reason} : {}),
+            });
+        };
+        if (frameworkInfo) {
+            const realms = (mergedConfig as {framework?: {realms?: Record<string, unknown>}})
+                .framework?.realms;
+            let reason: string | undefined;
+            if (realms?.[frameworkInfo.name] === false) {
+                reason = 'skipped: framework realm disabled';
+            } else if (
+                frameworkInfo.intents &&
+                realms?.[frameworkInfo.name] !== true &&
+                !frameworkInfo.intents.some(intent => configNames.includes(intent))
+            ) {
+                reason = 'skipped: intent (framework realm)';
+            } else {
+                const resolved = resolveFromSuite(frameworkInfo.specifier);
+                if (resolved === undefined) reason = 'skipped: package not declared';
+                else if (loadedRealmUrls.has(normaliseUrl(resolved)))
+                    reason = 'skipped: already loaded';
+            }
+            recordLayerOutcome({loaded: !reason, ...(reason ? {reason} : {})});
+        }
         // Deliberately `platformApi.platform` here, not `rootKind`: this gate decides how a
         // folder-string child is *resolved*, and browser suites in the tap runner rely on the
         // server-side resolution (their folder layers must still load, or the browser test
         // group's handlers never register and its calls hang). Do not "fix" this to rootKind.
-        if (typeof item === 'string' && platformApi.platform !== 'server') continue;
+        if (typeof item === 'string' && platformApi.platform !== 'server') {
+            recordLayerOutcome({loaded: false, reason: 'skipped: platform'});
+            continue;
+        }
         const itemName = typeof item === 'string' ? platformApi.basename(item) : item.name;
         const layerFolderName =
             typeof item === 'string'
                 ? platformApi.basename(item)
                 : (item as {name?: string}).name;
         const config = resolveOptionalEntry(mergedConfig, itemName) as Record<string, unknown>;
+        if (!config && !frameworkInfo) recordLayerOutcome({loaded: false, reason: 'skipped: no config block'});
         // This child's block in a candidate snapshot is the parent's block indexed
         // by the child's name — the getter a reload validator re-runs it with
         // (@@D-548), resolving an optional `name?` key for the active child too.
@@ -1733,6 +1928,7 @@ export default async function loadRealm<T extends TSchema>(
                         // Skip import when file doesn't exist — prevents ts-node
                         // ESM resolve-hook errors that can bypass try/catch.
                         if (!platformApi.existsSync(fileName)) {
+                            recordLayerOutcome({loaded: false, reason: 'skipped: missing entry'});
                             item = async () => [];
                             break;
                         }
@@ -1783,8 +1979,20 @@ export default async function loadRealm<T extends TSchema>(
                                 dirEntry.isDirectory() &&
                                 dirEntry.name.endsWith('.dev') &&
                                 !devActive
-                            )
+                            ) {
+                                if (api?.discovery) {
+                                    recordLayer(api.discovery, {
+                                        realm: ledgerRealm,
+                                        layer: `${String(itemName)}/${dirEntry.name}`,
+                                        origin: 'discovered',
+                                        declared: ['dev'],
+                                        active: [...configNames],
+                                        loaded: false,
+                                        reason: 'skipped: .dev group',
+                                    });
+                                }
                                 continue;
+                            }
                             loaded.push(
                                 await loadLayer(
                                     mergedConfig,
@@ -2065,6 +2273,7 @@ export default async function loadRealm<T extends TSchema>(
                                     api?.port,
                                     mergedConfig as unknown as Parameters<typeof layerProxy>[4],
                                     api?.configRuntime,
+                                    problem => api?.registry?.recordProblems?.([problem]),
                                     signalsAttacher,
                                 ),
                             ).result as Record<string, unknown>;
@@ -2093,6 +2302,15 @@ export default async function loadRealm<T extends TSchema>(
                     getProgress: () => ({done: loadedCount, total: modules.length}),
                 },
             );
+            if (!frameworkInfo) {
+                recordLayerOutcome(
+                    loadedCount > 0
+                        ? {loaded: true}
+                        : {loaded: false, reason: 'skipped: missing entry'},
+                );
+            }
+        } else if (!frameworkInfo && origin) {
+            recordLayerOutcome({loaded: false, reason: 'skipped: no config block'});
         }
     }
     /**
@@ -2128,6 +2346,7 @@ export default async function loadRealm<T extends TSchema>(
                         api?.port,
                         mergedConfig as unknown as Parameters<typeof layerProxy>[4],
                         api?.configRuntime,
+                        problem => api?.registry?.recordProblems?.([problem]),
                         signalsAttacher,
                     ),
                 ) as {result: IRealm}
@@ -2287,6 +2506,7 @@ export default async function loadRealm<T extends TSchema>(
     api.registry.setRealmConfig?.(
         (api as {realmConfig?: Record<string, unknown>}).realmConfig ?? {},
     );
+    if (api.discovery) api.registry.setDiscovery?.(api.discovery);
     // The package the suite *is*, for the same reason and by the same route: a planner that writes a
     // deployment names its version, and that version is a fact about the manifest beside the entry
     // rather than a value the entry repeats in its own `kustomize.deploy` config.

@@ -35,6 +35,7 @@ kukum schema add --subject=demo --object=order --kind=table
 kukum source get orchestrator/kukum/handlers.ts
 kukum source check --files=orchestrator/kukum/handlers.ts
 kukum tree find --target=../blong-access
+kukum audit check --target=../blong-access   # whole-tree conformance audit
 kukum instruction find --target=.
 ```
 
@@ -57,7 +58,9 @@ kukum instruction find --target=.
 | `--output=json\|text` | output format (default: `json` when stdout is not a TTY)    |
 
 `kukum` exits `1` on a usage error, on an unresolved method, on a thrown error, and when the result
-carries diagnostics with errors — so `kukum source check` is usable as a gate.
+carries diagnostics with errors — so `kukum source check` is usable as a gate. `kukum audit check`
+is the whole-tree conformance gate: it runs every descriptor's audit, reports each misplaced or
+malformed primitive once and lints the files it names.
 
 ## The API surface
 
@@ -104,6 +107,7 @@ loader logs an error for on every run — and names the command that converts it
 | `kukum.tree.find`        | realm → group → file layout, from the registry and disk      |
 | `kukum.source.get`       | one artifact's source plus the instructions embedded in it   |
 | `kukum.source.check`     | lint a package, or named files, via tsc/cspell/eslint        |
+| `kukum.audit.check`      | whole-tree placement and definition-shape audit              |
 | `kukum.instruction.find` | every artifact carrying `@kukum-instructions`                |
 
 ## Package layout

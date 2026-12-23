@@ -16,7 +16,7 @@ export default handler(function userRegistration() {
     return {
         'user.selfRegistration': async () => ({
             title: 'Register',
-            component: async () => (await import('./selfRegistrationPage.js')).SelfRegistrationPage,
+            component: async () => (await import('../../../src/pages/selfRegistrationPage.js')).SelfRegistrationPage,
         }),
     };
 });

@@ -11,8 +11,8 @@ description:
 # Implementing a Layer
 
 > **Scaffold, don't transcribe.** Well-known folders need no file at all; for anything else use
-> `kukum layer add --subject=<realm> --object=<folder> --kind=server|browser|custom`
-> (`[KUKUM_API]` in `_shared/conventions.md`).
+> `kukum layer add --subject=<realm> --object=<folder> --kind=server|browser|custom` (`[KUKUM_API]`
+> in `_shared/conventions.md`).
 
 ## [CRITICAL_GUARDRAILS]
 
@@ -64,7 +64,7 @@ Canonical layer-defaults intents + config pattern: `.github/skills/_shared/conve
 
 Well-known layer folders are auto-discovered — no `layer.server.ts` needed:
 
-```
+```text
 realmname/
 ├── server.ts            # Minimal realm entry: realm(() => ({url: import.meta.url}))
 ├── error/               # Auto-activated (well-known name)
@@ -90,7 +90,7 @@ realmname/
 
 Custom (non-well-known) layer folders need a `layer.server.ts` or `layer.browser.ts`:
 
-```
+```text
 realmname/
 └── myCustomLayer/
     └── layer.server.ts  # Required: declares activation for non-well-known folder
@@ -180,8 +180,8 @@ via `orchestrator/subject/init.ts` — it is the default and the smaller choice,
 persists never needs another. A realm declares its own dispatch orchestrator where the shared one
 cannot express what it needs:
 
-- **a lifecycle of its own** — `realm/blong-agent`'s `agentDispatch` implements `start`/`stop`/`ready`
-  for the worker clock and the wake subscription;
+- **a lifecycle of its own** — `realm/blong-agent`'s `agentDispatch` implements
+  `start`/`stop`/`ready` for the worker clock and the wake subscription;
 - **methods the orchestrator layer must answer** — the shared one forwards `<realm>.*` to `db`, so a
   handler in `orchestrator/` is loaded and never reached; `realm/blong-ticket`'s `ticketDispatch`
   carries the mirror's push, which reads through `db/` and posts through the github adapter;
@@ -288,10 +288,10 @@ export default adapter(blong => ({
 serves one realm's one folder says `imports: ['user.user']` — the name is the whole truth, and a
 second folder with the same tail elsewhere in the suite cannot be swept in by accident. A pattern is
 for the ports whose job is to collect handler sets that are not known when the port is written: the
-`srv` subject orchestrator in `core/blong-server`, the test dispatch ports in `realm/blong-test`, and
-`blong-browser`'s orchestrator — each of those gathers groups from more than one realm, which is what
-the pattern expresses. If you cannot name a second realm whose groups the port must also carry, do
-not write a pattern (@@F-796).
+`srv` subject orchestrator in `core/blong-server`, the test dispatch ports in `realm/blong-test`,
+and `blong-browser`'s orchestrator — each of those gathers groups from more than one realm, which is
+what the pattern expresses. If you cannot name a second realm whose groups the port must also carry,
+do not write a pattern (@@F-796).
 
 ### Folder-Level Default Configuration (config.ts)
 
@@ -301,7 +301,7 @@ The file supports activation-based config (`default`, `dev`, `prod`, etc.) using
 `server.ts`, making the group self-contained with environment-specific values co-located with the
 handlers that use them:
 
-```
+```text
 orchestrator/
 ├── dispatch.ts
 └── payment/           # Handler group
@@ -363,7 +363,7 @@ export default {
 
 ### Adapter Layer Structure
 
-```
+```text
 adapter/
 ├── db.ts              # Self-contained database adapter
 ├── http.ts            # Self-contained HTTP adapter
@@ -377,7 +377,7 @@ adapter/
 
 ### Orchestrator Layer Structure
 
-```
+```text
 orchestrator/
 ├── dispatch.ts        # Self-contained orchestrator definition
 ├── entity1/           # Handler group: realmname.entity1
@@ -391,7 +391,7 @@ orchestrator/
 
 ### Gateway Layer Structure
 
-```
+```text
 gateway/
 └── api/
     ├── entity1.yaml   # OpenAPI spec for entity1
@@ -400,7 +400,7 @@ gateway/
 
 Or with custom validation:
 
-```
+```text
 gateway/
 └── entity/
     ├── entityAction1.ts  # Manual validation
@@ -409,7 +409,7 @@ gateway/
 
 ### Test Layer Structure
 
-```
+```text
 test/
 └── test/              # Handler group: test.test
     ├── testEntity1.ts
@@ -478,7 +478,7 @@ File name = handler name:
 
 ## Adding a New Adapter
 
-**Co-locate everything in the layer file** — `adapter/newadapter.ts` carries `extends` +
+**Co-locate everything in the layer file** — `adapter/myAdapter.ts` carries `extends` +
 `validation` + `activation`; zero `server.ts` edits (touch 1 file, not 2). See
 `[ARCHETYPE: ADAPTER_HTTP]` / `[CONFIG_EXAMPLE]` in `_shared/conventions.md`.
 
@@ -486,7 +486,7 @@ File name = handler name:
 
 ### Complete Realm Structure
 
-```
+```text
 payment/
 ├── server.ts           # Minimal - activation only
 ├── error/
@@ -531,3 +531,10 @@ payment/
 - **Complete realm:** `test/framework/demo/`
 - **Payment realm:** `ml/payment/`
 - **Agreement realm:** `ml/agreement/`
+
+## Verify
+
+Layers are auto-discovered under `<realm>/<layer>/<group>/<file>.ts`, and an inactive folder is
+skipped before import. Run `kukum audit check --target=<package>`. Read the `discovery.summary`
+record (`blong-dev log --search discovery.summary`) to see which layers loaded and which were
+skipped, with the reason.

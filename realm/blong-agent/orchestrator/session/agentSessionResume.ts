@@ -4,7 +4,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from './agentSessionRun.ts';
 
-import {AGENT_WAIT_TAGS} from '../settings.ts';
+import {AGENT_WAIT_TAGS} from '../../source/settings.ts';
 
 /**
  * `agent.session.resume` — continue a suspended session with the answer it was waiting for.

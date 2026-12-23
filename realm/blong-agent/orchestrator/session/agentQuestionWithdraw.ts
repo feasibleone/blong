@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.question.withdraw` — take back a question the session has moved past (`@@D-1142`).

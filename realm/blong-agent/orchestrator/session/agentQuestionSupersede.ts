@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_WAIT_TAGS} from '../settings.ts';
+import {AGENT_WAIT_TAGS} from '../../source/settings.ts';
 
 /**
  * `agent.question.supersede` — close the question a session was carrying, whatever comes next.

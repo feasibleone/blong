@@ -1,6 +1,10 @@
 ---
 name: blong-error
-description: Define and throw typed errors in Blong framework. Errors are defined in the error layer or inline, with support for parameterized messages, HTTP status codes, and error wrapping. Use this skill whenever defining, throwing, or handling errors in Blong — including error.ts files, validation failures, domain-specific exceptions, or any 'throw' that needs a typed error.
+description:
+    Define and throw typed errors in Blong framework. Errors are defined in the error layer or
+    inline, with support for parameterized messages, HTTP status codes, and error wrapping. Use this
+    skill whenever defining, throwing, or handling errors in Blong — including error.ts files,
+    validation failures, domain-specific exceptions, or any 'throw' that needs a typed error.
 ---
 
 # Implementing Error Management
@@ -15,12 +19,13 @@ description: Define and throw typed errors in Blong framework. Errors are define
 - **Namespace-prefix every error** (`user.notFound`), never bare names.
 - **Parameterize messages** with `{param}` placeholders — never string-concat inside handlers.
 - **Wrap external errors** with `cause` to preserve context.
-- **Use the simplified destructure** `{errors: {errorUserNotFound}}` (framework maps to `user.notFound`).
+- **Use the simplified destructure** `{errors: {errorUserNotFound}}` (framework maps to
+  `user.notFound`).
 - **Set `statusCode`** for gateway errors; **assert expected errors in tests** via `$meta.expect`.
 - **Never leak raw protocol errors** — translate to domain errors.
 
-Canonical framework rules + archetype:
-`.github/skills/_shared/conventions.md` → `[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: HANDLER]`.
+Canonical framework rules + archetype: `.github/skills/_shared/conventions.md` →
+`[CRITICAL_GUARDRAILS]`, `[ARCHETYPE: HANDLER]`.
 
 ## Error object shape
 
@@ -53,12 +58,13 @@ export default realm(blong => ({
     url: import.meta.url,
     children: ['./error', './adapter', './orchestrator'],
     config: {
-        default: {}
-    }
+        default: {},
+    },
 }));
 ```
 
-The framework automatically loads `error/error.ts` and makes errors available via the `errors` property.
+The framework automatically loads `error/error.ts` and makes errors available via the `errors`
+property.
 
 ### 2. Inline Error Definition
 
@@ -70,7 +76,7 @@ import {handler} from '@feasibleone/blong';
 
 export default handler(({lib: {error}}) => {
     const errors = error({
-        'parking.invalidZone': 'Invalid zone'
+        'parking.invalidZone': 'Invalid zone',
     });
 
     return {
@@ -99,7 +105,7 @@ export default library(({lib: {error}}) => ({
         'protocol.parser.response': 'Cannot parse response pattern for command: {command}',
         'protocol.unknownResponseCode': 'Unknown response code: {code}',
         'protocol.notImplemented': 'Not implemented opcode: {opcode}',
-    })
+    }),
 }));
 ```
 
@@ -113,18 +119,21 @@ export default library(({lib: {errors}}) => {
     // Use errors from library
     if (!pattern) {
         throw errors['protocol.parser.request']({
-            params: {command: name}
+            params: {command: name},
         });
     }
 });
 ```
+
 ## Referencing Errors in Handlers
 
-The framework provides two ways to reference errors in handlers via destructuring: the simplified syntax (recommended) and the legacy dot notation syntax (for backwards compatibility).
+The framework provides two ways to reference errors in handlers via destructuring: the simplified
+syntax (recommended) and the legacy dot notation syntax (for backwards compatibility).
 
 ### Simplified Syntax (Recommended)
 
-Use camelCase variable names with "error" prefix. The framework automatically maps these to the corresponding dot-notation error keys:
+Use camelCase variable names with "error" prefix. The framework automatically maps these to the
+corresponding dot-notation error keys:
 
 ```typescript
 // release/orchestrator/job/releaseJobTrigger.ts
@@ -132,24 +141,26 @@ import {handler, IMeta} from '@feasibleone/blong';
 
 export default handler(
     ({errors: {errorReleaseJobTrigger}}) =>
-        async function releaseJobTrigger(
-            params: unknown,
-            $meta: IMeta
-        ) {
+        async function releaseJobTrigger(params: unknown, $meta: IMeta) {
             // Use the error
-            throw errorReleaseJobTrigger({
-                params: {jobName: 'test-job'}
-            }, $meta);
-        }
+            throw errorReleaseJobTrigger(
+                {
+                    params: {jobName: 'test-job'},
+                },
+                $meta,
+            );
+        },
 );
 ```
 
 **Naming Convention:**
+
 - Error key: `'release.jobTrigger'` → Variable: `errorReleaseJobTrigger`
 - Error key: `'user.notFound'` → Variable: `errorUserNotFound`
 - Error key: `'payment.insufficientFunds'` → Variable: `errorPaymentInsufficientFunds`
 
 **Benefits:**
+
 - Simpler, cleaner syntax
 - No string quotes needed
 - Better IDE autocomplete
@@ -165,22 +176,25 @@ export default handler(
     ({errors: {'release.jobTrigger': errorReleaseJobTrigger}}) =>
         async function releaseJobTrigger(params, $meta) {
             throw errorReleaseJobTrigger({params: {jobName: 'test-job'}}, $meta);
-        }
+        },
 );
 ```
 
-This syntax continues to work for backwards compatibility, but the simplified syntax is recommended for new code.
+This syntax continues to work for backwards compatibility, but the simplified syntax is recommended
+for new code.
 
 ### Error Detection
 
-The framework throws immediately when referencing non-existent errors, catching typos during destructuring:
+The framework throws immediately when referencing non-existent errors, catching typos during
+destructuring:
 
 ```typescript
 export default handler(
-    ({errors: {errorUserNotFound, errorTypoInName}}) => // ❌ Throws immediately
+    ({errors: {errorUserNotFound, errorTypoInName}}) =>
+        // ❌ Throws immediately
         async function handler(params, $meta) {
             // Error: Error 'errorTypoInName' not found. Available errors: user.notFound, user.exists, ...
-        }
+        },
 );
 ```
 
@@ -201,19 +215,21 @@ export default handler(
             if (existing) throw errorUserExists();
 
             // ... rest of logic
-        }
+        },
 );
 
 // Legacy syntax (still supported)
 export default handler(
-    ({errors: {
-        'user.notFound': errorUserNotFound,
-        'user.invalidEmail': errorUserInvalidEmail,
-        'user.exists': errorUserExists
-    }}) =>
+    ({
+        errors: {
+            'user.notFound': errorUserNotFound,
+            'user.invalidEmail': errorUserInvalidEmail,
+            'user.exists': errorUserExists,
+        },
+    }) =>
         async function userUserAdd(params, $meta) {
             // ... same logic
-        }
+        },
 );
 ```
 
@@ -230,16 +246,17 @@ export default handler(
 
             // Legacy syntax (still works)
             throw errors['user.notFound']();
-        }
+        },
 );
 ```
+
 ## Error Definition Patterns
 
 ### Simple Error (String Message)
 
 ```typescript
 export default {
-    'realm.errorType': 'Error message'
+    'realm.errorType': 'Error message',
 };
 ```
 
@@ -259,20 +276,20 @@ export default {
 export default {
     'gateway.jwtMissingHeader': {
         message: 'Missing bearer authorization header',
-        statusCode: 401
+        statusCode: 401,
     },
     'gateway.unauthorized': {
         message: 'Unauthorized access',
-        statusCode: 401
+        statusCode: 401,
     },
     'gateway.forbidden': {
         message: 'Forbidden: {reason}',
-        statusCode: 403
+        statusCode: 403,
     },
     'gateway.notFound': {
         message: 'Resource not found',
-        statusCode: 404
-    }
+        statusCode: 404,
+    },
 };
 ```
 
@@ -283,13 +300,14 @@ export default {
 ```typescript
 import {library} from '@feasibleone/blong';
 
-export default library(({errors}) =>
-    function sum(params: number[]) {
-        return params.reduce((prev, cur) => {
-            if (cur < 0) throw errors.subjectSum();
-            return prev + cur;
-        }, 0);
-    }
+export default library(
+    ({errors}) =>
+        function sum(params: number[]) {
+            return params.reduce((prev, cur) => {
+                if (cur < 0) throw errors.subjectSum();
+                return prev + cur;
+            }, 0);
+        },
 );
 ```
 
@@ -298,16 +316,17 @@ export default library(({errors}) =>
 ```typescript
 import {handler} from '@feasibleone/blong';
 
-export default handler(({errors: {errorUserNotFound}}) =>
-    async function userUserFind({userId}, $meta) {
-        const user = await db.findUser(userId);
-        if (!user) {
-            throw errorUserNotFound({
-                params: {userId}
-            });
-        }
-        return user;
-    }
+export default handler(
+    ({errors: {errorUserNotFound}}) =>
+        async function userUserFind({userId}, $meta) {
+            const user = await db.findUser(userId);
+            if (!user) {
+                throw errorUserNotFound({
+                    params: {userId},
+                });
+            }
+            return user;
+        },
 );
 ```
 
@@ -324,10 +343,10 @@ export default handler(({errors: {errorParkingInvalidZone}}) => ({
         } catch (cause) {
             throw errorParkingInvalidZone({
                 cause,
-                params: {zone}
+                params: {zone},
             });
         }
-    }
+    },
 }));
 ```
 
@@ -337,10 +356,10 @@ export default handler(({errors: {errorParkingInvalidZone}}) => ({
 // Assuming errorPaymentInsufficientFunds is destructured from errors
 throw errorPaymentInsufficientFunds({
     params: {
-        required: 100.50,
+        required: 100.5,
         available: 75.25,
-        accountId: '12345'
-    }
+        accountId: '12345',
+    },
 });
 ```
 
@@ -391,7 +410,7 @@ export default {
 
 ### Recommended Structure
 
-```
+```text
 realmname/
 ├── server.ts
 ├── error/
@@ -423,54 +442,54 @@ export default {
     // Authentication errors
     'auth.invalidCredentials': {
         message: 'Invalid username or password',
-        statusCode: 401
+        statusCode: 401,
     },
     'auth.tokenExpired': {
         message: 'Authentication token expired',
-        statusCode: 401
+        statusCode: 401,
     },
     'auth.forbidden': {
         message: 'Access forbidden: {reason}',
-        statusCode: 403
-    }
+        statusCode: 403,
+    },
 };
 ```
 
 ## Expected Errors in Tests
 
-When writing tests that **assert an error should be thrown**, set `$meta.expect`
-to the expected error type (or an array / wildcard pattern).  This prevents the
-framework from logging those errors at `error` level, keeping the test output
-clean:
+When writing tests that **assert an error should be thrown**, set `$meta.expect` to the expected
+error type (or an array / wildcard pattern). This prevents the framework from logging those errors
+at `error` level, keeping the test output clean:
 
 ```typescript
 // Exact type
-await assert.rejects(
-    parkingTest({zone: 'red'}, {...$meta, expect: 'parking.invalidZone'}),
-    {type: 'parking.invalidZone'},
-);
+await assert.rejects(parkingTest({zone: 'red'}, {...$meta, expect: 'parking.invalidZone'}), {
+    type: 'parking.invalidZone',
+});
 
 // Wildcard — any error type starting with 'parking.'
-await assert.rejects(
-    parkingTest({zone: 'red'}, {...$meta, expect: 'parking.*'}),
-    {type: 'parking.invalidZone'},
-);
+await assert.rejects(parkingTest({zone: 'red'}, {...$meta, expect: 'parking.*'}), {
+    type: 'parking.invalidZone',
+});
 
 // Array of accepted types
 await assert.rejects(
-    paymentTransfer({amount: -1}, {
-        ...$meta,
-        expect: ['payment.invalidAmount', 'payment.insufficientFunds'],
-    }),
+    paymentTransfer(
+        {amount: -1},
+        {
+            ...$meta,
+            expect: ['payment.invalidAmount', 'payment.insufficientFunds'],
+        },
+    ),
     {type: 'payment.invalidAmount'},
 );
 ```
 
-The error still propagates to the caller normally; only the log level changes
-from `error` to `debug` for matched types.
+The error still propagates to the caller normally; only the log level changes from `error` to
+`debug` for matched types.
 
-For the gateway to accept `expect` from external callers (e.g., HTTP test
-clients), set `gateway.expectedErrors: true` in the `dev` intent config:
+For the gateway to accept `expect` from external callers (e.g., HTTP test clients), set
+`gateway.expectedErrors: true` in the `dev` intent config:
 
 ```typescript
 // suite server.ts
@@ -481,8 +500,8 @@ config: {
 }
 ```
 
-See the [expected errors concept](../../../docs/blong/docs/concepts/expected-errors.md)
-for full documentation.
+See the [expected errors concept](../../../docs/blong/docs/concepts/expected-errors.md) for full
+documentation.
 
 ## Best Practices
 
@@ -499,3 +518,8 @@ for full documentation.
 - **Inline errors:** `test/framework/parking/orchestrator/parking.ts`
 - **Error throwing:** `test/framework/demo/orchestrator/subject/sum.ts`
 - **Error testing:** `test/framework/demo/test/test/testNumberSum.ts`
+
+## Verify
+
+`error/*.ts` default-exports an error map or a vocabulary (`lukaot()`); handlers belong in a handler
+layer. Run `kukum audit check --target=<package>` to check the placement.

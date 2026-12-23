@@ -5,7 +5,7 @@ import {
     FS_TEST_MAX_FILE_SIZE,
     FS_TEST_SUITE_ROOT,
     fsTestGatewayPort,
-} from './server/test/testConfig.ts';
+} from './source/testConfig.ts';
 
 const gatewayPort = process.env['BLONG_FS_TEST_GATEWAY_PORT'];
 const gatewayPortNumber = gatewayPort ? fsTestGatewayPort() : undefined;

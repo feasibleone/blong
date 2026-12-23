@@ -1,5 +1,5 @@
 import {model} from '@feasibleone/blong';
-import {sportAthleteDetails} from './sportAthleteDetails.ts';
+import {sportAthleteDetails} from '../../source/sportAthleteDetails.ts';
 
 /**
  * `sportAthleteModel` — the athlete page.

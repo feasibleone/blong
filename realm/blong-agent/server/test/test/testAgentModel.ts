@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {seedTickets} from '../ticketSeed.ts';
+import {seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * A real model, on a real loop (`@@T-591`).

@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake, fakeIssueUrl} from '../githubFake.ts';
+import {fake, fakeIssueUrl} from '../../../source/githubFake.ts';
 /**
  * The mirror, as a push sees it (`@@T-872`).
  *

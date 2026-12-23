@@ -1,6 +1,6 @@
 import t from 'tap';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import type {IAgentDispatchPort} from '../../source/settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**

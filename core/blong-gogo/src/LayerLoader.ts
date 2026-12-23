@@ -16,9 +16,14 @@ import {
     type IModuleConfig,
     type IObjectSchema,
     type IPlatformApi,
+    type IDiscoveryReport,
+    type IConformanceProblem,
     type ILukaotHelpers,
     withSource,
 } from '@feasibleone/blong/types';
+import {WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
+import {placementProblems} from '@feasibleone/blong-lib/placements';
+import {checkModel} from './definitionCheck.ts';
 import type {Dirent} from 'node:fs';
 import merge from 'ut-function.merge';
 
@@ -62,6 +67,8 @@ export interface ILayerLoaderDeps {
     platform: IPlatformApi;
     /** The lukaot declaration helpers a `lukaot/` file's factory receives (`@@D-1447`). */
     lukaot?: ILukaotHelpers;
+    /** The shared loader ledger for this process. */
+    discovery?: IDiscoveryReport;
 }
 
 export default class LayerLoader<
@@ -87,6 +94,7 @@ export default class LayerLoader<
     protected apiSchema?: IApiSchema;
     protected platform: IPlatformApi;
     protected lukaot?: ILukaotHelpers;
+    protected discovery?: IDiscoveryReport;
 
     public constructor(defaults: C, config: C, deps: ILayerLoaderDeps) {
         super({log: deps.log});
@@ -97,6 +105,72 @@ export default class LayerLoader<
         this.objectSchema = deps.objectSchema ?? {};
         this.platform = deps.platform;
         this.lukaot = deps.lukaot;
+        this.discovery = deps.discovery;
+    }
+
+    /** Append one conformance problem to the ledger and emit its warning once. */
+    protected recordProblem(
+        file: string,
+        kindValue: string,
+        message: string,
+        severity: IConformanceProblem['severity'] = 'error',
+    ): void {
+        const problem: IConformanceProblem = {file, kind: kindValue || 'placement', severity, message};
+        let added = false;
+        if (this.discovery) {
+            const exists = this.discovery.problems.some(
+                existing =>
+                    existing.file === problem.file &&
+                    existing.kind === problem.kind &&
+                    existing.message === problem.message,
+            );
+            if (exists) return;
+            this.discovery.problems.push(problem);
+            added = true;
+        } else {
+            added = true;
+        }
+        if (added) {
+            this.signal?.frameworkConformanceProblem?.({
+                kind: problem.kind,
+                file: problem.file,
+                message: problem.message,
+            });
+        }
+    }
+
+    /** Check one imported file against the shared placement table. */
+    protected checkPlacement(filename: string, kindValue: string, base: string): void {
+        const raw = this.platform.relative(base || '.', filename).split('\\').join('/');
+        const relative = raw.startsWith('./') ? raw.slice(2) : raw;
+        const segments = relative.split('/').filter(Boolean);
+        const fileName = segments.pop() ?? '';
+        if (!segments.length) return;
+        let layer: string;
+        let group: string | undefined;
+        if (
+            (segments[0] === 'browser' || segments[0] === 'server') &&
+            segments[1] &&
+            `${segments[0]}/${segments[1]}` in WELL_KNOWN_LAYERS
+        ) {
+            layer = `${segments[0]}/${segments[1]}`;
+            group = segments[2];
+        } else {
+            layer = segments[0] as string;
+            group = segments[1];
+        }
+        if (!(layer in WELL_KNOWN_LAYERS)) return;
+        const effectiveKind = kindValue || (layer === 'error' ? 'error' : '');
+        const problems = placementProblems(layer, group, fileName, effectiveKind);
+        for (const message of problems) {
+            const prefix = `${relative}: `;
+            this.recordProblem(
+                relative,
+                effectiveKind || 'placement',
+                message.startsWith(prefix) ? message.slice(prefix.length) : message,
+                'error',
+            );
+        }
     }
 
     /** Attach the registry objectSchema so hot-reload paths can pass it to layerProxy */
@@ -270,10 +344,48 @@ export default class LayerLoader<
                       ).default
                     : ((await directory![filename]()) as {default: unknown}).default;
             if (!item) {
-                this.signal?.frameworkSourceEmpty?.({file: filename});
+                const relative = this.platform
+                    .relative(config.base || '.', filename)
+                    .split('\\')
+                    .join('/');
+                this.recordProblem(
+                    relative.startsWith('./') ? relative.slice(2) : relative,
+                    'plain-module',
+                    'probably a generic source code was put in a handler group folder',
+                    'error',
+                );
                 continue;
             }
             withSource(item, filename);
+            const itemKind = kind(item as never) || '';
+            this.checkPlacement(filename, itemKind, config.base);
+            if (itemKind === 'model') {
+                try {
+                    const outer = item as unknown as (api: unknown) => unknown;
+                    const inner = await outer({});
+                    const spec =
+                        typeof inner === 'function'
+                            ? await (inner as () => unknown)()
+                            : inner;
+                    const relativeRaw = this.platform
+                        .relative(config.base || '.', filename)
+                        .split('\\')
+                        .join('/');
+                    const relative = relativeRaw.startsWith('./')
+                        ? relativeRaw.slice(2)
+                        : relativeRaw;
+                    for (const found of checkModel(spec)) {
+                        this.recordProblem(
+                            relative,
+                            'model',
+                            found.message,
+                            found.severity,
+                        );
+                    }
+                } catch {
+                    // The model factory throwing is reported when its handler is instantiated.
+                }
+            }
             const expectedName = this.platform.basename(
                 filename,
                 this.platform.extname(filename),
@@ -372,6 +484,7 @@ export default class LayerLoader<
                 // the group's handlers (e.g. `account.ts`, `accessModel.ts`), not
                 // a handler — the loader ignores it.
                 if (!item) return (api: T) => api;
+                const originalKind = kind(item as never) || '';
                 // A vocabulary primitive (`lukaot(...)`) is a factory like any other layer
                 // definition: the loader recognises it by its kind, hands it the lukaot declaration
                 // helpers the runtime wired in, and routes the declaration it returns to the
@@ -387,6 +500,7 @@ export default class LayerLoader<
                     if (!resolved) return (api: T) => api;
                 }
                 withSource(resolved, filename);
+                this.checkPlacement(filename, originalKind, config.base);
                 const expectedName = this.platform
                     .basename(filename, this.platform.extname(filename))
                     .match(prefixRE)?.[1];

@@ -3,7 +3,7 @@ import {handler} from '@feasibleone/blong';
 
 // This group's own libraries, next to the handler that uses them: the projection and the ring are
 // how the batch is summarised and where it lands when the deployment has no broker (`@@D-1013`).
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 import {agentMetricProject, type IAgentSessionMetric} from './agentMetricProject.ts';
 import {telemetryRingAppend} from './telemetryRing.ts';
 

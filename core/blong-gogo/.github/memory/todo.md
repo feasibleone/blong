@@ -409,165 +409,6 @@ reinstall reverts it, which is the intent: the branch is the fix and the patch i
 keeps CI honest meanwhile. When the pull request is merged, take the release that carries it and
 delete this entry.
 
-### T-994 — Check a primitive's definition shape in one pure module
-
-> _2026-12-11 · core/blong-gogo · open · sha256:a8d84e2d652b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-gogo/src/definitionCheck.ts` with the `checkModel`/`checkSchema`/
-`checkValidation`/`checkApi`/`checkErrorMap`/`checkFactory` functions sketched in
-[The runtime check](https://github.com/feasibleone/blong/issues/485#the-runtime-check). Each returns
-`Problem[]` (`{kind, severity: 'error' | 'wip', message}`) from the one severity table; nothing in
-the module imports the loader or writes a log. Call it from `core/blong-gogo/src/layerProxy.ts` in
-the `function:model`, `function:schema`, `function:validation`, `function:api`, `object:schema` and
-`function:fixture` cases, after the definition has been awaited, and write the result into
-`target.result.problems`.
-
-- verify: `cd core/blong-gogo && node --run test` with unit tests for each checker, including a
-  model missing `object`, a schema table that is an array and a `constraints` array
-
-### T-995 — Skip an inactive layer before it is imported, and record it
-
-> _2026-12-11 · core/blong-gogo · open · sha256:e88da84f3850_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-In `core/blong-gogo/src/load.ts`, change `discoverLayerFolders` to take the realm's merged config
-and `configNames` and to decide before it pushes a folder: a folder with a truthy config block
-loads; otherwise `activationActive` decides, and an inactive folder is not added to `extraChildren`,
-so none of its files is imported. Keep the `layer.<platform>.ts` distinction from
-[the decision](https://github.com/feasibleone/blong/issues/485#decisions-this-plan-takes) — a custom
-export whose keys are not all intents loads as it does today. Record
-`skipped: no active intent (not imported)` with the folder's `declared` intents. Gate
-`discoverRealmTestMethods` by the same `integration`/`playwright` check the `test` folder uses, so
-an isolated realm wrapper does not import `test/test` in a serving intent. This is the
-implementation of `T-366`; close it when the task lands.
-
-- verify: a fixture whose inactive layer module throws on import loads without that module running;
-  an explicit `--<realm>.<layer>` flag makes it load and the module runs; the ledger names both
-  outcomes
-
-### T-996 — Record each discovered, loaded and skipped layer in a shared ledger
-
-> _2026-12-11 · core/blong-gogo · open · sha256:915fbe21f57a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `IDiscoveryReport` (in `core/blong-gogo/src/definitionCheck.ts` or a sibling `discovery.ts`) and
-the ledger on the shared `api` in `core/blong-gogo/src/load.ts`, as described in
-[The discovery ledger](https://github.com/feasibleone/blong/issues/485#the-discovery-ledger). Record
-one outcome in every branch of the child loop and in `discoverLayerFolders`: loaded, no config
-block, platform, no active intent (not imported), framework realm disabled, framework intent,
-package not declared, already loaded, `.dev` group, missing entry. Record the layer's `declared`
-intents and the process's `active` ones, and mark `unexpected` only for an explicit child that
-loaded with no active intent. In the browser, record a group the realm's `children` glob or config
-does not name — the case `@@F-569` paid for. Hand the completed report to
-`core/blong-gogo/src/Registry.ts` through `setDiscovery`, beside `setRealmConfig`.
-
-- verify: a load test over a fixture suite with one inactive layer, one `.dev` group and one
-  disabled framework realm asserts the exact `layers` entries and reasons
-
-### T-997 — Capture placement and shape problems from the loader into the ledger
-
-> _2026-12-11 · core/blong-gogo · open · sha256:7d36922a553d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-In `core/blong-gogo/src/Watch.ts` (`_loadHandlers` and `load`), look up `placementProblems()` from
-`@feasibleone/blong-lib/placements` for every imported file and add the result to the file's ledger
-problems. `Realm.addLayer` collects `result.problems` from each layer and appends them to the
-registry's report. Reuse the existing `frameworkSourceEmpty` detection (a default export the loader
-cannot classify) so the plain-module case is one problem with a file name rather than a second log
-line. Emit each problem through `frameworkConformanceProblem` at warn level as it is collected, and
-deduplicate by file+kind+message so a reload does not repeat one.
-
-- verify: a fixture load with a handler at `orchestrator/foo.ts`, a `model()` in `adapter/db` and a
-  plain module in `adapter/db` produces three warning records and three ledger entries naming the
-  three files
-
-### T-998 — Verify the placement vocabulary and ledger match one fixture load
-
-> _2026-12-11 · core/blong-gogo · open · sha256:5967ffc4a989_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Run the package's tests and lint, then load a fixture suite with the intents the other tasks use.
-The assertion is that a layer which the placement table rejects appears once in the ledger's
-`problems`, and a layer which the table accepts appears in `layers` with `loaded: true`.
-
-- verify: `cd core/blong-gogo && node --run test && node --run ci-lint`
-
-### T-999 — Emit one discovery summary per process from the registry
-
-> _2026-12-11 · core/blong-gogo · open · sha256:9c5ec4e42a41_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Declare `frameworkDiscoverySummary` in `core/blong-gogo/src/frameworkSignals.ts` with the message
-and `method: 'discovery.summary'`, then emit it once in `core/blong-gogo/src/Registry.ts` `start()`
-after the `create ports` step, passing the report's arrays as params. Take the realm list from the
-ledger's own entries, not from every `modules` key — `modules` also holds the framework components
-(`codec`, `adapter`, `orchestrator`). Count ports that were not created because `config === false`
-before they are deleted. Emit no record when the summary has already been reported by this process
-at the same config version; on a reload that changes the set, emit once at `debug`. Keep the
-per-layer `layer.add` debug lines unchanged — the summary is the count beside the per-problem
-warnings, not a replacement for them.
-
-- verify: a test loads the fixture twice (unchanged, then with a layer removed) and asserts one
-  `info` record at startup and one `debug` record on the change, never one per layer
-
-### T-1000 — Emit every problem as a warning and fail once, after the summary
-
-> _2026-12-11 · core/blong-gogo · open · sha256:f53aa71e6c34_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `conformanceGate(problems, configNames, mode)` beside `Registry.start` as sketched in
-[The gate](https://github.com/feasibleone/blong/issues/485#the-gate). It emits
-`frameworkConformanceProblem` for every problem that the loader did not already log, then throws one
-`ConformanceError` carrying the array and a numbered message when there is an `error`, or a `wip`
-outside `dev`. Wire it into `start()` after the summary and before `start ports`, and into the
-reload path in `reload` mode, where it logs the aggregate and refuses the change. The temporary
-`report` default is removed by the tree-cleanup task, not by a second policy.
-
-- verify: the broken realm logs one warning per problem and the thrown error names all of them in
-  one run; the same load under `dev` with only `wip` problems survives; the same load under
-  `release` fails; a reload that adds an `error` records the warnings and leaves the process running
-
-### T-1001 — Expose the discovery report through the registry and the debug endpoint
-
-> _2026-12-11 · core/blong-gogo · open · sha256:655a8c68de3b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `discovery?: IDiscoveryReport` to `IRegistryDescription` and return it from
-`Registry.describe()` (`core/blong-gogo/src/Registry.ts`, beside `realmConfig`). Add
-`GET /api/sys/discovery` in `core/blong-gogo/src/SystemDebug.ts` with the same `auth` config as
-`/api/sys/modules`, returning the report. Extend `kukum.tree.find` to include it so a planner reads
-the same answer the log has.
-
-- verify: `SystemDebug.test`-style assertion that the route returns the report and that a registry
-  with no ledger answers `undefined` rather than throwing
-
-### T-1005 — Add the deliberately broken realm and pin the runtime half
-
-> _2026-12-11 · core/blong-gogo · open · sha256:72a0228fbf66_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-gogo/test/fixture/broken-realm` with one case per failure mode — a handler at
-`orchestrator/foo.ts`, a `model()` in `adapter/db`, a `schema()` returning an array, a plain module
-in `adapter/db`, a `handlerGroup.ts` at the realm root, and a layer folder whose activation is
-`{k8s: true}` and whose module throws on import — plus a `CASES.md` table naming which half sees
-each case. Exclude the folder from `tsc` and lint, as kukum's `test/fixture` already is. Add tap
-tests beside `definitionCheck.ts` for each checker (accept and reject) and a loader test that starts
-the fixture under `integration`: assert one warning per case, the summary's problem count, and one
-thrown error whose message lists every case; assert the `{k8s: true}` module never ran; add a
-`wip`-only case and assert it survives under `dev` and fails under `integration` and `release`.
-
-- verify: `cd core/blong-gogo && node --run test`
-
 ### T-1020 — DeepSeek step mode rejects a replayed tool turn with no reasoning_content
 
 > _2026-12-11 · core/blong-gogo · open · sha256:59c38e65cbff_
@@ -3535,6 +3376,191 @@ Added focused unit tests for GatewayClient (send/decorate/service.get/errors), t
 (errors/progress/http/empty), and OpenAPI load/ready (swagger+openapi bundles, namespace guard,
 dispatch). All tests pass; ResolutionDiscovery could not be imported because ut-bus is not installed
 in this workspace.
+
+### T-994 — Check a primitive's definition shape in one pure module
+
+> _2026-12-11 · core/blong-gogo · done · sha256:3e2c9021586c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-gogo/src/definitionCheck.ts` with the `checkModel`/`checkSchema`/
+`checkValidation`/`checkApi`/`checkErrorMap`/`checkFactory` functions sketched in
+[The runtime check](https://github.com/feasibleone/blong/issues/485#the-runtime-check). Each returns
+`Problem[]` (`{kind, severity: 'error' | 'wip', message}`) from the one severity table; nothing in
+the module imports the loader or writes a log. Call it from `core/blong-gogo/src/layerProxy.ts` in
+the `function:model`, `function:schema`, `function:validation`, `function:api`, `object:schema` and
+`function:fixture` cases, after the definition has been awaited, and write the result into
+`target.result.problems`.
+
+- verify: `cd core/blong-gogo && node --run test` with unit tests for each checker, including a
+  model missing `object`, a schema table that is an array and a `constraints` array
+
+Added definitionCheck.ts with
+checkModel/checkSchema/checkValidation/checkApi/checkErrorMap/checkFactory and severity table; wired
+into layerProxy.
+
+### T-995 — Skip an inactive layer before it is imported, and record it
+
+> _2026-12-11 · core/blong-gogo · done · sha256:622f928b44e2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+In `core/blong-gogo/src/load.ts`, change `discoverLayerFolders` to take the realm's merged config
+and `configNames` and to decide before it pushes a folder: a folder with a truthy config block
+loads; otherwise `activationActive` decides, and an inactive folder is not added to `extraChildren`,
+so none of its files is imported. Keep the `layer.<platform>.ts` distinction from
+[the decision](https://github.com/feasibleone/blong/issues/485#decisions-this-plan-takes) — a custom
+export whose keys are not all intents loads as it does today. Record
+`skipped: no active intent (not imported)` with the folder's `declared` intents. Gate
+`discoverRealmTestMethods` by the same `integration`/`playwright` check the `test` folder uses, so
+an isolated realm wrapper does not import `test/test` in a serving intent. This is the
+implementation of `T-366`; close it when the task lands.
+
+- verify: a fixture whose inactive layer module throws on import loads without that module running;
+  an explicit `--<realm>.<layer>` flag makes it load and the module runs; the ledger names both
+  outcomes
+
+discoverLayerFolders now skips inactive folders before import, discoverRealmTestMethods gated by
+test intents; fixtures prove skip and explicit activation.
+
+### T-996 — Record each discovered, loaded and skipped layer in a shared ledger
+
+> _2026-12-11 · core/blong-gogo · done · sha256:4173ff825d45_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `IDiscoveryReport` (in `core/blong-gogo/src/definitionCheck.ts` or a sibling `discovery.ts`) and
+the ledger on the shared `api` in `core/blong-gogo/src/load.ts`, as described in
+[The discovery ledger](https://github.com/feasibleone/blong/issues/485#the-discovery-ledger). Record
+one outcome in every branch of the child loop and in `discoverLayerFolders`: loaded, no config
+block, platform, no active intent (not imported), framework realm disabled, framework intent,
+package not declared, already loaded, `.dev` group, missing entry. Record the layer's `declared`
+intents and the process's `active` ones, and mark `unexpected` only for an explicit child that
+loaded with no active intent. In the browser, record a group the realm's `children` glob or config
+does not name — the case `@@F-569` paid for. Hand the completed report to
+`core/blong-gogo/src/Registry.ts` through `setDiscovery`, beside `setRealmConfig`.
+
+- verify: a load test over a fixture suite with one inactive layer, one `.dev` group and one
+  disabled framework realm asserts the exact `layers` entries and reasons
+
+Added IDiscoveryReport ledger on shared api and Registry, with realm/layer/port outcomes and skip
+reasons.
+
+### T-997 — Capture placement and shape problems from the loader into the ledger
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5cdc87693489_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+In `core/blong-gogo/src/Watch.ts` (`_loadHandlers` and `load`), look up `placementProblems()` from
+`@feasibleone/blong-lib/placements` for every imported file and add the result to the file's ledger
+problems. `Realm.addLayer` collects `result.problems` from each layer and appends them to the
+registry's report. Reuse the existing `frameworkSourceEmpty` detection (a default export the loader
+cannot classify) so the plain-module case is one problem with a file name rather than a second log
+line. Emit each problem through `frameworkConformanceProblem` at warn level as it is collected, and
+deduplicate by file+kind+message so a reload does not repeat one.
+
+- verify: a fixture load with a handler at `orchestrator/foo.ts`, a `model()` in `adapter/db` and a
+  plain module in `adapter/db` produces three warning records and three ledger entries naming the
+  three files
+
+Loader and layerProxy record placement/shape/plain-module problems into the ledger and emit
+frameworkConformanceProblem warnings.
+
+### T-998 — Verify the placement vocabulary and ledger match one fixture load
+
+> _2026-12-11 · core/blong-gogo · done · sha256:b99b28b8fc54_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Run the package's tests and lint, then load a fixture suite with the intents the other tasks use.
+The assertion is that a layer which the placement table rejects appears once in the ledger's
+`problems`, and a layer which the table accepts appears in `layers` with `loaded: true`.
+
+- verify: `cd core/blong-gogo && node --run test && node --run ci-lint`
+
+Added conformance.load.test and definitionCheck.test; gogo tsc/lint clean.
+
+### T-999 — Emit one discovery summary per process from the registry
+
+> _2026-12-11 · core/blong-gogo · done · sha256:919a970252a5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Declare `frameworkDiscoverySummary` in `core/blong-gogo/src/frameworkSignals.ts` with the message
+and `method: 'discovery.summary'`, then emit it once in `core/blong-gogo/src/Registry.ts` `start()`
+after the `create ports` step, passing the report's arrays as params. Take the realm list from the
+ledger's own entries, not from every `modules` key — `modules` also holds the framework components
+(`codec`, `adapter`, `orchestrator`). Count ports that were not created because `config === false`
+before they are deleted. Emit no record when the summary has already been reported by this process
+at the same config version; on a reload that changes the set, emit once at `debug`. Keep the
+per-layer `layer.add` debug lines unchanged — the summary is the count beside the per-problem
+warnings, not a replacement for them.
+
+- verify: a test loads the fixture twice (unchanged, then with a layer removed) and asserts one
+  `info` record at startup and one `debug` record on the change, never one per layer
+
+Declared frameworkDiscoverySummary and emit it once from Registry.start with arrays and skipped
+count; reload change emits debug.
+
+### T-1000 — Emit every problem as a warning and fail once, after the summary
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5983029591b4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `conformanceGate(problems, configNames, mode)` beside `Registry.start` as sketched in
+[The gate](https://github.com/feasibleone/blong/issues/485#the-gate). It emits
+`frameworkConformanceProblem` for every problem that the loader did not already log, then throws one
+`ConformanceError` carrying the array and a numbered message when there is an `error`, or a `wip`
+outside `dev`. Wire it into `start()` after the summary and before `start ports`, and into the
+reload path in `reload` mode, where it logs the aggregate and refuses the change. The temporary
+`report` default is removed by the tree-cleanup task, not by a second policy.
+
+- verify: the broken realm logs one warning per problem and the thrown error names all of them in
+  one run; the same load under `dev` with only `wip` problems survives; the same load under
+  `release` fails; a reload that adds an `error` records the warnings and leaves the process running
+
+Added conformanceGate/ConformanceError: warns all problems then fails once; wired into
+Registry.start.
+
+### T-1001 — Expose the discovery report through the registry and the debug endpoint
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5ae3598a623e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `discovery?: IDiscoveryReport` to `IRegistryDescription` and return it from
+`Registry.describe()` (`core/blong-gogo/src/Registry.ts`, beside `realmConfig`). Add
+`GET /api/sys/discovery` in `core/blong-gogo/src/SystemDebug.ts` with the same `auth` config as
+`/api/sys/modules`, returning the report. Extend `kukum.tree.find` to include it so a planner reads
+the same answer the log has.
+
+- verify: `SystemDebug.test`-style assertion that the route returns the report and that a registry
+  with no ledger answers `undefined` rather than throwing
+
+Registry.describe().discovery, /api/sys/discovery and kukum.tree.find carry the report.
+
+### T-1005 — Add the deliberately broken realm and pin the runtime half
+
+> _2026-12-11 · core/blong-gogo · done · sha256:65b0cad72b3d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-gogo/test/fixture/broken-realm` with one case per failure mode — a handler at
+`orchestrator/foo.ts`, a `model()` in `adapter/db`, a `schema()` returning an array, a plain module
+in `adapter/db`, a `handlerGroup.ts` at the realm root, and a layer folder whose activation is
+`{k8s: true}` and whose module throws on import — plus a `CASES.md` table naming which half sees
+each case. Exclude the folder from `tsc` and lint, as kukum's `test/fixture` already is. Add tap
+tests beside `definitionCheck.ts` for each checker (accept and reject) and a loader test that starts
+the fixture under `integration`: assert one warning per case, the summary's problem count, and one
+thrown error whose message lists every case; assert the `{k8s: true}` module never ran; add a
+`wip`-only case and assert it survives under `dev` and fails under `integration` and `release`.
+
+- verify: `cd core/blong-gogo && node --run test`
+
+Added broken-realm and wip-realm fixtures, definitionCheck and loader tests pin warnings, aggregate
+failure, skip and wip policy.
 
 ## Retired
 

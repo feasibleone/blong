@@ -6,7 +6,14 @@ import {
     type PrimitiveDescriptor,
     tripleName,
 } from '../engine.ts';
+import {placementProblems} from '@feasibleone/blong-lib/placements';
 import {checkLayer, STANDARD_PREDICATES} from './checks.ts';
+import {
+    isDefaultExport,
+    isHandler,
+    layerFiles,
+    sourceKind,
+} from './groupFiles.ts';
 import {groupOf, layerOf} from './shared.ts';
 
 /** `handler` — one function in one file, named with the semantic triple. */
@@ -42,6 +49,59 @@ const handler: PrimitiveDescriptor = {
             problems.push(...checkLayer(ctx, ['adapter']));
         }
         return problems;
+    },
+    async discover(host, root) {
+        return (await layerFiles(host, root))
+            .filter(file => file.group !== undefined && isHandler(file.source))
+            .map(file => file.path);
+    },
+    async audit({host, root}) {
+        const messages: string[] = [];
+        for (const file of await layerFiles(host, root)) {
+            const kindValue = sourceKind(file.source);
+            const hasDefault = isDefaultExport(file.source);
+            if (!file.group) {
+                if (kindValue) {
+                    const problems = placementProblems(
+                        file.layer,
+                        undefined,
+                        file.file,
+                        kindValue,
+                    );
+                    if (problems.length) {
+                        messages.push(
+                            ...problems.map(problem =>
+                                kindValue === 'handler'
+                                    ? `${problem} — a handler belongs in a handler group folder`
+                                    : problem,
+                            ),
+                        );
+                    }
+                } else if (!hasDefault) {
+                    messages.push(
+                        `${file.path} is a plain module at the ${file.layer} layer root: ` +
+                            'move it out of the scanned layer folder, into a group folder, or make ' +
+                            'it a library()/port definition',
+                    );
+                } else {
+                    messages.push(
+                        `${file.path} default-exports something the loader cannot classify: ` +
+                            'make it a handler()/library() or move it out of the scanned layer folder',
+                    );
+                }
+                continue;
+            }
+            if (!hasDefault) continue;
+            if (!kindValue) {
+                messages.push(
+                    `${file.path} default-exports something the loader cannot classify: ` +
+                        'make it a handler()/library() or move it out of the handler group',
+                );
+                continue;
+            }
+            messages.push(...placementProblems(file.layer, file.group, file.file, kindValue));
+        }
+        return messages;
     },
     files(ctx) {
         const predicate = capitalize(String(ctx.params.predicate ?? 'check'));

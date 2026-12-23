@@ -5,7 +5,7 @@ import {handler} from '@feasibleone/blong';
 
 import {fake} from '@feasibleone/blong-ticket/testPorts.ts';
 import {promptOf} from '../../../orchestrator/worker/agentWorkerTick.ts';
-import {seedTicket} from '../ticketSeed.ts';
+import {seedTicket} from '../../../source/ticketSeed.ts';
 
 /**
  * The pool, as a worker and a host experience it (`@@T-569` `@@D-1067`).

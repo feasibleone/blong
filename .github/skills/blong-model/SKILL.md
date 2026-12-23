@@ -877,3 +877,9 @@ export default handler(() => ({
 
 Both model handlers (`.model` files in `meta/model/`) and component handlers (`.component` files)
 are discovered and loaded by the portal orchestrator together.
+
+## Verify
+
+A model lives in `meta/model/<name>Model.ts` and default-exports `model()`; a fixture lives in
+`meta/fixture`. Run `kukum audit check --target=<package>`. A public model with no
+`schema.properties.<object>` table is a `wip` problem (tolerated under `dev` only).

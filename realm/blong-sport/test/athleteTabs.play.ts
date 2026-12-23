@@ -13,7 +13,7 @@
  * competition and an edition of its own.
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel, quiet, snapshotName} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel, quiet, snapshotName} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

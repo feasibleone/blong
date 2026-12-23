@@ -9,9 +9,9 @@ import {
     AGENT_PROMPT_TAG,
     agentSettings,
     type IAgentDispatchPort,
-} from '../settings.ts';
-import {agentHistory, agentToolDefinitions} from '../tools.ts';
-import {continuedCeiling, turnBudgetOf, turnGateOf} from '../turnBudget.ts';
+} from '../../source/settings.ts';
+import {agentHistory, agentToolDefinitions} from '../../source/tools.ts';
+import {continuedCeiling, turnBudgetOf, turnGateOf} from '../../source/turnBudget.ts';
 import {registerSessionRunControl, sessionRunControl} from './sessionControl.ts';
 import {lastPromptOf, recoverEngineSession} from './sessionRecover.ts';
 import {sessionSettle} from './sessionSettle.ts';

@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.answer.receive` — an answer to a question, stored once and acted on when this host can.

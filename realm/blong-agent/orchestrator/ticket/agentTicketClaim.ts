@@ -8,7 +8,7 @@ import {
     agentSettings,
     ticketFilterOf,
     type IAgentDispatchPort,
-} from '../settings.ts';
+} from '../../source/settings.ts';
 
 /**
  * `agent.ticket.claim` — take one ticket and open the session beside it.

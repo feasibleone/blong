@@ -9,7 +9,7 @@
 
 import {test} from 'tap';
 
-import {sessionIsStale} from './settings.ts';
+import {sessionIsStale} from '../source/settings.ts';
 
 const busyTtlMs = 300_000;
 const now = Date.parse('2026-12-19T15:00:00.000Z');

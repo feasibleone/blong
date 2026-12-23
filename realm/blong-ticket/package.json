@@ -15,7 +15,7 @@
         },
         "./index.browser.ts": "./index.browser.ts",
         "./package.json": "./package.json",
-        "./testPorts.ts": "./server/test/githubFake.ts"
+        "./testPorts.ts": "./source/githubFake.ts"
     },
     "scripts": {
         "blong": "blong",

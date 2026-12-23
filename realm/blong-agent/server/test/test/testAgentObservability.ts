@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {seedTickets} from '../ticketSeed.ts';
+import {seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * One tick, and nothing else — the run the observability test reads back (`@@T-718`).

@@ -8,15 +8,15 @@ import {
     channelKeyOf,
     recordChannelSender,
     type AgentSessionEdit,
-} from '../channelSender.ts';
+} from '../../source/channelSender.ts';
 import {sessionSettle} from '../session/sessionSettle.ts';
 import {
     agentSettings,
     sessionIsActive,
     type IAgentDispatchPort,
     type IAgentDispatchSettings,
-} from '../settings.ts';
-import {agentHistory} from '../tools.ts';
+} from '../../source/settings.ts';
+import {agentHistory} from '../../source/tools.ts';
 import {releaseWorker, reserveWorker} from '../worker/workerPool.ts';
 
 /**

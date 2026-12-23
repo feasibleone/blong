@@ -1,7 +1,7 @@
 import type {IMeta} from '@feasibleone/blong';
 import {test} from 'tap';
 
-import {channelKeyOf, recordChannelSender} from '../channelSender.ts';
+import {channelKeyOf, recordChannelSender} from '../../source/channelSender.ts';
 import {findOpenChatSession, sessionIsOpen, takesChannelName} from './agentChatReceive.ts';
 
 /**

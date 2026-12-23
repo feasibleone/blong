@@ -1,7 +1,7 @@
 import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {gateStage, scanStage} from '../ticketSeed.ts';
+import {gateStage, scanStage} from '../../../source/ticketSeed.ts';
 
 /**
  * `test.agent.question.echo` — the question a test answers at once.

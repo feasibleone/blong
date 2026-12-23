@@ -1,13 +1,13 @@
 import type {IAgentPeakHours} from '@feasibleone/blong';
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {inPeakWindow} from '../peakWindow.ts';
+import {inPeakWindow} from '../../source/peakWindow.ts';
 import {
     agentSettings,
     sessionIsActive,
     sessionIsStale,
     type IAgentDispatchPort,
-} from '../settings.ts';
+} from '../../source/settings.ts';
 import {chooseIdleWorker, isWorkerReserved, type IWorkerCandidateState} from './workerPool.ts';
 
 /**

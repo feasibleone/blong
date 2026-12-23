@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import type {IAgentDispatchPort} from '../../source/settings.ts';
 import {lastPromptOf} from './sessionRecover.ts';
 import {sessionRunDetached} from './sessionRunDetached.ts';
 

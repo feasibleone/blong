@@ -206,8 +206,8 @@ that group is the **entry point to progressive discovery**: `lukaot://t/<shape>`
 occurrence of the line's shape, `lukaot://r/<ulid>` the occurrence itself (present on failures and
 on records that withheld a value), `lukaot://x/<id>` the whole request, `p=<ulid>` the record that
 caused it and `lukaot://p/<ulid>` a value too large to inline. Each one is the argument to a command
-here: the record and payload ids go to `blong-dev log <ulid>`, and the trace id to
-`--trace-id`. Which member is printed, what it resolves against and how to walk one is
+here: the record and payload ids go to `blong-dev log <ulid>`, and the trace id to `--trace-id`.
+Which member is printed, what it resolves against and how to walk one is
 [a line's references](../../../docs/blong/docs/patterns/references.md) — read that page before
 guessing at a group you have not seen before. In the editor the same tokens are clickable: the
 `rest-fs` extension resolves them from the same store.
@@ -468,3 +468,10 @@ The files to read when this needs changing, all of them current:
   that is not a port.
 - `core/blong-gogo/src/grant.ts` and `bin/blong.ts` — `blong grant calls` mints and verifies the
   per-flow grant.
+
+## Verify
+
+Search the framework's discovery records with `blong-dev log --search discovery.summary` and
+`blong-dev log --search conformance.problem`. The summary is one `info` record per process; a layer
+marked `skipped` names its reason (for example `skipped: no active intent (not imported)`). The same
+report is `blong-dev call kukum.tree.find '{}'` and `GET /api/sys/discovery` under the debug intent.

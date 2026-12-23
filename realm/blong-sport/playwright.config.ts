@@ -1,5 +1,5 @@
 import {defineBlongConfig} from '@feasibleone/blong-browser/playwright/config';
-import {BG_MODELS_SEED} from './test/bgModels.seed.js';
+import {BG_MODELS_SEED} from './source/bgModels.seed.js';
 
 // The translation harvest is installed from here, not from a spec: Playwright
 // resolves `globalSetup`/`globalTeardown` against the config, so only a value this

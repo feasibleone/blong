@@ -37,6 +37,7 @@ Usage
   kukum activation find                        layer -> intent activation table
   kukum instruction find [--target=DIR]        artifacts carrying agent instructions
   kukum tree find [--target=DIR]               layer/group/file layout on disk
+  kukum audit check [--target=DIR]             whole-tree placement and shape audit
   kukum source get PATH [--target=DIR]         print an artifact and its instructions
   kukum source check [--files=a,b] [--target]  lint a package or specific files
   kukum <primitive> find|get|add|edit|check [options]
@@ -64,6 +65,8 @@ Examples
   kukum library check --target=../blong-access     # plain modules in group folders
   kukum seed add --subject=demo --object=item --kind=test
   kukum source check --files=orchestrator/kukum/handlers.ts
+  kukum audit check --target=realm/blong-ticket
+  kukum audit check --target=test/fixture/e2e-realm   # zero findings
 `;
 
 /** Default rendering for a primitive operation result. */
@@ -132,6 +135,21 @@ function textFor(method: string, result: unknown): string {
             realms?: Array<{realm: string; groups: string[]; files: string[]}>;
         };
         return (view.realms ?? []).map(r => `${r.realm}:\n  ${r.files.join('\n  ')}`).join('\n');
+    }
+    if (method === 'kukum.audit.check') {
+        const audit = result as {
+            messages?: string[];
+            diagnostics?: {errors: number; warnings: number; skipped?: string};
+        };
+        const lines = [...(audit.messages ?? [])];
+        if (audit.diagnostics) {
+            lines.push(
+                audit.diagnostics.skipped
+                    ? `diagnostics: skipped (${audit.diagnostics.skipped})`
+                    : `diagnostics: ${audit.diagnostics.errors} error(s), ${audit.diagnostics.warnings} warning(s)`,
+            );
+        }
+        return lines.length ? lines.join('\n') : 'no findings';
     }
     if (method === 'kukum.source.get') return (result as {source: string}).source;
     if (method === 'kukum.source.check') {
@@ -206,6 +224,8 @@ export const kukumCli: CliOptions = {
     format: textFor,
     // A `check` that found errors did not do what was asked.
     exitCodeFor: (_method, result) =>
+        (result as {messages?: string[]; diagnostics?: {errors?: number}} | undefined)?.messages
+            ?.length ||
         (result as {diagnostics?: {errors?: number}} | undefined)?.diagnostics?.errors
             ? 1
             : undefined,

@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {scanStage, seedTicket, seedTickets} from '../ticketSeed.ts';
+import {scanStage, seedTicket, seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * What a host does with the sessions it left suspended (`@@T-575`).

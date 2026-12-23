@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**

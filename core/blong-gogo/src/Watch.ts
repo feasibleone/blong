@@ -13,6 +13,7 @@ import {
     type IPlatformApi,
     type IRegistry,
     type IRemote,
+    type IDiscoveryReport,
     type ILukaotHelpers,
     type IWatcher,
 } from '@feasibleone/blong/types';
@@ -235,6 +236,7 @@ export default class Watch extends LayerLoader<IConfig> implements IWatch {
             objectSchema: IObjectSchema;
             platform: IPlatformApi;
             lukaot?: ILukaotHelpers;
+            discovery?: IDiscoveryReport;
         },
     ) {
         const defaults: IConfig = {

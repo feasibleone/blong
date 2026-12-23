@@ -1,5 +1,6 @@
 import {library} from '@feasibleone/blong';
 import {find as findInstances} from '../../engine.ts';
+import {runAuditCheck} from './auditCheck.ts';
 import {
     baseResult,
     contextOf,
@@ -23,6 +24,10 @@ export default library(
             const descriptor = descriptorFor(id);
             const ctx = contextOf(id, params);
             const base = baseResult(id, 'check', ctx);
+            if (id === 'realm') {
+                const audited = await runAuditCheck(host, params, this.registry);
+                return {...base, messages: audited.messages, diagnostics: audited.diagnostics};
+            }
             const messages = [
                 ...(descriptor.check?.(ctx) ?? []),
                 ...((await descriptor.audit?.({host, root})) ?? []),

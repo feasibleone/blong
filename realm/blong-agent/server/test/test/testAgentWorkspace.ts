@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {seedTickets} from '../ticketSeed.ts';
+import {seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * The workspace, as a model reaches it: through the one tool boundary (`@@T-573`).

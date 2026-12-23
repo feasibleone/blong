@@ -6,6 +6,7 @@ import {
 } from '../engine.ts';
 import {insertMapEntry} from '../merge.ts';
 import {readGenerated} from './compose.ts';
+import {auditSourceFiles, isDefaultExport, isGroupSource} from './groupFiles.ts';
 
 /** `schema` — declarative tables, their registration order, and procedures. */
 
@@ -101,6 +102,44 @@ const schema: PrimitiveDescriptor = {
     roots: ['meta/type', 'meta/db'],
     check(ctx) {
         return checkSubject(ctx.subject);
+    },
+    async audit({host, root}) {
+        const messages: string[] = [];
+        const typeDir = host.join(root, 'meta/type');
+        if (host.existsSync(typeDir)) {
+            for (const entry of await host.scan(typeDir)) {
+                if (!entry.isFile() || !isGroupSource(entry.name)) continue;
+                const path = `meta/type/${entry.name}`;
+                const source = String(host.readFileSync(host.join(typeDir, entry.name), {encoding: 'utf-8'}));
+                if (!isDefaultExport(source) || (!/\bschema\s*\(/.test(source) && !/^\s*export\s+default\s+\{/m.test(source))) {
+                    messages.push(`${path} must default-export schema()`);
+                }
+                if (/\bconstraints\s*:\s*\[/.test(source)) {
+                    messages.push(
+                        `${path} declares constraints as an array; key constraints by column instead ` +
+                            '(the array form silently indexes a column named \'0\')',
+                    );
+                }
+            }
+        }
+        const dbDir = host.join(root, 'meta/db');
+        if (host.existsSync(dbDir)) {
+            for (const entry of await host.scan(dbDir)) {
+                if (!entry.isFile() || !isGroupSource(entry.name)) continue;
+                const path = `meta/db/${entry.name}`;
+                const source = String(host.readFileSync(host.join(dbDir, entry.name), {encoding: 'utf-8'}));
+                if (!isDefaultExport(source) || !/\bhandler\s*\(/.test(source)) {
+                    messages.push(`${path} must default-export handler()`);
+                }
+            }
+        }
+        for (const relative of await auditSourceFiles(host, root)) {
+            if (!/\.sql$/i.test(relative)) continue;
+            if (!relative.startsWith('meta/')) continue;
+            if (relative.startsWith('meta/db/schema/') || relative.startsWith('meta/model/')) continue;
+            messages.push(`${relative} is an SQL procedure outside meta/db/schema; move it under meta/db/schema/`);
+        }
+        return messages;
     },
     files(ctx) {
         return schemaFiles(ctx);

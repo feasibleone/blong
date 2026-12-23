@@ -779,6 +779,10 @@ export interface IRegistry {
      * existing implementations stay valid; `load()` always calls it on the registry it built.
      */
     setRealmConfig?: (realmConfig: Record<string, unknown>) => void;
+    /** Hand the completed loader ledger to the registry. */
+    setDiscovery?: (discovery: IDiscoveryReport) => void;
+    /** Append conformance problems collected from a layer's definition result. */
+    recordProblems?: (problems: IConformanceProblem[]) => void;
     /**
      * The package the loaded suite is, published the way `realmConfig` is.
      *
@@ -830,6 +834,48 @@ export interface IHandlerFileInfo {
  * reflects what is actually LOADED, which is what tooling and agents need in
  * order to avoid guessing method names.
  */
+/** One conformance problem reported by the loader or the tree audit. */
+export interface IConformanceProblem {
+    file: string;
+    kind: string;
+    severity: 'error' | 'wip';
+    message: string;
+}
+
+/** One realm discovered while loading the process. */
+export interface IDiscoveryRealm {
+    realm: string;
+    platform: 'server' | 'browser';
+    source?: string;
+}
+
+/** One layer folder or child recorded by the loader ledger. */
+export interface IDiscoveryLayer {
+    realm: string;
+    layer: string;
+    origin: string;
+    declared: string[];
+    active: string[];
+    loaded: boolean;
+    reason?: string;
+    unexpected?: boolean;
+}
+
+/** One port recorded by the loader ledger. */
+export interface IDiscoveryPort {
+    id: string;
+    loaded: boolean;
+    reason?: string;
+}
+
+/** What the loader discovered, loaded and skipped in this process. */
+export interface IDiscoveryReport {
+    realms: IDiscoveryRealm[];
+    layers: IDiscoveryLayer[];
+    ports: IDiscoveryPort[];
+    problems: IConformanceProblem[];
+}
+
 export interface IRegistryDescription {
     /** Realm/module names that contributed to the registry. */
     realms: string[];
@@ -870,6 +916,8 @@ export interface IRegistryDescription {
      * with the suite's version.
      */
     realmPkg?: Record<string, {name?: string; version?: string}>;
+    /** The loader ledger: realms, layers, ports and conformance problems discovered in this process. */
+    discovery?: IDiscoveryReport;
 }
 
 type BlongType = typeof Type & {

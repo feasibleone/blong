@@ -10,7 +10,7 @@
  * tables (`sport.sport`, `sport.discipline`). @@D-595 @@D-596
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

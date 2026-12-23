@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.recovery.scan` — what a host does with the sessions it left suspended.

@@ -55,6 +55,47 @@ export const WELL_KNOWN_LAYERS: Record<string, {server?: object; browser?: objec
 /** All well-known layer folder names, in declaration order. */
 export const WELL_KNOWN_LAYER_NAMES: readonly string[] = Object.keys(WELL_KNOWN_LAYERS);
 
+/** The intents that select which blocks of a config exist (`core/blong-gogo/src/load.ts`). */
+export const KNOWN_INTENTS: readonly string[] = [
+    'default',
+    'dev',
+    'integration',
+    'test-ui',
+    'playwright',
+    'ci',
+    'release',
+    'upgrade',
+    'cli',
+    'k8s',
+    'microservice',
+];
+
+/**
+ * Whether an activation is active in a process running `configNames`.
+ *
+ * A well-known folder's activation is a map of intents; it is active when one
+ * of its truthy keys is an active intent. A custom `layer.<platform>.ts` export
+ * may instead be a config block (`{'adapter.http': true}`): an object carrying
+ * any key outside `KNOWN_INTENTS` is not an activation at all and stays active
+ * by declaration — the safe side, because the folder names a configuration key
+ * the loader would otherwise lose (@@D-1168).
+ */
+export function activationActive(
+    activation: unknown,
+    configNames: readonly string[],
+): boolean {
+    if (activation === undefined || activation === null) return false;
+    if (typeof activation !== 'object' || Array.isArray(activation)) return Boolean(activation);
+    const keys = Object.keys(activation as Record<string, unknown>);
+    if (keys.length === 0) return false;
+    if (keys.some(key => !KNOWN_INTENTS.includes(key))) return true;
+    return keys.some(
+        key =>
+            Boolean((activation as Record<string, unknown>)[key]) &&
+            (key === 'default' || configNames.includes(key)),
+    );
+}
+
 /**
  * True when `name` is a well-known layer folder (and therefore never treated as
  * a realm child to be scaffolded on demand by the `kopi.realm` auto-trigger).

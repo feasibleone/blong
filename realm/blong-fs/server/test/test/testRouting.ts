@@ -25,7 +25,7 @@ import {
     fsSseFrames,
     type IFsPod,
 } from '../../../fs/fsForward.ts';
-import {FS_TEST_ROOT} from '../testConfig.ts';
+import {FS_TEST_ROOT} from '../../../source/testConfig.ts';
 
 const readAll = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
     const chunks: Buffer[] = [];

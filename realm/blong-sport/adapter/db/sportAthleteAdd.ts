@@ -1,5 +1,5 @@
 import {type IMeta, handler} from '@feasibleone/blong';
-import {sportAthleteDetails} from '../../meta/model/sportAthleteDetails.ts';
+import {sportAthleteDetails} from '../../source/sportAthleteDetails.ts';
 
 /** `sport.athlete.add` — the person is created by party, the profile and related rows in one transaction. */
 export default handler(({handler: {partyPersonAdd}, lib: {profileCreate}, schema}) => ({

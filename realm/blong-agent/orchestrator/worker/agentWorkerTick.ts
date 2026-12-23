@@ -2,7 +2,7 @@ import type {IAgentPeakHours} from '@feasibleone/blong';
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import {agentSignalVocabulary} from '../../lukaot/signal.ts';
-import {inPeakWindow} from '../peakWindow.ts';
+import {inPeakWindow} from '../../source/peakWindow.ts';
 import type {IAgentSessionRunResult} from '../session/agentSessionRun.ts';
 import {
     AGENT_ACTIVE_STATUSES,
@@ -10,7 +10,7 @@ import {
     sessionIsStale,
     ticketFilterOf,
     type IAgentDispatchPort,
-} from '../settings.ts';
+} from '../../source/settings.ts';
 import {isWorkerReserved} from './workerPool.ts';
 
 /**

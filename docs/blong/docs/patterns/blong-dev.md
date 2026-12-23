@@ -298,6 +298,23 @@ trace keeps the interesting events in the later chunks.
 recoverable. It filters by level, service name, trace id, method or free text, and a ULID prints one
 entry in full.
 
+## Discovery summary and conformance problems
+
+Every process emits one `discovery.summary` record from `Registry.start`, naming the realms, layers
+(including the skipped ones and their reasons), ports and conformance problems it found. Each
+problem is warned once as `conformance.problem`, then the process fails once with an aggregate error
+listing the whole set; a `wip` problem survives only under `dev`. Read them with:
+
+```bash
+blong-dev log --search discovery.summary
+blong-dev log --search conformance.problem
+blong-dev call kukum.tree.find '{}'
+curl http://127.0.0.1:8080/api/sys/discovery   # under the debug intent
+```
+
+The same report is `Registry.describe().discovery`; `kukum audit check --target=<package>` is the
+whole-tree gate a developer or CI runs on disk.
+
 ## The development database
 
 ```bash

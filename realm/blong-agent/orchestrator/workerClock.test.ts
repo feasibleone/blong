@@ -10,7 +10,7 @@
 
 import {test} from 'tap';
 
-import {startWorkerClock} from './workerClock.ts';
+import {startWorkerClock} from '../source/workerClock.ts';
 
 /** Let the timer's queued callbacks run, without waiting for the interval itself. */
 const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 5));

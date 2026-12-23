@@ -1,4 +1,9 @@
-import type {IAdapterRegistry, ILog, IRegistry} from '@feasibleone/blong/types';
+import type {
+    IAdapterRegistry,
+    IConformanceProblem,
+    ILog,
+    IRegistry,
+} from '@feasibleone/blong/types';
 
 export interface IRealm {
     addModule: (name: string, mod: IRegistry) => void;
@@ -70,8 +75,11 @@ export default class RealmImpl implements IRealm {
         const declared = (layer as {lukaot?: object[]}).lukaot;
         if (declared?.length) this.#lukaot.push(...declared);
         (layer as {lukaot?: object[]}).lukaot = this.#lukaot;
+        const problems = (layer as {problems?: IConformanceProblem[]}).problems;
+        if (problems?.length) this.#registry.recordProblems?.(problems);
         const source: string[] = [];
         Object.entries(layer).forEach(([itemName, item]) => {
+            if (itemName === 'problems') return;
             if (item.source) source.push(item.source);
             const id = `${this.#config.name}.${itemName}`;
             if (typeof item === 'object' && 'port' in item)

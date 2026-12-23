@@ -1,5 +1,5 @@
 import {type IMeta, handler} from '@feasibleone/blong';
-import {sportAthleteDetails} from '../../meta/model/sportAthleteDetails.ts';
+import {sportAthleteDetails} from '../../source/sportAthleteDetails.ts';
 
 /** `sport.athlete.edit` — writes the person half, the profile half and related rows; the id never moves. */
 export default handler(({handler: {partyPersonEdit}, lib: {profileUpdate}, schema}) => ({

@@ -423,3 +423,9 @@ export default handler(() => ({
 
 Without it the browser cannot bind `realmname.*` calls and browse fails with "Method binding
 failed". The folder name `subject` stays literal.
+
+## Verify
+
+Run `kukum audit check --target=<package>` over the realm: it checks folder placement and definition
+shapes for handlers, models, schemas and errors. The loader emits one `conformance.problem` warning
+per problem and fails once after its `discovery.summary` record.

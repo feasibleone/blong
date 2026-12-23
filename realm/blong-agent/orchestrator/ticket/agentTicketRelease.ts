@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_ERROR_TAG, type IAgentDispatchPort} from '../settings.ts';
+import {AGENT_ERROR_TAG, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.ticket.release` — finish a ticket, or hand it back.

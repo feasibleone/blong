@@ -127,6 +127,15 @@ export default class SystemDebug extends Internal {
                     }),
                 });
 
+                // GET /api/sys/discovery — the loader ledger: what was discovered,
+                // loaded and skipped, with the conformance problems it collected.
+                server.route({
+                    method: 'GET',
+                    url: `${prefix}/discovery`,
+                    config: {auth: authConfig},
+                    handler: async () => apiRef.registry?.describe?.()?.discovery,
+                });
+
                 // GET /api/sys/rpc — internal RPC server address info
                 server.route({
                     method: 'GET',

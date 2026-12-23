@@ -147,6 +147,13 @@ The following structure is used:
 </pre>
 <!-- markdownlint-restore -->
 
+The placement is enforced. A handler lives exactly two folders deep (`<layer>/<group>/<file>.ts`); a
+file directly in a layer folder is a port definition (`orchestrator()`, `adapter()`). `model()`
+belongs in `meta/model`, `schema()` in `meta/type`, fixtures in `meta/fixture`, and the error map or
+vocabulary in `error/` or `lukaot/`. Run `kukum audit check --target=<package>` to check a whole
+package; the loader emits one `conformance.problem` warning per problem and fails once, after the
+`discovery.summary` record.
+
 ## Defining handlers and injected library functions
 
 To enable interoperability between the handlers, injected library functions, orchestrators, adapters

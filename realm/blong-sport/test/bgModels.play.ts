@@ -12,7 +12,7 @@
  */
 import {openPages} from '@feasibleone/blong-browser/playwright/pages';
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {BG_MODELS_SEED as SEED} from './bgModels.seed.js';
+import {BG_MODELS_SEED as SEED} from '../source/bgModels.seed.js';
 
 /**
  * Harvesting is on for this run: keys these pages render that the dictionary

@@ -4,7 +4,7 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from '../../../orchestrator/session/agentSessionRun.ts';
-import {seedTickets} from '../ticketSeed.ts';
+import {seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * A native session that parks, on a workspace a runtime host owns.

@@ -3,7 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, sessionIsStale, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, sessionIsStale, type IAgentDispatchPort} from '../../source/settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
 /**

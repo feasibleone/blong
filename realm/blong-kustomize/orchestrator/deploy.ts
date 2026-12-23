@@ -3,7 +3,7 @@ import type {VocabularyProxy} from '@feasibleone/blong';
 import {DEFAULT_OUTPUT_DIR} from '../generator.ts';
 import type {IPlanConfig} from '../plan.ts';
 import {stopWatch} from './controller/kustomizeWatchRun.ts';
-import {startController} from './controller/operatorLoop.ts';
+import {startController} from '../source/operatorLoop.ts';
 
 /**
  * orchestrator/deploy.ts — the realm's dispatch port: its name is the config slice, and which API it

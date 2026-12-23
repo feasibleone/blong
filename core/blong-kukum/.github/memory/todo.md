@@ -105,84 +105,6 @@ in index.ts for every intent block, and when it adds a browser or server group i
 matching catalog entry in `src/pages/<subject>TestRunCatalog.ts`. Keep the names in that catalog in
 step with the group names the page loads.
 
-### T-1002 — Audit every primitive's folder and shape in kukum
-
-> _2026-12-11 · core/blong-kukum · open · sha256:0182ea0afd56_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `audit` to `handler`, `model`, `schema`, `error` and `realm` in `core/blong-kukum/primitives/`
-as described in [The audit](https://github.com/feasibleone/blong/issues/485#the-audit), reading
-`placementProblems` from `@feasibleone/blong-lib/placements` rather than restating the table. Give
-`handler` a `discover` using the `groupFiles` walk that `primitives/library.ts` already owns
-(extract it to a shared module rather than importing one descriptor from another), and replace that
-walk's hard-coded `HANDLER_LAYERS` list with `PLACEMENTS` so the two cannot disagree. Keep every
-message a sentence that names the file and the folder it belongs in, in the shape the existing
-`library.audit` messages have.
-
-- verify: `cd core/blong-kukum && node --run test` with the new audit tests before the command
-  exists; each broken case names its file once
-
-### T-1003 — Add a whole-tree `kukum audit check` command with TypeScript diagnostics
-
-> _2026-12-11 · core/blong-kukum · open · sha256:06b62037af8d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-kukum/orchestrator/kukum/auditCheck.ts` (a `library()`), register `kukumAuditCheck`
-in `FIXED_METHODS` in `handlers.ts`, and document it in `bin/kukum.ts` and `README.md`. It runs
-every descriptor's `audit({host, root})`, deduplicates the reported paths, runs `diagnoseFor` over
-them and returns `{target, messages, diagnostics}`. Exit 1 when `messages` is non-empty or
-`diagnostics.errors > 0` (the CLI already does this for `source check`). Make
-`kukum realm check --target=…` delegate to it so one command validates a realm.
-
-- verify: `cd core/blong-kukum && node --run test` and
-  `kukum audit check --target=test/fixture/e2e-realm` (zero findings)
-
-### T-1006 — Pin the kukum audit against the same broken realm
-
-> _2026-12-11 · core/blong-kukum · open · sha256:2f9d16d6d266_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Point the kukum test at `core/blong-gogo/test/fixture/broken-realm` from the case table rather than
-adding a second fixture. Assert `kukum audit check` reports exactly the cases marked audit-visible
-and no others, with `diagnose` supplied by a stub so the test does not run `tsc`; the runtime-only
-case (`schema()` returning an array) is expected to be absent, which is what `CASES.md` says. Keep
-the positive assertion over `e2e-realm` in the same file.
-
-- verify: `cd core/blong-kukum && node --run test`
-
-### T-1007 — Run the conformance audit across every realm in CI
-
-> _2026-12-11 · core/blong-kukum · open · sha256:fc032b0d2c77_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add a repository-level tap test in `core/blong-kukum` that walks `realm/`, `core/`, `demo/` and
-`suite/` (excluding `node_modules`, `.rush`, `dist`, report folders) and runs the descriptors'
-audits over each package. It is the CI gate the prompt asks for: one failing primitive fails the
-package's `ci-test`. Keep the walk to the on-disk audits only; do not run `tsc` over the whole tree
-in this test.
-
-- verify: `cd core/blong-kukum && node --run test` with the tree clean; introduce a mis-filing in a
-  scratch copy and see the test fail
-
-### T-1009 — Verify the conformance gates fail a broken realm and pass the fixture
-
-> _2026-12-11 · core/blong-kukum · open · sha256:7151881df9db_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Run the three packages' suites and lint, then the audit over the repository, and record the counts.
-This is the group's definition of done: the broken fixture is red, the e2e fixture and the tree are
-green, and the summary's `problems` is empty for a clean suite.
-
-- verify: from `core/blong-kukum`, `node --run test && node --run ci-lint`.
-- verify: from `core/blong-kukum`, `kukum audit check --target=test/fixture/e2e-realm`.
-- verify: from `core/blong-kukum`, `kukum audit check` with
-  `--target=../blong-gogo/test/fixture/broken-realm`.
-
 ### T-1140 — Extract public gateway methods from validations and public models
 
 > _2026-12-14 · core/blong-kukum · open · sha256:77e186e09628_
@@ -348,3 +270,93 @@ schema in the package's tests is the assertion.
 
 Kukum schema scaffolds and the kopi realm template emit type.audit for new tables; full kukum tests
 pass.
+
+### T-1002 — Audit every primitive's folder and shape in kukum
+
+> _2026-12-11 · core/blong-kukum · done · sha256:b6b571c3ede0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `audit` to `handler`, `model`, `schema`, `error` and `realm` in `core/blong-kukum/primitives/`
+as described in [The audit](https://github.com/feasibleone/blong/issues/485#the-audit), reading
+`placementProblems` from `@feasibleone/blong-lib/placements` rather than restating the table. Give
+`handler` a `discover` using the `groupFiles` walk that `primitives/library.ts` already owns
+(extract it to a shared module rather than importing one descriptor from another), and replace that
+walk's hard-coded `HANDLER_LAYERS` list with `PLACEMENTS` so the two cannot disagree. Keep every
+message a sentence that names the file and the folder it belongs in, in the shape the existing
+`library.audit` messages have.
+
+- verify: `cd core/blong-kukum && node --run test` with the new audit tests before the command
+  exists; each broken case names its file once
+
+Added audits to handler/model/schema/error/realm, shared groupFiles walk and handler.discover.
+
+### T-1003 — Add a whole-tree `kukum audit check` command with TypeScript diagnostics
+
+> _2026-12-11 · core/blong-kukum · done · sha256:b5174b5926fc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-kukum/orchestrator/kukum/auditCheck.ts` (a `library()`), register `kukumAuditCheck`
+in `FIXED_METHODS` in `handlers.ts`, and document it in `bin/kukum.ts` and `README.md`. It runs
+every descriptor's `audit({host, root})`, deduplicates the reported paths, runs `diagnoseFor` over
+them and returns `{target, messages, diagnostics}`. Exit 1 when `messages` is non-empty or
+`diagnostics.errors > 0` (the CLI already does this for `source check`). Make
+`kukum realm check --target=…` delegate to it so one command validates a realm.
+
+- verify: `cd core/blong-kukum && node --run test` and
+  `kukum audit check --target=test/fixture/e2e-realm` (zero findings)
+
+Added kukum.audit.check library, registered fixed method, CLI output/exit code, realm check
+delegates.
+
+### T-1006 — Pin the kukum audit against the same broken realm
+
+> _2026-12-11 · core/blong-kukum · done · sha256:9ed87c3f7365_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Point the kukum test at `core/blong-gogo/test/fixture/broken-realm` from the case table rather than
+adding a second fixture. Assert `kukum audit check` reports exactly the cases marked audit-visible
+and no others, with `diagnose` supplied by a stub so the test does not run `tsc`; the runtime-only
+case (`schema()` returning an array) is expected to be absent, which is what `CASES.md` says. Keep
+the positive assertion over `e2e-realm` in the same file.
+
+- verify: `cd core/blong-kukum && node --run test`
+
+Added audit.test.ts pinning 4 audit-visible broken cases, zero e2e findings, and handler discovery.
+
+### T-1007 — Run the conformance audit across every realm in CI
+
+> _2026-12-11 · core/blong-kukum · done · sha256:3aaa01247404_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add a repository-level tap test in `core/blong-kukum` that walks `realm/`, `core/`, `demo/` and
+`suite/` (excluding `node_modules`, `.rush`, `dist`, report folders) and runs the descriptors'
+audits over each package. It is the CI gate the prompt asks for: one failing primitive fails the
+package's `ci-test`. Keep the walk to the on-disk audits only; do not run `tsc` over the whole tree
+in this test.
+
+- verify: `cd core/blong-kukum && node --run test` with the tree clean; introduce a mis-filing in a
+  scratch copy and see the test fail
+
+Added repository-tree conformance test in kukum audit.test.ts covering realm/core/demo/suite.
+
+### T-1009 — Verify the conformance gates fail a broken realm and pass the fixture
+
+> _2026-12-11 · core/blong-kukum · done · sha256:c7e64bc4338f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Run the three packages' suites and lint, then the audit over the repository, and record the counts.
+This is the group's definition of done: the broken fixture is red, the e2e fixture and the tree are
+green, and the summary's `problems` is empty for a clean suite.
+
+- verify: from `core/blong-kukum`, `node --run test && node --run ci-lint`.
+- verify: from `core/blong-kukum`, `kukum audit check --target=test/fixture/e2e-realm`.
+- verify: from `core/blong-kukum`, `kukum audit check` with
+  `--target=../blong-gogo/test/fixture/broken-realm`.
+
+Verified kukum audit tests/lint (586 asserts), gogo new tests (55 asserts) and lint clean, audit 0
+findings e2e/tree and 4 expected findings broken fixture.

@@ -16,7 +16,7 @@ import {fillFields} from '@feasibleone/blong-browser/playwright/model';
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
 
 import type {Page} from '@playwright/test';
-import {snapshotName} from './sportPlay.js';
+import {snapshotName} from '../source/sportPlay.js';
 
 /**
  * Call a method from the page's own handler proxy.

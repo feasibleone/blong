@@ -13,7 +13,7 @@
 // One signed-in page for the whole file: sixteen tests, sixteen boots is most of what
 // this spec costs on a runner (`@@D-748`).
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel, quiet} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel, quiet} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

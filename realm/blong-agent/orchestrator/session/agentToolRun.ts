@@ -11,7 +11,7 @@ import {
     AGENT_TOOL_WRITE_FILE,
     agentToolArgs,
     agentToolString,
-} from '../tools.ts';
+} from '../../source/tools.ts';
 
 /**
  * `agent.tool.run` — the one place a tool call reaches an adapter.

@@ -32,6 +32,21 @@ const vocabulary = declare({
             message:
                 'error loading {file}: probably a generic source code was put in a handler group folder',
         },
+        /** A primitive folder or definition shape failed the conformance check (@@D-1167). */
+        frameworkConformanceProblem: {
+            level: 'warn',
+            message: 'conformance: {kind} {file}: {message}',
+            mtid: 'event',
+            method: 'conformance.problem',
+        },
+        /** One summary per process of what the loader discovered, loaded and skipped. */
+        frameworkDiscoverySummary: {
+            level: 'info',
+            message:
+                'discovery: {realms} realm(s), {layers} layer(s) ({skipped} skipped), {ports} port(s), {problems} problem(s)',
+            mtid: 'event',
+            method: 'discovery.summary',
+        },
         /** The file watcher reported an error; the run continues without that watch. */
         frameworkWatchFailed: {level: 'error', message: 'file watch failed: {error}'},
         /** A watched file changed, and the event named it. */

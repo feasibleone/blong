@@ -5,7 +5,7 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {chatQueueTurnOf} from '../../../orchestrator/chat/chatQueue.ts';
-import {gateStage, seedTicket, seedTickets} from '../ticketSeed.ts';
+import {gateStage, seedTicket, seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
  * The session, as the worker and the answer path experience it.

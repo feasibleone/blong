@@ -26,6 +26,7 @@ export default library(
                 ports: description.ports,
                 layerFiles: description.layerFiles,
                 groups: description.groups,
+                discovery: description.discovery,
             };
         },
 );

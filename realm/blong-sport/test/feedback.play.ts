@@ -23,7 +23,7 @@
  * test (`@@D-658`).
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {snapshotName} from './sportPlay.js';
+import {snapshotName} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

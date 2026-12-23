@@ -10,7 +10,7 @@
 
 import {test} from 'tap';
 
-import {continuedCeiling, turnBudgetOf, turnGateOf} from './turnBudget.ts';
+import {continuedCeiling, turnBudgetOf, turnGateOf} from '../source/turnBudget.ts';
 
 test('the deployment’s limit is the ceiling when the ticket named none', t => {
     const budget = turnBudgetOf({deploymentMax: 100, rowCount: 0, projectedCount: 0});

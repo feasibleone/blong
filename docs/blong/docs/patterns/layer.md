@@ -50,6 +50,10 @@ export default layer({
 });
 ```
 
+The two-level rule and the per-folder placement table are enforced by the loader and by
+`kukum audit check --target=<package>`; see [Folder structure](./handler.md#folder-structure) for
+the rule and the command.
+
 ## Self-Contained Layer Pattern
 
 Each layer owns its configuration and validation. Avoid putting layer config in the parent

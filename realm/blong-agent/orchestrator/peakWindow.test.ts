@@ -1,6 +1,6 @@
 import t from 'tap';
 
-import {inPeakWindow} from './peakWindow.ts';
+import {inPeakWindow} from '../source/peakWindow.ts';
 
 /**
  * The peak-window arithmetic (`@@D-1110`).

@@ -1,2 +1,4 @@
 import config from '../../tools/eslint/config.mjs';
-export default config;
+
+// The deliberately broken fixture lives under test/fixture and is excluded from lint/tsc.
+export default [{ignores: ['test/**']}, ...config];

@@ -874,3 +874,10 @@ export default handler(
 - **TCP codec:** `test/framework/payshield/adapter/tcp/encode.ts`
 - **Multiple handlers:** `ml/payment/orchestrator/transfer/`
 - **Folder config:** `test/framework/nscfg/orchestrator/cfg/config.ts`
+
+## Verify
+
+A handler lives in `<layer>/<group>/<file>.ts` (two folders deep); a file at the layer root is a
+port definition. Run `kukum audit check --target=<package>` — it reports misplaced files and
+definition shapes, and the loader warns every `conformance.problem` before failing once after its
+`discovery.summary` record.

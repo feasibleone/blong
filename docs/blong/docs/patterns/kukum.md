@@ -40,6 +40,7 @@ kukum.<cross-cutting endpoint>
 | `kukum.tree.find`        | realm → group → file layout                                |
 | `kukum.source.get`       | one artifact's source and its embedded instructions        |
 | `kukum.source.check`     | lint a package or named files (tsc/cspell/eslint)          |
+| `kukum.audit.check`      | whole-tree placement and definition-shape audit            |
 | `kukum.instruction.find` | every artifact carrying `@kukum-instructions`              |
 
 ## Calling it
@@ -66,6 +67,7 @@ kukum seed add --subject=demo --object=item --kind=test
 kukum model find --subject=access
 kukum source get orchestrator/kukum/handlers.ts
 kukum source check --files=orchestrator/kukum/handlers.ts
+kukum audit check --target=../blong-access
 kukum tree find --target=../blong-access
 kukum activation find
 kukum instruction find --target=.
@@ -88,7 +90,8 @@ kukum instruction find --target=.
 | `--output=json\|text` | output format (default: `json` when stdout is not a TTY)    |
 
 Exit codes: `1` on a usage error, an unresolved method, a thrown error, or a result whose
-diagnostics contain errors. That makes `kukum source check` usable as a gate.
+diagnostics contain errors or whose audit returned findings. That makes `kukum source check` and
+`kukum audit check` usable as gates.
 
 ### JSON-RPC
 

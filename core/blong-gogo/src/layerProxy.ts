@@ -16,6 +16,16 @@ import merge from 'ut-function.merge';
 
 import createPort from './AdapterBase.ts';
 import ConfigRuntime from './ConfigRuntime.ts';
+import {
+    checkApi,
+    checkErrorMap,
+    checkFactory,
+    checkModel,
+    checkSchema,
+    checkValidation,
+    type CheckProblem,
+    toConformanceProblem,
+} from './definitionCheck.ts';
 import {resolveOptionalEntry} from './configValidation.ts';
 import createHandlerProxy from './handlerProxy.ts';
 import {methodId} from './lib.ts';
@@ -34,9 +44,16 @@ function createHandlerClosure(
     name: string,
     namespace: string,
     source: string,
+    base: string,
     target: {result: {error: unknown; schema: unknown; lukaot?: object[]}; error?: unknown},
     apiSchema: IApiSchema | undefined,
     configRuntime: IConfigRuntime | undefined,
+    onProblem?: (problem: {
+        file: string;
+        kind: string;
+        severity: 'error' | 'wip';
+        message: string;
+    }) => void,
     attachSignals?: () => Promise<
         | ((port: object, vocabularies: readonly object[], policy?: Record<string, object>) => void)
         | undefined
@@ -65,6 +82,27 @@ function createHandlerClosure(
         port: Adapter;
         attachCheckpoint?: (meta: IMeta) => void;
     }) {
+        const relativeSource = (raw: string): string => {
+            if (base && raw.startsWith(base)) return raw.slice(base.length).replace(/^[\\/]/, '');
+            return raw;
+        };
+        const reportProblems = (
+            checker: (value: unknown) => CheckProblem[],
+            value: unknown,
+            kindLabel: string,
+            file?: string,
+        ): void => {
+            const found = checker(value);
+            if (!found.length) return;
+            const result = target.result as {problems?: ReturnType<typeof toConformanceProblem>[]};
+            const list = (result.problems ??= []);
+            const resolved = relativeSource(file ?? source);
+            for (const item of found) {
+                const problem = toConformanceProblem(resolved, kindLabel, item);
+                list.push(problem);
+                onProblem?.(problem);
+            }
+        };
         // A live view, not a copy: the module slice the loader hands over is the
         // runtime's own config proxy, so re-merging it after a reload is what
         // lets a handler read a reloaded value without the layer being assembled
@@ -141,18 +179,25 @@ function createHandlerClosure(
                 case 'object:lib':
                     merge(lib, what);
                     break;
-                case 'function:lib':
+                case 'function:lib': {
+                    const libSource = sourceOf(what);
                     what = await what(layerApi);
+                    reportProblems(checkFactory, what, 'lib', libSource);
                     if (typeof what === 'function')
                         (lib as unknown as Record<string, unknown>)[what.name] = what;
                     else merge(lib, what);
+                    break;
+                }
             }
         }
         for (let what of others) {
             const kindOfWhat = kind(what);
             switch (`${typeof what}:${kindOfWhat}`) {
                 case 'object:handler':
+                    merge(local, what);
+                    break;
                 case 'object:validation':
+                    reportProblems(checkValidation, what, 'validation', sourceOf(what));
                     merge(local, what);
                     break;
                 /**
@@ -188,28 +233,44 @@ function createHandlerClosure(
                  */
                 case 'object:':
                     if (name === 'error' && target.error) {
+                        reportProblems(checkErrorMap, what, 'error', sourceOf(what));
                         (target.error as (map: object) => unknown)(what as object);
                         break;
                     }
                     break;
-                case 'function:api':
+                case 'function:api': {
                     // Only the server platform carries an `ApiSchema`; the `api` layer is active on both,
                     // and a browser load used to reach this case with nothing to call.
-                    if (apiSchema) merge(local, await apiSchema.schema(what(layerApi), source));
+                    const apiSource = sourceOf(what);
+                    const apiValue =
+                        typeof what === 'function' ? await what(layerApi) : (what as unknown);
+                    reportProblems(checkApi, apiValue, 'api', apiSource);
+                    if (apiSchema)
+                        merge(
+                            local,
+                            await apiSchema.schema(
+                                apiValue as Parameters<typeof apiSchema.schema>[0],
+                                source,
+                            ),
+                        );
                     break;
+                }
                 case 'object:schema':
+                    reportProblems(checkSchema, what, 'schema', sourceOf(what));
                     if (target.result.schema)
                         lib.mergeWithSymbols(target.result.schema as object, {
                             [moduleName]: what as object,
                         });
                     break;
                 case 'function:schema': {
+                    const schemaSource = sourceOf(what);
                     configRuntime?.enterConfig();
                     try {
                         what = await what(layerApi);
                     } finally {
                         configRuntime?.exitConfig();
                     }
+                    reportProblems(checkSchema, what, 'schema', schemaSource);
                     if (typeof what === 'object' && what !== null && target.result.schema)
                         lib.mergeWithSymbols(target.result.schema, {[moduleName]: what});
                     break;
@@ -226,6 +287,21 @@ function createHandlerClosure(
                         configRuntime?.exitConfig();
                     }
                     if (itemSource) withSource(what, itemSource);
+                    if (kindOfWhat === 'validation') reportProblems(checkValidation, what, 'validation', itemSource);
+                    else if (kindOfWhat === 'model') {
+                        let spec: unknown;
+                        try {
+                            spec =
+                                typeof what === 'function'
+                                    ? await (what as () => unknown)()
+                                    : what;
+                        } catch {
+                            spec = undefined;
+                        }
+                        reportProblems(checkModel, spec, 'model', itemSource);
+                    } else if (kindOfWhat === 'fixture') {
+                        reportProblems(checkFactory, what, 'fixture', itemSource);
+                    }
                     const created = await (
                         port as unknown as {createHandlers?: (opts: unknown) => Promise<unknown>}
                     )?.createHandlers?.({
@@ -279,6 +355,12 @@ export default function layerProxy(
         [name: string]: object;
     },
     configRuntime?: IConfigRuntime,
+    onProblem?: (problem: {
+        file: string;
+        kind: string;
+        severity: 'error' | 'wip';
+        message: string;
+    }) => void,
     /**
      * Resolve the attacher that turns a layer's declarations into the `signal` proxy.
      *
@@ -464,9 +546,11 @@ export default function layerProxy(
                                             name,
                                             namespace,
                                             source,
+                                            moduleConfig.base,
                                             target,
                                             apiSchema,
                                             configRuntime,
+                                            onProblem,
                                             attachSignals,
                                         ),
                                     );

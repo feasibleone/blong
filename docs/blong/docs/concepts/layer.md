@@ -105,6 +105,11 @@ handlers it     dispatches (D-436).
 
 <!-- END LAYER ACTIVATION -->
 
+A discovered layer folder whose activation names no active intent is skipped **before it is
+imported**, so none of its modules run and its `config.ts` defaults stay out of the process. The
+process's one `discovery.summary` record names the skip and its reason
+(`skipped: no active intent (not imported)`), beside the realms, layers and ports it did load.
+
 ## Dev-Only Handler Groups (`.dev` suffix)
 
 A handler-group folder whose name ends in `.dev` (e.g. `gateway/vision.dev/`,

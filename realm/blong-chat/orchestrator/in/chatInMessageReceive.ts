@@ -1,7 +1,7 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
-import {channelOf, forwardTarget, type IChatDispatchPort} from '../settings.ts';
+import {channelOf, forwardTarget, type IChatDispatchPort} from '../../source/settings.ts';
 
 /**
  * `chat.in.message.receive` — hand the message to the consumer this realm was configured to deliver

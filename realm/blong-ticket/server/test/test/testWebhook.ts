@@ -3,7 +3,7 @@ import {createHmac} from 'node:crypto';
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake, fakeIssueUrl} from '../githubFake.ts';
+import {fake, fakeIssueUrl} from '../../../source/githubFake.ts';
 
 /**
  * The hook GitHub calls, as a delivery sees it (`@@T-875`).

@@ -5,39 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-992 — Declare where each primitive may live in a shared placement table
-
-> _2026-12-11 · core/blong-lib · open · sha256:c88badb8eb2b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-lib/placements.ts` with `Placement`, `PLACEMENTS` and
-`placementProblems(layer, group, file, kind)`, following the sketch in
-[placement vocabulary](https://github.com/feasibleone/blong/issues/485#the-placement-vocabulary).
-Cover every entry in `WELL_KNOWN_LAYERS` plus the structural names and the browser-only layers; keep
-the table in declaration order and treat `<group>`/`<name>` as they are written there. Export it as
-`@feasibleone/blong-lib/placements` in `package.json`. The table is data plus one pure function — no
-filesystem, no imports from `blong-gogo`.
-
-- verify: `cd core/blong-lib && node --run test` plus a unit test that a handler at
-  `orchestrator/foo.ts` is rejected and an adapter at `adapter/foo.ts` is accepted
-
-### T-993 — Name the intent vocabulary and decide whether an activation is active
-
-> _2026-12-11 · core/blong-lib · open · sha256:6311fe5ac63e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `KNOWN_INTENTS` and `activationActive(activation, configNames)` to `core/blong-lib/layers.ts`,
-beside `WELL_KNOWN_LAYERS`, and import the list in `core/blong-lib/layers.test.ts` instead of
-restating it. The predicate is true when the activation names an active intent, and it also answers
-"is this object an activation at all?" for the loader's custom-layer case: an object with any key
-outside `KNOWN_INTENTS` is a config block and is not gated. Unit tests pin `{microservice: true}`
-under `integration` (inactive), `{default: true}` under `release` (active) and
-`{'adapter.http': true}` (a config block, so active by declaration).
-
-- verify: `cd core/blong-lib && node --run test`
-
 ## Done
 
 ### T-1157 — Render a Copilot session event stream as conversation markdown
@@ -163,3 +130,42 @@ normal nested merges. Add a test in `core/blong-lib/index.test.ts` merging
 - verify: `cd core/blong-lib && npm test`
 
 Skipped dangerous string keys in mergeWithSymbols while preserving symbols; blong-lib tests pass.
+
+### T-992 — Declare where each primitive may live in a shared placement table
+
+> _2026-12-11 · core/blong-lib · done · sha256:9b4563647eeb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-lib/placements.ts` with `Placement`, `PLACEMENTS` and
+`placementProblems(layer, group, file, kind)`, following the sketch in
+[placement vocabulary](https://github.com/feasibleone/blong/issues/485#the-placement-vocabulary).
+Cover every entry in `WELL_KNOWN_LAYERS` plus the structural names and the browser-only layers; keep
+the table in declaration order and treat `<group>`/`<name>` as they are written there. Export it as
+`@feasibleone/blong-lib/placements` in `package.json`. The table is data plus one pure function — no
+filesystem, no imports from `blong-gogo`.
+
+- verify: `cd core/blong-lib && node --run test` plus a unit test that a handler at
+  `orchestrator/foo.ts` is rejected and an adapter at `adapter/foo.ts` is accepted
+
+Added core/blong-lib/placements.ts, exported as @feasibleone/blong-lib/placements, with
+placementProblems and unit tests.
+
+### T-993 — Name the intent vocabulary and decide whether an activation is active
+
+> _2026-12-11 · core/blong-lib · done · sha256:eb8a1f40a87f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `KNOWN_INTENTS` and `activationActive(activation, configNames)` to `core/blong-lib/layers.ts`,
+beside `WELL_KNOWN_LAYERS`, and import the list in `core/blong-lib/layers.test.ts` instead of
+restating it. The predicate is true when the activation names an active intent, and it also answers
+"is this object an activation at all?" for the loader's custom-layer case: an object with any key
+outside `KNOWN_INTENTS` is a config block and is not gated. Unit tests pin `{microservice: true}`
+under `integration` (inactive), `{default: true}` under `release` (active) and
+`{'adapter.http': true}` (a config block, so active by declaration).
+
+- verify: `cd core/blong-lib && node --run test`
+
+Added KNOWN_INTENTS and activationActive to core/blong-lib/layers.ts; layers.test.ts imports
+KNOWN_INTENTS and pins activationActive.

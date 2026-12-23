@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {agentSettings, type IAgentDispatchPort, type IAgentPersonaPreset} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort, type IAgentPersonaPreset} from '../../source/settings.ts';
 
 /**
  * `agent.persona.seed` — write the personas the deployment declares.

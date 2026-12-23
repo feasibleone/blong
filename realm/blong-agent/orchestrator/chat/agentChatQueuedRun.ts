@@ -4,8 +4,8 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
 import {sessionSettle} from '../session/sessionSettle.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
-import {agentHistory} from '../tools.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
+import {agentHistory} from '../../source/tools.ts';
 import {CHAT_HOST_TAG_PREFIX, chatHostTag} from '../worker/workerPool.ts';
 import {
     ANSWERED_BELOW,

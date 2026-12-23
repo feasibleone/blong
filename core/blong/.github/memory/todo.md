@@ -5,19 +5,6 @@ anything cross-cutting belongs in the repository-root memory.
 
 ## Open
 
-### T-1008 — Type-check `model()` and `schema()` definitions with `@ts-expect-error` tests
-
-> _2026-12-11 · core/blong · open · sha256:76ce5e6ed4b5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong/model.type.test.ts` following the `@ts-expect-error` pattern in
-`core/lukaot/src/declare.test.ts`: a `model()` whose result misses `subject` or `object` is a
-compile error; a `model()` with a valid spec is accepted; a `schema()` returning a string is
-rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
-
-- verify: `cd core/blong && node --run ci-lint`
-
 ### T-1421 — Make `storedProcedure` extensible for dialect/version options
 
 > _2026-12-20 · core/blong · open · sha256:7a5177413bb4_
@@ -275,3 +262,18 @@ coverage once moved.
 
 Moved apiDocs/copilotSession implementations and tests into core/blong under ./apiDocs and
 ./copilotSession; blong-lib keeps package re-exports; core/blong tests and publish guard pass.
+
+### T-1008 — Type-check `model()` and `schema()` definitions with `@ts-expect-error` tests
+
+> _2026-12-11 · core/blong · done · sha256:8f42def16ddd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong/model.type.test.ts` following the `@ts-expect-error` pattern in
+`core/lukaot/src/declare.test.ts`: a `model()` whose result misses `subject` or `object` is a
+compile error; a `model()` with a valid spec is accepted; a `schema()` returning a string is
+rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
+
+- verify: `cd core/blong && node --run ci-lint`
+
+Added core/blong/model.type.test.ts with @ts-expect-error checks for model() and schema().

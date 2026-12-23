@@ -2,9 +2,9 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {recordChannelSender} from '../channelSender.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
-import {agentHistory} from '../tools.ts';
+import {recordChannelSender} from '../../source/channelSender.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
+import {agentHistory} from '../../source/tools.ts';
 import type {questionParts} from './questionParts.ts';
 
 /**

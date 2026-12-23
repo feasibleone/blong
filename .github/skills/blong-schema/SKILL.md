@@ -703,11 +703,12 @@ syncs it through the normal procedure sync. The generated procedure consumes the
 integrity aggregate/envelope JSON payload through `JSON_TABLE`, owns a transaction with an
 `SQLEXCEPTION` rollback/error handler, and emits odd metadata / even data resultset pairs per
 involved table with the reserved `__error` pair on failure
-(`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and `procedure.ts`). Generated procedure text
-is formatted by a literal-safe formatter whose output differs only in whitespace and keyword case so
-`normalizeSQL` sync stays stable; the pretty MySQL compiler is compile-only and never used by the
-runtime connection. The `upgrade` intent loads model handlers so migration can generate them;
-release/microservice runs verify the procedure exists and warn/fall back to inline CRUD when missing.
+(`core/blong-gogo/src/adapter/schema/knex/multiCrud.ts` and `procedure.ts`). Generated procedure
+text is formatted by a literal-safe formatter whose output differs only in whitespace and keyword
+case so `normalizeSQL` sync stays stable; the pretty MySQL compiler is compile-only and never used
+by the runtime connection. The `upgrade` intent loads model handlers so migration can generate them;
+release/microservice runs verify the procedure exists and warn/fall back to inline CRUD when
+missing.
 
 Core-schema bookkeeping is delegated to private helper procedures in
 `realm/blong-core/meta/db/schema/` — `_core_typeEnsure`, `_core_resourceEnsure`,
@@ -1022,3 +1023,10 @@ target, a new constraint type, a new file format reference), it should:
 1. Implement the change in the appropriate extension point
 2. Document the new pattern in this skill
 3. Update the schema-sync docs (`docs/blong/docs/patterns/schema-sync.md`)
+
+## Verify
+
+Tables live in `meta/type/*.ts` (default-export `schema()`), registration in `meta/db/db.ts`
+(default-export `handler()`), procedures in `meta/db/schema/*.sql` (generated model procedures in
+`meta/model/*.sql`). Constraints are objects keyed by column, never arrays. Run
+`kukum audit check --target=<package>`.

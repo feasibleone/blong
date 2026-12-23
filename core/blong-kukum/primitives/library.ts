@@ -4,49 +4,17 @@ import {
     type PrimitiveContext,
     type PrimitiveDescriptor,
     type PrimitiveFile,
-    type PrimitiveHost,
 } from '../engine.ts';
 import {checkLayer} from './checks.ts';
+import {
+    groupFiles,
+    isDefaultExport,
+    isLibrary,
+    HANDLER_GROUP_FILE,
+} from './groupFiles.ts';
 import {groupOf, layerOf} from './shared.ts';
 
 /** `library` — injected library functions the handler group shares. */
-
-/**
- * Layers whose direct sub-folders are handler groups.
- *
- * A plain module in one of those folders is what the loader complains about, so
- * the audit looks exactly there. Custom layers can be named with `--layer`, but
- * the audit cannot know them, so it covers the well-known server ones.
- */
-const HANDLER_LAYERS = [
-    'orchestrator',
-    'adapter',
-    'gateway',
-    'error',
-    'test',
-    'sim',
-    'server/test',
-];
-
-/** The file-name contract `Watch` applies to a handler-group folder. */
-const isGroupSource = (name: string): boolean =>
-    /(?<!\.d)\.m?[tj]sx?$/i.test(name) &&
-    !name.startsWith('.') &&
-    !name.startsWith('~.') &&
-    !/^layer\.(server|browser)\.[mc]?[tj]sx?$/i.test(name) &&
-    !/^config\.[mc]?[tj]sx?$/i.test(name) &&
-    // The group's own typed factory — a plain module the loader skips by name.
-    !/^handlerGroup\.[mc]?[tj]sx?$/i.test(name) &&
-    !/\.(test|play)\.[mc]?[tj]sx?$/i.test(name);
-
-/** The factory a group keeps beside its handlers to type its `lib`. */
-const HANDLER_GROUP_FILE = 'handlerGroup.ts';
-
-/** True when a module default-exports something the loader can classify. */
-const isDefaultExport = (source: string): boolean => /\bexport default\b/.test(source);
-
-/** True when the default export is a `library()`. */
-const isLibrary = (source: string): boolean => /\bexport default\s+library\s*\(/.test(source);
 
 /** The name the library file/function takes: `--name`, else the triple object. */
 const nameOf = (ctx: PrimitiveContext): string => String(ctx.params.name ?? ctx.object ?? '');
@@ -58,41 +26,6 @@ function membersOf(ctx: PrimitiveContext, fallback: string): string[] {
         .map(member => member.trim())
         .filter(Boolean);
     return list.length ? list : [`${fallback}Helper`];
-}
-
-/** A handler-group file on disk, as the audit and `find` see it. */
-interface GroupFile {
-    /** The layer folder, e.g. `adapter` or `server/test`. */
-    layer: string;
-    /** The group folder inside the layer, e.g. `db`. */
-    group: string;
-    /** Root-relative path, for `find`. */
-    path: string;
-    source: string;
-}
-
-/** Every source file that sits in a handler group of the realm/suite at `root`. */
-async function groupFiles(host: PrimitiveHost, root: string): Promise<GroupFile[]> {
-    const found: GroupFile[] = [];
-    for (const layer of HANDLER_LAYERS) {
-        const layerDir = host.join(root, layer);
-        if (!host.existsSync(layerDir)) continue;
-        for (const entry of await host.scan(layerDir)) {
-            if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-            const groupDir = host.join(layerDir, entry.name);
-            for (const file of await host.scan(groupDir)) {
-                if (!file.isFile() || !isGroupSource(file.name)) continue;
-                const absolute = host.join(groupDir, file.name);
-                found.push({
-                    layer,
-                    group: entry.name,
-                    path: `${layer}/${entry.name}/${file.name}`,
-                    source: String(host.readFileSync(absolute, {encoding: 'utf-8'})),
-                });
-            }
-        }
-    }
-    return found;
 }
 
 /**

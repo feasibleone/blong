@@ -9,7 +9,7 @@ import {
     sessionIsActive,
     sessionIsStale,
     type IAgentDispatchPort,
-} from '../settings.ts';
+} from '../../source/settings.ts';
 import {lastPromptOf, recoverEngineSession, reviveAttemptsOf} from './sessionRecover.ts';
 
 /**

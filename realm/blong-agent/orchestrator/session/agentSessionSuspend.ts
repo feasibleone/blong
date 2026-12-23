@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_ASK_TAG, AGENT_WAIT_TAGS} from '../settings.ts';
+import {AGENT_ASK_TAG, AGENT_WAIT_TAGS} from '../../source/settings.ts';
 
 /**
  * `agent.session.suspend` — the session stops waiting and says why.

@@ -1,4 +1,7 @@
 import type {
+    IConformanceProblem,
+    IDiscoveryPort,
+    IDiscoveryReport,
     IApi,
     Adapter,
     GatewaySchema,
@@ -31,6 +34,13 @@ import {modelWarnings, validation, withDefaults} from '@feasibleone/blong-fn/mod
 import {renderAll} from '@feasibleone/blong-template';
 import {vocabulary} from '@feasibleone/lukaot/context';
 import {createAttachCheckpoint} from './checkpoint.ts';
+import {
+    addDiscoveryProblem,
+    logConformanceProblem,
+    mergeDiscoveryProblems,
+    problemKey,
+    recordPort,
+} from './discovery.ts';
 import {methodId, methodParts} from './lib.ts';
 import type {IResolution} from './Resolution.ts';
 import type {IWatch} from './Watch.ts';
@@ -54,6 +64,44 @@ interface IConfig {
      * registration overhead.
      */
     localOnly?: Record<string, boolean>;
+}
+
+/**
+ * The conformance gate (@@D-1167).
+ *
+ * Every problem is emitted as a warning first, so one run shows the whole set
+ * rather than only the first one that would throw. It then fails when there is
+ * an `error`, or when there is a `wip` outside `dev`: at `start` it throws one
+ * aggregate error, and at `reload` it returns false so the running process is
+ * left untouched.
+ */
+export function conformanceGate(
+    problems: readonly IConformanceProblem[],
+    configNames: readonly string[],
+    mode: 'start' | 'reload',
+    emit: (problem: IConformanceProblem) => void = () => undefined,
+): boolean {
+    for (const problem of problems) emit(problem);
+    const hasError = problems.some(problem => problem.severity === 'error');
+    const hasWip = problems.some(problem => problem.severity === 'wip');
+    const failed = hasError || (hasWip && !configNames.includes('dev'));
+    if (!failed) return true;
+    if (mode === 'start') throw new ConformanceError(problems);
+    return false;
+}
+
+/** One aggregate failure listing every conformance problem found in the load. */
+export class ConformanceError extends Error {
+    public readonly problems: IConformanceProblem[];
+    public constructor(problems: readonly IConformanceProblem[]) {
+        const lines = problems.map(
+            (problem, index) =>
+                `${index + 1}. ${problem.file}: ${problem.message} [${problem.kind}, ${problem.severity}]`,
+        );
+        super(`conformance problems (${problems.length}):\n${lines.join('\n')}`);
+        this.name = 'ConformanceError';
+        this.problems = [...problems];
+    }
 }
 
 export default class Registry extends Internal implements IRegistry {
@@ -121,6 +169,11 @@ export default class Registry extends Internal implements IRegistry {
     /** The package each loaded realm is, keyed by realm name (`@@D-1313`). */
     #realmPkg: Record<string, {name?: string; version?: string}> = {};
     #attachCheckpoint?: (meta: IMeta) => void;
+    #discovery?: IDiscoveryReport;
+    #recordedProblems: IConformanceProblem[] = [];
+    #portOutcomes: IDiscoveryPort[] = [];
+    #configNames: string[] = [];
+    #summaryKey: string | undefined;
 
     #manifest: IManifest | undefined;
 
@@ -139,6 +192,8 @@ export default class Registry extends Internal implements IRegistry {
             platform,
             manifest,
             metrics,
+            configNames,
+            discovery,
         }: {
             log?: ILog;
             error?: IErrorFactory;
@@ -152,6 +207,8 @@ export default class Registry extends Internal implements IRegistry {
             platform?: IPlatformApi;
             manifest?: IManifest;
             metrics?: IMetrics;
+            configNames?: string[];
+            discovery?: IDiscoveryReport;
         },
     ) {
         super({log});
@@ -168,6 +225,8 @@ export default class Registry extends Internal implements IRegistry {
         this.#apiSchema = apiSchema!;
         this.#platform = platform!;
         this.#manifest = manifest;
+        this.#configNames = configNames ?? [];
+        this.#discovery = discovery;
         this.#attachCheckpoint = createAttachCheckpoint(
             this.#config.checkpointMode ?? 'production',
         );
@@ -193,6 +252,7 @@ export default class Registry extends Internal implements IRegistry {
         await this.#ports.get(id)?.stop();
         if (port!.config === false) {
             this.#ports.delete(id);
+            this.recordPort({id, loaded: false, reason: 'config === false'});
             return;
         }
         const api: Parameters<IAdapterFactory>[0] = {
@@ -260,6 +320,7 @@ export default class Registry extends Internal implements IRegistry {
         };
         const result = (await port!(api)) as unknown as Adapter;
         this.#ports.set(id, result);
+        this.recordPort({id, loaded: true});
         api.attach = this._attach.bind(this);
         api.attachHandlers = this._attachHandlers(result);
         return result as Adapter;
@@ -526,6 +587,8 @@ export default class Registry extends Internal implements IRegistry {
             })(),
             {getProgress: () => ({done: created, total: portIds.length})},
         );
+        this.emitDiscoverySummary('info');
+        this.conformanceCheck('start');
         let started = 0;
         const startPorts = Array.from(this.#ports.values());
         await blongLib.withProgress(
@@ -621,6 +684,7 @@ export default class Registry extends Internal implements IRegistry {
             // Each realm's own package, so a deployment inventory names the version of the realm
             // that serves a namespace rather than the suite's (`@@D-1313`).
             realmPkg: this.#realmPkg,
+            ...(this.#discovery ? {discovery: this.#discovery} : {}),
         };
     }
 
@@ -632,6 +696,75 @@ export default class Registry extends Internal implements IRegistry {
      */
     public setRealmConfig(realmConfig: Record<string, unknown>): void {
         this.#realmConfig = realmConfig;
+    }
+
+    /** Hand the completed loader ledger to the registry and merge what was collected here. */
+    public setDiscovery(report: IDiscoveryReport): void {
+        this.#discovery = report;
+        mergeDiscoveryProblems(report, this.#recordedProblems);
+        for (const outcome of this.#portOutcomes) recordPort(report, outcome);
+    }
+
+    /** Append conformance problems collected from a layer's definition result. */
+    public recordProblems(problems: IConformanceProblem[]): void {
+        for (const problem of problems) {
+            const key = problemKey(problem);
+            if (this.#recordedProblems.some(existing => problemKey(existing) === key)) continue;
+            this.#recordedProblems.push(problem);
+            if (this.#discovery) addDiscoveryProblem(this.#discovery, problem);
+            this.emitProblem(problem);
+        }
+    }
+
+    /** Record one port outcome (created or skipped) in the ledger. */
+    public recordPort(outcome: IDiscoveryPort): void {
+        const index = this.#portOutcomes.findIndex(existing => existing.id === outcome.id);
+        if (index === -1) this.#portOutcomes.push(outcome);
+        else this.#portOutcomes[index] = outcome;
+        if (this.#discovery) recordPort(this.#discovery, outcome);
+    }
+
+    private emitProblem(problem: IConformanceProblem): void {
+        logConformanceProblem(this.#discovery, this.signal, problem);
+    }
+
+    /** Emit the one discovery summary for this process; a changed set re-emits once at debug. */
+    private emitDiscoverySummary(level: 'info' | 'debug'): void {
+        const report: IDiscoveryReport = this.#discovery ?? {
+            realms: [],
+            layers: [],
+            ports: this.#portOutcomes,
+            problems: this.#recordedProblems,
+        };
+        const params = {
+            realms: report.realms,
+            layers: report.layers,
+            ports: report.ports,
+            problems: report.problems,
+            skipped: report.layers.filter(layer => !layer.loaded).length,
+        };
+        const key = JSON.stringify(params);
+        if (this.#summaryKey === key) return;
+        const changed = this.#summaryKey !== undefined;
+        this.#summaryKey = key;
+        if (!changed && level === 'info') {
+            this.signal?.frameworkDiscoverySummary?.(params);
+        } else if (changed) {
+            const logger = this.#log?.logger('debug', {name: 'registry'});
+            logger?.debug?.({
+                $meta: {mtid: 'event', method: 'discovery.summary'},
+                ...params,
+            });
+        }
+    }
+
+    /** Run the conformance gate over the ledger's problems. */
+    public conformanceCheck(mode: 'start' | 'reload' = 'start'): boolean {
+        const report = this.#discovery;
+        const problems = report?.problems ?? this.#recordedProblems;
+        return conformanceGate(problems, this.#configNames, mode, problem => {
+            logConformanceProblem(report, this.signal, problem);
+        });
     }
 
     /** Publish the package the loaded suite is; the loader reads it from the entry's manifest. */

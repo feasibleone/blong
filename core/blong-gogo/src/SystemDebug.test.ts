@@ -81,3 +81,57 @@ test('the config route serves the pair without its private half', async t => {
     await app.close();
     t.end();
 });
+
+test('the discovery route returns the ledger, or undefined without one', async t => {
+    const app = fastify();
+    const gateway = {
+        registerPlugin: (plugin: unknown, options?: unknown) =>
+            app.register(plugin as never, options as never),
+    };
+    const discovery = {
+        realms: [{realm: 'demo', platform: 'server'}],
+        layers: [
+            {
+                realm: 'demo',
+                layer: 'sim',
+                origin: 'discovered',
+                declared: ['k8s'],
+                active: ['integration'],
+                loaded: false,
+                reason: 'skipped: no active intent (not imported)',
+            },
+        ],
+        ports: [],
+        problems: [],
+    };
+    const debug = new SystemDebug(
+        {enabled: true, routePrefix: '/api/sys', auth: false},
+        {
+            gateway: gateway as never,
+            registry: {describe: () => ({discovery})} as never,
+        },
+    );
+    await debug.init();
+    const answer = await app.inject({method: 'GET', url: '/api/sys/discovery'});
+    t.equal(answer.statusCode, 200, 'the discovery route answers');
+    t.same(answer.json(), discovery, 'with the same report the ledger holds');
+
+    const bare = fastify();
+    const debugBare = new SystemDebug(
+        {enabled: true, routePrefix: '/api/sys', auth: false},
+        {
+            gateway: {
+                registerPlugin: (plugin: unknown, options?: unknown) =>
+                    bare.register(plugin as never, options as never),
+            } as never,
+            registry: {describe: () => ({})} as never,
+        },
+    );
+    await debugBare.init();
+    const empty = await bare.inject({method: 'GET', url: '/api/sys/discovery'});
+    t.equal(empty.statusCode, 200, 'a registry without a ledger still answers');
+    t.equal(empty.body, '', 'and answers with no body rather than throwing');
+    await app.close();
+    await bare.close();
+    t.end();
+});

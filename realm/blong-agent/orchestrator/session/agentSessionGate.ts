@@ -1,6 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import type {IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.session.gate` — may this session touch its workspace?

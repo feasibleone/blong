@@ -16,7 +16,7 @@ import type {Page} from '@playwright/test';
 import {writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {snapshotName} from './sportPlay.js';
+import {snapshotName} from '../source/sportPlay.js';
 
 /** Call a method from the page's own handler proxy. */
 async function api<T = unknown>(

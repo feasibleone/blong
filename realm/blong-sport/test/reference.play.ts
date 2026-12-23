@@ -6,7 +6,7 @@
  * `col-12 xl:col-6` two-card layout. @@D-608
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {browseModel, cleanupModel, createAndEditModel} from './sportPlay.js';
+import {browseModel, cleanupModel, createAndEditModel} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

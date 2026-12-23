@@ -17,7 +17,7 @@ export default model(
                 subjectTitle: 'Observe',
                 menu: {title: 'API docs', icon: 'pi pi-book'},
                 keyField: 'docId',
-                nameField: 'docName',
+                nameField: 'doc.docName',
                 browser: {
                     title: 'API docs',
                     icon: 'pi pi-book',

@@ -13,7 +13,7 @@ import load from '@feasibleone/blong-gogo';
 import tap, {Test} from 'tap';
 
 import browserSuite from './browser-test.ts';
-import {pointTicketConfigAt, startFakeGithub} from './server/test/githubFake.ts';
+import {pointTicketConfigAt, startFakeGithub} from './source/githubFake.ts';
 
 // `tap` activates the mirror test groups, which this entry runs against a fake: the backend's own
 // `integration` block deliberately does not list them, because a normal dev start points at the real

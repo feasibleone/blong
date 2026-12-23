@@ -9,8 +9,8 @@ import {
     FS_TEST_SUITE_ROOT,
     FS_TEST_TARGET_POD,
     fsTestGatewayPort,
-} from '../testConfig.ts';
-import {FS_TEST_CLUSTER_TOKEN, fakeProxyLog, loginToken} from '../testSupport.ts';
+} from '../../../source/testConfig.ts';
+import {FS_TEST_CLUSTER_TOKEN, fakeProxyLog, loginToken} from '../../../source/testSupport.ts';
 
 const baseUrl = (): string => `http://127.0.0.1:${fsTestGatewayPort()}`;
 

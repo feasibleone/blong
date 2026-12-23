@@ -1,4 +1,5 @@
 import {capitalize, checkObject, checkSubject, type PrimitiveDescriptor} from '../engine.ts';
+import {isDefaultExport, isGroupSource, layerFiles} from './groupFiles.ts';
 import {seedRowName} from './shared.ts';
 
 /** `model` — the IModelSpec that drives the generated CRUD pages. */
@@ -14,6 +15,34 @@ const model: PrimitiveDescriptor = {
     roots: ['meta/model', 'meta/fixture'],
     check(ctx) {
         return [...checkSubject(ctx.subject), ...checkObject(ctx.object)];
+    },
+    async audit({host, root}) {
+        const messages: string[] = [];
+        const modelDir = host.join(root, 'meta/model');
+        if (host.existsSync(modelDir)) {
+            for (const entry of await host.scan(modelDir)) {
+                if (!entry.isFile() || !isGroupSource(entry.name)) continue;
+                const path = `meta/model/${entry.name}`;
+                const source = String(host.readFileSync(host.join(modelDir, entry.name), {encoding: 'utf-8'}));
+                if (!isDefaultExport(source) || !/\bmodel\s*\(/.test(source)) {
+                    messages.push(`${path} must default-export model()`);
+                    continue;
+                }
+                if (!/\bsubject\s*:/.test(source) || !/\bobject\s*:/.test(source)) {
+                    messages.push(`${path} must declare subject and object`);
+                }
+            }
+        }
+        for (const file of await layerFiles(host, root)) {
+            if (file.path.startsWith('meta/model/')) continue;
+            if (/\bexport\s+default\s+model\s*\(/.test(file.source)) {
+                const name = file.path.split('/').pop();
+                messages.push(
+                    `${file.path} defines model() outside meta/model; move it to meta/model/${name}`,
+                );
+            }
+        }
+        return messages;
     },
     files(ctx) {
         const Entity = capitalize(ctx.object);

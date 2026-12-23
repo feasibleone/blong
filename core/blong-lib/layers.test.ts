@@ -10,22 +10,13 @@
  */
 import {test} from 'tap';
 
-import {isWellKnownLayer, WELL_KNOWN_LAYER_NAMES, WELL_KNOWN_LAYERS} from './layers.ts';
-
-/** The intents that select which blocks of a config exist (`core/blong-gogo/src/load.ts`). */
-const KNOWN_INTENTS: readonly string[] = [
-    'default',
-    'dev',
-    'integration',
-    'test-ui',
-    'playwright',
-    'ci',
-    'release',
-    'upgrade',
-    'cli',
-    'k8s',
-    'microservice',
-];
+import {
+    activationActive,
+    isWellKnownLayer,
+    KNOWN_INTENTS,
+    WELL_KNOWN_LAYER_NAMES,
+    WELL_KNOWN_LAYERS,
+} from './layers.ts';
 
 test('the table is the list of names, and answers for each of them', t => {
     t.equal(
@@ -55,5 +46,30 @@ test('an activation names only intents, and release is never one of them', t => 
             }
         }
     }
+    t.end();
+});
+
+test('activationActive decides by the active intents, not by truthiness', t => {
+    t.equal(
+        activationActive({microservice: true}, ['integration']),
+        false,
+        'an activation naming only an inactive intent is skipped',
+    );
+    t.equal(
+        activationActive({default: true}, ['release']),
+        true,
+        'default is active in every intent',
+    );
+    t.equal(
+        activationActive({microservice: true}, ['microservice', 'dev']),
+        true,
+        'an active intent turns the activation on',
+    );
+    t.equal(
+        activationActive({'adapter.http': true}, ['integration']),
+        true,
+        'an object naming a non-intent key is a config block and stays active',
+    );
+    t.equal(activationActive(undefined, ['integration']), false, 'absent activation is inactive');
     t.end();
 });

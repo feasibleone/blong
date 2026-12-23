@@ -1,7 +1,7 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {fake, fakeCloseIssue, fakeIssueUrl, fakeSetStatus} from '../githubFake.ts';
+import {fake, fakeCloseIssue, fakeIssueUrl, fakeSetStatus} from '../../../source/githubFake.ts';
 
 /**
  * The mirror read back into the ticket (`@@T-874`).

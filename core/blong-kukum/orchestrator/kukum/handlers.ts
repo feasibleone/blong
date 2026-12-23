@@ -39,6 +39,7 @@ const FIXED_METHODS = [
     'kukumSourceGet',
     'kukumSourceCheck',
     'kukumInstructionFind',
+    'kukumAuditCheck',
 ] as const;
 
 export default handler<object, Record<string, unknown>>(({lib}) => {

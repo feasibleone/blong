@@ -1,6 +1,6 @@
 import {test} from 'tap';
 
-import {forwardTarget, type IChatDispatchSettings} from './settings.ts';
+import {forwardTarget, type IChatDispatchSettings} from '../source/settings.ts';
 
 /**
  * Which method an account's messages go to.

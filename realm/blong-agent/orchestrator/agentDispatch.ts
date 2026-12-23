@@ -1,8 +1,8 @@
 import {orchestrator} from '@feasibleone/blong';
 import type {VocabularyProxy} from '@feasibleone/blong/types';
 
-import {agentSettings, type IAgentDispatchSettings} from './settings.ts';
-import {type IWorkerClock, startWorkerClock} from './workerClock.ts';
+import {agentSettings, type IAgentDispatchSettings} from '../source/settings.ts';
+import {type IWorkerClock, startWorkerClock} from '../source/workerClock.ts';
 
 /**
  * What a wake's message names, when it parses.

@@ -1,7 +1,7 @@
 import type {IMeta} from '@feasibleone/blong';
 import {library} from '@feasibleone/blong';
 
-import type {IAgentDispatchPort} from '../settings.ts';
+import type {IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * The loop, started and left to run (`@@D-1054`).

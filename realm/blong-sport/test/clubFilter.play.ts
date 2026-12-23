@@ -14,7 +14,7 @@
  * than expecting it on the first page. @@D-788
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright/shared';
-import {cleanupModel, createAndEditModel, quiet} from './sportPlay.js';
+import {cleanupModel, createAndEditModel, quiet} from '../source/sportPlay.js';
 
 test.use({blongPermissions: true});
 

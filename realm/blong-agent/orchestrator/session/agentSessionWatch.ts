@@ -9,7 +9,7 @@ import {
     type IKafkaOffset,
     type ISessionFeedFrame,
 } from './agentSessionFeed.ts';
-import {agentSettings, type IAgentDispatchPort} from '../settings.ts';
+import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 // The ring is this group's own library: it stands in for the broker when the deployment has none,
 // and the choice between the two is made here, one layer above both (`@@D-1013`).
 import {
