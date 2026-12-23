@@ -12,6 +12,15 @@ export default model(
                 keyField: 'assignId',
                 nameField: 'assign.assignName',
                 storedProcedure: true,
+                schema: {
+                    properties: {
+                        assign: {
+                            properties: {
+                                assignName: {title: 'Name', filter: true},
+                            },
+                        },
+                    },
+                },
             };
         },
 );

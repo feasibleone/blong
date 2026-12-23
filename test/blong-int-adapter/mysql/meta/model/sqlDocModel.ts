@@ -12,6 +12,16 @@ export default model(
                 keyField: 'docId',
                 nameField: 'doc.docName',
                 storedProcedure: true,
+                schema: {
+                    properties: {
+                        doc: {
+                            properties: {
+                                docName: {title: 'Name', filter: true},
+                                docNote: {title: 'Note'},
+                            },
+                        },
+                    },
+                },
             };
         },
 );
