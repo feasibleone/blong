@@ -56,6 +56,7 @@ COPY core/blong-cucumber/package.json ./core/blong-cucumber/
 COPY core/blong-allure/package.json ./core/blong-allure/
 COPY tools/blong-ttk/package.json ./tools/blong-ttk/
 COPY test/blong-int-sql/package.json ./test/blong-int-sql/
+COPY test/blong-int-runtime/package.json ./test/blong-int-runtime/
 COPY test/blong-int-adapter/package.json ./test/blong-int-adapter/
 COPY test/blong-sim-tcp/package.json ./test/blong-sim-tcp/
 COPY test/blong-sim-api/package.json ./test/blong-sim-api/
