@@ -526,8 +526,8 @@ function status(
     );
     // The tracker's record, printed without a network call: a ticket plan shows its ticket where an
     // issue plan shows its issue (`@@doc:patterns/planning#where-a-plan-is-published`).
-    if (plan.meta.ticketUrl) {
-        process.stdout.write(`# ticket: ${plan.meta.ticketUrl}\n`);
+    if (plan.meta.ticketId || plan.meta.ticketUrl) {
+        process.stdout.write(`# ticket: ${plan.meta.ticketUrl || plan.meta.ticketId}\n`);
     } else if (plan.meta.issueUrl) {
         process.stdout.write(`# issue: ${plan.meta.issueUrl}\n`);
     }
@@ -722,11 +722,12 @@ function check(
         // Whichever record the front matter holds: a plan published as a ticket names `ticketUrl`
         // and has no `issueUrl`, and saying "no issue yet" about a plan that is published is a
         // reader's question answered wrong (`@@T-927`).
-        const published = plan.meta.ticketUrl
-            ? 'ticket linked'
-            : plan.meta.issueUrl
-              ? 'issue linked'
-              : 'no issue yet';
+        const published =
+            plan.meta.ticketId || plan.meta.ticketUrl
+                ? 'ticket linked'
+                : plan.meta.issueUrl
+                  ? 'issue linked'
+                  : 'no issue yet';
         process.stdout.write(
             `# ${tasks.length} task(s), ${decisions.length} decision(s), ` +
                 `${problems.length} problem(s)` +
@@ -843,6 +844,9 @@ function releasePlanDraft(
     options: Map<string, string>,
     flags: Set<string>,
 ): void {
+    // A ticket-tracked plan drafts on its ticket, not in a GitHub draft issue, so there is nothing
+    // for `gh` to release (`@@D-1367`).
+    if (planTracker(plan) === 'blong-ticket') return;
     const draft = draftOf(plan);
     if (!draft || on(flags, options, 'no-issue')) return;
     const repo = options.get('repo')?.trim() || String(plan.meta.repo ?? '') || originRepo(root);
@@ -952,6 +956,24 @@ function trackerOf(plan: IPlanDocument, options: Map<string, string>): string {
 }
 
 /**
+ * Whether a ticket-backed plan is mirrored to GitHub.
+ *
+ * `--no-mirror` wins, then the rc's `plan.mirror`, and the default is unchanged: a plan ticket is
+ * mirrored like every ticket created before the setting existed. An isolated run sets it false so a
+ * ticket lives only in its database (`@@D-1367`).
+ */
+function mirrorOf(plan: IPlanDocument, options: Map<string, string>, flags: Set<string>): boolean {
+    if (on(flags, options, 'no-mirror')) return false;
+    const named = options.get('mirror')?.trim();
+    if (named !== undefined) return !/^(false|0|no|off)$/i.test(named);
+    const fromRc = loadCallRc()?.config.plan?.mirror;
+    if (fromRc === false) return false;
+    const fromPlan = plan.meta.mirror;
+    if (fromPlan !== undefined && /^(false|0|no|off)$/i.test(String(fromPlan))) return false;
+    return true;
+}
+
+/**
  * The ticket a `blong-ticket` plan is published as (`@@doc:patterns/planning#where-a-plan-is-published`).
  *
  * The plan body becomes the ticket's description — the mirror renders it on GitHub, so the same
@@ -967,14 +989,23 @@ async function publishTicket(
     channel?: {platform: string; account: string; channelName: string; conversationId: string},
 ): Promise<{url: string; ticketId: string; stateId?: string; repo?: string} | undefined> {
     if (on(flags, options, 'no-issue')) return undefined;
-    const repo = repoOf(root, options);
+    // A ticket-backed plan no longer depends on a GitHub remote: the ticket is local when the plan
+    // is unmirrored, and the repository only rewrites relative links for a mirror that exists.
+    const repo =
+        options.get('repo')?.trim() || String(plan.meta.repo ?? '').trim() || originRepo(root);
     const title = planTitle(plan);
     if (!title) fail('the plan has no title — add a `title:` in its front matter or an H1');
-    const body = issueBody(issueLinks(bodyWithoutFrontMatter(plan), repo), planSlug(plan.path), {});
+    const body = issueBody(
+        repo ? issueLinks(bodyWithoutFrontMatter(plan), repo) : bodyWithoutFrontMatter(plan),
+        planSlug(plan.path),
+        {},
+    );
     if (on(flags, options, 'dry-run')) {
         process.stdout.write(`# would publish "${title}" as a blong-ticket ticket\n`);
         return undefined;
     }
+    const mirror = mirrorOf(plan, options, flags);
+    const mirrorId = mirror ? 'github' : null;
     const ticket = planTicket({server: options.get('server'), target: options.get('target')});
     // The claim the plan file carries is the one the ticket must show: a plan whose front matter says
     // this host holds it, beside a ticket labelled `plan` and nothing else, is a board that disagrees
@@ -1006,6 +1037,7 @@ async function publishTicket(
                     ticketDescription: body,
                     ...maxTurns,
                     ...channelFields,
+                    ...(!mirror && {mirrorId: null}),
                 },
             });
             // A ticket still in the backlog is one no host has taken; a plan that is now claimed
@@ -1025,7 +1057,7 @@ async function publishTicket(
                 url: edited.ticketUrl || plan.meta.ticketUrl || '',
                 ticketId: edited.ticketId,
                 stateId: claimed ? 'todo' : edited.stateId,
-                repo,
+                ...(repo && {repo}),
             };
         }
         const created = await ticket.ticketCreate({
@@ -1034,7 +1066,7 @@ async function publishTicket(
                 ticketDescription: body,
                 ticketTypeId: 'plan',
                 workflowId: 'plan',
-                mirrorId: 'github',
+                mirrorId,
                 // Named rather than taken from the workflow row: a plan published without a claim is
                 // a record for a person to read and decide on, and it waits in `backlog`; `todo` is
                 // the pool state, so a plan that landed there would be worked without anyone having
@@ -1054,7 +1086,7 @@ async function publishTicket(
             // edit path above takes a backlog ticket whose plan is claimed.
             const recorded = writeMeta(plan, {
                 ticketId: created.ticketId,
-                ticketUrl: created.ticketUrl,
+                ...(created.ticketUrl && {ticketUrl: created.ticketUrl}),
             });
             writeFileSync(recorded.path, renderPlan(recorded), 'utf8');
             // The claim is two facts a label cannot hold: the host that may take the ticket and the
@@ -1071,7 +1103,7 @@ async function publishTicket(
             url: created.ticketUrl,
             ticketId: created.ticketId,
             stateId: claim ? 'todo' : 'backlog',
-            repo,
+            ...(repo && {repo}),
         };
     } catch (error) {
         fail(ticketFailure(error));
@@ -1093,13 +1125,10 @@ async function draft(
     options: Map<string, string>,
     flags: Set<string>,
     channelId: string,
+    ambient?: IAmbientChannel,
 ): Promise<void> {
     const title = planTitle(plan);
     if (!title) fail('the plan has no title — add a `title:` in its front matter or an H1');
-    if (!ghAvailable()) {
-        process.stderr.write('blong-dev: `gh` is not installed — the draft was not published\n');
-        return;
-    }
     // A draft describes the tree it was written from, so a checkout that is dirty, on another branch or
     // behind the base is a plan over work nobody has explained — and one whose entry numbers come from
     // a memory tree the base branch does not have. The instruction to ask is the skill's; this is the
@@ -1117,6 +1146,14 @@ async function draft(
     }
     // What the plan was written against, so a reader can tell a plan from an old tree (`@@D-1211`).
     const baseCommit = commitOf(root);
+    if (trackerOf(plan, options) === 'blong-ticket') {
+        await draftTicket(root, plan, options, flags, {title, baseCommit, channelId, ambient});
+        return;
+    }
+    if (!ghAvailable()) {
+        process.stderr.write('blong-dev: `gh` is not installed — the draft was not published\n');
+        return;
+    }
     const repo = repoOf(root, options);
     const login = await githubLoginOf(options);
     const claim: IPlanClaim = {host: hostOf(options), at: today(), ...(login ? {by: login} : {})};
@@ -1179,6 +1216,139 @@ async function draft(
                 conversationId: channelId,
                 title,
                 issueUrl: published.draft.url,
+                stage: 'draft',
+                server: options.get('server'),
+                target: options.get('target'),
+                plain: on(flags, options, 'plain'),
+            });
+            process.stdout.write(`# channel topic \`${topic.topic}\`\n`);
+        } catch (error) {
+            process.stderr.write(
+                `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
+            );
+        }
+    }
+}
+
+/**
+ * Publish a ticket-tracked plan's draft onto its local ticket (`@@D-1367`).
+ *
+ * The ticket is the review artefact when GitHub is not involved: one ticket in `backlog` carries
+ * the whole plan, its channel fields and the plan tag; a later draft edits the same ticket instead
+ * of creating a second. No `gh` command and no repository lookup runs on this path.
+ */
+async function draftTicket(
+    root: string,
+    plan: IPlanDocument,
+    options: Map<string, string>,
+    flags: Set<string>,
+    input: {title: string; baseCommit?: string; channelId: string; ambient?: IAmbientChannel},
+): Promise<void> {
+    const {title, baseCommit, channelId, ambient} = input;
+    const slug = plan.meta.slug ?? planSlug(plan.path);
+    // No `gh` fallback here: the login is the caller's or the session's, and an unauthenticated
+    // checkout simply records no assignee (`@@D-1367`).
+    const login =
+        options.get('login')?.trim() || ambient?.githubLogin?.trim() || undefined;
+    const claim: IPlanClaim = {host: hostOf(options), at: today(), ...(login ? {by: login} : {})};
+    if (on(flags, options, 'dry-run')) {
+        process.stdout.write(
+            `# would publish a draft of "${title}" as a blong-ticket ticket\n`,
+        );
+        return;
+    }
+    const mirror = mirrorOf(plan, options, flags);
+    const mirrorId = mirror ? 'github' : null;
+    const conversationId = channelId || String(plan.meta.conversationId ?? '').trim() || undefined;
+    const platform =
+        options.get('platform')?.trim() ||
+        String(ambient?.platform ?? plan.meta.platform ?? '').trim() ||
+        undefined;
+    const account =
+        options.get('account')?.trim() ||
+        String(ambient?.account ?? plan.meta.account ?? '').trim() ||
+        undefined;
+    const channelName =
+        options.get('channel-name')?.trim() ||
+        String(ambient?.channelName ?? plan.meta.channelName ?? '').trim() ||
+        (conversationId ? planChannelName(slug) : undefined);
+    const channelFields = {
+        ...(platform && {platformName: platform}),
+        ...(account && {accountAlias: account}),
+        ...(conversationId && {conversationId}),
+    };
+    const channelMeta = {
+        ...(platform && {platform}),
+        ...(account && {account}),
+        ...(channelName && {channelName}),
+        ...(conversationId && {conversationId}),
+    };
+    const body = draftBody({
+        slug,
+        planBody: bodyWithoutFrontMatter(plan),
+        claim,
+        ...(conversationId && {channelId: conversationId}),
+        kind: 'ticket',
+    });
+    const api = planTicket({server: options.get('server'), target: options.get('target')});
+    let ticket: {ticketId: string; ticketUrl: string};
+    try {
+        if (plan.meta.ticketId) {
+            const edited = await api.ticketEdit({
+                ticketId: String(plan.meta.ticketId),
+                patch: {
+                    ticketTitle: title,
+                    ticketDescription: body,
+                    mirrorId,
+                    ...channelFields,
+                },
+            });
+            ticket = {ticketId: edited.ticketId, ticketUrl: edited.ticketUrl};
+        } else {
+            const created = await api.ticketCreate({
+                ticket: {
+                    ticketTitle: title,
+                    ticketDescription: body,
+                    ticketTypeId: 'plan',
+                    workflowId: 'plan',
+                    mirrorId,
+                    stateId: 'backlog',
+                    ...channelFields,
+                },
+                tag: [{tagName: 'plan'}],
+            });
+            ticket = {ticketId: created.ticketId, ticketUrl: created.ticketUrl};
+        }
+    } catch (error) {
+        fail(ticketFailure(error));
+    }
+    if (!ticket.ticketId) fail('the ticket was not created — the realm answered no ticket id');
+    // Recorded before anything is said about it: the ticket id is what `plan init` edits and what
+    // the front matter fallback prints when the ticket has no external URL.
+    const recorded = writeMeta(plan, {
+        tracker: 'blong-ticket',
+        ticketId: ticket.ticketId,
+        ...(ticket.ticketUrl && {ticketUrl: ticket.ticketUrl}),
+        ...channelMeta,
+        ...(baseCommit ? {baseCommit} : {}),
+    });
+    writeFileSync(recorded.path, renderPlan(recorded), 'utf8');
+    const label = ticket.ticketUrl || ticket.ticketId;
+    process.stdout.write(`# ticket ${label}\n`);
+    process.stdout.write(`# draft ${label}\n`);
+    await linkSession(options, {
+        slug,
+        ticketId: ticket.ticketId,
+        url: label,
+    });
+    if (conversationId && !on(flags, options, 'no-slack')) {
+        try {
+            const topic = await updatePlanChannelTopic({
+                platform: platform ?? plan.meta.platform,
+                account: account ?? plan.meta.account,
+                conversationId,
+                title,
+                issueUrl: label,
                 stage: 'draft',
                 server: options.get('server'),
                 target: options.get('target'),
@@ -1338,7 +1508,7 @@ async function init(
     if (published) {
         process.stdout.write(
             ticketId
-                ? `# ticket ${published.url}\n`
+                ? `# ticket ${published.url || ticketId}\n`
                 : `# ${published.repo}#${issueNumber} ${published.url}\n`,
         );
         // The state the ticket actually ended in says where the work is: a claimed plan is in the
@@ -1365,7 +1535,7 @@ async function init(
         await linkSession(options, {
             slug,
             ...(ticketId && {ticketId}),
-            ...(published.url && {url: published.url}),
+            ...((published.url || ticketId) && {url: published.url || ticketId}),
         });
     }
     // The review is over as soon as the plan is approved: the draft goes back to the pool for the next
@@ -1375,11 +1545,16 @@ async function init(
     // written; now the plan has a ticket or an issue, and that is what any reader can open
     // (`@@D-967`).
     if (published) {
-        const rewritten = await rewriteProvenance(
-            root,
-            slug,
-            issueNumber ? {number: issueNumber, url: published.url} : {url: published.url},
-        );
+        const publishedRecord = published.url || ticketId;
+        const rewritten = publishedRecord
+            ? await rewriteProvenance(
+                  root,
+                  slug,
+                  issueNumber
+                      ? {number: issueNumber, url: published.url}
+                      : {url: publishedRecord},
+              )
+            : 0;
         if (rewritten > 0) {
             process.stdout.write(`# ${rewritten} memory file(s) now name the plan\n`);
         }
@@ -1418,7 +1593,7 @@ async function init(
         tracker,
         ...(published
             ? ticketId
-                ? {ticketId, ticketUrl: published.url}
+                ? {ticketId, ...(published.url && {ticketUrl: published.url})}
                 : {issue: issueNumber, issueUrl: published.url}
             : {}),
         ...(channel
@@ -1461,7 +1636,12 @@ async function init(
                 account: channel?.account ?? patched.meta.account,
                 conversationId: topicConversation,
                 title,
-                issueUrl: published?.url ?? patched.meta.ticketUrl ?? patched.meta.issueUrl,
+                issueUrl:
+                    published?.url ||
+                    patched.meta.ticketUrl ||
+                    patched.meta.issueUrl ||
+                    ticketId ||
+                    patched.meta.ticketId,
                 server: options.get('server'),
                 target: options.get('target'),
                 plain: on(flags, options, 'plain'),
@@ -1684,7 +1864,8 @@ async function sync(
     if (!on(flags, options, 'no-issue') && planTracker(current) === 'blong-ticket') {
         if (current.meta.ticketId) {
             const ticket = await publishTicket(root, current, options, flags);
-            if (ticket) process.stdout.write(`# ticket updated ${ticket.url}\n`);
+            if (ticket)
+                process.stdout.write(`# ticket updated ${ticket.url || ticket.ticketId}\n`);
         } else {
             process.stderr.write(
                 'blong-dev: this plan names blong-ticket but has no ticket — run `plan init`\n',
@@ -1697,8 +1878,8 @@ async function sync(
     // An entry that still names the plan file is rewritten to name the record that survives: the
     // plan may be released at any time (`@@D-967`).
     const publishedUrl =
-        current.meta.ticketUrl || current.meta.issueUrl
-            ? (current.meta.ticketUrl ?? current.meta.issueUrl)
+        current.meta.ticketUrl || current.meta.issueUrl || current.meta.ticketId
+            ? current.meta.ticketUrl || current.meta.issueUrl || current.meta.ticketId
             : undefined;
     if (!on(flags, options, 'check') && publishedUrl) {
         const changed = await rewriteProvenance(
@@ -1726,7 +1907,10 @@ async function sync(
                 account: current.meta.account,
                 conversationId: current.meta.conversationId,
                 title: planTitle(current),
-                issueUrl: current.meta.issueUrl,
+                issueUrl:
+                    current.meta.issueUrl ||
+                    current.meta.ticketUrl ||
+                    current.meta.ticketId,
                 server: options.get('server'),
                 target: options.get('target'),
                 plain: on(flags, options, 'plain'),
@@ -2120,9 +2304,14 @@ async function claim(
     if (held) process.stdout.write(`# --force: taking over a plan claimed by "${held.host}"\n`);
 
     const number = plan.meta.issue;
+    const ticketId = plan.meta.ticketId;
     // The login only matters where it is published: a local-only plan must not wait on a network
-    // call to record a claim.
-    const by = number && !on(flags, options, 'no-issue') ? await githubLoginOf(options) : undefined;
+    // call to record a claim. A ticket-backed plan is published too, and release needs the login to
+    // clear the assignee it sets (`@@D-1368`).
+    const by =
+        (number || ticketId) && !on(flags, options, 'no-issue')
+            ? await githubLoginOf(options)
+            : undefined;
     const taken: IPlanClaim = {host, at: today(), ...(by ? {by} : {})};
     const patched = writeMeta(plan, claimPatch(taken));
     writeFileSync(patched.path, renderPlan(patched), 'utf8');
@@ -2138,17 +2327,17 @@ async function claim(
 
     // A ticket-backed plan's claim is the ticket's own: the host tag, the state and the login the
     // work is done as, written in one edit that keeps the tags and assignees it found (`@@D-1113`).
-    const ticketId = patched.meta.ticketId;
-    if (ticketId && !on(flags, options, 'no-issue')) {
+    const claimedTicketId = patched.meta.ticketId;
+    if (claimedTicketId && !on(flags, options, 'no-issue')) {
         // The login is the account's when a caller names it — the prompt an agent is given does —
         // and otherwise the one the token belongs to; an unauthenticated checkout assigns nobody.
-        const login = await githubLoginOf(options);
+        const login = by;
         const ticket = planTicket({
             server: options.get('server'),
             target: options.get('target'),
         });
         try {
-            const read = await ticket.ticketRead({ticketId});
+            const read = await ticket.ticketRead({ticketId: claimedTicketId});
             const foreign = read.tags.find(
                 tag => tag.startsWith('plan-host:') && tag !== `plan-host:${host}`,
             );
@@ -2159,7 +2348,7 @@ async function claim(
                 );
             }
             await ticket.ticketClaim({
-                ticketId,
+                ticketId: claimedTicketId,
                 host,
                 stateId: 'inProgress',
                 ...(login ? {login} : {}),
@@ -2169,7 +2358,7 @@ async function claim(
             fail(ticketFailure(error));
         }
         process.stdout.write(
-            `# ticket ${ticketId} is in progress with plan-host:${host}${login ? `, assigned to ${login}` : ''}\n`,
+            `# ticket ${claimedTicketId} is in progress with plan-host:${host}${login ? `, assigned to ${login}` : ''}\n`,
         );
     }
 
@@ -2351,7 +2540,7 @@ export async function plan(args: string[]): Promise<void> {
                     return;
                 }
                 const {named} = namedPlan(root, rest[0], ambient);
-                await draft(root, load(root, named), options, flags, channelId);
+                await draft(root, load(root, named), options, flags, channelId, ambient);
                 return;
             }
             case 'sync': {

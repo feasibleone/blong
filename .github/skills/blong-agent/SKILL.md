@@ -157,6 +157,15 @@ window, which is how the refusal is tested against the real calendar arithmetic.
 and `replyMethod` point at `test.agent.question.echo` there, because neither the chat realm nor a
 person is a child of the integration run.
 
+`byok.test.ts` is the isolated end-to-end entry: it starts the real `copilot-runtime` against a
+scripted BYOK simulator and the chat realm's Slack simulator, in a temporary repository, state
+directory and MySQL database, and runs `test.agent.byok` from the trailing `byok` intent through the
+whole plan lifecycle. It needs the runtime binary (resolved from `COPILOT_RUNTIME_BINARY`, the
+installed harness, or the SDK prebuild); where none is present it skips with an explicit reason
+outside CI and fails in CI. See the
+[isolated BYOK lifecycle](../../../realm/blong-agent/README.md#the-isolated-byok-lifecycle) for the
+stage, scenario turns and guarantees.
+
 Session export has two read paths (`@@D-1264`): the portal calls `agent.session.export`, which reads
 the runtime's event log through the Copilot SDK (`engine.session.events` → `copilotSessionEvents`,
 reusing an open session or resuming only to observe), while `blong-dev session list|export` runs on

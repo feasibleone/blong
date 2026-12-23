@@ -183,24 +183,20 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
                 tag => !tag.startsWith('plan-host:') && tag !== 'error' && tag !== 'expired',
             );
             const wanted = [...kept, hostTag];
-            const logins = new Set(
-                (current?.assignee ?? [])
-                    .map(row => String(row.externalAssigneeId ?? ''))
-                    .filter(Boolean),
-            );
-            if (payload.login) logins.add(payload.login);
             const row = await ticket('ticket.ticket.edit', {
                 ticketId: payload.ticketId,
                 patch: {stateId: payload.stateId ?? 'inProgress'},
                 tag: wanted.map(tagName => ({tagName})),
-                ...(logins.size > 0 && {
-                    assignee: [...logins].map(login => ({
-                        externalAssigneeId: login,
-                        externalAssigneeName: login,
-                        assigneeKind: 'external',
-                    })),
-                }),
             });
+            // The assignee table is the mirror's field: a `ticket.ticket.edit` only replaces local
+            // rows, so the account login is put on through the assign verb, which keeps the
+            // assignees it found (`@@D-1368`).
+            if (payload.login)
+                await ticketCall(
+                    'ticket.ticket.assign',
+                    {ticketId: payload.ticketId, githubLogin: payload.login},
+                    options,
+                );
             return {
                 ticketId: String(row.ticketId ?? payload.ticketId),
                 ticketUrl: String(row.externalUrl ?? ''),
@@ -242,15 +238,24 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
             const kept = tags.filter(
                 tag => tag !== 'plan-claimed' && !tag.startsWith('plan-host:'),
             );
-            const assignees = (current?.assignee ?? []).filter(
-                row => !payload.login || String(row.externalAssigneeId ?? '') !== payload.login,
-            );
             const row = await ticket('ticket.ticket.edit', {
                 ticketId: payload.ticketId,
                 patch: {stateId: payload.stateId},
                 tag: kept.map(tagName => ({tagName})),
-                ...(assignees.length > 0 && {assignee: assignees}),
             });
+            // The account assignee is an external row, which only the assignee sync replaces; the
+            // rows a person added are local and kept by that handler (`@@D-1368`).
+            if (payload.login) {
+                const remaining = (current?.assignee ?? [])
+                    .map(item => String(item.externalAssigneeId ?? '').trim())
+                    .filter(login => login !== '' && login !== payload.login)
+                    .map(login => ({externalAssigneeId: login, assigneeName: login}));
+                await ticketCall(
+                    'ticket.assignee.sync',
+                    {ticketId: payload.ticketId, assignee: remaining},
+                    options,
+                );
+            }
             return {
                 ticketId: String(row.ticketId ?? payload.ticketId),
                 ticketUrl: String(row.externalUrl ?? ''),

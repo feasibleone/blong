@@ -2,7 +2,13 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {forwardedMessages, resetForwarded} from '../../../testRecord.ts';
-import {SLACK_OTHER_URL, slackPost, waitFor} from '../../../testSupport.ts';
+import {
+    SLACK_OTHER_URL,
+    slackClickAction,
+    slackPersonMessage,
+    slackPost,
+    waitFor,
+} from '../../../testSupport.ts';
 
 /**
  * The inbound half, as a platform experiences it.
@@ -46,6 +52,38 @@ export default handler(context => {
                         'demo',
                         'attributed to the account the path named',
                     );
+                },
+
+                async function aSignedPersonHelperPostsAMessage(assert: IAssert) {
+                    resetForwarded();
+                    const posted = await slackPersonMessage({
+                        conversationId: 'D1',
+                        text: 'hello from the person helper',
+                        user: 'U7',
+                    });
+                    assert.equal(posted.status, 200, 'the signed person message is acknowledged');
+                    const recorded = await waitFor(() =>
+                        forwardedMessages().find(message => message.messageId === posted.eventId),
+                    );
+                    assert.equal(recorded.text, 'hello from the person helper');
+                    assert.equal(recorded.conversationId, 'D1');
+                },
+
+                async function aSignedInteractionHelperPostsAnAnswer(assert: IAssert) {
+                    resetForwarded();
+                    const clicked = await slackClickAction({
+                        conversationId: 'D9',
+                        actionId: 'chatPrompt:helper-prompt:b',
+                        value: 'b',
+                    });
+                    assert.equal(clicked.status, 200, 'the signed interaction is acknowledged');
+                    const recorded = await waitFor(() =>
+                        forwardedMessages().find(
+                            message => message.answer?.promptId === 'helper-prompt',
+                        ),
+                    );
+                    assert.equal(recorded.kind, 'answer', 'the realm sees an answer');
+                    assert.equal(recorded.answer?.value, 'b', 'carrying the clicked value');
                 },
 
                 async function aRetryIsAcknowledgedButDeliveredOnce(assert: IAssert) {

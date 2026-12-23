@@ -1022,19 +1022,6 @@ scenario build. Run the repository checks for changed files.
   `rush rebuild`, no 10-minute `publish-image` build), and `blong-dev lint --files` on changed files
   is clean.
 
-### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
-
-> _2026-12-19 · skills · open · sha256:e19f9c5cab2a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
-
-Update `.github/skills/blong-plan/SKILL.md` for ticket-tracked `plan draft` (draft on the unmirrored
-ticket, approval finalizes the same ticket, claim sets the login and release clears the assignee)
-and `.github/skills/blong-agent/SKILL.md`'s "Running it" section for the `byok` entry/group and the
-runtime requirement. Keep any new memory references resolvable.
-
-- verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
-
 ### T-1388 — Make the provisioning script own the bank's observation configuration
 
 > _2026-12-20 · cross-cutting · open · sha256:998a3ed9b2cc_
@@ -4337,6 +4324,22 @@ not exist is a worse doc than none.
 
 docs check up to date (31 artefacts), memory refs dangling 0, memory check --refs 0 errors, changed
 skill docs lint clean.
+
+### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
+
+> _2026-12-19 · skills · done · sha256:9d4bb9683d70_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Update `.github/skills/blong-plan/SKILL.md` for ticket-tracked `plan draft` (draft on the unmirrored
+ticket, approval finalizes the same ticket, claim sets the login and release clears the assignee)
+and `.github/skills/blong-agent/SKILL.md`'s "Running it" section for the `byok` entry/group and the
+runtime requirement. Keep any new memory references resolvable.
+
+- verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
+
+Updated blong-plan and blong-agent skills for ticket drafts, login assignment/clearing, and the byok
+entry.
 
 ## Retired
 

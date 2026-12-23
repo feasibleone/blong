@@ -1456,19 +1456,6 @@ config system. The workspace `.blong_callrc` routes `core.counter.next`, `ticket
 and clears GitHub tokens. Nothing reaches production Slack, GitHub, Hindsight or the production
 counter.
 
-### D-1372 — The lifecycle test is its own tap entry and skips only without a runtime binary
-
-> _2026-12-19 · realm/blong-agent · active · sha256:1306936cf17b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
-
-`byok.test.ts` runs in its own process, loads the suite with the `byok` intent, and uses the shared
-flow rather than adding to `index.test.ts` (whose integration watch list is driven by other groups
-and whose port/config assumptions differ). It resolves the runtime binary from
-`COPILOT_RUNTIME_BINARY`, then the installed location, then the SDK platform package, and marks the
-test skipped with an explicit TAP skip when none exists — a machine without the runtime fails
-nothing, and a machine with it proves the lifecycle.
-
 ### D-1373 — Questions are answered in-run; suspension stays covered by focused tests
 
 > _2026-12-19 · realm/blong-agent · active · sha256:500eee79f15c_
@@ -1547,6 +1534,20 @@ held: the stop withdraws the question, marks the session `stopped` and leaves th
 to continue with a prompt. Any other renewal failure is still left for the next tick, because a
 database that could not answer once is not a lost lease. Observed on 2026-12-23 in `blong-agent` on
 a session parked since 2026-12-21 on a ticket that had been moved to review on 2026-12-21 20:31.
+
+### D-1372 — The lifecycle test is its own tap entry that fails in CI without a runtime binary
+
+> _2026-12-19 · realm/blong-agent · active · sha256:9537384a5078_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`byok.test.ts` runs in its own process, loads the suite with the `byok` intent, and uses the shared
+flow rather than adding to `index.test.ts` (whose integration watch list is driven by other groups
+and whose port/config assumptions differ). It resolves the runtime binary from
+`COPILOT_RUNTIME_BINARY`, then the installed location, then the SDK platform package. Outside CI a
+missing binary marks the test skipped with an explicit TAP skip, so a developer's machine needs no
+runtime; in CI the group does not skip and fails, so a runner that lost the binary cannot pass
+silently.
 
 ## Superseded
 

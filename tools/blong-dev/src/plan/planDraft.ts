@@ -58,6 +58,8 @@ export function draftBody(input: {
     planBody: string;
     claim?: IPlanClaim;
     channelId?: string;
+    /** Where the draft is reviewed: a GitHub issue by default, or the plan's own ticket. */
+    kind?: 'issue' | 'ticket';
 }): string {
     const who = input.claim
         ? input.claim.by
@@ -65,12 +67,17 @@ export function draftBody(input: {
             : `\`${input.claim.host}\``
         : 'nobody';
     const where = input.channelId ? ` Its channel is \`${input.channelId}\`.` : '';
-    const header =
-        `> **Draft of \`plans/${input.slug}/plan.md\`** — not approved yet. Read it here and answer ` +
-        'in the comments: the plan is rewritten from each round of feedback, and approving it ' +
-        'publishes the plan and releases this draft for the next one. ' +
-        `Claimed by ${who} on ${input.claim?.at ?? 'an unrecorded day'}.${where}\n\n` +
-        (input.claim ? `${claimMarker(input.claim)}\n\n` : '');
+    const ticket = input.kind === 'ticket';
+    const header = ticket
+        ? `> **Draft of \`plans/${input.slug}/plan.md\`** — not approved yet. Read it here and ` +
+          'answer on the ticket: the plan is rewritten from each round of feedback, and approving ' +
+          'it finalizes the plan on this ticket. ' +
+          `Claimed by ${who} on ${input.claim?.at ?? 'an unrecorded day'}.${where}\n\n`
+        : `> **Draft of \`plans/${input.slug}/plan.md\`** — not approved yet. Read it here and answer ` +
+          'in the comments: the plan is rewritten from each round of feedback, and approving it ' +
+          'publishes the plan and releases this draft for the next one. ' +
+          `Claimed by ${who} on ${input.claim?.at ?? 'an unrecorded day'}.${where}\n\n` +
+          (input.claim ? `${claimMarker(input.claim)}\n\n` : '');
     return header + input.planBody;
 }
 

@@ -600,6 +600,70 @@ CI=1 blong ./index.ts integration
 # the same, with the Copilot accounts: `srv1`, `srv2`, and a runtime started by hand as `laptop`
 # (the account names `AGENT_ENGINE_API_KEY`; a run without it reaches the runtime and fails the model)
 AGENT_ENGINE_API_KEY=… CI=1 blong ./index.ts integration copilot
+
+# the isolated plan lifecycle against a scripted BYOK provider and the real runtime
+blong-dev test byok.test.ts
 ```
 
 `agent.http` plays the same calls by hand through `blong-dev proxy`.
+
+## The isolated BYOK lifecycle
+
+`byok.test.ts` runs a plan from draft to review without a real model, Slack workspace, GitHub
+repository, Hindsight service or production database. It starts the real `copilot-runtime` against a
+scripted OpenAI-completions simulator, drives a plan channel through the chat realm's Slack listener
+and simulator as a signed person, and asserts both the lifecycle and what could not have been
+reached.
+
+### The runtime binary and the skip
+
+`server/test/copilotRuntime.ts` resolves the runtime binary in order: `COPILOT_RUNTIME_BINARY`, the
+harness installed at `/opt/copilot/current/package/prebuilds/<platform>/copilot-runtime`, then the
+`@microsoft/copilot-sdk-<platform>` prebuild. When none is installed the tap entry reports an
+explicit skip and runs nothing on a developer machine; on CI it fails instead, so a runner that lost
+the binary cannot pass silently. The spawned process is bound to `127.0.0.1` on a free port with
+`--headless --no-auto-update --no-auto-login`, a temporary `COPILOT_HOME` and `HOME`, and a per-run
+`COPILOT_CONNECTION_TOKEN`.
+
+### The stage
+
+`server/test/byokStage.ts` creates a temporary root with a fresh `repo` (a git repository on `main`
+with `rush.json`, root memory headers and the repository's skills symlinked), `home` and
+`copilot-state` directories, and a unique MySQL database named `blong_agent_byok_<hex>`. Environment
+overrides under the trailing `byok` intent point the realm at that database and schema, and the
+temporary repo's `.blong_callrc` routes the plan, ticket, chat and agent calls to the test gateway.
+Teardown drops the database and removes the root. `verifyStageIsolation` asserts that no config file
+is reachable above the temporary repo or home and that no production address appears in the rc.
+
+### The simulator and the scenario
+
+`server/test/byokSim.ts` serves `/v1/chat/completions` (JSON and SSE), `/v1/models` and nothing
+else, recording every request and response. `server/test/byokScenario.ts` scripts the turns: ask the
+scope question, write `plans/greeting/plan.md` and run `blong-dev plan draft`, ask for approval on
+the draft ticket, run `blong-dev plan init --no-claim` and commit the memory entries, claim the plan
+on the execution prompt, ask the checkpoint question, read and close the task, write the feature,
+run `plan sync` and commit it, then release the plan. Each turn reads the real tool result and throws
+a clear error naming the request when the expected tool or output is absent.
+
+To add or change a turn, add a function to `turns` in `createByokScenario`, read what you need from
+`request.lastToolResult` and `state`, and return `{toolCalls}` or `{text}`. The scenario is stateful
+only through `state`, which the test also reads at the end to assert the phase reached.
+
+### The group and the guarantees
+
+The `byok` intent in `index.ts` wires `test.agent.byok` (`server/test/test/testAgentByok.ts`), the
+chat realm with its Slack simulator, and a `byok` engine account whose `workspaceRoot` is the
+temporary repo. The test creates the plan channel through the real chat API, posts signed Slack
+deliveries as a person, clicks the prompt cards the realm actually posted, and reads the recorded
+messages and topics.
+
+It proves that a chat session takes its workspace from its engine account's `workspaceRoot` (the
+plan-channel workspace rule), that the draft is an unmirrored `blong-ticket` ticket in `backlog`,
+that approval creates the task and decision entries from the test database's counter and commits
+them with `plan: greeting #<ticketId>`, and that the same session continues into execution: the
+ticket moves `inProgress` with `plan-host:byok` and the account login, then to `review` with the host
+tag and assignee cleared, the feature is committed, the runtime's events include real `bash` and
+`askHuman` tool executions, and the BYOK requests carry the `byok-sim` model and the `bash`,
+`askHuman` and `finish` catalogue. GitHub tokens, the runtime's Hindsight switch and any production
+URL are asserted absent, no remote exists in the temporary repo, and the test database's counters
+are read directly.

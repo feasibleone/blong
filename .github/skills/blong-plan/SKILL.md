@@ -348,6 +348,20 @@ blong-dev plan draft
 The front matter keeps `draft:` and `draftUrl:` for the issue, which is the handle the approval uses
 to release it.
 
+### A plan tracked as a ticket
+
+When the plan's tracker is `blong-ticket`, `blong-dev plan draft` publishes the draft on its
+**ticket** instead of a GitHub issue. It creates or edits the ticket in `backlog`, records its
+`ticketId` in the front matter and prints `# ticket <id>`; the ticket's description holds the whole
+plan, and its channel fields carry the conversation the plan came from. With `--no-mirror` — or
+`plan.mirror: false` in `.blong_callrc` — the ticket is unmirrored (`mirrorId: null`), so no GitHub
+call is made at all.
+
+Approval finalizes the same ticket: `blong-dev plan init --no-claim` edits that ticket rather than
+creating a new one, links the created task and decision ids in its description, and leaves it in
+`backlog`; a claimed plan is moved to `todo` by the claim. The draft is finalized on approval like
+any other plan, and the ticket stays the record the claim and release act on.
+
 ## Publishing a plan
 
 After the draft plan is approved, it must be published with the `init` verb. Use these rules:
@@ -492,11 +506,13 @@ blong-dev plan claim <ticket>   # a ticket id, or …/ticket/ticket/open/<id>, o
 ```
 
 It rebuilds `plans/<slug>/plan.md` from the ticket's description, claims the file for this host, and
-writes the ticket in one edit: state `inProgress`, the `plan-host:<host>` tag, and the account's
-GitHub login as assignee, keeping the tags and assignees it found. From there the plan is worked the
-way any other plan is — one task at a time, every decision and friction recorded with `--plan`. Once
-the plan is claimed, it allows the safe progress over its tasks (and their memory entries), updating
-the plan content locally and syncing it to the ticket so the progress is visible elsewhere.
+writes the ticket: state `inProgress` and the `plan-host:<host>` tag in one edit, then the account's
+GitHub login as an external assignee through `ticket.ticket.assign` — keeping the tags and
+assignees it found. The login is recorded as `claimedBy` in the plan so the release knows whose
+assignment to clear. From there the plan is worked the way any other plan is — one task at a time,
+every decision and friction recorded with `--plan`. Once the plan is claimed, it allows the safe
+progress over its tasks (and their memory entries), updating the plan content locally and syncing it
+to the ticket so the progress is visible elsewhere.
 
 The ticket API is **not** the tool while the work runs: `init`, `claim` and `release` are the only
 verbs that write the ticket's state, so an edit by hand is a second author of the same fact.
@@ -540,7 +556,9 @@ see. The claim is what stops that.
   issue number the local plan carries in its front matter — the handle a host that claimed from the
   issue still has at hand. For a plan published as a ticket, the release also **moves the ticket**
   into `review` — or back to `inProgress` with `--force` — because the ticket's state is what the
-  board and the next host read (`@@D-1113`).
+  board and the next host read (`@@D-1113`), removes the `plan-host:` tag, and clears the account
+  login recorded in `claimedBy` through `ticket.assignee.sync` while leaving tags and assignees
+  people added alone.
 - **`blong-dev plan release <plan> --remove`** also deletes `plans/<slug>/plan.md` — the folder and
   its support files (`plan.prompt.md`, `model.md`, …) stay — and its header says the issue is the
   source of record. A plan with no issue cannot be removed without `--force`, because nothing would

@@ -157,13 +157,14 @@ export async function resolveAmbientChannel(
 export function planChannelTopic(input: {
     title: string;
     issueUrl?: string;
+    /** The ticket a plan without an external URL belongs to; the id stands in for the link. */
+    ticketId?: string;
     /** What the link is: a draft under review, or the published plan. */
     stage?: 'draft' | 'plan';
 }): string {
     const label = input.stage === 'draft' ? 'Draft' : 'Plan';
-    const topic = input.issueUrl
-        ? `${input.issueUrl} · ${label}: ${input.title}`
-        : `${label}: ${input.title}`;
+    const link = input.issueUrl || input.ticketId;
+    const topic = link ? `${link} · ${label}: ${input.title}` : `${label}: ${input.title}`;
     return topic.slice(0, 250);
 }
 
@@ -300,6 +301,8 @@ export interface IPlanTopicInput {
     conversationId: string;
     title: string;
     issueUrl?: string;
+    /** The ticket a plan without an external URL belongs to; the id stands in for the link. */
+    ticketId?: string;
     /** A draft's link is a draft's: the channel says so until the plan is approved. */
     stage?: 'draft' | 'plan';
     server?: string;
@@ -339,7 +342,8 @@ export async function updatePlanChannelTopic(input: IPlanTopicInput): Promise<{
     const account = input.account ?? 'blong-bot';
     const topic = planChannelTopic({
         title: input.title,
-        issueUrl: input.issueUrl,
+        ...(input.issueUrl && {issueUrl: input.issueUrl}),
+        ...(input.ticketId && {ticketId: input.ticketId}),
         ...(input.stage && {stage: input.stage}),
     });
     if (input.dryRun) return {conversationId: input.conversationId, topic};

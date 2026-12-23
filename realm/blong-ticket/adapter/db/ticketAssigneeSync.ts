@@ -23,49 +23,64 @@ export interface ITicketAssigneeSyncParams {
     assignee: Array<{externalAssigneeId?: string; assigneeName?: string}>;
 }
 
-export default handler(({lib: {ulid, sqlDateTime, idBuf}, errors: {ticketNotFound}}) => ({
-    async ticketAssigneeSync(
-        params: ITicketAssigneeSyncParams,
-        $meta: IMeta,
-    ): Promise<{assignee: Array<Record<string, unknown>>}> {
-        const qb = this.config?.context?.queryBuilder;
-        if (!qb) throw new Error('Database not available');
-        const key = idBuf(params.ticketId);
-        const existing = (await qb('ticket_assignee').where({ticketId: key})) as Array<
-            Record<string, unknown>
-        >;
-        if (existing.length === 0 && !(await qb('ticket_ticket').where({ticketId: key}).first()))
-            throw ticketNotFound({ticketId: params.ticketId}, $meta);
-        const now = sqlDateTime(new Date().toISOString())!;
-        const keep = new Map(
-            existing
-                .filter(row => row.externalAssigneeId)
-                .map(row => [String(row.externalAssigneeId), row] as const),
-        );
-        // The mirror's rows are the ones it may replace; a local assignment stays.
-        await qb('ticket_assignee')
-            .where({ticketId: key})
-            .whereNotNull('externalAssigneeId')
-            .delete();
-        const rows = (params.assignee ?? [])
-            .filter(item => item?.externalAssigneeId)
-            .map(item => {
-                const login = String(item.externalAssigneeId);
-                const previous = keep.get(login);
-                const name = item.assigneeName ?? login;
-                return {
-                    ticketAssigneeId: previous?.ticketAssigneeId ?? idBuf(ulid()),
-                    ticketId: key,
-                    assigneeResourceId: previous?.assigneeResourceId ?? null,
-                    externalAssigneeId: login,
-                    externalAssigneeName: item.assigneeName ?? login,
-                    assigneeName: previous?.assigneeName ?? name,
-                    assigneeKind: previous?.assigneeKind ?? 'external',
-                    assignedAt: previous?.assignedAt ?? now,
-                    ...qb.audit($meta, 'create'),
-                };
-            });
-        if (rows.length > 0) await qb('ticket_assignee').insert(rows);
-        return {assignee: rows};
-    },
-}));
+export default handler(
+    ({lib: {ulid, sqlDateTime, idBuf, idStr}, errors: {ticketNotFound}}) => ({
+        async ticketAssigneeSync(
+            params: ITicketAssigneeSyncParams,
+            $meta: IMeta,
+        ): Promise<{assignee: Array<Record<string, unknown>>}> {
+            const qb = this.config?.context?.queryBuilder;
+            if (!qb) throw new Error('Database not available');
+            const key = idBuf(params.ticketId);
+            const existing = (await qb('ticket_assignee').where({ticketId: key})) as Array<
+                Record<string, unknown>
+            >;
+            if (existing.length === 0 && !(await qb('ticket_ticket').where({ticketId: key}).first()))
+                throw ticketNotFound({ticketId: params.ticketId}, $meta);
+            const now = sqlDateTime(new Date().toISOString())!;
+            const keep = new Map(
+                existing
+                    .filter(row => row.externalAssigneeId)
+                    .map(row => [String(row.externalAssigneeId), row] as const),
+            );
+            // The mirror's rows are the ones it may replace; a local assignment stays.
+            await qb('ticket_assignee')
+                .where({ticketId: key})
+                .whereNotNull('externalAssigneeId')
+                .delete();
+            const rows = (params.assignee ?? [])
+                .filter(item => item?.externalAssigneeId)
+                .map(item => {
+                    const login = String(item.externalAssigneeId);
+                    const previous = keep.get(login);
+                    const name = item.assigneeName ?? login;
+                    return {
+                        ticketAssigneeId: previous?.ticketAssigneeId ?? idBuf(ulid()),
+                        ticketId: key,
+                        assigneeResourceId: previous?.assigneeResourceId ?? null,
+                        externalAssigneeId: login,
+                        externalAssigneeName: item.assigneeName ?? login,
+                        assigneeName: previous?.assigneeName ?? name,
+                        assigneeKind: previous?.assigneeKind ?? 'external',
+                        assignedAt: previous?.assignedAt ?? now,
+                        ...qb.audit($meta, 'create'),
+                    };
+                });
+            if (rows.length > 0) await qb('ticket_assignee').insert(rows);
+            // Read the rows back rather than returning the insert payload: the audit stamp carries the
+            // adapter's own `CURRENT_TIMESTAMP` expression, which is a query builder and not a value a
+            // gateway can serialize (`@@D-1493`).
+            const stored = (await qb('ticket_assignee').where({ticketId: key})) as Array<
+                Record<string, unknown>
+            >;
+            return {
+                assignee: stored.map(row => ({
+                    ...row,
+                    ticketAssigneeId: idStr(row.ticketAssigneeId),
+                    ticketId: idStr(row.ticketId),
+                    assigneeResourceId: idStr(row.assigneeResourceId),
+                })),
+            };
+        },
+    }),
+);

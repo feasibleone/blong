@@ -530,10 +530,13 @@ test('plan init claims the ticket it publishes, and names the host and the login
         row => row.tagName,
     );
     t.ok(tags?.includes(`plan-host:${claimed}`), `the host tag names ${claimed}`);
-    const assignees = (
-        claimEdit?.payload.assignee as Array<{externalAssigneeId: string}> | undefined
-    )?.map(row => row.externalAssigneeId);
-    t.ok(assignees?.includes('blong-efate'), 'and the login the work is done as is assigned');
+    const assign = calls.find(call => call.method === 'ticket.ticket.assign');
+    t.equal(assign?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    t.equal(
+        assign?.payload.githubLogin,
+        'blong-efate',
+        'and the login the work is done as is assigned',
+    );
     t.match(read(repo.file), /^claimedBy: blong-efate$/m, 'the file carries the login too');
     t.match(
         result.out,
@@ -1963,5 +1966,303 @@ test('issue numbers and title slugs handle long inputs linearly', async t => {
     t.equal(issueNumberOf(`https://github.com/x/y/issues/${'0'.repeat(2000)}42/`), Number(`0${'0'.repeat(2000)}42`), 'trailing digits parse');
     t.equal(issueNumberOf(`${'1'.repeat(2000)}/`), Number('1'.repeat(2000)), 'long numbers parse');
     t.equal(slugFromTitle(`Plan${'\t'.repeat(2000)} — description`), 'plan', 'a long tab run before the dash is skipped');
+    t.end();
+});
+
+/** Set env values for one test and put them back in teardown. */
+function withEnv(t: {teardown: (fn: () => void) => void}, values: Record<string, string | undefined>): void {
+    const previous = new Map<string, string | undefined>();
+    for (const [key, value] of Object.entries(values)) {
+        previous.set(key, process.env[key]);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+    }
+    t.teardown(() => {
+        for (const [key, value] of previous) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+}
+
+test('plan draft publishes a ticket-tracked plan on its unmirrored ticket without gh', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    withEnv(t, {
+        BLONG_CHANNEL_ID: 'C-ticket-draft',
+        BLONG_CHANNEL_NAME: 'plan-demo',
+        BLONG_CHANNEL_PLATFORM: 'slack',
+        BLONG_CHANNEL_ACCOUNT: 'blong-bot',
+        BLONG_GITHUB_LOGIN: 'blong-efate',
+        BLONG_SESSION_ID: 'S-ticket-draft',
+    });
+    const ticketCalls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        const method = args[0]!;
+        const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+        ticketCalls.push({method, payload});
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                stateId: 'backlog',
+            },
+        };
+    });
+    const gh: string[] = [];
+    setGhRunner(args => {
+        gh.push(args.join(' '));
+        throw new Error('gh must not be called for a ticket draft');
+    });
+    const topics: Array<Record<string, unknown>> = [];
+    setTopicCallRunner(async args => {
+        topics.push(JSON.parse(args[1] ?? '{}') as Record<string, unknown>);
+        return {conversationId: 'C-ticket-draft', topic: 'set'};
+    });
+    const links: Array<Record<string, unknown>> = [];
+    setLinkCallRunner(async args => {
+        links.push(JSON.parse(args[1] ?? '{}') as Record<string, unknown>);
+        return {};
+    });
+    t.teardown(() => {
+        setTicketCall(undefined);
+        setGhRunner(null);
+        setTopicCallRunner(undefined);
+        setLinkCallRunner(undefined);
+    });
+    const repo = tempRepo();
+    t.teardown(repo.restore);
+
+    const result = await capture(() =>
+        plan(['draft', 'demo', '--tracker', 'blong-ticket', '--no-mirror']),
+    );
+    t.equal(result.code, undefined, `draft published: ${result.err}`);
+    t.equal(ticketCalls[0]?.method, 'ticket.ticket.add', 'the draft creates one local ticket');
+    const created = ticketCalls[0]?.payload;
+    const ticket = created?.ticket as Record<string, unknown>;
+    t.equal(ticket.ticketTypeId, 'plan', 'it is a plan ticket');
+    t.equal(ticket.workflowId, 'plan', 'on the plan workflow');
+    t.equal(ticket.stateId, 'backlog', 'waiting in the backlog for approval');
+    t.equal(ticket.mirrorId, null, 'and unmirrored');
+    t.equal(ticket.platformName, 'slack', 'the channel fields travel with it');
+    t.equal(ticket.accountAlias, 'blong-bot');
+    t.equal(ticket.conversationId, 'C-ticket-draft');
+    t.match(String(ticket.ticketDescription), /> \*\*Draft of `plans\/demo\/plan\.md`\*\*/, 'with draft wording');
+    t.match(String(ticket.ticketDescription), /## Work breakdown/, 'and the whole plan');
+    t.same(created?.tag, [{tagName: 'plan'}], 'tagged plan');
+    t.equal(gh.length, 0, 'no gh call was made');
+    const text = read(repo.file);
+    t.match(text, /^tracker: blong-ticket$/m, 'the tracker is recorded');
+    t.match(text, /^ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV$/m, 'the ticket id is recorded');
+    t.notMatch(text, /^ticketUrl:/m, 'no empty URL is written when the ticket has none');
+    t.match(text, /^conversationId: C-ticket-draft$/m, 'and the channel fields');
+    t.match(result.out, /# draft 01ARZ3NDEKTSV4RRFFQ69G5FAV/, 'the ticket id stands in for the link');
+    t.equal(topics[0]?.conversationId, 'C-ticket-draft', 'the channel topic is updated');
+    t.match(String(topics[0]?.topic), /^01ARZ3NDEKTSV4RRFFQ69G5FAV · Draft: /, 'naming the draft and the ticket id');
+    t.equal(links[0]?.planTicketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'and the session links the ticket');
+
+    const again = await capture(() =>
+        plan(['draft', 'demo', '--tracker', 'blong-ticket', '--no-mirror']),
+    );
+    t.equal(again.code, undefined, `redraft succeeded: ${again.err}`);
+    t.equal(
+        ticketCalls.filter(call => call.method === 'ticket.ticket.add').length,
+        1,
+        'a re-draft does not create a second ticket',
+    );
+    const edit = ticketCalls.find(call => call.method === 'ticket.ticket.edit');
+    t.equal(edit?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'it edits the one it created');
+    t.equal((edit?.payload.patch as Record<string, unknown>)?.mirrorId, null);
+    t.end();
+});
+
+test('plan init and sync edit an existing unmirrored ticket with no gh or repo', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const planText = `---
+slug: demo
+title: Demo plan
+tracker: blong-ticket
+ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+platform: slack
+account: blong-bot
+conversationId: C-existing
+mirror: false
+---
+
+# Demo plan
+
+## Work breakdown
+
+- [ ] Scaffold the feature · area: realm/blong-agent
+      A small change.
+
+  - verify: \`echo ok\`
+`;
+    const ticketCalls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        const method = args[0]!;
+        const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+        ticketCalls.push({method, payload});
+        return {ticket: {ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', stateId: 'backlog'}};
+    });
+    const gh: string[] = [];
+    setGhRunner(args => {
+        gh.push(args.join(' '));
+        throw new Error('gh must not be called for an unmirrored ticket plan');
+    });
+    const topics: Array<Record<string, unknown>> = [];
+    setTopicCallRunner(async args => {
+        topics.push(JSON.parse(args[1] ?? '{}') as Record<string, unknown>);
+        return {conversationId: 'C-existing', topic: 'set'};
+    });
+    t.teardown(() => {
+        setTicketCall(undefined);
+        setGhRunner(null);
+        setTopicCallRunner(undefined);
+    });
+    const repo = tempRepo(planText);
+    t.teardown(repo.restore);
+
+    const init = await capture(() =>
+        plan(['init', 'demo', '--no-claim', '--no-decisions']),
+    );
+    t.equal(init.code, undefined, `init succeeded: ${init.err}`);
+    t.equal(
+        ticketCalls.some(call => call.method === 'ticket.ticket.add'),
+        false,
+        'init edits the ticket the draft created',
+    );
+    const edited = ticketCalls.find(call => call.method === 'ticket.ticket.edit');
+    t.equal(edited?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    const patch = edited?.payload.patch as Record<string, unknown>;
+    t.equal(patch.mirrorId, null, 'an unmirrored ticket stays unmirrored');
+    t.equal(patch.platformName, 'slack', 'the channel fields are preserved');
+    t.equal(patch.conversationId, 'C-existing');
+    t.match(String(patch.ticketDescription), /\[@@T-001 Scaffold the feature\]/, 'the ticket description carries the task link');
+    t.match(init.out, /# ticket 01ARZ3NDEKTSV4RRFFQ69G5FAV/, 'the output falls back to the ticket id');
+    const trimmed = read(repo.file);
+    t.match(trimmed, /- \[ \] \[@@T-001 Scaffold the feature\]\(/, 'the plan is trimmed to linked tasks');
+    t.notMatch(trimmed, /A small change/, 'the detail moved to memory');
+    t.equal(gh.length, 0, 'no gh command ran');
+    const todo = read(join(repo.dir, 'realm/blong-agent/.github/memory/todo.md'));
+    t.match(todo, /Planned in \[the plan\]\(01ARZ3NDEKTSV4RRFFQ69G5FAV\)\./, 'the entry provenance names the ticket');
+
+    const status = await capture(() => plan(['status', 'demo']));
+    t.match(status.out, /# ticket: 01ARZ3NDEKTSV4RRFFQ69G5FAV/, 'status falls back to the ticket id');
+
+    writeFileSync(repo.file, `${read(repo.file)}\nA note added after approval.\n`);
+    const synced = await capture(() => plan(['sync', 'demo', '--topic']));
+    t.equal(synced.code, undefined, `sync succeeded: ${synced.err}`);
+    const syncEdit = ticketCalls
+        .filter(call => call.method === 'ticket.ticket.edit')
+        .at(-1);
+    t.match(
+        String((syncEdit?.payload.patch as Record<string, unknown>)?.ticketDescription),
+        /A note added after approval/,
+        'sync carries the plan body to the ticket',
+    );
+    t.match(synced.out, /# ticket updated 01ARZ3NDEKTSV4RRFFQ69G5FAV/, 'and reports the ticket id');
+    t.match(synced.out, /# channel topic `01ARZ3NDEKTSV4RRFFQ69G5FAV · Plan: Demo plan`/, 'the topic falls back to the ticket id');
+    t.equal(gh.length, 0, 'sync uses no gh either');
+    t.end();
+});
+
+test('plan claim records the ticket login and release clears the assignee', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    withEnv(t, {
+        BLONG_CHANNEL_ID: 'C-claim',
+        BLONG_CHANNEL_NAME: 'plan-demo',
+        BLONG_GITHUB_LOGIN: 'blong-e2e',
+    });
+    const planText = `---
+slug: demo
+title: Demo plan
+tracker: blong-ticket
+ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+status: approved
+---
+
+# Demo plan
+
+Done.
+`;
+    const ticketCalls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        const method = args[0]!;
+        const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+        ticketCalls.push({method, payload});
+        if (method === 'ticket.ticket.get')
+            return {
+                ticket: {
+                    ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                    stateId: 'inProgress',
+                },
+                tag: [{tagName: 'plan'}, {tagName: 'plan-host:nuc'}, {tagName: 'plan-claimed'}],
+                assignee: [
+                    {externalAssigneeId: 'blong-e2e'},
+                    {externalAssigneeId: 'someone-else'},
+                ],
+            };
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                stateId: method === 'ticket.ticket.edit' ? 'inProgress' : 'review',
+            },
+        };
+    });
+    const gh: string[] = [];
+    setGhRunner(args => {
+        gh.push(args.join(' '));
+        throw new Error('gh must not be called for a ticket-backed plan');
+    });
+    t.teardown(() => {
+        setTicketCall(undefined);
+        setGhRunner(null);
+    });
+    const repo = tempRepo(planText);
+    t.teardown(repo.restore);
+
+    const claimed = await capture(() => plan(['claim', 'demo', '--host', 'nuc']));
+    t.equal(claimed.code, undefined, `claim succeeded: ${claimed.err}`);
+    t.match(read(repo.file), /^claimedBy: blong-e2e$/m, 'the front matter records the login');
+    const claimEdit = ticketCalls.find(call => call.method === 'ticket.ticket.edit');
+    t.equal((claimEdit?.payload.patch as Record<string, unknown>)?.stateId, 'inProgress');
+    t.same(
+        claimEdit?.payload.tag,
+        [{tagName: 'plan'}, {tagName: 'plan-claimed'}, {tagName: 'plan-host:nuc'}],
+        'the host tag is written while the tags it found stay',
+    );
+    const assign = ticketCalls.find(call => call.method === 'ticket.ticket.assign');
+    t.same(
+        assign?.payload,
+        {ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV', githubLogin: 'blong-e2e'},
+        'the account login is assigned',
+    );
+    t.equal(gh.length, 0, 'no gh call was made');
+
+    const released = await capture(() => plan(['release', 'demo', '--host', 'nuc']));
+    t.equal(released.code, undefined, `release succeeded: ${released.err}`);
+    const releasedText = read(repo.file);
+    t.notMatch(releasedText, /^claimed:/m, 'the claim is gone from the front matter');
+    t.notMatch(releasedText, /^claimedBy:/m, 'including the login');
+    const releaseEdit = ticketCalls
+        .filter(call => call.method === 'ticket.ticket.edit')
+        .at(-1);
+    t.equal(releaseEdit?.payload.ticketId, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    t.equal((releaseEdit?.payload.patch as Record<string, unknown>)?.stateId, 'review', 'the ticket moves to review');
+    t.same(releaseEdit?.payload.tag, [{tagName: 'plan'}], 'the host tag comes off');
+    const sync = ticketCalls
+        .filter(call => call.method === 'ticket.assignee.sync')
+        .at(-1);
+    t.same(
+        sync?.payload,
+        {
+            ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+            assignee: [{externalAssigneeId: 'someone-else', assigneeName: 'someone-else'}],
+        },
+        'only the claiming login is removed from the assignees',
+    );
+    t.equal(gh.length, 0, 'release calls no gh either');
     t.end();
 });

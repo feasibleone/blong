@@ -520,6 +520,15 @@ leaves `externalUpdatedAt` to the sync record; `updatedAt` moves only on the wri
 change the ticket. Verified in the dev cluster on 2026-12-23: fifteen tickets shared identical
 `syncedAt`, `updatedAt` and `ticketUpdatedAt` values after two consecutive pulls with no events.
 
+### D-1493 — ticket.assignee.sync returns rows read back from the database
+
+> _2026-12-23 · realm/blong-ticket · active · sha256:fecc55acbc67_
+
+The audit stamp from qb.audit carries knex's CURRENT_TIMESTAMP Raw object. Returning the rows built
+for the insert put that object in the gateway response, where the MLE serializer failed with a
+circular JSON error. Re-reading the ticket's assignee rows and mapping the binary ids through idStr
+keeps the returned shape plain and matches ticket.ticket.get.
+
 ## Superseded
 
 ### D-1081 — Browse defaults ride listParams and sort, and a ticket is never deleted

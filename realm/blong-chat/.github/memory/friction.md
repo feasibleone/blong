@@ -147,6 +147,16 @@ still needs a record when the platform refuses it, or the symptom (a session nam
 several layers away from the cause (`missing_scope`). The direct probe is what settled it:
 `POST conversations.info` with the stored bot token and read `error`/`needed`.
 
+### F-1036 — Slack prompt cards are inlineForm containers, not direct buttons
+
+> _2026-12-23 · realm/blong-chat · open · sha256:2a50ea3a9dc8_
+
+A choice prompt from `chat.prompt.ask` posts a container block whose child radio control is
+submitted with a `block_actions` payload carrying `chatPromptSubmit:<promptId>` as `action_id` and
+`state.values` keyed by the control block and action id. Looking only for
+`chatPrompt:<promptId>:<value>` actions misses every card and makes a person-simulation wait time
+out.
+
 ## Resolved
 
 ### F-642 — A nested handler's error arrives as a value, not a rejection

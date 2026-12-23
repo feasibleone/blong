@@ -1603,6 +1603,15 @@ in six scenarios (stale as soon as a realm or platform package is added), genera
 deploy time (raw `rush deploy` would silently run unfiltered), and pruning a completed deploy tree
 (has to rewrite Rush's `create-links.js` and metadata).
 
+### D-1494 — A trimmed plan is re-parsed after spacing inserts guard comments
+
+> _2026-12-23 · tools/blong-dev · active · sha256:d63da613c744_
+
+trimItems renders each touched list under a prettier-ignore guard, which shifts every line below the
+first list. Keeping the original parse offsets made trimDecisionsToLines splice the decision line at
+the pre-guard index and leave its reasoning in place. Re-parsing the spaced lines after the splice
+keeps tasks and decisions pointing at their current lines.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not

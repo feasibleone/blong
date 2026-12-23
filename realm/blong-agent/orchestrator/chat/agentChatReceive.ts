@@ -856,32 +856,48 @@ export const openOrCreateSession = async (
         return {sessionId: id, created: false, status: String(session.status ?? '')};
     }
     const sessionId = randomUUID();
-    let workspacePath: string | undefined;
-    if (persona.workspaceMode !== 'none') {
-        const prepared = (await ports.workspaceRepoPrepare({ticketId: channelKey}, $meta)) as {
-            workspacePath?: string;
-        };
-        workspacePath = prepared.workspacePath;
-    }
     const account = options.engineAccount || persona.engineAccount || ports.settings.engineAccount;
     /**
-     * The account decides who owns the loop, exactly as it does for a claim.
+     * The account decides who owns the loop and, for a runtime-held workspace, where it lives
+     * (`@@D-978`, `@@D-1369`).
      *
-     * A persona that names no mode used to leave the row saying `step` even when the account was a
-     * native `copilot` one — the row then disagreed with the loop that actually ran. The account is
-     * asked when the persona is silent, and `step` is only the answer when nobody says otherwise.
+     * A chat session resolves the workspace the same way a claim does: the account answers a
+     * `workspaceRoot` for a remote runtime, and otherwise a local persona prepares a directory under
+     * its own session id. The account is asked once, so the mode and the root come from one check.
      */
-    let engineMode = String(persona.engineMode ?? '').trim();
-    if (engineMode === '' && account) {
+    let checked: {mode?: string; workspaceRoot?: string} | undefined;
+    if (account) {
         try {
-            const checked = (await ports.engineAccountCheck({account}, $meta)) as
-                | {mode?: string}
+            checked = (await ports.engineAccountCheck({account}, $meta)) as
+                | {mode?: string; workspaceRoot?: string}
                 | undefined;
-            if (checked?.mode) engineMode = String(checked.mode);
         } catch {
-            // An account that cannot answer leaves the realm's default; a chat turn must still open.
+            // An account that cannot answer leaves the realm's defaults; a chat turn must still open.
         }
     }
+    const remoteRoot = checked?.workspaceRoot?.replace(/\/+$/, '');
+    let workspacePath: string | undefined;
+    let workspaceKind: 'remote' | 'local' | undefined;
+    let baseCommit: string | undefined;
+    if (remoteRoot) {
+        workspacePath = remoteRoot;
+        workspaceKind = 'remote';
+    } else if (persona.workspaceMode !== 'none') {
+        const prepared = (await ports.workspaceRepoPrepare({ticketId: sessionId}, $meta)) as {
+            workspacePath?: string;
+            baseCommit?: string;
+        };
+        workspacePath = prepared.workspacePath;
+        workspaceKind = 'local';
+        baseCommit = prepared.baseCommit;
+    }
+    /**
+     * A persona that names no mode used to leave the row saying `step` even when the account was a
+     * native `copilot` one — the row then disagreed with the loop that actually ran. The answer from
+     * the one account check above fills it in; `step` is only the answer when nobody says otherwise.
+     */
+    let engineMode = String(persona.engineMode ?? '').trim();
+    if (engineMode === '' && checked?.mode) engineMode = String(checked.mode);
     await ports.agentSessionAdd(
         {
             sessionId,
@@ -916,6 +932,8 @@ export const openOrCreateSession = async (
                 ports.settings.engineAccount ||
                 thisHost(),
             workspacePath: workspacePath ?? '',
+            ...(workspaceKind && {workspaceKind}),
+            ...(baseCommit && {baseCommit}),
         },
         $meta,
     );

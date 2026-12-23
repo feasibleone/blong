@@ -416,6 +416,48 @@ test('a created decision keeps its title and its link, and its detail leaves the
     t.end();
 });
 
+test('a decision below the work breakdown is trimmed at its shifted line', async t => {
+    const doc = parsePlan(
+        [
+            '## Work breakdown',
+            '',
+            '- [ ] Scaffold the realm · area: docs',
+            '      Created with `kukum`.',
+            '',
+            '### Decisions this plan takes',
+            '',
+            '- The bytes live in a scope · area: docs',
+            '      A scope is what the cookie carries.',
+            '',
+        ].join('\n'),
+    );
+    const task = doc.tasks[0]!;
+    const afterTasks = trimTasksToLines(
+        doc,
+        new Map([[task, 'T-001']]),
+        new Map([[task, '../../todo.md#t-001']]),
+    );
+    const decision = afterTasks.decisions[0]!;
+    t.equal(
+        afterTasks.lines[decision.line],
+        '- The bytes live in a scope · area: docs',
+        'the decision line follows the guard inserted above the task list',
+    );
+    const trimmed = trimDecisionsToLines(
+        afterTasks,
+        new Map([[decision, 'D-001']]),
+        new Map([[decision, '../../decision.md#d-001']]),
+    );
+    const text = trimmed.lines.join('\n');
+    t.notMatch(text, /cookie carries/, 'the reasoning leaves the plan');
+    t.match(
+        text,
+        /^- \[@@D-001 The bytes live in a scope\]\(\.\.\/\.\.\/decision\.md#d-001\)$/m,
+        'and the decision line is the link',
+    );
+    t.end();
+});
+
 test('a decision without an area, or with a section in its detail, is refused', async t => {
     const noArea = parsePlan(
         `${DECIDED.split('### Configuration')[0]}`.replace(' · area: core/blong-gogo', ''),

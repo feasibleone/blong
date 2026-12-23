@@ -22,6 +22,33 @@ const requests: ISimRequest[] = [];
  */
 const messages = new Map<string, number>();
 
+/**
+ * The channels the simulator's `conversations.create` has made, by name and by id.
+ *
+ * A workspace holds many channels, and two tests making different names need different ids: a
+ * deterministic id per name lets an assertion name a channel without sharing one mutable record, and
+ * the name remembers what `conversations.info` should answer for an id the realm stored.
+ */
+const channelIds = new Map<string, string>();
+const channelNames = new Map<string, string>();
+
+export const simChannelFor = (name: string): {id: string; name: string} => {
+    let id = channelIds.get(name);
+    if (id) return {id, name};
+    const base = `C-${name
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'channel'}`;
+    id = base;
+    let suffix = 2;
+    while (channelNames.has(id) && channelNames.get(id) !== name) id = `${base}-${suffix++}`;
+    channelIds.set(name, id);
+    channelNames.set(id, name);
+    return {id, name};
+};
+
+export const simChannelNameOf = (id: string): string | undefined => channelNames.get(id);
+
 export const simRecord = (entry: ISimRequest): void => {
     requests.push(entry);
 };
@@ -39,4 +66,6 @@ export const simRequests = (platform?: ISimRequest['platform']): ISimRequest[] =
 export const simReset = (): void => {
     requests.length = 0;
     messages.clear();
+    channelIds.clear();
+    channelNames.clear();
 };

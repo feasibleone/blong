@@ -389,6 +389,63 @@ export default server(() => ({
             testRealm: {},
             watch: {test: ['test.agent.chat', 'test.agent.persona']},
         },
+        // The isolated lifecycle run: the real copilot runtime pointed at a scripted BYOK provider,
+        // a temporary repository and a throwaway database. The chat realm and its Slack simulator
+        // carry the channel workflow, and every dynamic address comes from the test's env overrides
+        // under this trailing intent (`@@D-1365`, `@@D-1370`, `@@D-1371`).
+        byok: {
+            rpcServer: {port: 0},
+            gateway: {port: 0, authorize: 'access.authorization.list'},
+            srv: {},
+            core: {},
+            access: {},
+            login: {},
+            agent: {
+                agentDispatch: {
+                    engineAccount: 'byok',
+                    questionMethod: 'chat.prompt.ask',
+                    // The integration block answers both through the test stub, which would swallow
+                    // the run's final words instead of posting them to the plan channel.
+                    replyMethod: 'chat.out.message.send',
+                    questionTimeoutMs: 60_000,
+                    questionCloseMethod: 'chat.prompt.close',
+                    workerStart: false,
+                    shellEnabled: true,
+                    personaPresets: {
+                        plan: {
+                            title: 'Plan agent',
+                            description: 'Drafts and executes a plan in its channel.',
+                            workspaceMode: 'none',
+                            tools: ['askHuman', 'finish'],
+                            sortOrder: 20,
+                        },
+                    },
+                },
+            },
+            ticket: {},
+            chat: {
+                chatDispatch: {
+                    channelStore: 'db',
+                    forward: {'*': 'agent.chat.receive'},
+                },
+                slack: {
+                    server: {port: TEST_PORTS.slack},
+                    accounts: {
+                        demo: {
+                            appId: 'A1',
+                            clientId: 'T1',
+                            botToken: 'xoxb-test',
+                            signingSecret: 'slack-signing-secret',
+                            url: simBase('slack'),
+                        },
+                    },
+                },
+                slackSim: {server: {port: TEST_PORTS.slackSim}},
+            },
+            slackSim: {},
+            testRealm: {},
+            watch: {test: ['test.agent.byok']},
+        },
         // The real thing: a platform's own workspace, no simulator and no scripted account. It exists so
         // a machine's account can live in `.blong_slackrc` — the rc file is named after the last intent,
         // and a suffix of its own is what keeps a laptop's bot token out of every `integration chat` run

@@ -123,27 +123,23 @@ test('a claim reads the sets it must keep, then adds its own', async t => {
     });
     const claimed = await api.ticketClaim({ticketId: 'T1', host: 'ms-02', login: 'blong-bot'});
     assert.equal(calls[0]?.method, 'ticket.ticket.get', 'the claim reads first');
-    assert.equal(calls[1]?.method, 'ticket.ticket.edit', 'and writes once');
+    assert.equal(calls[1]?.method, 'ticket.ticket.edit', 'and writes the state and tags');
     assert.deepEqual(
         calls[1]?.payload,
         {
             ticketId: 'T1',
             patch: {stateId: 'inProgress'},
             tag: [{tagName: 'plan'}, {tagName: 'board'}, {tagName: 'plan-host:ms-02'}],
-            assignee: [
-                {
-                    externalAssigneeId: 'octocat',
-                    externalAssigneeName: 'octocat',
-                    assigneeKind: 'external',
-                },
-                {
-                    externalAssigneeId: 'blong-bot',
-                    externalAssigneeName: 'blong-bot',
-                    assigneeKind: 'external',
-                },
-            ],
         },
-        'the tags it found, the host, and both logins',
+        'the tags it found and the host, with assignees left to the assign verb',
+    );
+    assert.deepEqual(
+        calls[2],
+        {
+            method: 'ticket.ticket.assign',
+            payload: {ticketId: 'T1', githubLogin: 'blong-bot'},
+        },
+        'the login is assigned through the verb that owns external assignees',
     );
     assert.equal(claimed.stateId, 'inProgress', 'and the answer is the moved ticket');
     t.diagnostic('claim writes composed');
@@ -272,9 +268,19 @@ test('a ticket release takes the host tag off with the state', async t => {
             ticketId: 'T1',
             patch: {stateId: 'review'},
             tag: [{tagName: 'plan'}],
-            assignee: [{externalAssigneeId: 'someone-else'}],
         },
-        'the claim tags come off, a person tag and a person assignment stay',
+        'the claim tags come off, a person tag stays',
+    );
+    assert.deepEqual(
+        calls[2],
+        {
+            method: 'ticket.assignee.sync',
+            payload: {
+                ticketId: 'T1',
+                assignee: [{externalAssigneeId: 'someone-else', assigneeName: 'someone-else'}],
+            },
+        },
+        'the account assignee is cleared while another assignment stays',
     );
     t.diagnostic('release drops the claim');
 });

@@ -1,6 +1,11 @@
 import {handler} from '@feasibleone/blong';
 
-import {simMessageCount, simRecord} from '../../simRecord.ts';
+import {
+    simChannelFor,
+    simChannelNameOf,
+    simMessageCount,
+    simRecord,
+} from '../../simRecord.ts';
 
 /**
  * `slackSim.server` — what the Web API answers.
@@ -40,12 +45,24 @@ export default handler(() => ({
         }
         if (path.endsWith('views.open')) return {code: 200, body: {ok: true}};
         if (path.endsWith('auth.test'))
-            return {code: 200, body: {ok: true, user_id: 'U9', bot_id: 'B9'}};
-        // The three calls that make a channel of its own: `create` answers the id a caller stores,
-        // and the other two are accepted and recorded so a test can assert what they carried.
+            return {
+                code: 200,
+                body: {
+                    ok: true,
+                    user_id: 'U9',
+                    bot_id: 'B9',
+                    team_id: 'T0BYOKSIM',
+                    team: 'byok-sim',
+                    url: 'https://byok-sim.slack.com/',
+                },
+            };
+        // Every distinct name gets a distinct deterministic channel id, so a plan channel and
+        // another plan's channel are not one conversation in the simulator. The other two calls are
+        // accepted and recorded so a test can assert what they carried.
         if (path.endsWith('conversations.create')) {
             const name = (body as {name?: string} | undefined)?.name ?? 'plan-unnamed';
-            return {code: 200, body: {ok: true, channel: {id: 'C-plan', name}}};
+            const channel = simChannelFor(name);
+            return {code: 200, body: {ok: true, channel: {id: channel.id, name: channel.name}}};
         }
         if (
             path.endsWith('conversations.setTopic') ||
@@ -60,9 +77,13 @@ export default handler(() => ({
         // the caller asked about and records the request.
         if (path.endsWith('conversations.info')) {
             const asked = (body as {channel?: string} | undefined)?.channel ?? 'C-unknown';
+            const known = simChannelNameOf(asked);
             return {
                 code: 200,
-                body: {ok: true, channel: {id: asked, name: `slack-${asked.toLowerCase()}`}},
+                body: {
+                    ok: true,
+                    channel: {id: asked, name: known ?? `slack-${asked.toLowerCase()}`},
+                },
             };
         }
         return {code: 200, body: {ok: false, error: 'unknown_method'}};

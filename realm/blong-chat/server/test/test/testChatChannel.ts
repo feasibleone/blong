@@ -1,7 +1,12 @@
 import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
-import {simRequests, simReset} from '../../../simRecord.ts';
+import {
+    simChannelFor,
+    simChannelNameOf,
+    simRequests,
+    simReset,
+} from '../../../simRecord.ts';
 
 /**
  * `test.chat.channel` — a channel of its own, the way a plan opens one.
@@ -34,7 +39,8 @@ export default handler(({lib: {group}, handler}) => {
                     {$meta}: {$meta: IMeta},
                 ) {
                     simReset();
-                    const channelName = 'plan-ch-test';
+                    const suffix = String(Date.now());
+                    const channelName = `plan-ch-test-${suffix}`;
                     const created = (await call(
                         'chatChannelCreate',
                         {
@@ -53,7 +59,11 @@ export default handler(({lib: {group}, handler}) => {
                         channel?: {conversationId?: string; channelName?: string; topic?: string};
                     };
                     const conversationId = created.channel?.conversationId;
-                    assert.equal(conversationId, 'C-plan', 'the id the platform answered is kept');
+                    assert.equal(
+                        conversationId,
+                        `C-${channelName}`,
+                        'the id derives from the name and is kept',
+                    );
                     assert.equal(
                         created.channel?.channelName,
                         channelName,
@@ -74,6 +84,26 @@ export default handler(({lib: {group}, handler}) => {
                         stored.channel?.bindingKey,
                         'plan',
                         'the workflow the channel was created for is stored with it',
+                    );
+                    const second = (await call(
+                        'chatChannelCreate',
+                        {platform: 'slack', account: 'demo', channelName: `plan-ch-other-${suffix}`},
+                        $meta,
+                    )) as {channel?: {conversationId?: string}};
+                    assert.notEqual(
+                        second.channel?.conversationId,
+                        conversationId,
+                        'a different channel name gets a different deterministic id',
+                    );
+                    assert.equal(
+                        simChannelFor(channelName).id,
+                        conversationId,
+                        'the same name keeps its id',
+                    );
+                    assert.equal(
+                        simChannelNameOf(String(conversationId)),
+                        channelName,
+                        'and the simulator remembers the name for conversations.info',
                     );
 
                     const requests = simRequests('slack');

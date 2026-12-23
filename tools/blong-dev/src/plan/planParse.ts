@@ -695,7 +695,11 @@ function trimItems<T extends IPlanItem>(
             ...(isHeading(lines[item.end + 1]) ? [''] : []),
         );
     }
-    return {...doc, lines: spaceOutPlan(lines)};
+    // Re-parse the spaced lines: `spaceOutPlan` inserts a guard comment above each touched list, and
+    // a list below another one shifts by as many lines as that guard added. Keeping the old parsed
+    // offsets would splice a later list's edit into the wrong place (`@@D-1494`).
+    const reparsed = parsePlan(spaceOutPlan(lines).join('\n'), doc.path);
+    return {...doc, lines: reparsed.lines, tasks: reparsed.tasks, decisions: reparsed.decisions};
 }
 
 /**

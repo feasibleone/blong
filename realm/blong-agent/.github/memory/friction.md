@@ -441,6 +441,17 @@ live run for a session in the same process, and has the chat paths check the res
 `sessionSettle` instead of starting a run beside a still-live one. An `updatedAt` moved by an
 unrelated edit must not count as activity, which is why `lastActivityAt` stays the activity clock.
 
+### F-1035 — copilot-runtime starts with --headless and speaks non-streaming JSON
+
+> _2026-12-23 · realm/blong-agent · open · sha256:371e0e264db2_
+
+Measured against runtime 1.0.124: the ready banner is `CLI server listening on port N` with the
+flags `--headless`, `--no-auto-update`, `--port <n>`, `--host 127.0.0.1`, `--no-auto-login` and
+`--session-idle-timeout <seconds>`. There is no `--server` flag, and passing `--port` without
+`--host` mis-parsed the following flag as the port. The model request is `POST /v1/chat/completions`
+without a `stream` field, tool results arrive as `role: 'tool'` with `tool_call_id`, and
+`/v1/models` is not probed. The harness and simulator fixtures follow the measured shape.
+
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending

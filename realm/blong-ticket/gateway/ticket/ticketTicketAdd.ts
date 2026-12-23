@@ -24,7 +24,9 @@ export default validation(
                 accountAlias: type.Optional(type.String()),
                 conversationId: type.Optional(type.String()),
                 sprintId: type.Optional(type.String()),
-                mirrorId: type.Optional(type.String()),
+                // Null is deliberate: it keeps the ticket local and skips the deployment default,
+                // which is what an unmirrored plan asks for there (`@@D-1367`).
+                mirrorId: type.Optional(type.Union([type.String(), type.Null()])),
                 externalAuthorId: type.Optional(type.String()),
                 externalAuthorName: type.Optional(type.String()),
                 externalJSON: type.Optional(type.String()),

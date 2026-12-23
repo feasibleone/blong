@@ -202,6 +202,8 @@ export interface ICallRc {
         invite?: string[];
         /** Where a plan is published: `github` (the default) or `blong-ticket` (`@@doc:patterns/planning#where-a-plan-is-published`). */
         tracker?: string;
+        /** Whether a ticket-backed plan is mirrored to GitHub; `false` keeps `mirrorId` null. */
+        mirror?: boolean;
     };
 }
 

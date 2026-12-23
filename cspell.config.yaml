@@ -67,6 +67,7 @@ words:
   - buildx
   - bullnose
   - BYOK
+  - BYOKSIM
   - Béziers
   - cacache
   - cainjector
@@ -78,6 +79,7 @@ words:
   - cervicornis
   - cfg
   - cgroup
+  - chatcmpl
   - chdir
   - checkpointed
   - Chelonia
