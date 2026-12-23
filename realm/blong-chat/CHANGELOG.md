@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.14.1...blong-chat-v0.15.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* isolated BYOK plan lifecycle e2e with real copilot runtime ([440d9c7](https://github.com/feasibleone/blong/commit/440d9c7757273b16aba6a15625b5d0408f1f1d2b))
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
 ## [0.14.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.14.0...blong-chat-v0.14.1) (2026-12-21)
 
 

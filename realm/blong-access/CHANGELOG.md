@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.35.0](https://github.com/feasibleone/blong/compare/blong-access-v1.34.0...blong-access-v1.35.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* repair CI failures from the dependency upgrade ([5a68356](https://github.com/feasibleone/blong/commit/5a683568d585eb7a554a51b5fc85b521ac028fb3))
+
 ## [1.34.0](https://github.com/feasibleone/blong/compare/blong-access-v1.33.0...blong-access-v1.34.0) (2026-12-22)
 
 

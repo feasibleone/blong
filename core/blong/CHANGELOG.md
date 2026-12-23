@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.64.0](https://github.com/feasibleone/blong/compare/blong-v1.63.1...blong-v1.64.0) (2026-12-23)
+
+
+### Features
+
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
 ## [1.63.1](https://github.com/feasibleone/blong/compare/blong-v1.63.0...blong-v1.63.1) (2026-12-21)
 
 

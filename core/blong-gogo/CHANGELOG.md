@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.74.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.73.1...blong-gogo-v1.74.0) (2026-12-23)
+
+
+### Features
+
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* ignore missing core_resource when mapping foreign-key refusals ([ffefefd](https://github.com/feasibleone/blong/commit/ffefefd5f0deffe11ff926f48a55b10f625bf9a5))
+* repair CI failures from the dependency upgrade ([5a68356](https://github.com/feasibleone/blong/commit/5a683568d585eb7a554a51b5fc85b521ac028fb3))
+* restore CI after conformance rollout ([1025673](https://github.com/feasibleone/blong/commit/1025673a74c2b0bd0075d5f28c63b473f116c36f))
+* restore CI fixtures after conformance rollout ([5b5ce95](https://github.com/feasibleone/blong/commit/5b5ce95dacb8041606f8dec74a4776135fbe0a9d))
+
 ## [1.73.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.73.0...blong-gogo-v1.73.1) (2026-12-23)
 
 

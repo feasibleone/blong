@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.29.0](https://github.com/feasibleone/blong/compare/blong-kopi-v1.28.1...blong-kopi-v1.29.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
 ## [1.28.1](https://github.com/feasibleone/blong/compare/blong-kopi-v1.28.0...blong-kopi-v1.28.1) (2026-12-21)
 
 

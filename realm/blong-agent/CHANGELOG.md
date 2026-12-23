@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.20.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.19.1...blong-agent-v0.20.0) (2026-12-23)
+
+
+### Features
+
+* capability coverage audit for gateway methods ([7b71e74](https://github.com/feasibleone/blong/commit/7b71e74bfffec8cabfaa9339fd84c1c50559413f))
+* isolated BYOK plan lifecycle e2e with real copilot runtime ([440d9c7](https://github.com/feasibleone/blong/commit/440d9c7757273b16aba6a15625b5d0408f1f1d2b))
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* restore CI fixtures after conformance rollout ([5b5ce95](https://github.com/feasibleone/blong/commit/5b5ce95dacb8041606f8dec74a4776135fbe0a9d))
+* scrub GitHub endpoint URLs from the BYOK runtime environment ([394af8c](https://github.com/feasibleone/blong/commit/394af8c9b2a2bdb887c226ada89ab0a3a9b991bf))
+* start the BYOK runtime with an allowlisted environment ([8a500a2](https://github.com/feasibleone/blong/commit/8a500a2c9032c941552bc2bdf8e145eea37b7508))
+
 ## [0.19.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.19.0...blong-agent-v0.19.1) (2026-12-23)
 
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.21.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.2...blong-kustomize-v0.21.0) (2026-12-23)
+
+
+### Features
+
+* primitive conformance placement, shape checks and discovery summary ([1fbcef3](https://github.com/feasibleone/blong/commit/1fbcef39d3e99f5f3d19ef5f923c6643f0e987e7))
+* upgrade blong-gogo minor and patch dependencies ([#574](https://github.com/feasibleone/blong/issues/574)) ([51abbd6](https://github.com/feasibleone/blong/commit/51abbd61479ba80af11d1cdb6c4305ad93b3a21f))
+
+
+### Bug Fixes
+
+* E2E failure ([9cb8473](https://github.com/feasibleone/blong/commit/9cb8473e0c53efacc35179c88cc7c58f34503fda))
+
 ## [0.20.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.1...blong-kustomize-v0.20.2) (2026-12-22)
 
 
