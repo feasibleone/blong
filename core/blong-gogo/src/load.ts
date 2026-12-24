@@ -162,7 +162,7 @@ function topoSort(items: InfraItem[]): InfraItem[] {
  * imported and recorded in the ledger with its reason (@@D-1168).
  */
 async function discoverLayerFolders(
-    {existsSync, join}: IPlatformApi,
+    {existsSync, readdir, join}: IPlatformApi,
     base: string,
     kind_: 'server' | 'browser',
     explicitChildren: Set<string>,
@@ -204,6 +204,26 @@ async function discoverLayerFolders(
                       KNOWN_INTENTS.includes(key),
                   )
                 : [];
+        // A folder with nothing in it is not a layer. Git cannot store an empty directory, so one
+        // exists only in a working copy where something was written and removed — and counting it
+        // as a loaded layer put a `<realm>.<layer>` selector into the plan, so the tree the plan
+        // wrote named a layer that loads nothing and only that machine could reproduce
+        // (`@@D-1508` `@@F-1050`).
+        const entries = await readdir(layerFolder).catch(() => [null]);
+        if (entries.length === 0) {
+            if (report) {
+                recordLayer(report, {
+                    realm: realmName,
+                    layer: name,
+                    origin: 'discovered',
+                    declared,
+                    active: [...configNames],
+                    loaded: false,
+                    reason: 'skipped: empty folder',
+                });
+            }
+            continue;
+        }
         const configured = (mergedConfig as Record<string, unknown>)[name];
         // A realm that switches a layer off says so with `false`, and that outranks the activation
         // table: `core/blong-browser/server.ts` declares `adapter: false, orchestrator: false,

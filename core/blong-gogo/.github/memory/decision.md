@@ -3759,6 +3759,20 @@ the framework component alone. Making the loader always load error and lukaot wa
 flags say which realms a process serves, and a layer loading without a flag makes a deployment
 depend on what another process happened to load.
 
+### D-1508 — An empty layer folder is not a loaded layer
+
+> _2026-12-24 · core/blong-gogo · active · sha256:fc4a578e1cb5_
+
+Discovery counted a folder that exists as a loaded layer, and git cannot store an empty directory,
+so a folder that held files earlier and is now empty existed in one checkout only. With the plan
+reading the discovery ledger the folder became a `<realm>.<layer>` selector, so the tree written
+from the plan named a layer that loads nothing and CI, which has no such folder, regenerated a
+different tree (`@@F-1049`). A layer folder with nothing in it is skipped and recorded as
+`skipped: empty folder`, keeping its declared intents so the ledger still says what the folder would
+have been. The check runs on the folder's entries rather than on the module it would import: a
+folder can be empty of everything, and judging the layer by what it loads would need the load the
+skip exists to avoid.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

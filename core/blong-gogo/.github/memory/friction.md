@@ -1096,6 +1096,19 @@ job failure itself was the wait step: the operator ran a reconcile every ~1.5s f
 status route stopped answering, so curl hung from 19:15 to 19:25 and the step exited with the status
 route could not be reached.
 
+### F-1050 — A committed tree reproduced only on the machine that generated it
+
+> _2026-12-24 · core/blong-gogo · open · sha256:f6b5c24b5922_
+
+The Kustomize E2E drift check went red after the deploy fix: the suite's marine.yaml differed by one
+insertion and two deletions, while the same generation in the checkout that produced the tree wrote
+it clean. The cause was an empty directory, `demo/blong-marine/adapter`: git cannot store an empty
+directory, so it existed only locally, and layer discovery counted any existing folder as a loaded
+layer, so the selector loop that now reads the discovery ledger put `--marine.adapter` into the
+committed deployment. The lesson is that a tree written from the ledger is only as reproducible as
+the ledger itself, and a discovery rule that reads the filesystem (`existsSync` on a folder) can
+hold on one machine and not in a checkout.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice
