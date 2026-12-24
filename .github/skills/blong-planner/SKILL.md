@@ -36,7 +36,10 @@ command that maintains the board — drafting and checking, the approval that pu
 one task at a time, syncing the issue and the channel, adopting tracked work, and closing it out —
 are in the **[blong-plan skill](../blong-plan/SKILL.md)**. Load it before the first plan and follow
 it; the same skill is what an executing session reads, which is why this agent does not restate any
-of it.
+of it. When the plan starts from the memory tree — a group of open todos and frictions found with
+`blong-dev memory group` or `memory search` — load the
+**[plan-from-memory skill](../plan-from-memory/SKILL.md)** for the grouping, rationale and
+`plan from-memory` scaffolding flow before drafting.
 
 ## What planning has to do
 

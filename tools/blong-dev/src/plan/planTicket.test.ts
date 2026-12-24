@@ -284,3 +284,79 @@ test('a ticket release takes the host tag off with the state', async t => {
     );
     t.diagnostic('release drops the claim');
 });
+
+test('ticket find, mirror find and event find page and normalise their rows', async t => {
+    const calls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    const api = planTicket({
+        rc: {server: {ticket: {url: 'http://ticket'}}, route: {ticket: 'ticket'}},
+        call: async args => {
+            const method = args[0]!;
+            const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+            calls.push({method, payload});
+            if (method === 'ticket.ticket.find') {
+                const page = (payload['paging'] as {pageNumber?: number})?.pageNumber ?? 1;
+                return page === 1
+                    ? [
+                          {
+                              ticketId: 'T1',
+                              ticketTitle: 'First',
+                              ticketDescription: 'Body',
+                              stateId: 'inProgress',
+                              ticketTypeId: 'plan',
+                              mirrorId: 'github',
+                              externalId: 77,
+                          },
+                          {
+                              ticketId: 'T2',
+                              ticketTitle: 'Second',
+                              ticketDescription: null,
+                              stateId: 'done',
+                              mirrorId: null,
+                          },
+                      ]
+                    : [];
+            }
+            if (method === 'ticket.mirror.find') {
+                return {mirrors: [{mirrorId: 'github', mirrorKind: 'github', mirrorScope: 'o/r'}]};
+            }
+            if (method === 'ticket.event.find') {
+                const after = payload['after'];
+                return after
+                    ? {events: []}
+                    : {
+                          events: [
+                              {
+                                  eventId: 'E1',
+                                  eventKind: 'transition',
+                                  fromStateId: 'inProgress',
+                                  toStateId: 'done',
+                                  createdAt: '2026-01-02T00:00:00Z',
+                              },
+                          ],
+                      };
+            }
+            return {};
+        },
+    });
+    const found = await api.ticketFind({ticketTypeId: 'plan', pageSize: 2});
+    assert.equal(calls[0]?.method, 'ticket.ticket.find');
+    assert.deepEqual(calls[0]?.payload, {
+        filterBy: {ticketTypeId: 'plan'},
+        paging: {pageNumber: 1, pageSize: 2},
+    });
+    assert.equal(found.tickets.length, 2);
+    assert.equal(found.tickets[0]?.externalId, '77', 'external id is normalised to a string');
+    assert.equal(found.tickets[1]?.ticketDescription, '', 'a null description becomes empty');
+
+    const mirrors = await api.ticketMirrorFind();
+    assert.deepEqual(mirrors.mirrors[0], {
+        mirrorId: 'github',
+        mirrorKind: 'github',
+        mirrorScope: 'o/r',
+    });
+
+    const events = await api.ticketEventFind({ticketId: 'T1'});
+    assert.equal(events.events[0]?.toStateId, 'done');
+    assert.equal(events.events[0]?.eventKind, 'transition');
+    t.diagnostic('ticket reads normalised');
+});

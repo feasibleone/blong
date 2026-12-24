@@ -13,7 +13,7 @@
  */
 
 import type {IHindsightConfig} from './hindsightConfig.ts';
-import type {IHindsightDocument} from './hindsightDocument.ts';
+import type {IHindsightDocument, IHindsightEntity} from './hindsightDocument.ts';
 
 type Sdk = typeof import('@vectorize-io/hindsight-client');
 
@@ -113,6 +113,30 @@ export type IHindsightList =
     | {ok: true; documents: IHindsightDocumentRef[]; total: number}
     | {ok: false; reason: string};
 
+/** One observation scope: its exact tags and how many observations live there. */
+export interface IHindsightObservationScope {
+    tags: string[];
+    count: number;
+}
+
+/** One consolidated observation, mapped back to the entries that support it. */
+export interface IHindsightObservation {
+    id: string;
+    text: string;
+    tags: string[];
+    entryIds: string[];
+}
+
+/** Observation scopes listing outcome. */
+export type IHindsightObservationScopes =
+    | {ok: true; scopes: IHindsightObservationScope[]}
+    | {ok: false; reason: string};
+
+/** Observation nodes listing outcome. */
+export type IHindsightObservations =
+    | {ok: true; observations: IHindsightObservation[]}
+    | {ok: false; reason: string};
+
 /** Filtering and budget for a search. */
 export interface IRecallOptions {
     /** Tags every result must carry; recall can filter by nothing else. */
@@ -123,8 +147,14 @@ export interface IRecallOptions {
      * treats them: sending both is refused.
      */
     tagGroups?: TagGroup[];
+    /** How the flat tag filter combines: all_strict by default. */
+    tagsMatch?: TagGroupMatch;
     /** Results to print, trimmed client-side — the server budgets by tokens. */
     limit?: number;
+    /** Token budget the server spends on the result set. */
+    maxTokens?: number;
+    /** Fact types to include (`world`, `experience`, `observation`). */
+    types?: readonly string[];
     timeoutMs?: number;
 }
 
@@ -148,6 +178,13 @@ export interface IHindsightStore {
         documentIds: readonly string[],
         options?: {timeoutMs?: number},
     ): Promise<IHindsightOutcome>;
+    /** List the observation scopes the bank holds, when the implementation supports it. */
+    listObservationScopes?(options?: {timeoutMs?: number}): Promise<IHindsightObservationScopes>;
+    /** Read the observations of one scope, mapped to the entries they cite. */
+    listObservations?(
+        scopeTags: readonly string[],
+        options?: {timeoutMs?: number},
+    ): Promise<IHindsightObservations>;
 }
 
 /**
@@ -180,6 +217,8 @@ export interface IRetainItem {
     tags: string[];
     timestamp?: string;
     observation_scopes: string[][];
+    entities?: IHindsightEntity[];
+    resolve_entities?: boolean;
 }
 
 /** One retain item: the entry text plus the key it is stored under. */
@@ -192,6 +231,9 @@ export function retainItem(document: IHindsightDocument): IRetainItem {
         tags: document.tags,
         observation_scopes: document.observationScopes,
         ...(document.timestamp === undefined ? {} : {timestamp: document.timestamp}),
+        ...(document.entities && document.entities.length > 0
+            ? {entities: document.entities, resolve_entities: false}
+            : {}),
     };
 }
 
@@ -239,6 +281,22 @@ export function failureReason(error: unknown, timeoutMs: number): string {
         return `no answer within ${Math.round(timeoutMs / 1000)}s`;
     }
     return error instanceof Error ? error.message : String(error);
+}
+
+/** GET one JSON endpoint from the server, turning failures into a reason. */
+async function getJson<T>(
+    url: string,
+    timeoutMs: number,
+): Promise<{ok: true; data: T} | {ok: false; reason: string}> {
+    try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(timeoutMs)});
+        if (!response.ok) {
+            return {ok: false, reason: `HTTP ${response.status} from ${url}`};
+        }
+        return {ok: true, data: (await response.json()) as T};
+    } catch (error) {
+        return {ok: false, reason: failureReason(error, timeoutMs)};
+    }
 }
 
 class HindsightStore implements IHindsightStore {
@@ -315,7 +373,7 @@ class HindsightStore implements IHindsightStore {
             filter.tagGroups = options.tagGroups;
         } else if (options.tags && options.tags.length > 0) {
             filter.tags = [...options.tags];
-            filter.tagsMatch = 'all_strict';
+            filter.tagsMatch = options.tagsMatch ?? 'all_strict';
         }
 
         let client: HindsightClientLike;
@@ -328,6 +386,8 @@ class HindsightStore implements IHindsightStore {
         try {
             const response = await client.recall(this.bank, query, {
                 ...filter,
+                ...(options.maxTokens === undefined ? {} : {maxTokens: options.maxTokens}),
+                ...(options.types && options.types.length > 0 ? {types: [...options.types]} : {}),
                 signal: AbortSignal.timeout(timeoutMs),
             });
             const hits = (response.results ?? []).map(recallHit);
@@ -403,5 +463,115 @@ class HindsightStore implements IHindsightStore {
         } catch (error) {
             return {ok: false, reason: failureReason(error, timeoutMs)};
         }
+    }
+
+    async listObservationScopes(
+        options: {timeoutMs?: number} = {},
+    ): Promise<IHindsightObservationScopes> {
+        const timeoutMs = options.timeoutMs ?? READ_TIMEOUT_MS;
+        const base = `${this.url}/v1/default/banks/${encodeURIComponent(this.bank)}/observations/scopes`;
+        const scopes: IHindsightObservationScope[] = [];
+        let offset = 0;
+        for (;;) {
+            const answer = await getJson<{
+                scopes?: Array<{tags?: string[]; count?: number}>;
+                total?: number;
+            }>(`${base}?limit=${LIST_PAGE_SIZE}&offset=${offset}`, timeoutMs);
+            if (!answer.ok) return {ok: false, reason: answer.reason};
+            const items = answer.data.scopes ?? [];
+            for (const item of items) {
+                scopes.push({tags: item.tags ?? [], count: item.count ?? 0});
+            }
+            const total = answer.data.total ?? scopes.length;
+            if (items.length === 0 || scopes.length >= total) break;
+            offset += items.length;
+        }
+        return {ok: true, scopes};
+    }
+
+    async listObservations(
+        scopeTags: readonly string[],
+        options: {timeoutMs?: number} = {},
+    ): Promise<IHindsightObservations> {
+        const timeoutMs = options.timeoutMs ?? READ_TIMEOUT_MS;
+        const bank = encodeURIComponent(this.bank);
+        const base = `${this.url}/v1/default/banks/${bank}/memories/list`;
+        const observations: Array<{
+            id: string;
+            text: string;
+            tags: string[];
+            sourceIds: string[];
+            metadataId?: string;
+        }> = [];
+        let offset = 0;
+        for (;;) {
+            const params = new URLSearchParams({
+                type: 'observation',
+                tags_match: 'exact',
+                limit: String(LIST_PAGE_SIZE),
+                offset: String(offset),
+            });
+            for (const tag of scopeTags) params.append('tags', tag);
+            const answer = await getJson<{
+                items?: Array<{
+                    id?: string;
+                    text?: string;
+                    tags?: string[];
+                    source_memory_ids?: string[];
+                    metadata?: Record<string, unknown>;
+                }>;
+                total?: number;
+            }>(`${base}?${params.toString()}`, timeoutMs);
+            if (!answer.ok) return {ok: false, reason: answer.reason};
+            const items = answer.data.items ?? [];
+            for (const item of items) {
+                const metadataId =
+                    typeof item.metadata?.['id'] === 'string' ? item.metadata['id'] : undefined;
+                observations.push({
+                    id: String(item.id ?? ''),
+                    text: String(item.text ?? ''),
+                    tags: item.tags ?? [],
+                    sourceIds: item.source_memory_ids ?? [],
+                    ...(metadataId ? {metadataId} : {}),
+                });
+            }
+            const total = answer.data.total ?? observations.length;
+            if (items.length === 0 || observations.length >= total) break;
+            offset += items.length;
+        }
+        const resolved = new Map<string, string>();
+        for (const sourceId of new Set(observations.flatMap(item => item.sourceIds))) {
+            if (resolved.has(sourceId)) continue;
+            const answer = await getJson<Record<string, unknown>>(
+                `${this.url}/v1/default/banks/${bank}/memories/${encodeURIComponent(sourceId)}`,
+                timeoutMs,
+            );
+            if (!answer.ok) continue;
+            const record = (answer.data['memory'] ?? answer.data) as Record<string, unknown>;
+            const document = record['document_id'] ?? record['documentId'];
+            if (typeof document === 'string' && document !== '') {
+                resolved.set(sourceId, document);
+            }
+        }
+        const mapped = observations.map(item => {
+            const entryIds = new Set<string>();
+            if (item.metadataId) entryIds.add(item.metadataId);
+            for (const tag of item.tags) {
+                const id = tag.startsWith('id:') ? tag.slice(3) : '';
+                if (id) entryIds.add(id);
+            }
+            for (const source of item.sourceIds) {
+                const document = resolved.get(source);
+                if (document) entryIds.add(document);
+                else if (/^(?:F|T|D|R|Q)-\d{3,}$/.test(source)) entryIds.add(source);
+            }
+            return {
+                id: item.id,
+                text: item.text,
+                tags: item.tags,
+                entryIds: [...entryIds],
+            };
+        });
+        return {ok: true, observations: mapped};
     }
 }

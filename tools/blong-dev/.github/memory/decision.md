@@ -1612,6 +1612,48 @@ first list. Keeping the original parse offsets made trimDecisionsToLines splice 
 the pre-guard index and leave its reasoning in place. Re-parsing the spaced lines after the splice
 keeps tasks and decisions pointing at their current lines.
 
+### D-1499 — The ticket backfill falls back to the ticket mirror id when ticket.mirror.find is absent
+
+> _2026-12-23 · tools/blong-dev · active · sha256:9f8db4df95f5_
+
+The running ticket gateway does not expose ticket.mirror.find, so the backfill still calls it and
+falls back to reading a github mirrorId from the ticket row when the route is missing. That keeps
+the backfill usable against the deployed blong-agent database while the route remains the primary
+source when present.
+
+### D-1505 — Explicit entities materialise on a clean retain in chunks mode and can group related entries
+
+> _2026-12-24 · tools/blong-dev · active · sha256:19672d05720f_
+
+Explicit entities supplied on the retain item are materialised in `chunks` mode: a clean retain of
+the pilot sample with `HINDSIGHT_ENTITIES=1` created 10 entities (`core/blong-gogo` on 10 of 20
+documents, `tools/blong-dev` on 8), and the entity endpoints (`/entities`, `/entities/graph`,
+`/memories/list?entity_id=`) answer with the linked memories. The earlier empty `/entities` came
+from re-retaining unchanged documents: the delta path skips unchanged chunks, so caller entities
+were never written; entities require a fresh retain — delete and re-ingest, or changed content.
+Graph retrieval on and off returned the same pilot hits and the same ~1.3 s latency, so entities are
+kept as an LLM-free grouping key (package references and cited entries) rather than for the recall
+graph arm.
+
+### D-1507 — Observation pages group by inherited entities; pages and skills now carry explicit page entities
+
+> _2026-12-24 · tools/blong-dev · active · sha256:d4d6f70353ff_
+
+Hindsight's observation pages (`GET /v1/default/banks/{bank}/observations/tree`, the UI's Pages →
+Observations tab) lay observations out as an Open Knowledge Format folder tree, but they group only
+by the entities observations inherit from their source memories — never by tags or text. The live
+`blong` bank has no entities (`HINDSIGHT_ENTITIES=0`), so all 50 observations fall into `misc.md`;
+Hindsight also ignores an entity on more than a third of observations, keeps only entities on at
+least two, and renders a single topic file until the entity-bearing set passes LEAF_MAX (120), after
+which it splits by folder. Explicit page entities were added to the page and skill documents
+(`PAGE:<path>`, `SKILL:<name>`, plus package paths and cited entry ids extracted from the text by
+the same `textEntities` helper entries use), on the same `HINDSIGHT_ENTITIES=1` fresh-retain path as
+entry entities; the delta retain still skips unchanged chunks, so attaching them means deleting and
+re-ingesting the documents. On the pilot, a clean page-entity ingest followed by consolidated chunks
+produced observation entities like `concepts/glossary`, and the tree moved those observations out of
+`misc.md` into an entity-named topic file; the full folder split still needs more than 120
+entity-bearing observations.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not
@@ -1694,3 +1736,19 @@ reorders sections to the kind's canonical order (orderSections) instead of leavi
 the --keep flag is gone; retire is the removing verb
 
 Superseded by `D-550`.
+
+### D-1504 — Explicit entities do not materialise in chunks mode; entity path and graph retrieval stay off
+
+> _2026-12-24 · tools/blong-dev · superseded · sha256:621eea80943a_
+
+The pilot ran the retain with `HINDSIGHT_ENTITIES=1`: the explicit package and entry entities
+reached the documents' `retain_params.entities` with `resolve_entities: false`, but in `chunks` mode
+the bank's `/entities` endpoint stayed empty and memory rows kept `entities: ""`. Turning
+`enable_graph_retrieval` on or off returned the same group with the same 1.6 s latency, because the
+graph had no entities. The explicit entity path stays disabled (`HINDSIGHT_ENTITIES=0`) and graph
+retrieval stays off; the entity code remains behind the flag for a bank whose extraction mode can
+materialise it.
+
+Superseded: entities do materialise on a clean retain; the empty /entities was a delta no-op.
+
+Superseded by `D-1505`.

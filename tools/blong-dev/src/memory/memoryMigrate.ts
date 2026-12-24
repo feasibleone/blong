@@ -12,7 +12,7 @@
  */
 
 import {manualItem} from './memoryEdit.ts';
-import {KIND_STATUSES, MAX_TITLE_LENGTH, type MemoryKind} from './memoryTypes.ts';
+import {DEFAULT_STATUS, KIND_STATUSES, MAX_TITLE_LENGTH, type MemoryKind} from './memoryTypes.ts';
 
 const SECTION = /^##\s+(?<heading>\S.*?)\s*$/;
 const SUBSECTION = /^###\s+(?<heading>\S.*?)\s*$/;
@@ -31,14 +31,6 @@ const BOLD_LEAD = /^\*\*(?<title>[^*]+?)\*\*\.?\s*(?<rest>[\s\S]*)$/;
 const TOPIC_PREFIX = /^\(([^)]{2,40})\)\s+/;
 /** Topic a legacy heading or group label names: `Resolved by the "x" pass (date)`. */
 const QUOTED_TOPIC = /["\u201c](?<topic>[^"\u201d]{3,60})["\u201d]/;
-
-/** Status a new entry gets, per kind. */
-const DEFAULT_STATUS: Record<MemoryKind, string> = {
-    friction: 'open',
-    todo: 'open',
-    decision: 'active',
-    faq: 'open',
-};
 
 /** Legacy section headings that already name a status, most specific first. */
 const STATUS_BY_HEADING: Array<[RegExp, string]> = [

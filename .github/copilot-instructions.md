@@ -11,7 +11,7 @@ Memory is kept in markdown files that agents write **through `blong-dev memory`*
 the command owns the ids, the section an entry belongs in, the 100-column wrapping and the per-entry
 digest, and `check` (pre-commit hook and CI) fails on anything it would have to fix.
 
-- **Cross-cutting entries** → `.github/memory/{friction,todo,decision,faq}.md`.
+- **Cross-cutting entries** → `.github/memory/{friction,todo,decision,faq,rationale}.md`.
 - **Anything specific to one package** → `<package>/.github/memory/`, with
   `--area <category>/<pkg>`. Choose the package you are working in: if the entry only makes sense
   there, it belongs there. Reserved root areas are `cross-cutting`, `ci`, `docs` and `skills`.
@@ -31,6 +31,14 @@ digest, and `check` (pre-commit hook and CI) fails on anything it would have to 
   writing, pass `--confirmed "<what checked it>"` to `memory answer`. Otherwise the entry says
   `Confirmed: no — …` and `memory audit` keeps listing it. If it cannot be confirmed, say so in that
   note rather than dropping the question, so the next reader knows what would settle it.
+- **A rationale records a problem and the design intent.** Add one with
+  `blong-dev memory add rationale --title "<problem and design>" --area <area>` whenever the work
+  records why a thing is the way it is — in ordinary sessions, not only through `plan init`. The
+  entry is `R-` in `rationale.md`, `planned` with a meta date and `implemented` with one
+  `Implemented: YYYY-MM-DD` line; `memory close R-…` and `memory reopen R-…` move it between the
+  two. While a plan is active, a rationale follows the same `--plan <slug>` / `--no-plan` rule as a
+  decision or a friction, and `plan init` creates the plan's rationale from the overview paragraphs;
+  the full flow is in the **plan-from-memory** skill.
 - **Some sessions track the work through a plan.md, not a private checklist.** A plan lives in
   `plans/<slug>/plan.md` (gitignored). Before approval it carries the task detail beside each
   `- [ ] <title> · area: <area>` line; `blong-dev plan init <slug>` then creates one memory todo per
@@ -484,41 +492,42 @@ Properties_ and **blong-layer** → _Handler Groups Are Two Folders Deep_.
 
 **For implementation tasks:**
 
-| Your Task                                  | Call `skill` with                                     |
-| ------------------------------------------ | ----------------------------------------------------- |
-| Creating a new top-level solution/suite    | **blong-suite**                                       |
-| Creating a new business domain/realm       | **blong-realm** (scaffold via **blong-kopi**)         |
-| Adding an API endpoint                     | **blong-handler** (JSON-RPC) or **blong-rest** (REST) |
-| Connecting to database                     | **blong-adapter** (see SQL adapter patterns)          |
-| Calling external API                       | **blong-adapter** (see HTTP adapter patterns)         |
-| Implementing business logic                | **blong-orchestrator**                                |
-| Organizing code into layers                | **blong-layer**                                       |
-| Implementing protocols                     | **blong-codec**                                       |
-| Adding input validation                    | **blong-validation**                                  |
-| Defining typed errors                      | **blong-error**                                       |
-| Writing tests                              | **blong-test**                                        |
-| Setting up test entry point (index.ts)     | **blong-test-api**                                    |
-| Simulating HTTP/TCP backends locally       | **blong-test-sim**                                    |
-| CI integration tests with K8s backends     | **blong-test-int**                                    |
-| Testing with mock handlers (server-side)   | **blong-mock-test**                                   |
-| Implementing EIP integration patterns      | **blong-eip**                                         |
-| Configuring / creating CLI intents         | **blong-intent**                                      |
-| Setting up Storybook                       | **storybook-v10-setup**                               |
-| Developing with Storybook                  | **storybook-testing-workflow**                        |
-| Viewing logs                               | **blong-log**                                         |
-| Developing the logging tooling             | **blong-log-dev**                                     |
-| Implementing blong-browser components      | **blong-browser**                                     |
-| Adding multi-language / i18n support       | **blong-i18n**                                        |
-| Adding or design-matching a theme variant  | **blong-theme**                                       |
-| Using the model for realm API, CRUD pages  | **blong-model**                                       |
-| Developing the model system internals      | **blong-model-dev**                                   |
-| Full-stack Playwright testing              | **blong-playwright**                                  |
-| Capturing a flow's sequence diagram        | **blong-flow-diagram**                                |
-| Writing or reviewing documentation         | **blong-docs**                                        |
-| Parties, RBAC, users, auth, resource graph | **blong-core**                                        |
-| Writing or executing an explicit plan      | **blong-plan**                                        |
-| Asking a person in chat (they are away)    | **blong-ask**                                         |
-| Diagnosing a CI build failure              | **blong-ci**                                          |
+| Your Task                                   | Call `skill` with                                     |
+| ------------------------------------------- | ----------------------------------------------------- |
+| Creating a new top-level solution/suite     | **blong-suite**                                       |
+| Creating a new business domain/realm        | **blong-realm** (scaffold via **blong-kopi**)         |
+| Adding an API endpoint                      | **blong-handler** (JSON-RPC) or **blong-rest** (REST) |
+| Connecting to database                      | **blong-adapter** (see SQL adapter patterns)          |
+| Calling external API                        | **blong-adapter** (see HTTP adapter patterns)         |
+| Implementing business logic                 | **blong-orchestrator**                                |
+| Organizing code into layers                 | **blong-layer**                                       |
+| Implementing protocols                      | **blong-codec**                                       |
+| Adding input validation                     | **blong-validation**                                  |
+| Defining typed errors                       | **blong-error**                                       |
+| Writing tests                               | **blong-test**                                        |
+| Setting up test entry point (index.ts)      | **blong-test-api**                                    |
+| Simulating HTTP/TCP backends locally        | **blong-test-sim**                                    |
+| CI integration tests with K8s backends      | **blong-test-int**                                    |
+| Testing with mock handlers (server-side)    | **blong-mock-test**                                   |
+| Implementing EIP integration patterns       | **blong-eip**                                         |
+| Configuring / creating CLI intents          | **blong-intent**                                      |
+| Setting up Storybook                        | **storybook-v10-setup**                               |
+| Developing with Storybook                   | **storybook-testing-workflow**                        |
+| Viewing logs                                | **blong-log**                                         |
+| Developing the logging tooling              | **blong-log-dev**                                     |
+| Implementing blong-browser components       | **blong-browser**                                     |
+| Adding multi-language / i18n support        | **blong-i18n**                                        |
+| Adding or design-matching a theme variant   | **blong-theme**                                       |
+| Using the model for realm API, CRUD pages   | **blong-model**                                       |
+| Developing the model system internals       | **blong-model-dev**                                   |
+| Full-stack Playwright testing               | **blong-playwright**                                  |
+| Capturing a flow's sequence diagram         | **blong-flow-diagram**                                |
+| Writing or reviewing documentation          | **blong-docs**                                        |
+| Parties, RBAC, users, auth, resource graph  | **blong-core**                                        |
+| Writing or executing an explicit plan       | **blong-plan**                                        |
+| Planning from memory (groups and rationale) | **plan-from-memory**                                  |
+| Asking a person in chat (they are away)     | **blong-ask**                                         |
+| Diagnosing a CI build failure               | **blong-ci**                                          |
 
 ## [KEY_PATTERNS]
 

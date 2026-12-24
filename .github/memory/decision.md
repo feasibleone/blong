@@ -2470,6 +2470,52 @@ resolve. Two `@types/node` 24.19.5 source breaks were fixed: `ELDHistogram` repl
 `IntervalHistogram` in `processMetrics.ts`, and `loadServer.ts` narrows `readFileSync` through a
 wrapper matching `IPlatformApi`.
 
+### D-1500 — Observations stay a lifecycle-scoped index; theme grouping stays recall-backed
+
+> _2026-12-23 · cross-cutting · active · sha256:2b24e0cbd343_
+
+The pilot's consolidator (`qwen3.5:9b`) produced one observation per entry across three mission
+wordings and batch sizes 16 and 4; it never applied `same_as_fact` grouping. Rather than delay the
+rebuild for a stronger model, observations stay enabled under the bounded work:open (40) and
+work:closed (10) scopes as a lifecycle-scoped index, and theme grouping stays the recall-backed
+`memory group <query>` path (1.6 s on the pilot; ~38 s on the full bank with reranking).
+`--from-observations` works and is kept, useful when a stronger model merges facts. The mission
+stays in `common/hindsight.sh` so a model that obeys it earns shared themes without a code change.
+
+### D-1503 — Observation consolidation is off by default; the live bank keeps 50 bounded observations
+
+> _2026-12-24 · cross-cutting · active · sha256:67c3e616b955_
+
+The full bank was rebuilt under the `work:open` and `work:closed` scopes and consolidated. The 40/10
+caps filled after about 900 of 4525 facts, leaving 50 observations; from then on the consolidator's
+capacity note made `qwen3.5:9b` answer `adds: no` for every fact, so Hindsight re-asked facts one at
+a time (119 LLM calls for 100 memories, each ~35-50 s at ~18k input tokens). At 12 hours it had
+reached 20% (82 of 3725 facts in the running round) and the remaining consolidation was projected at
+~50 hours with zero new observations. Observation consolidation and auto-consolidation are therefore
+switched off on the live bank, and `common/hindsight.sh` defaults `OBSERVATIONS=0`; the bank keeps
+the 50 bounded observations and the scoped settings so a future validated model can re-enable them
+(clear the partial observations first). Theme grouping stays the recall-backed `memory group` path,
+measured at about 22 s on the full bank.
+
+### D-1506 — Observations are workstream themes grouped by package, not single facts
+
+> _2026-12-24 · cross-cutting · active · sha256:7eec008b1730_
+
+The observation mission turns consolidation from single-fact extraction into workstream themes. Its
+text (in `common/hindsight.sh`) overrides the one-facet rule: a theme is the package or subsystem
+named by the entry's area or package path, one observation per theme, the first fact of a theme
+creates it, every later fact of the same theme cites it with `same_as_fact` or updates its text with
+`effect: changes`, and facts always attach to an existing theme even when the CAPACITY CONSTRAINT
+forbids new observations. On the pilot bank (25 entries with entities, clean observations) this
+produced 6 theme observations — 3 `memory/work:open` (`tools/blong-dev` 9 entries, `core/blong-gogo`
+11, `realm/blong-kustomize` 2) and 3 `memory/work:closed` (`tools/blong-dev`, `ci`,
+`realm/blong-ticket`) — citing all 25 entries in 3 LLM calls and 2m22s, with no re-asks. The cap
+defaults stay above the expected theme count (100 open, 40 closed): a capped scope truncates new
+observations and then re-asks every fact with adds:no, which is the 50-hour loop seen on the full
+bank. Docs and skill chunks of a single page cannot be identified in the prompt (they carry no
+path), so consolidation is triggered for the `memory/work:open` and `memory/work:closed` scopes only
+and background auto-consolidation stays off by default.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

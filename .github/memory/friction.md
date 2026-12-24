@@ -1315,6 +1315,20 @@ resolved, so plugin type augmentations bound to the old hoisted copy and tsc fai
 Updating every workspace declaration of the shared ranges removed both problems; the blong-gogo-only
 scope cannot work while sibling packages share those dependencies.
 
+### F-1049 — A full observation scope truncates new themes and re-asks facts that never get observed
+
+> _2026-12-24 · cross-cutting · open · sha256:ace0eec607ba_
+
+Hindsight drops every create once `max_observations_per_scope` is reached: it truncates the batch's
+creates to zero (`consolidator._process_memory_batch`) and the facts look unaddressed, so the caller
+re-asks them one by one with `adds: no` and no `existing` change, stamps them `consolidated_at` and
+they never enter an observation. On the pilot at a 2/2 cap, new facts for existing themes were cited
+via `changes`, but a new theme (`realm/blong-kustomize`, `F-362`, `F-363`) was truncated and lost.
+On the full bank at 40/10 the same mechanism produced 119 LLM calls for 100 facts and 0 new
+observations over 12 hours. Keep the cap above the number of expected themes, and when adding a new
+theme that has no existing observation, raise the cap rather than relying on the mission to attach
+it elsewhere.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
@@ -2344,6 +2358,55 @@ mismatch.
 
 Fixed by declaring 0.x workspace dependencies as `workspace:^` across the 25 specifiers; a simulated
 release-PR filtered install now scopes 14 of 61 projects and the build passes.
+
+### F-1044 — Creating a second Hindsight bank fails on the remote PostgreSQL shared memory limit
+
+> _2026-12-23 · cross-cutting · resolved · sha256:6c02969c5db0_
+
+PUT /v1/default/banks/blong-pilot on the running Hindsight server at 192.168.8.100:8888 answered 500
+with 'could not resize shared memory segment ... to 533795296 bytes: No space left on device',
+retried with a minimal body and failed identically. No local Hindsight image or Ollama endpoint is
+available, so the observation pilot (T-1393) could not run and the full bank rebuild (T-1398)
+remains gated and not executed. Recorded in plans/hindsight/pilot.md.
+
+Fixed on the host: container recreated with --shm-size 1g (upgraded to 1.4.1 in passing) and
+common/hindsight.sh now carries SHM_SIZE + --shm-size; blong-pilot created and the full bank
+rebuilt.
+
+### F-1046 — Full-bank re-ingest deadlocks against running auto-consolidation
+
+> _2026-12-23 · cross-cutting · resolved · sha256:2cb26d8e1c10_
+
+Re-ingesting the full tree into the live `blong` bank while its auto-consolidation was running hit a
+PostgreSQL deadlock at 2450 of 3815 documents: `retain` waited on the consolidator's transaction and
+vice versa. Two consolidation operations were left pending/processing from the partial ingest.
+Pausing auto consolidation (`PATCH /config {"updates":{"enable_auto_consolidation":false}}`),
+cancelling the pending operations with `DELETE .../operations/{id}`, clearing the partial
+observations, and re-ingesting completed 3815/3815; consolidation is then triggered once with
+`POST .../consolidate` and auto consolidation re-enabled. A full-bank rebuild should always pause
+auto consolidation until ingestion finishes, and a failed `memory index --semantic` leaves partial
+documents that a rerun upserts without harm.
+
+Resolved by pausing auto-consolidation during full-tree re-ingest, cancelling pending operations and
+clearing partial observations; recorded in F-1047 for the clean rebuild.
+
+### F-1047 — Re-ingest keeps old Hindsight memory-unit tags, so scope changes need a clean rebuild
+
+> _2026-12-23 · cross-cutting · resolved · sha256:55e2bb0c4724_
+
+After the observation scopes changed to `memory`/`work:open`/`work:closed`, re-running
+`blong-dev memory index --semantic` over the existing `blong` bank left the old memory units' tags
+in place — retain upserts the document and its content hash, but an unchanged chunk keeps its
+existing `memory_units.tags` (no `work:open`), and consolidation then scoped those memories by the
+old `kind/area/status` tags, recreating per-kind scopes despite the new strategies. The fix is a
+clean rebuild: disable auto consolidation, bulk-delete every document
+(`POST /v1/default/banks/blong/documents/delete` with `{"tags":["memory"]}`, then
+`kind:documentation`, `kind:agent-skill`, and the four `type:documentation` leftovers by id),
+re-ingest (3817/3817), then consolidate. A fresh document's units carry the new tags.
+
+Resolved by bulk-deleting every document (memory, documentation, agent-skill and the four
+type:documentation leftovers), re-ingesting 3817/3817, then consolidating; fresh memory units carry
+the work:open/work:closed tags.
 
 ## Retired
 

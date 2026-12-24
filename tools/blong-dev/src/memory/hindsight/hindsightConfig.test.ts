@@ -10,15 +10,17 @@ import {test} from 'tap';
 
 import {
     DEFAULT_HINDSIGHT_BANK,
+    DEFAULT_HINDSIGHT_MAX_TOKENS,
     DEFAULT_HINDSIGHT_URL,
     resolveHindsightConfig,
 } from './hindsightConfig.ts';
 
 test('falls back to the local server and the repository bank', async t => {
-    const config = resolveHindsightConfig({}, undefined);
+    const config = resolveHindsightConfig({}, {});
     t.equal(config.enabled, true, 'on unless told otherwise');
     t.equal(config.url, DEFAULT_HINDSIGHT_URL, 'default url');
     t.equal(config.bank, DEFAULT_HINDSIGHT_BANK, 'default bank');
+    t.equal(config.maxTokens, DEFAULT_HINDSIGHT_MAX_TOKENS, 'default recall budget');
     t.end();
 });
 
@@ -39,14 +41,14 @@ test('the environment wins over .hindsight_rc, the file over the default', async
 });
 
 test('a trailing slash is trimmed, so joining paths cannot double it', async t => {
-    const config = resolveHindsightConfig({HINDSIGHT_API_URL: 'http://host:8888//'}, undefined);
+    const config = resolveHindsightConfig({HINDSIGHT_API_URL: 'http://host:8888//'}, {});
     t.equal(config.url, 'http://host:8888');
     t.end();
 });
 
 test('the off switch is explicit and reads the usual spellings', async t => {
     const off = (value: string) =>
-        resolveHindsightConfig({HINDSIGHT_DISABLED: value}, undefined).enabled;
+        resolveHindsightConfig({HINDSIGHT_DISABLED: value}, {}).enabled;
 
     t.equal(off('1'), false, '1 disables');
     t.equal(off('TRUE'), false, 'case does not matter');
@@ -59,7 +61,29 @@ test('the off switch is explicit and reads the usual spellings', async t => {
 });
 
 test('an empty URL disables the index instead of pointing it at nothing', async t => {
-    const config = resolveHindsightConfig({HINDSIGHT_API_URL: '   '}, undefined);
+    const config = resolveHindsightConfig({HINDSIGHT_API_URL: '   '}, {});
     t.equal(config.enabled, false);
+    t.end();
+});
+
+test('the recall budget comes from the environment, then .hindsight_rc, then the default', async t => {
+    t.equal(
+        resolveHindsightConfig({}, {hindsight: {maxTokens: '3200'}}).maxTokens,
+        3200,
+        'the rc value is read',
+    );
+    t.equal(
+        resolveHindsightConfig(
+            {HINDSIGHT_RECALL_MAX_TOKENS: '1800'},
+            {hindsight: {maxTokens: '3200'}},
+        ).maxTokens,
+        1800,
+        'the environment beats the file',
+    );
+    t.equal(
+        resolveHindsightConfig({HINDSIGHT_RECALL_MAX_TOKENS: 'nope'}, {}).maxTokens,
+        DEFAULT_HINDSIGHT_MAX_TOKENS,
+        'a malformed value falls back to the default',
+    );
     t.end();
 });

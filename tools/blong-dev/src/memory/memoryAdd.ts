@@ -28,6 +28,7 @@ import {
 import {allocateMemoryIds} from './memoryCounter.ts';
 import {ingestEntries} from './memoryIngest.ts';
 import {parseDoc, readDoc} from './memoryParse.ts';
+import {isImplementedLine, withImplementedDate} from './memoryRationale.ts';
 import {isKnownArea, listMemoryFiles, memoryFile} from './memoryPaths.ts';
 import {
     DEFAULT_STATUS,
@@ -163,7 +164,19 @@ export async function addMemoryEntry(
         id = formatId(kind, range.first);
     }
     const date = (input.date ?? today()).trim();
-    const body = [...(input.body ?? [])];
+    let body = [...(input.body ?? [])];
+    if (kind === 'rationale') {
+        const dated = body.filter(isImplementedLine);
+        if (status === 'planned' && dated.length > 0) {
+            throw new UsageError(
+                'a planned rationale body must not carry an `Implemented:` date line — ' +
+                    'it is added when the rationale is implemented',
+            );
+        }
+        if (status === 'implemented' && dated.length === 0) {
+            body = withImplementedDate(body, today());
+        }
+    }
 
     const doc = ensureDoc(root, area, kind);
     const problem = migrationProblem(doc);

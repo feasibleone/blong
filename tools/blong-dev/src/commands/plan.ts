@@ -37,6 +37,7 @@ import {join, relative, resolve} from 'node:path';
 
 import {loadCallRc} from '../callRc.ts';
 import {rewriteEntryBodies} from '../memory/memoryEdit.ts';
+import {isKnownArea, isReservedArea} from '../memory/memoryPaths.ts';
 import {listEntries, type IMemoryEntryView} from '../memory/memoryView.ts';
 import {
     draftBody,
@@ -65,8 +66,16 @@ import {
     stripIssueHeader,
     workspaceState,
 } from '../plan/planGithub.ts';
+import {planFromMemory} from '../plan/planFromMemory.ts';
 import {planFiles, plansRoot, readActivePlan, writeActivePlan} from '../plan/planLink.ts';
 import {entryLink, issueLinks} from '../plan/planLinks.ts';
+import {parseOverview, rationaleBlockLines, replaceOverviewRationale} from '../plan/planOverview.ts';
+import {
+    backfillPlanRationale,
+    createPlanRationale,
+    markRationaleImplemented,
+    resolvePrimaryArea,
+} from '../plan/planRationale.ts';
 import {
     CLAIM_FIELDS,
     CLAIM_LABEL,
@@ -137,6 +146,8 @@ const PLAN_VERBS = new Set([
     'adopt',
     'claim',
     'release',
+    'rationale',
+    'from-memory',
 ]);
 
 /** Flags that take no value, so the argument after them is not theirs. */
@@ -157,6 +168,7 @@ const BOOLEAN_FLAGS = new Set([
     'force',
     'remove',
     'plain',
+    'tickets',
 ]);
 
 /** Rewrite a bare boolean flag as `--flag=true`, so the shared parser does not eat the next token. */
@@ -289,7 +301,7 @@ function supportingEntries(
     const text = plan.lines.join('\n');
     const ids = [
         ...new Set(
-            [...text.matchAll(/@@(?<id>[FD]-\d{3,})/g)].map(match => match.groups?.['id'] ?? ''),
+            [...text.matchAll(/@@(?<id>(?:F|D|R)-\d{3,})/g)].map(match => match.groups?.['id'] ?? ''),
         ),
     ].filter(Boolean);
     return ids.map(id => ({id, ...entryFor(entries, id)}));
@@ -508,6 +520,12 @@ function status(
                     meta: plan.meta,
                     tasks,
                     decisions: supporting.map(item => ({id: item.id, ...item.entry})),
+                    rationale: (() => {
+                        const ref = parseOverview(plan.lines.join('\n')).rationale;
+                        if (!ref) return null;
+                        const found = entryFor(entries, ref.id);
+                        return {id: ref.id, ...found.entry};
+                    })(),
                 },
                 null,
                 2,
@@ -544,6 +562,29 @@ function status(
         if (url) process.stdout.write(`# channel link: ${url}\n`);
     }
     process.stdout.write(`# progress: ${done}/${tasks.length} done, ${open} open\n`);
+    const overview = parseOverview(plan.lines.join('\n'));
+    if (overview.rationale) {
+        const found = entryFor(entries, overview.rationale.id);
+        if (found.entry) {
+            process.stdout.write(
+                `# rationale: ${overview.rationale.id} ${found.entry.status} — ${found.entry.title}\n`,
+            );
+            if (
+                plan.meta.status === 'approved' &&
+                open === 0 &&
+                found.entry.status === 'planned'
+            ) {
+                process.stdout.write(
+                    `# rationale ${overview.rationale.id} is still planned — release the plan to ` +
+                        'mark it implemented\n',
+                );
+            }
+        } else {
+            process.stdout.write(
+                `# rationale: ${overview.rationale.id} missing — ${found.problem}\n`,
+            );
+        }
+    }
     const decisions = supporting.filter(item => item.id.startsWith('D-'));
     const frictions = supporting.filter(item => item.id.startsWith('F-'));
     if (decisions.length > 0) {
@@ -663,6 +704,54 @@ function check(
     // author is looking.
     for (const item of supportingEntries(plan, entries)) {
         if (!item.entry) problems.push(`${item.id} is cited but ${item.problem}`);
+    }
+
+    const primaryArea = plan.meta.primaryArea?.trim();
+    if (primaryArea) {
+        if (isReservedArea(primaryArea) || !isKnownArea(root, primaryArea)) {
+            problems.push(
+                `front matter: primaryArea "${primaryArea}" is not a known package area`,
+            );
+        }
+    }
+    const overview = parseOverview(plan.lines.join('\n'));
+    for (const problem of overview.problems) problems.push(`overview: ${problem}`);
+    if (overview.rationale) {
+        const {id, title, link} = overview.rationale;
+        const found = entryFor(entries, id);
+        if (found.problem) {
+            problems.push(`overview: rationale ${id}: ${found.problem}`);
+        } else if (found.entry && found.entry.kind !== 'rationale') {
+            problems.push(
+                `overview: ${id} is a ${found.entry.kind} entry, not a rationale`,
+            );
+        } else if (found.entry) {
+            if (title !== '' && title !== found.entry.title) {
+                problems.push(
+                    `overview: rationale "${title}" and its entry say different things ` +
+                        `("${found.entry.title}") — run \`plan sync\``,
+                );
+            }
+            const expected = entryLink(root, plan.path, found.entry);
+            if (link !== expected) {
+                problems.push(
+                    `overview: rationale ${id} links to ` +
+                        `${link ? `"${link}"` : 'nothing'} — run \`plan sync\``,
+                );
+            }
+        }
+        if (!primaryArea) {
+            problems.push('front matter: primaryArea is missing for the plan rationale');
+        }
+    } else if (
+        overview.present &&
+        overview.problem &&
+        overview.building &&
+        plan.meta.status === 'approved'
+    ) {
+        problems.push(
+            'overview: the rationale link is missing — run `plan init` for this plan',
+        );
     }
 
     // A title is the handle the entry is found by, so it has to survive being read on its own: a
@@ -1374,6 +1463,9 @@ async function init(
 ): Promise<void> {
     const dryRun = on(flags, options, 'dry-run');
     let current = plan;
+    const areaOption =
+        options.get('rationale-area')?.trim() ?? options.get('primary-area')?.trim();
+    const resolvedArea = resolvePrimaryArea(root, current, areaOption);
 
     if (!on(flags, options, 'no-tasks')) {
         const result = await createPlanTasks(root, current, {
@@ -1397,6 +1489,29 @@ async function init(
         process.stdout.write(
             `# ${result.created.length} decision(s) ${dryRun ? 'would be' : ''} created\n`,
         );
+    }
+
+    if (resolvedArea.area) {
+        current = writeMeta(current, {primaryArea: resolvedArea.area});
+    }
+    if (!on(flags, options, 'no-rationale')) {
+        const rationale = await createPlanRationale(root, current, {
+            apply: !dryRun,
+            slug: options.get('slug') ?? planSlug(current.path),
+            area: resolvedArea.area,
+        });
+        if (rationale.problems.length > 0) {
+            fail(
+                `the plan's rationale cannot be created:\n` +
+                    rationale.problems.map(line => `  ${line}`).join('\n'),
+            );
+        }
+        for (const created of rationale.created) {
+            process.stdout.write(
+                `# ${created.id} ${created.title} · ${created.area} (rationale)\n`,
+            );
+        }
+        current = rationale.plan;
     }
 
     // A plan is claimed by the host that publishes it: from here on the local folder is the source
@@ -1806,7 +1921,46 @@ async function sync(
         if (decision) decisionsAligned += 1;
     }
 
-    const updated: IPlanDocument = {...plan, lines: spaceOutPlan(lines)};
+    let updated: IPlanDocument = {...plan, lines: spaceOutPlan(lines)};
+    let rationaleAligned = 0;
+    const overview = parseOverview(updated.lines.join('\n'));
+    if (overview.rationale) {
+        const found = entryFor(entries, overview.rationale.id);
+        if (!found.entry) {
+            missing += 1;
+            process.stderr.write(
+                `blong-dev: overview rationale ${overview.rationale.id}: ${found.problem}\n`,
+            );
+        } else if (found.entry.kind !== 'rationale') {
+            missing += 1;
+            process.stderr.write(
+                `blong-dev: overview ${overview.rationale.id} is a ${found.entry.kind} entry, not a rationale\n`,
+            );
+        } else {
+            const rendered = replaceOverviewRationale(
+                updated.lines.join('\n'),
+                rationaleBlockLines(
+                    found.entry.id,
+                    found.entry.title,
+                    entryLink(root, updated.path, found.entry),
+                ),
+            );
+            if (rendered !== updated.lines.join('\n')) {
+                rationaleAligned += 1;
+                const reparsed = parsePlan(rendered, updated.path);
+                updated = {
+                    ...updated,
+                    lines: reparsed.lines,
+                    tasks: reparsed.tasks,
+                    decisions: reparsed.decisions,
+                };
+            }
+        }
+    }
+    if (!updated.meta.primaryArea) {
+        const resolved = resolvePrimaryArea(root, updated);
+        if (resolved.area) updated = writeMeta(updated, {primaryArea: resolved.area});
+    }
     // Refreshed on every sync: a plan re-approved after a rename, or one resumed after another was
     // finished, is the active one — and `memory add` reads this rather than scanning (@@D-916). Only
     // a plan this host claims is being executed (`@@D-967`).
@@ -1841,6 +1995,7 @@ async function sync(
         `# ${ticked} ticked, ${unticked} unticked, ${retitled} title(s) aligned` +
             `${relinked > 0 ? `, ${relinked} link(s) written` : ''}` +
             `${decisionsAligned > 0 ? `, ${decisionsAligned} decision(s) aligned` : ''}` +
+            `${rationaleAligned > 0 ? `, ${rationaleAligned} rationale(s) aligned` : ''}` +
             `${
                 section.refreshed.length > 0
                     ? `, ${section.refreshed.length} entry line(s) refreshed`
@@ -1974,7 +2129,7 @@ function adopt(
     const already = new Set(current.tasks.map(task => task.id).filter(Boolean));
     for (const raw of ids) {
         const id = raw.trim().toUpperCase();
-        if (!/^[FTD]-\d{3,}$/.test(id)) fail(`"${raw}" is not a memory id`);
+        if (!/^(?:F|T|D|R)-\d{3,}$/.test(id)) fail(`"${raw}" is not a memory id`);
         if (already.has(id)) {
             process.stdout.write(`# ${id} is already in the plan\n`);
             continue;
@@ -2412,8 +2567,8 @@ async function release(
     // in review, so that release is refused unless `--force` says it is the early kind
     // (`@@D-1113`). Written before the local file changes, so a refused call leaves the plan whole.
     const ticketId = plan.meta.ticketId;
+    const open = plan.tasks.filter(task => !task.checked).length;
     if (ticketId && !on(flags, options, 'no-issue')) {
-        const open = plan.tasks.filter(task => !task.checked).length;
         if (open > 0 && !force) {
             fail(
                 `the plan has ${open} open task(s) — a release hands a finished plan to review; ` +
@@ -2434,6 +2589,10 @@ async function release(
             fail(ticketFailure(error));
         }
         process.stdout.write(`# ticket ${ticketId} is ${force ? 'in progress' : 'in review'}\n`);
+    }
+    if (open === 0 && !force) {
+        const marked = await markRationaleImplemented(root, plan, today());
+        if (marked) process.stdout.write(`# rationale ${marked} marked implemented\n`);
     }
 
     const slug = plan.meta.slug ?? planSlug(plan.path);
@@ -2474,6 +2633,70 @@ async function release(
     // A plan released before its approval hands the review back too, so the draft is not held by a plan
     // nobody is writing (`@@D-1163`).
     releasePlanDraft(root, published, options, flags);
+}
+
+/** Scaffold a draft plan that links selected memory entries. */
+function fromMemory(
+    root: string,
+    positionals: string[],
+    options: Map<string, string>,
+    flags: Set<string>,
+): void {
+    const [slug, ...ids] = positionals;
+    if (!slug) fail('plan from-memory needs <slug> and one or more memory ids');
+    const result = planFromMemory(root, {
+        slug,
+        ids,
+        title: options.get('title'),
+        primaryArea: options.get('primary-area'),
+        force: on(flags, options, 'force'),
+    });
+    process.stdout.write(
+        `# ${relative(root, result.path)} · ${result.title} · ${result.primaryArea} · ` +
+            `${result.tasks} task(s), ${result.context} context ${result.context === 1 ? 'entry' : 'entries'}\n`,
+    );
+}
+
+/** Backfill rationale entries from the GitHub-mirrored plan tickets. */
+async function rationaleTickets(
+    root: string,
+    options: Map<string, string>,
+    flags: Set<string>,
+): Promise<void> {
+    if (!on(flags, options, 'tickets')) {
+        fail('plan rationale needs --tickets — the backfill reads plan tickets and their mirrors');
+    }
+    const apply = on(flags, options, 'apply') && !on(flags, options, 'dry-run');
+    const result = await backfillPlanRationale(root, {
+        apply,
+        area: options.get('area'),
+        server: options.get('server'),
+        target: options.get('target'),
+    });
+    for (const item of result.created) {
+        const id = item.entryId ?? '(new)';
+        process.stdout.write(
+            `# ${id} ${item.ticketId} ${item.slug} · ${item.area} · ${item.status} · ${item.date}` +
+                `${item.implementedDate ? ` · implemented ${item.implementedDate}` : ''}\n`,
+        );
+    }
+    for (const skipped of result.skipped) {
+        process.stdout.write(
+            `# skipped ${skipped.ticketId} — ${skipped.reason} (${skipped.ticketTitle})\n`,
+        );
+    }
+    for (const error of result.errors) {
+        process.stderr.write(`blong-dev: ${error}\n`);
+    }
+    process.stdout.write(
+        `# plan rationale: ${result.created.length} ${result.dryRun ? 'would be created' : 'created'}, ` +
+            `${result.skipped.length} skipped` +
+            `${result.errors.length > 0 ? `, ${result.errors.length} failed` : ''}\n`,
+    );
+    if (result.dryRun) {
+        process.stdout.write('# dry run — pass --apply to write the entries and update the tickets\n');
+    }
+    if (result.errors.length > 0) process.exitCode = 1;
 }
 
 export async function plan(args: string[]): Promise<void> {
@@ -2551,6 +2774,14 @@ export async function plan(args: string[]): Promise<void> {
             case 'adopt': {
                 const doc = load(root, rest[0]);
                 adopt(root, doc, rest.slice(1), options, flags);
+                return;
+            }
+            case 'from-memory': {
+                fromMemory(root, rest, options, flags);
+                return;
+            }
+            case 'rationale': {
+                await rationaleTickets(root, options, flags);
                 return;
             }
             case 'claim': {

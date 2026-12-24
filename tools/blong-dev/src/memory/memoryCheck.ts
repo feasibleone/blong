@@ -12,6 +12,7 @@ import {entryDigestMatches, hasDigest} from './memoryDigest.ts';
 import {indexRangeOf} from './memoryIndex.ts';
 import {checkMarkdown} from './memoryMarkdown.ts';
 import {parseDoc} from './memoryParse.ts';
+import {implementedDate, implementedLines} from './memoryRationale.ts';
 import {isReservedArea} from './memoryPaths.ts';
 import {
     INDEX_END,
@@ -149,6 +150,7 @@ export function checkDoc(doc: IMemoryDoc, context: ICheckContext): IProblem[] {
     }
 
     if (doc.kind === 'faq') reportQuestions(structure, report);
+    if (doc.kind === 'rationale') reportRationale(structure, report);
 
     // The retired ledger: each line names an id once, and no id is both an entry and a
     // retired id in the same file — a number either belongs to an entry or it does not.
@@ -303,6 +305,49 @@ function reportQuestions(
                     `merge them: \`memory merge ${one.id} ${other.id}\``,
                 'warning',
             );
+        }
+    }
+}
+
+/** The dated implemented line a rationale must carry exactly when it is implemented. */
+function reportRationale(
+    structure: IMemoryStructure,
+    report: (line: number, message: string, severity?: IProblem['severity']) => void,
+): void {
+    for (const entry of structure.entries) {
+        const line = entry.start + 1;
+        const status = entry.meta?.status;
+        const dates = implementedLines(entry.body);
+        if (status === 'planned') {
+            if (dates.length > 0) {
+                report(
+                    line,
+                    'a planned rationale must not carry an `Implemented:` line — it is added ' +
+                        'when the rationale is implemented',
+                );
+            }
+            continue;
+        }
+        if (status !== 'implemented') continue;
+        if (dates.length === 0) {
+            report(line, 'an implemented rationale needs an `Implemented: YYYY-MM-DD` line');
+            continue;
+        }
+        if (dates.length > 1) {
+            report(line, `an implemented rationale has ${dates.length} \`Implemented:\` lines — keep one`);
+        }
+        for (const text of dates) {
+            const date = implementedDate(text);
+            if (date === null || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+                report(line, `malformed implemented date "${text.trim()}" — expected ` + '`Implemented: YYYY-MM-DD`');
+                continue;
+            }
+            if (entry.meta?.date && date < entry.meta.date) {
+                report(
+                    line,
+                    `implemented date ${date} is before the planned date ${entry.meta.date}`,
+                );
+            }
         }
     }
 }

@@ -79,6 +79,7 @@ import {
     type IHindsightDocumentRef,
     type IHindsightHit,
     type IHindsightStore,
+    type TagGroup,
 } from '../memory/hindsight/hindsightStore.ts';
 import {addMemoryEntry, migrationProblem} from '../memory/memoryAdd.ts';
 import {allocateMemoryIds} from '../memory/memoryCounter.ts';
@@ -135,6 +136,11 @@ import {migrateLegacy, parseBlameDates, parseDropList} from '../memory/memoryMig
 import {mergeMemoryFile} from '../memory/memoryMerge.ts';
 import {parseDoc, readDoc, renderMeta, splitLines} from '../memory/memoryParse.ts';
 import {
+    isImplementedLine,
+    withImplementedDate,
+    withoutImplementedDate,
+} from '../memory/memoryRationale.ts';
+import {
     aggregateSummaryLines,
     buildIndexLines,
     manualCountOf,
@@ -174,8 +180,9 @@ import {
     type IMemoryEntry,
     type MemoryKind,
 } from '../memory/memoryTypes.ts';
-import type {IMemoryEntryView} from '../memory/memoryView.ts';
+import {listEntries, type IMemoryEntryView} from '../memory/memoryView.ts';
 import {planFiles, readActivePlan, setPlanTaskChecked} from '../plan/planLink.ts';
+import {parseOverview} from '../plan/planOverview.ts';
 import {readPlan, renderPlan} from '../plan/planParse.ts';
 import {addPlanEntry, planEntryLine, refreshPlanEntries} from '../plan/planSections.ts';
 import {repoRoot} from '@feasibleone/blong-lib/ci/report/reportPaths';
@@ -199,6 +206,7 @@ const MEMORY_VERBS = new Set([
     'move',
     'index',
     'search',
+    'group',
     'answer',
     'confirm',
     'merge',
@@ -236,6 +244,7 @@ const USAGE = [
     '                        (a repair: sends only those entries, and with --missing only the',
     '                        ones the bank does not already hold)',
     'blong-dev memory search <query> [--source entry|docs|skill] [--kind <kind>] [--area <area>] [--limit <n>] [--no-record] [--json]',
+    'blong-dev memory group [<query>] [--kind todo,friction,…] [--status open,planned] [--area <area>] [--max-tokens <n>] [--size <10-20>] [--from-observations] [--json]',
     'blong-dev memory answer <id|id@scope> --answer <text> [--answer-file <file>] [--certainty <n|low|medium|high>] [--note <text>] [--confirmed [<what checked it>]]',
     'blong-dev memory confirm <id|id@scope> [--note <what confirmed it>]',
     'blong-dev memory merge <keep> <id|id@scope>[,<id>…] [--reason <text>]',
@@ -263,6 +272,8 @@ const KIND_ALIAS: Record<string, MemoryKind> = {
     decision: 'decision',
     q: 'faq',
     faq: 'faq',
+    r: 'rationale',
+    rationale: 'rationale',
 };
 
 /** Legacy topic prefixes that name a reserved area or a package, not a title. */
@@ -540,7 +551,7 @@ async function add(
     flags: Set<string>,
 ): Promise<void> {
     const kind = kindOf(args[0]);
-    if (!kind) fail('memory add needs a kind: friction, todo, decision or faq');
+    if (!kind) fail('memory add needs a kind: friction, todo, decision, faq or rationale');
     const planArgument = options.get('plan')?.trim();
     // The work breakdown is where a todo belongs, and `plan tasks`/`plan adopt` are what write one
     // there; a todo listed beside the decisions would be work the board does not tick. A question is
@@ -626,11 +637,21 @@ async function edit(root: string, id: string | undefined, options: Options): Pro
         fail(`status "${status}" is not one of ${KIND_STATUSES[doc.kind].join(', ')}`);
     }
     const hasBody = options.has('body') || options.has('body-file');
-    const body = hasBody ? bodyFromOptions(options) : entry.body;
+    let body = hasBody ? bodyFromOptions(options) : entry.body;
     if (hasBody && body.length === 0 && entry.body.length > 0) {
         // An empty `--body-file` is nearly always a broken extraction, and it would
         // quietly erase the entry's text.
         fail('the new body is empty — pass --body with text, or fix the body file');
+    }
+    if (doc.kind === 'rationale') {
+        if (status !== meta.status) {
+            if (status === 'implemented') body = withImplementedDate(body, today());
+            else if (status === 'planned') body = withoutImplementedDate(body);
+        } else if (status === 'planned' && body.some(isImplementedLine)) {
+            fail('a planned rationale must not carry an `Implemented:` date line');
+        } else if (status === 'implemented' && !body.some(isImplementedLine)) {
+            body = withImplementedDate(body, today());
+        }
     }
 
     removeEntry(doc, entry);
@@ -853,7 +874,12 @@ async function close(
     }
     if (note) additions.push(bodyLines(note));
 
-    setStatus(doc, entry, status, appendParagraphs(entry.body, additions));
+    let body = entry.body;
+    if (doc.kind === 'rationale') {
+        status = 'implemented';
+        body = withImplementedDate(entry.body, today());
+    }
+    setStatus(doc, entry, status, appendParagraphs(body, additions));
     process.stdout.write(`# ${entry.id} ${status}\n# ${entry.title}\n`);
     // The plan is the board a reader watches, so a closed task is ticked there too, and a decision
     // or friction that the plan lists says what it became. A `--no-plan` is for an entry a plan
@@ -942,8 +968,16 @@ async function reopen(root: string, id: string | undefined): Promise<void> {
     if (!found) fail(`no entry with id ${id}`);
     const {doc, entry} = found;
     assertMigrated(doc);
-    const status = doc.kind === 'decision' ? 'active' : 'open';
-    const body = withoutSupersession(entry.body);
+    const status =
+        doc.kind === 'decision'
+            ? 'active'
+            : doc.kind === 'rationale'
+              ? 'planned'
+              : 'open';
+    const body =
+        doc.kind === 'rationale'
+            ? withoutImplementedDate(entry.body)
+            : withoutSupersession(entry.body);
     setStatus(doc, entry, status, body);
     process.stdout.write(`# ${entry.id} ${status}\n`);
     if (body.length !== entry.body.length) {
@@ -1133,6 +1167,8 @@ function selectionOf(root: string, options: Options): {ids: string[]; plan?: str
     for (const item of [...parsed.tasks, ...parsed.decisions]) {
         if (item.id && !ids.includes(item.id)) ids.push(item.id);
     }
+    const rationale = parseOverview(parsed.lines.join('\n')).rationale;
+    if (rationale && !ids.includes(rationale.id)) ids.push(rationale.id);
     if (ids.length === 0) fail(`plans/${plan}/plan.md names no entry — is it approved?`);
     return {ids, plan};
 }
@@ -1447,16 +1483,37 @@ async function search(
     const wanted = parseSources(options.get('source') ?? 'entry');
     for (const problem of wanted.problems) fail(problem);
 
-    const kind = options.get('kind') ? kindOf(options.get('kind')) : null;
-    if (options.get('kind') && !kind) fail(`unknown kind "${options.get('kind')}"`);
-
+    const kindWords = (options.get('kind') ?? '')
+        .split(',')
+        .map(value => value.trim())
+        .filter(Boolean);
+    const kinds: MemoryKind[] = [];
+    for (const word of kindWords) {
+        const kind = kindOf(word);
+        if (!kind) fail(`unknown kind "${word}"`);
+        if (!kinds.includes(kind)) kinds.push(kind);
+    }
     const area = options.get('area')?.trim();
-    const status = options.get('status')?.trim();
+    const statuses = Array.from(
+        new Set(
+            (options.get('status') ?? '')
+                .split(',')
+                .map(value => value.trim())
+                .filter(Boolean),
+        ),
+    );
+    const knownStatuses = new Set(Object.values(KIND_STATUSES).flat());
+    for (const status of statuses) {
+        if (!knownStatuses.has(status)) fail(`unknown status "${status}"`);
+    }
 
     // Kind, area and status are dimensions of an entry. Asking for them beside a
     // page source would silently exclude every page, whose tags do not carry them,
     // so the combination is refused rather than answered with an empty set.
-    if (wanted.sources.some(source => source !== 'entry') && (kind || area || status)) {
+    if (
+        wanted.sources.some(source => source !== 'entry') &&
+        (kinds.length > 0 || area || statuses.length > 0)
+    ) {
         fail(
             '--kind, --area and --status describe entries — drop them, or search the entries ' +
                 'with the default --source entry',
@@ -1464,31 +1521,53 @@ async function search(
     }
 
     const dimensions = [
-        ...(kind ? [kindTag(kind)] : []),
+        ...kinds.map(kindTag),
         ...(area ? [areaTag(area)] : []),
-        ...(status ? [statusTag(status)] : []),
+        ...statuses.map(statusTag),
     ];
 
-    // One source keeps the flat form, which is what the server has always been
-    // given. Several sources need a group tree: their tags are alternatives, and a
-    // flat list is an AND — which would match nothing at all.
-    const filter =
-        wanted.sources.length === 1
-            ? {tags: [SOURCE_TAG[wanted.sources[0]!], ...dimensions]}
-            : {
-                  tagGroups: [
-                      {or: wanted.sources.map(source => ({tags: [SOURCE_TAG[source]]}))},
-                      ...dimensions.map(tag => ({tags: [tag]})),
-                  ],
-              };
+    // One source and one value per dimension keeps the flat form, which is what the
+    // server has always been given. Several sources, kinds or statuses need a group
+    // tree: their tags are alternatives, and a flat list is an AND — which would
+    // match nothing at all.
+    let filter: {tags?: string[]; tagGroups?: TagGroup[]};
+    if (wanted.sources.length === 1 && kinds.length <= 1 && statuses.length <= 1) {
+        filter = {tags: [SOURCE_TAG[wanted.sources[0]!], ...dimensions]};
+    } else {
+        const groups: TagGroup[] = [];
+        groups.push(
+            wanted.sources.length === 1
+                ? {tags: [SOURCE_TAG[wanted.sources[0]!]]}
+                : {or: wanted.sources.map(source => ({tags: [SOURCE_TAG[source]]}))},
+        );
+        if (kinds.length === 1) groups.push({tags: [kindTag(kinds[0]!)]});
+        else if (kinds.length > 1) {
+            groups.push({or: kinds.map(kind => ({tags: [kindTag(kind)]}))});
+        }
+        if (area) groups.push({tags: [areaTag(area)]});
+        if (statuses.length === 1) groups.push({tags: [statusTag(statuses[0]!)]});
+        else if (statuses.length > 1) {
+            groups.push({or: statuses.map(status => ({tags: [statusTag(status)]}))});
+        }
+        filter = {tagGroups: groups};
+    }
 
     const rawLimit = options.get('limit')?.trim();
     const limit = rawLimit === undefined ? DEFAULT_SEARCH_LIMIT : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1) {
         fail(`--limit must be a positive integer, not "${rawLimit}"`);
     }
+    const rawBudget = options.get('max-tokens')?.trim() ?? options.get('budget')?.trim();
+    let maxTokens = config.maxTokens;
+    if (rawBudget !== undefined) {
+        const parsed = Number(rawBudget);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+            fail(`--max-tokens must be a positive integer, not "${rawBudget}"`);
+        }
+        maxTokens = parsed;
+    }
 
-    const outcome = await store.recall(query, {...filter, limit});
+    const outcome = await store.recall(query, {...filter, limit, maxTokens});
     if (!outcome.ok) {
         process.stderr.write(
             `blong-dev: cannot reach the Hindsight index at ${config.url} — ${outcome.reason}\n` +
@@ -1527,6 +1606,217 @@ async function search(
     });
     process.stdout.write(`${lines.join('\n')}\n`);
     if (recorded) process.stdout.write(recordedQuestionLines(recorded));
+}
+
+/** One entry a memory group reports. */
+interface IGroupEntry {
+    id: string;
+    title: string;
+    status: string;
+    kind: string;
+    area?: string;
+}
+
+interface IMemoryGroup {
+    theme?: string;
+    query?: string;
+    entries: IGroupEntry[];
+}
+
+function parseGroupKinds(value: string | undefined): MemoryKind[] {
+    const words = (value ?? '')
+        .split(',')
+        .map(word => word.trim())
+        .filter(Boolean);
+    const kinds: MemoryKind[] = [];
+    for (const word of words) {
+        const kind = kindOf(word);
+        if (!kind) fail(`unknown kind "${word}"`);
+        if (!kinds.includes(kind)) kinds.push(kind);
+    }
+    return kinds.length > 0 ? kinds : ['todo', 'friction'];
+}
+
+function parseGroupStatuses(value: string | undefined, kinds: readonly MemoryKind[]): string[] {
+    const words = (value ?? '')
+        .split(',')
+        .map(word => word.trim())
+        .filter(Boolean);
+    if (words.length > 0) {
+        const known = new Set(kinds.flatMap(kind => [...KIND_STATUSES[kind]]));
+        for (const status of words) {
+            if (!known.has(status)) fail(`unknown status "${status}" for ${kinds.join(', ')}`);
+        }
+        return Array.from(new Set(words));
+    }
+    return Array.from(new Set(kinds.map(kind => KIND_STATUSES[kind][0]!)));
+}
+
+function groupFilter(kinds: readonly MemoryKind[], statuses: readonly string[], area?: string): TagGroup[] {
+    const groups: TagGroup[] = [{tags: ['memory']}];
+    if (kinds.length === 1) groups.push({tags: [kindTag(kinds[0]!)]});
+    else groups.push({or: kinds.map(kind => ({tags: [kindTag(kind)]}))});
+    if (statuses.length === 1) groups.push({tags: [statusTag(statuses[0]!)]});
+    else if (statuses.length > 1) {
+        groups.push({or: statuses.map(status => ({tags: [statusTag(status)]}))});
+    }
+    if (area) groups.push({tags: [areaTag(area)]});
+    return groups;
+}
+
+function groupEntryOf(root: string, id: string, entries: Map<string, IMemoryEntryView>): IGroupEntry {
+    const found = entries.get(id);
+    if (found) {
+        return {
+            id: found.id,
+            title: found.title,
+            status: found.status,
+            kind: found.kind,
+            area: found.area,
+        };
+    }
+    return {id, title: '(not in the memory tree)', status: '?', kind: '?'};
+}
+
+/** Group related open entries, from Hindsight observations or a budgeted recall. */
+async function group(
+    root: string,
+    args: string[],
+    options: Options,
+    flags: Set<string>,
+): Promise<void> {
+    const kinds = parseGroupKinds(options.get('kind'));
+    const statuses = parseGroupStatuses(options.get('status'), kinds);
+    const area = options.get('area')?.trim();
+    const rawSize = options.get('size')?.trim();
+    const size = rawSize === undefined ? 15 : Number(rawSize);
+    if (!Number.isInteger(size) || size < 10 || size > 20) {
+        fail(`--size must be an integer between 10 and 20, not "${rawSize}"`);
+    }
+    const {config, store} = resolveHindsight();
+    if (!store) {
+        process.stderr.write('blong-dev: the semantic index is switched off (HINDSIGHT_DISABLED)\n');
+        process.exitCode = 1;
+        return;
+    }
+    const rawBudget = options.get('max-tokens')?.trim() ?? options.get('budget')?.trim();
+    let maxTokens = config.maxTokens;
+    if (rawBudget !== undefined) {
+        const parsed = Number(rawBudget);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+            fail(`--max-tokens must be a positive integer, not "${rawBudget}"`);
+        }
+        maxTokens = parsed;
+    }
+
+    const entries = new Map(listEntries(root).map(entry => [entry.id, entry]));
+    const words = args.map(value => value.trim()).filter(Boolean);
+    const seedIds = words.length > 0 && words.every(word => /^(?:F|D|R|T|Q)-\d{3,}$/i.test(word));
+    let query = seedIds ? '' : words.join(' ').trim();
+    if (seedIds) {
+        const titles: string[] = [];
+        for (const raw of words) {
+            const id = raw.toUpperCase();
+            const entry = entries.get(id);
+            if (!entry) fail(`no entry with id ${id}`);
+            titles.push(entry.title);
+        }
+        query = titles.join(' ');
+    }
+
+    const fromObservations = flags.has('from-observations') || (!query && !seedIds);
+    const groups: IMemoryGroup[] = [];
+
+    if (fromObservations) {
+        if (!store.listObservationScopes || !store.listObservations) {
+            fail('this Hindsight store cannot list observations — use a query instead');
+        }
+        const scopes = await store.listObservationScopes();
+        if (!scopes.ok) {
+            process.stderr.write(
+                `blong-dev: cannot read observation scopes at ${config.url} — ${scopes.reason}\n`,
+            );
+            process.exitCode = 1;
+            return;
+        }
+        const nonEmpty = scopes.scopes.filter(scope => scope.count > 0);
+        if (nonEmpty.length === 0) {
+            const fallback =
+                'the bank holds no observations yet — ask a query instead: ' +
+                '`blong-dev memory group "<query>"`';
+            if (flags.has('json')) {
+                process.stdout.write(`${JSON.stringify({groups: [], fallback}, null, 2)}\n`);
+            } else {
+                process.stdout.write(`# memory group: ${fallback}\n`);
+                process.stdout.write(`# bank ${config.bank} at ${config.url}\n`);
+            }
+            return;
+        }
+        for (const scope of nonEmpty) {
+            const listed = await store.listObservations(scope.tags);
+            if (!listed.ok) {
+                process.stderr.write(
+                    `blong-dev: cannot read observations for ${scope.tags.join(', ') || '(global)'} ` +
+                        `— ${listed.reason}\n`,
+                );
+                continue;
+            }
+            for (const observation of listed.observations) {
+                const mapped = observation.entryIds
+                    .slice(0, size)
+                    .map(id => groupEntryOf(root, id, entries));
+                groups.push({
+                    theme: observation.text,
+                    entries: mapped,
+                });
+            }
+        }
+    } else {
+        const outcome = await store.recall(query, {
+            tagGroups: groupFilter(kinds, statuses, area),
+            limit: size,
+            maxTokens,
+        });
+        if (!outcome.ok) {
+            process.stderr.write(
+                `blong-dev: cannot reach the Hindsight index at ${config.url} — ${outcome.reason}\n`,
+            );
+            process.exitCode = 1;
+            return;
+        }
+        const ids: string[] = [];
+        for (const hit of outcome.hits) {
+            const id = tagValue(hit.tags, 'id') ?? hit.documentId ?? '';
+            if (id && /^(?:F|D|R|T|Q)-\d{3,}$/i.test(id) && !ids.includes(id.toUpperCase())) {
+                ids.push(id.toUpperCase());
+            }
+        }
+        groups.push({
+            query,
+            entries: ids.slice(0, size).map(id => groupEntryOf(root, id, entries)),
+        });
+    }
+
+    if (flags.has('json')) {
+        process.stdout.write(`${JSON.stringify({groups}, null, 2)}\n`);
+        return;
+    }
+    if (groups.length === 0) {
+        process.stdout.write('# memory group: no groups found\n');
+        process.stdout.write(`# bank ${config.bank} at ${config.url}\n`);
+        return;
+    }
+    groups.forEach((item, position) => {
+        process.stdout.write(
+            `# group ${position + 1}${item.theme ? `: ${item.theme}` : item.query ? `: ${item.query}` : ''}\n`,
+        );
+        for (const entry of item.entries) {
+            process.stdout.write(`#   ${entry.id} ${entry.status} — ${entry.title}\n`);
+        }
+    });
+    const total = groups.reduce((sum, item) => sum + item.entries.length, 0);
+    process.stdout.write(`# memory group: ${groups.length} group(s), ${total} entry(ies)\n`);
+    process.stdout.write(`# bank ${config.bank} at ${config.url}\n`);
 }
 
 /**
@@ -3273,7 +3563,7 @@ function audit(root: string, options: Options, flags: Set<string>): void {
 }
 
 export async function memory(args: string[]): Promise<void> {
-    const {positionals, options, flags} = parseArgs(args);
+    const {positionals, options, flags} = parseArgs(args, ['kind', 'status']);
     const root = repoRoot(process.cwd());
     const [verb, ...rest] = positionals;
 
@@ -3309,6 +3599,8 @@ export async function memory(args: string[]): Promise<void> {
                 return await index(root, options, flags);
             case 'search':
                 return await search(root, positionals.slice(1), options, flags);
+            case 'group':
+                return await group(root, positionals.slice(1), options, flags);
             case 'answer':
                 return await answer(root, positionals[1], options, flags);
             case 'confirm':

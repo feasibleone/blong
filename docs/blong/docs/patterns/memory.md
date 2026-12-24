@@ -10,9 +10,9 @@ what they are, see the [concept overview](../concepts/memory).
 | Root (cross-cutting, `ci`, `docs`, `skills`) | `<repo>/.github/memory/<kind>.md`                 |
 | Package                                      | `<repo>/<projectFolder>/.github/memory/<kind>.md` |
 
-`<kind>` is `friction`, `todo`, `decision` or `faq`. A package file starts with the entries that
-belong to that package; anything cross-cutting belongs in the root file, and `memory check` warns
-when a root file holds a package entry.
+`<kind>` is `friction`, `todo`, `decision`, `faq` or `rationale`. A package file starts with the
+entries that belong to that package; anything cross-cutting belongs in the root file, and
+`memory check` warns when a root file holds a package entry.
 
 ## The shape of an entry
 
@@ -25,8 +25,8 @@ The nested tap inherited `TAP_CHILD_ID`, concluded it was a child job and report
 the `TAP_*` variables before spawning the inner run.
 ```
 
-- `F-`/`T-`/`D-` plus a number, allocated from the shared `core.counter.next` route and never
-  reused.
+- `F-`/`T-`/`D-`/`Q-`/`R-` plus a number, allocated from the shared `core.counter.next` route and
+  never reused.
 - The title is one line, at most 100 characters, and reads on its own.
 - The line under it — a blockquote, so markdownlint does not read it as a heading — carries the
   date, the area, the status and the entry's short SHA-256 digest. The date, area and status are
@@ -44,6 +44,30 @@ in a shared counter row. `check` fails on a legacy `<!-- memory:index -->` block
 The digest guards against a hand edit: changing an entry's title, meta or body without the CLI makes
 `memory check` fail with the entry id and the `blong-dev memory sign <id>` command that re-signs a
 reviewed edit. The digest is metadata, not part of the body, so search and display ignore it.
+
+## Rationale entries
+
+A rationale (`R-`) is the problem a piece of work starts from and the design intent behind it, kept
+in `rationale.md` in the package that owns it. It has two dated states:
+
+- `planned` — the meta line carries the planned date.
+- `implemented` — the meta line keeps the planned date and the body opens with one
+  `Implemented: YYYY-MM-DD` line.
+
+```bash
+blong-dev memory add rationale --title "Why the store is a scope" --area core/blong-blob \
+    --body-file /tmp/rationale.md
+blong-dev memory close R-001                 # planned -> implemented, dated today
+blong-dev memory reopen R-001                # implemented -> planned, date line removed
+blong-dev memory edit R-001 --status implemented
+```
+
+`memory check` requires exactly one correctly dated `Implemented:` line on an implemented rationale,
+forbids it on a planned one, rejects a malformed date and a date before the meta date. `plan init`
+creates the rationale for a plan from its overview paragraphs and `plan release` of a complete plan
+marks it implemented; `plan rationale --tickets` backfills rationale from GitHub-mirrored plan
+tickets. Use `memory add rationale` directly whenever a session records a problem and its design
+intent outside a plan.
 
 ## Shared ids
 
@@ -146,7 +170,13 @@ blong-dev memory search "coverage thresholds" --kind friction --area core/blong-
 blong-dev memory search "the union is no longer debounced" --json
 blong-dev memory search "how do the notes work" --source docs
 blong-dev memory search "handler naming" --source entry,docs   # both streams in one query
+blong-dev memory search "open work" --kind todo,friction --status open,planned --max-tokens 2400
 ```
+
+`--kind` and `--status` accept comma-separated values or repeated flags, combined with OR tag groups
+(several kinds match any of them). `--max-tokens` (or `--budget`) caps the recall token budget; the
+default comes from `HINDSIGHT_RECALL_MAX_TOKENS`, then `.hindsight_rc` `hindsight.maxTokens`, then
+2400 — enough for the 10–20 entries a group asks for.
 
 `--source` selects the stream: `entry` (the default), `docs` or `skill`, comma-joined for several. A
 search defaults to the entries, so adding the documentation to the bank never changed what an
@@ -160,6 +190,26 @@ rank first at `0.0006` — so it is carried in `--json` rather than shown.
 
 Treat an empty result as "nothing close", not as "not written down", and fall back to
 `list --search` — the two read the same tree, one by text and one by meaning.
+
+### Grouping open work
+
+`memory group` returns related open entries as groups of 10–20, for planning rather than answering a
+question: it records no FAQ.
+
+```bash
+blong-dev memory group                                  # observation themes when the bank has them
+blong-dev memory group "connection pool" --json         # budgeted recall, JSON output
+blong-dev memory group T-001 T-004 --size 15            # seed ids form the query
+blong-dev memory group --kind todo,friction,decision,rationale --status open,planned
+blong-dev memory group --from-observations
+```
+
+It defaults to open `todo` and `friction` entries; `--kind decision,rationale` adds context and
+`--area`, `--status`, `--max-tokens` and `--size` narrow it. With a query or seed ids it runs a
+budgeted recall with OR tag groups across the selected kinds and statuses. Without a query (or with
+`--from-observations`) it reads the bank's observation scopes and observation nodes, maps their
+sources back to entry ids, and prints each theme with its supporting entries; a bank with no
+observations says so and points at the query form.
 
 ### What the index holds, and when
 
@@ -200,7 +250,7 @@ rebuilt at any time.
 | `index --semantic --stats`               | Also compares the bank with the tree and names what drifted.                                  |
 | `index --semantic --prune`               | Deletes the bank documents the tree no longer holds.                                          |
 | `index --semantic --ids T-945,D-1122`    | Sends only those entries, never the files they live in.                                       |
-| `index --semantic --plan <slug>`         | Sends only the entries the plan's tasks and decisions name.                                   |
+| `index --semantic --plan <slug>`         | Sends only the entries the plan's tasks, decisions and rationale name.                        |
 | `index --semantic --missing`             | Sends only what the bank does not already hold — the cheap repair and the check.              |
 
 A write never fails because of the index: if the server is unreachable, the command prints one
@@ -224,16 +274,18 @@ one entry that was missed would cost the file's hundreds of neighbours.
 
 ### Pointing the CLI at a server
 
-| Setting              | Default                 | Meaning                                                                |
-| -------------------- | ----------------------- | ---------------------------------------------------------------------- |
-| `HINDSIGHT_API_URL`  | `http://localhost:8888` | The server; `.hindsight_rc` may hold it as `hindsight.url`.            |
-| `HINDSIGHT_BANK`     | `blong`                 | Which bank to read and write; `.hindsight_rc` `hindsight.bank`.        |
-| `HINDSIGHT_DISABLED` | unset                   | `1`, `true`, `on` or `yes` turns the feature off, write hook included. |
+| Setting                       | Default                 | Meaning                                                                |
+| ----------------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `HINDSIGHT_API_URL`           | `http://localhost:8888` | The server; `.hindsight_rc` may hold it as `hindsight.url`.            |
+| `HINDSIGHT_BANK`              | `blong`                 | Which bank to read and write; `.hindsight_rc` `hindsight.bank`.        |
+| `HINDSIGHT_DISABLED`          | unset                   | `1`, `true`, `on` or `yes` turns the feature off, write hook included. |
+| `HINDSIGHT_RECALL_MAX_TOKENS` | `2400`                  | default recall budget; `.hindsight_rc` `hindsight.maxTokens`.          |
+| `HINDSIGHT_ENTITIES`          | `0`                     | `1` attaches explicit entities to entries, pages and skills.           |
 
-The server is deployed by `plans/memory-index/hindsight.sh`, which carries the two settings that
-cannot be changed later without wiping the bank: the embedding model, and therefore the vector
-width, and the bank's `retain_extraction_mode: chunks` — entries are stored verbatim and ingestion
-calls no LLM at all.
+The server is deployed by `common/hindsight.sh`, which carries the two settings that cannot be
+changed later without wiping the bank: the embedding model, and therefore the vector width, and the
+bank's `retain_extraction_mode: chunks` — entries are stored verbatim and ingestion calls no LLM at
+all.
 
 The embedding model is the built-in `BAAI/bge-small-en-v1.5` on purpose. Measured over the whole
 tree, it and two Ollama models three times its width rank every benchmark query identically while
@@ -244,6 +296,93 @@ anyone re-measuring; the numbers are in `plans/memory-index/embedding-model-comp
 One bank means one embedding model for everything in it: the entries, the documentation pages and
 the skills are chunked and embedded by the same settings, so a query compares them on equal terms.
 The width is fixed by the first write, which is why the model is chosen once, at the script.
+
+### Observation settings and rebuilding
+
+`common/hindsight.sh` is the source of truth for the bank's observation configuration. Running it
+applies the complete override set (idempotently) — observation settings with a planning mission,
+bounded `max_observations_per_scope`, lifecycle scopes `work:open` and `work:closed`, the docs and
+skill scopes, consolidation batch size, source-fact token budgets, `recall_max_tokens`, text search
+and reranking — with environment overrides:
+
+| Variable                              | Default             | Meaning                                                     |
+| ------------------------------------- | ------------------- | ----------------------------------------------------------- |
+| `OBSERVATIONS`                        | `0`                 | `1` enables observation consolidation                       |
+| `AUTO_CONSOLIDATION`                  | `0`                 | `1` lets the server consolidate in the background           |
+| `LLM_MODEL`                           | `qwen2.5-coder:14b` | model that consolidates observations                        |
+| `OBSERVATION_MISSION`                 | planning mission    | what consolidation should synthesise                        |
+| `MAX_OBSERVATIONS_PER_SCOPE`          | `300`               | bound for `work:open` observations                          |
+| `CLOSED_OBSERVATIONS_PER_SCOPE`       | `300`               | bound for `work:closed` observations                        |
+| `CONSOLIDATION_BATCH_SIZE`            | `16`                | LLM batch size for consolidation                            |
+| `CONSOLIDATION_SOURCE_FACTS`          | `4096`              | source-fact token budget                                    |
+| `CONSOLIDATION_FACTS_PER_OBSERVATION` | `2048`              | per-observation source-fact budget                          |
+| `RECALL_MAX_TOKENS`                   | `4096`              | bank recall token ceiling                                   |
+| `GRAPH_RETRIEVAL`                     | `0`                 | `1` enables graph retrieval                                 |
+| `HINDSIGHT_ENTITIES`                  | `0`                 | `1` attaches explicit entities to entries, pages and skills |
+
+Entries are scoped as `work:open` (for `open`, `planned` and `active` statuses) and `work:closed`,
+so todos, frictions, decisions and rationales can consolidate together; the `kind:`, `area:` and
+`status:` tags stay available for recall filters. Consolidation is a slow LLM job, so settings are
+first proved on a small pilot bank, and only then are the old per-kind/area/status observations
+discarded (`DELETE /v1/default/banks/blong/observations`) and the tree re-indexed with
+`blong-dev memory index --semantic`.
+
+Observations are **off by default** (`OBSERVATIONS=0`). With `OBSERVATIONS=1` the default mission
+makes them **workstream themes** (`@@D-1506`): one observation per package or subsystem, not one per
+entry. The first fact of a theme creates it, every later fact of the same theme cites it with
+`same_as_fact` or updates its text with `effect: changes`, and a capacity-limited scope still
+attaches facts to an existing theme rather than answering `adds: no`. On the pilot bank 25 entries
+became 6 theme observations citing all 25 in three LLM calls and under three minutes.
+
+Two rules make a run safe:
+
+- **Keep the cap above the number of themes.** Hindsight truncates a batch's creates once
+  `max_observations_per_scope` is reached; the facts look unaddressed, get re-asked one at a time
+  with `adds: no`, and are stamped consolidated without entering an observation (`@@F-1049`). The
+  defaults are 300 for each lifecycle scope.
+- **Consolidate the memory scopes only.** Background auto-consolidation stays off
+  (`AUTO_CONSOLIDATION=1` turns it on) because the docs and skill streams chunk each page into facts
+  that carry no page identity in the prompt, so they would produce one observation per chunk.
+  Trigger the run scoped to the entries instead:
+
+    ```bash
+    curl -fsS -X POST "http://localhost:8888/v1/default/banks/blong/consolidate" \
+      -H 'content-type: application/json' \
+      -d '{"observation_scopes":[["memory","work:open"],["memory","work:closed"]]}'
+    ```
+
+`blong-dev memory group <query>` remains the recall-backed view (all kinds and statuses) and
+`memory group --from-observations` reads the theme observations. Re-enabling observations on a bank
+that already holds partial observations should start from `DELETE .../observations` so the new
+mission builds fresh themes.
+
+Explicit entities (`HINDSIGHT_ENTITIES=1`) are attached on a **fresh retain** to all three streams:
+entries carry their area, package paths and cited entries; a documentation page carries its path
+(`patterns/memory`) and the packages it names; a skill carries its declared name and the packages it
+drives. They become entity rows and a co-occurrence graph (`/entities`, `/entities/graph`,
+`/memories/list?entity_id=`), and memory rows carry the entity names. Re-retaining an unchanged
+document does not write caller entities — the delta path skips unchanged chunks — so an entity
+backfill means deleting and re-ingesting the documents. On the pilot the entity grouping linked
+related entries across areas while the recall graph arm changed neither hits nor latency, so keep
+`GRAPH_RETRIEVAL=0` and use entities for grouping.
+
+### Observation pages (the Pages tab)
+
+The control plane's **Pages → Observations** view is
+`GET /v1/default/banks/{bank}/observations/tree` (the control-plane UI proxies it at
+`/api/observations/tree?bank_id=…`). It lays the bank's observations out as an Open Knowledge Format
+folder — one markdown file per topic and an `index.md` per folder — with no LLM call.
+
+The tree groups by the **entities observations inherit from their source memories**; tags and text
+play no part. An observation whose sources carry no shared entity lands in `misc.md`, which is what
+an entity-less bank renders. Hindsight treats an entity as a topic only when it appears in at least
+two and at most a third of the observations, and it splits into topic files and folders only once
+the entity-bearing bank passes about 120 observations (`LEAF_MAX`); below that it renders a single
+`all.md` titled from the common entities that do exist. So a useful Pages tree needs the
+`HINDSIGHT_ENTITIES=1` ingest above plus enough observations that pages share entities — the
+memory-scoped workstream themes alone are a handful of observations, while consolidated doc and
+skill chunks share a page entity each and fill folders by page. The tree is rebuilt per request and
+can be scoped by tags (`tags`, `tags_match`, `tag_groups`) like recall.
 
 ## Questions and answers
 

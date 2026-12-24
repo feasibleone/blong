@@ -77,6 +77,11 @@ t.test('a documentation page carries the taxonomy the entries are told apart by'
     t.ok(document.tags.includes('tier:patterns'), 'the tier is a filterable dimension');
     t.notOk(document.tags.includes('memory'), 'a page must not answer an entry search');
     t.equal(document.metadata['type'], 'documentation', 'the metadata mirrors the tags');
+    t.same(
+        document.observationScopes,
+        [['kind:documentation']],
+        'observations consolidate under the documentation scope',
+    );
     t.ok(document.timestamp, 'and it carries a modification time');
     t.end();
 });
@@ -101,6 +106,11 @@ t.test('a skill carries the procedural tags', t => {
         'the context names it',
     );
     t.ok(document.tags.includes('kind:agent-skill'), 'it is an agent skill');
+    t.same(
+        document.observationScopes,
+        [['kind:agent-skill']],
+        'observations consolidate under the skill scope the tag names',
+    );
     t.ok(document.tags.includes('scope:behavioral-instruction'), 'systemic behaviour, not a log');
     t.ok(document.tags.includes('execution:procedural'), 'procedural, not factual');
     t.notOk(document.tags.includes('memory'), 'a skill must not answer an entry search');
@@ -109,6 +119,57 @@ t.test('a skill carries the procedural tags', t => {
         /^---/,
         'the front-matter stays: its description is the routing text',
     );
+    t.end();
+});
+
+t.test('a page carries page and package entities when entities are on', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-page-'));
+    t.teardown(() => rmSync(dir, {recursive: true, force: true}));
+    const file = join(dir, 'patterns', 'memory.md');
+    mkdirSync(join(dir, 'patterns'), {recursive: true});
+    writeFileSync(
+        file,
+        '# Memory files\n\nHow the notes work with core/blong-gogo and F-001.\n',
+    );
+
+    const plain = pageDocument(dir, {
+        kind: 'docs',
+        path: file,
+        relativePath: 'patterns/memory.md',
+        tier: 'patterns',
+    });
+    t.equal(plain.entities, undefined, 'entities stay off unless asked for');
+
+    const document = pageDocument(
+        dir,
+        {kind: 'docs', path: file, relativePath: 'patterns/memory.md', tier: 'patterns'},
+        {entities: true},
+    );
+    const names = (document.entities ?? []).map(entity => `${entity.type}:${entity.text}`);
+    t.ok(names.includes('PAGE:patterns/memory'), 'the page names itself');
+    t.ok(names.includes('PACKAGE:core/blong-gogo'), 'a package the page names is linked');
+    t.ok(names.includes('ENTRY:F-001'), 'a cited entry is linked too');
+    t.end();
+});
+
+t.test('a skill names itself as an entity when entities are on', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-page-'));
+    t.teardown(() => rmSync(dir, {recursive: true, force: true}));
+    const file = join(dir, 'blong-handler', 'SKILL.md');
+    mkdirSync(join(dir, 'blong-handler'), {recursive: true});
+    writeFileSync(
+        file,
+        '---\nname: blong-handler\ndescription: Handlers.\n---\n\n# Handlers\n\nRuns in tools/blong-dev.\n',
+    );
+
+    const document = pageDocument(
+        dir,
+        {kind: 'skill', path: file, relativePath: 'blong-handler/SKILL.md'},
+        {entities: true},
+    );
+    const names = (document.entities ?? []).map(entity => `${entity.type}:${entity.text}`);
+    t.ok(names.includes('SKILL:blong-handler'), 'the declared skill name is the entity');
+    t.ok(names.includes('PACKAGE:tools/blong-dev'), 'the package it drives is linked');
     t.end();
 });
 

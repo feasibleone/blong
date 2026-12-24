@@ -12,7 +12,7 @@
  */
 
 /** The kinds, one file each per scope. */
-export type MemoryKind = 'friction' | 'todo' | 'decision' | 'faq';
+export type MemoryKind = 'friction' | 'todo' | 'decision' | 'faq' | 'rationale';
 
 /** File name inside `.github/memory/`, per kind. */
 export const KIND_FILE: Record<MemoryKind, string> = {
@@ -20,6 +20,7 @@ export const KIND_FILE: Record<MemoryKind, string> = {
     todo: 'todo.md',
     decision: 'decision.md',
     faq: 'faq.md',
+    rationale: 'rationale.md',
 };
 
 /** Id prefix per kind: `F-001`, `T-001`, `D-001`, `Q-001`. */
@@ -28,9 +29,16 @@ export const KIND_PREFIX: Record<MemoryKind, string> = {
     todo: 'T',
     decision: 'D',
     faq: 'Q',
+    rationale: 'R',
 };
 
-export const MEMORY_KINDS: readonly MemoryKind[] = ['friction', 'todo', 'decision', 'faq'];
+export const MEMORY_KINDS: readonly MemoryKind[] = [
+    'friction',
+    'todo',
+    'decision',
+    'faq',
+    'rationale',
+];
 
 /**
  * The id prefixes, as one character class: every kind's prefix, in kind order.
@@ -47,6 +55,7 @@ export const KIND_STATUSES: Record<MemoryKind, readonly string[]> = {
     todo: ['open', 'done'],
     decision: ['active', 'superseded'],
     faq: ['open', 'answered'],
+    rationale: ['planned', 'implemented'],
 };
 
 /**
@@ -105,6 +114,7 @@ export const KIND_SECTIONS: Record<MemoryKind, readonly string[]> = {
     todo: ['Manual', 'Open', 'Done', RETIRED_SECTION],
     decision: ['Active', 'Superseded', RETIRED_SECTION],
     faq: ['Open', 'Answered', RETIRED_SECTION],
+    rationale: ['Planned', 'Implemented', RETIRED_SECTION],
 };
 
 /** Sections a freshly created file starts with. */
@@ -113,6 +123,7 @@ export const SKELETON_SECTIONS: Record<MemoryKind, readonly string[]> = {
     todo: ['Open'],
     decision: ['Active', 'Superseded'],
     faq: ['Open', 'Answered'],
+    rationale: ['Planned', 'Implemented'],
 };
 
 /** The section a status belongs in. */
@@ -123,6 +134,8 @@ export const SECTION_FOR_STATUS: Record<string, string> = {
     active: 'Active',
     superseded: 'Superseded',
     answered: 'Answered',
+    planned: 'Planned',
+    implemented: 'Implemented',
 };
 
 /** The status a section implies. */
@@ -133,6 +146,8 @@ export const STATUS_FOR_SECTION: Record<string, string> = {
     Active: 'active',
     Superseded: 'superseded',
     Answered: 'answered',
+    Planned: 'planned',
+    Implemented: 'implemented',
 };
 
 /** The default status a new entry gets. */
@@ -141,6 +156,7 @@ export const DEFAULT_STATUS: Record<MemoryKind, string> = {
     todo: 'open',
     decision: 'active',
     faq: 'open',
+    rationale: 'planned',
 };
 
 /** H1 of a scope's file, per kind. */
@@ -149,6 +165,7 @@ export const KIND_TITLE: Record<MemoryKind, string> = {
     todo: 'Todo',
     decision: 'Decisions',
     faq: 'FAQ',
+    rationale: 'Rationale',
 };
 
 /** The sentence that opens a fresh file. */
@@ -158,6 +175,8 @@ export const KIND_PURPOSE: Record<MemoryKind, string> = {
     todo: 'Work that is deferred, unfinished, or spotted and not done yet.',
     decision: 'Decisions that were taken, with the reasoning the code does not show.',
     faq: 'Questions asked of the semantic index, the answer found and the evidence behind it.',
+    rationale:
+        'The problem a plan starts from and the design intent behind it, kept after the plan is released.',
 };
 
 /** Cross-cutting areas that live in the root files. */
@@ -223,6 +242,7 @@ export const KIND_BY_PREFIX: Record<string, MemoryKind> = {
     T: 'todo',
     D: 'decision',
     Q: 'faq',
+    R: 'rationale',
 };
 
 /** Any memory id mentioned in prose. */
@@ -247,7 +267,7 @@ export const REFERENCE = new RegExp(
 );
 
 /** A line-number reference to a memory file — forbidden, they rot. */
-export const LINE_REFERENCE = /\b(?:friction|todo|decision|faq)\.md\s+(?:line\s+)?L\d+\b/i;
+export const LINE_REFERENCE = /\b(?:friction|todo|decision|faq|rationale)\.md\s+(?:line\s+)?L\d+\b/i;
 
 /** An entry as stored in a file. */
 export interface IMemoryEntry {

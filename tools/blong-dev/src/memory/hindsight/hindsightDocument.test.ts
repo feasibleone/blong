@@ -11,7 +11,15 @@ import {test} from 'tap';
 
 import {parseDoc, splitLines} from '../memoryParse.ts';
 import type {IMemoryDoc} from '../memoryTypes.ts';
-import {entryDocument, entryDocuments, isoDate, tagValue} from './hindsightDocument.ts';
+import {
+    entryDocument,
+    entryDocuments,
+    entryEntities,
+    entitiesEnabled,
+    isoDate,
+    tagValue,
+    workTag,
+} from './hindsightDocument.ts';
 
 const ROOT = '/tmp/ws';
 
@@ -138,5 +146,53 @@ test('isoDate only rewrites a bare date', async t => {
 test('tagValue reads a prefixed tag back out', async t => {
     t.equal(tagValue(['memory', 'id:F-316'], 'id'), 'F-316');
     t.equal(tagValue(['memory'], 'id'), null, 'missing prefix is null, not empty');
+    t.end();
+});
+
+test('an entry is tagged and scoped by its work lifecycle, not its kind', async t => {
+    const doc = docFrom(TWO_ENTRIES);
+    const [first] = parseDoc(doc.lines).entries;
+    const open = entryDocument(ROOT, doc, first, {entities: false});
+    t.ok(open.tags.includes('work:open'), 'an open friction carries work:open');
+    t.same(open.observationScopes, [['memory', 'work:open']], 'observations consolidate by lifecycle');
+    t.ok(open.tags.includes('kind:friction'), 'the kind tag stays for recall filters');
+
+    t.equal(workTag('planned'), 'work:open');
+    t.equal(workTag('active'), 'work:open');
+    t.equal(workTag('implemented'), 'work:closed');
+    t.equal(workTag('done'), 'work:closed');
+    t.equal(workTag('resolved'), 'work:closed');
+    t.end();
+});
+
+test('explicit entities are opt-in and built predictably', async t => {
+    const doc = docFrom(`# Frictions
+
+## Open
+
+### F-001 — entity source
+
+> _2026-01-02 · core/blong-browser · open_
+
+Touches realm/blong-agent and cites T-002, D-003 and F-004.
+`);
+    const [entry] = parseDoc(doc.lines).entries;
+    const off = entryDocument(ROOT, doc, entry, {entities: false});
+    t.equal(off.entities, undefined, 'omitted when the flag is off');
+    const on = entryDocument(ROOT, doc, entry, {entities: true});
+    t.same(
+        on.entities?.map(entity => [entity.text, entity.type]),
+        [
+            ['core/blong-browser', 'PACKAGE'],
+            ['realm/blong-agent', 'PACKAGE'],
+            ['T-002', 'ENTRY'],
+            ['D-003', 'ENTRY'],
+            ['F-004', 'ENTRY'],
+        ],
+        'area and mentioned packages plus cited entries, in order without repeats',
+    );
+    t.same(entryEntities(entry), on.entities, 'the helper builds the same list');
+    t.equal(entitiesEnabled({HINDSIGHT_ENTITIES: '1'}), true, 'the flag is opt-in');
+    t.equal(entitiesEnabled({}), false, 'off by default');
     t.end();
 });

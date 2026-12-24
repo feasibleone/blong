@@ -21,6 +21,9 @@ craft — what makes a plan reviewable — belongs to the
 
 Moments that use it:
 
+- [Planning from memory](../plan-from-memory/SKILL.md) — when the plan starts from a group of memory
+  entries: discover them with `memory group`, scaffold with `plan from-memory`, fill the overview
+  and hand it here.
 - [Writing a plan](#writing-a-plan) — draft it from the template below, get it approved, run one
   command to publish it.
 - [Reviewing a draft](#reviewing-a-draft) — when the plan was started from a chat channel, publish
@@ -101,6 +104,24 @@ claimed: ms-02 # the host working it; `claim` writes this, `release` drops it
 claimedAt: 2026-11-11
 claimedBy: kalin # the GitHub login, when `gh` can say
 ```
+
+`primaryArea` names the package that owns the plan's rationale entry (a package folder, never a
+reserved root area). `plan init` resolves it from the front matter, `--rationale-area` or the first
+package task or decision, writes it back, and creates the rationale from the two overview
+paragraphs:
+
+```markdown
+## 1. Overview
+
+**Rationale.**
+[@@R-001 Planning from memory — Hindsight groups and rationale entries](../../pkg/.github/memory/rationale.md#r-001--…)
+
+**Done means.**
+```
+
+A draft with `**The problem.**` and `**What we are building.**` becomes a single `R-` entry in that
+package's `rationale.md`; `plan sync` keeps the link in step and `plan release` of a complete plan
+marks it implemented.
 
 `maxTurns` is the plan's own turn budget: `init` and `sync` write it onto the ticket, and the
 session the claim opens takes its ceiling from there — the deployment's `maxTurns` only applies to a
@@ -507,12 +528,12 @@ blong-dev plan claim <ticket>   # a ticket id, or …/ticket/ticket/open/<id>, o
 
 It rebuilds `plans/<slug>/plan.md` from the ticket's description, claims the file for this host, and
 writes the ticket: state `inProgress` and the `plan-host:<host>` tag in one edit, then the account's
-GitHub login as an external assignee through `ticket.ticket.assign` — keeping the tags and
-assignees it found. The login is recorded as `claimedBy` in the plan so the release knows whose
-assignment to clear. From there the plan is worked the way any other plan is — one task at a time,
-every decision and friction recorded with `--plan`. Once the plan is claimed, it allows the safe
-progress over its tasks (and their memory entries), updating the plan content locally and syncing it
-to the ticket so the progress is visible elsewhere.
+GitHub login as an external assignee through `ticket.ticket.assign` — keeping the tags and assignees
+it found. The login is recorded as `claimedBy` in the plan so the release knows whose assignment to
+clear. From there the plan is worked the way any other plan is — one task at a time, every decision
+and friction recorded with `--plan`. Once the plan is claimed, it allows the safe progress over its
+tasks (and their memory entries), updating the plan content locally and syncing it to the ticket so
+the progress is visible elsewhere.
 
 The ticket API is **not** the tool while the work runs: `init`, `claim` and `release` are the only
 verbs that write the ticket's state, so an edit by hand is a second author of the same fact.

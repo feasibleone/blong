@@ -50,10 +50,98 @@ interface ITicketRow {
     stateId?: unknown;
     ticketTitle?: unknown;
     ticketDescription?: unknown;
+    ticketTypeId?: unknown;
+    mirrorId?: unknown;
+    externalId?: unknown;
+    createdAt?: unknown;
+    updatedAt?: unknown;
     /** The chat channel a plan's questions and execution belong to. */
     platformName?: unknown;
     accountAlias?: unknown;
     conversationId?: unknown;
+}
+
+/** One plan ticket, normalised to the fields the backfill reads. */
+export interface IPlanTicketRow {
+    ticketId: string;
+    ticketTitle: string;
+    ticketDescription: string;
+    stateId: string;
+    ticketTypeId?: string;
+    mirrorId?: string;
+    externalId?: string;
+    externalUrl?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+/** One mirror definition row. */
+export interface ITicketMirrorRow {
+    mirrorId: string;
+    mirrorKind: string;
+    mirrorName?: string;
+    mirrorScope?: string;
+    mirrorEnabled?: boolean;
+}
+
+/** One event row of a ticket's history. */
+export interface ITicketEventRow {
+    eventId: string;
+    eventKind: string;
+    fromStateId?: string;
+    toStateId?: string;
+    eventText?: string;
+    createdAt?: string;
+}
+
+const asText = (value: unknown): string =>
+    typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+
+const optionalText = (value: unknown): string | undefined => {
+    const text = asText(value).trim();
+    return text === '' ? undefined : text;
+};
+
+/** Normalise a `ticket.ticket.find` row. */
+export function normalizeTicketRow(raw: unknown): IPlanTicketRow {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    return {
+        ticketId: asText(row['ticketId']),
+        ticketTitle: asText(row['ticketTitle']),
+        ticketDescription: asText(row['ticketDescription']),
+        stateId: asText(row['stateId']),
+        ...(optionalText(row['ticketTypeId']) ? {ticketTypeId: optionalText(row['ticketTypeId'])} : {}),
+        ...(optionalText(row['mirrorId']) ? {mirrorId: optionalText(row['mirrorId'])} : {}),
+        ...(optionalText(row['externalId']) ? {externalId: optionalText(row['externalId'])} : {}),
+        ...(optionalText(row['externalUrl']) ? {externalUrl: optionalText(row['externalUrl'])} : {}),
+        ...(optionalText(row['createdAt']) ? {createdAt: optionalText(row['createdAt'])} : {}),
+        ...(optionalText(row['updatedAt']) ? {updatedAt: optionalText(row['updatedAt'])} : {}),
+    };
+}
+
+/** Normalise a `ticket.mirror.find` row. */
+export function normalizeMirrorRow(raw: unknown): ITicketMirrorRow {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    return {
+        mirrorId: asText(row['mirrorId']),
+        mirrorKind: asText(row['mirrorKind']),
+        ...(optionalText(row['mirrorName']) ? {mirrorName: optionalText(row['mirrorName'])} : {}),
+        ...(optionalText(row['mirrorScope']) ? {mirrorScope: optionalText(row['mirrorScope'])} : {}),
+        ...(row['mirrorEnabled'] !== undefined ? {mirrorEnabled: Boolean(row['mirrorEnabled'])} : {}),
+    };
+}
+
+/** Normalise a `ticket.event.find` row. */
+export function normalizeEventRow(raw: unknown): ITicketEventRow {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    return {
+        eventId: asText(row['eventId']),
+        eventKind: asText(row['eventKind']),
+        ...(optionalText(row['fromStateId']) ? {fromStateId: optionalText(row['fromStateId'])} : {}),
+        ...(optionalText(row['toStateId']) ? {toStateId: optionalText(row['toStateId'])} : {}),
+        ...(optionalText(row['eventText']) ? {eventText: optionalText(row['eventText'])} : {}),
+        ...(optionalText(row['createdAt']) ? {createdAt: optionalText(row['createdAt'])} : {}),
+    };
 }
 
 /** One call, with the server the repository's route names. */
@@ -261,6 +349,78 @@ export const planTicket = (options: ITicketCallOptions = {}) => {
                 ticketUrl: String(row.externalUrl ?? ''),
                 ...(row.stateId !== undefined && {stateId: String(row.stateId)}),
             };
+        },
+
+        /** `ticket.ticket.find` — every plan ticket, paged through. */
+        ticketFind: async (options2: {
+            ticketTypeId?: string;
+            pageSize?: number;
+        } = {}): Promise<{tickets: IPlanTicketRow[]}> => {
+            const pageSize = options2.pageSize ?? 100;
+            const tickets: IPlanTicketRow[] = [];
+            for (let pageNumber = 1; pageNumber <= 1000; pageNumber += 1) {
+                const answer = await ticketCall(
+                    'ticket.ticket.find',
+                    {
+                        filterBy: options2.ticketTypeId
+                            ? {ticketTypeId: options2.ticketTypeId}
+                            : {},
+                        paging: {pageNumber, pageSize},
+                    },
+                    options,
+                );
+                const rows = Array.isArray(answer)
+                    ? answer
+                    : ((answer as {tickets?: unknown[]; items?: unknown[]} | undefined)?.tickets ??
+                      (answer as {items?: unknown[]} | undefined)?.items ??
+                      []);
+                for (const row of rows) tickets.push(normalizeTicketRow(row));
+                if (rows.length < pageSize) break;
+            }
+            return {tickets};
+        },
+
+        /** `ticket.mirror.find` — the mirror systems a deployment configured. */
+        ticketMirrorFind: async (): Promise<{mirrors: ITicketMirrorRow[]}> => {
+            const answer = await ticketCall(
+                'ticket.mirror.find',
+                {filter: {}, limit: 200},
+                options,
+            );
+            const rows = Array.isArray(answer)
+                ? answer
+                : ((answer as {mirrors?: unknown[]} | undefined)?.mirrors ?? []);
+            return {mirrors: rows.map(normalizeMirrorRow)};
+        },
+
+        /** `ticket.event.find` — a ticket's history, paged by `after`. */
+        ticketEventFind: async (payload: {
+            ticketId: string;
+            limit?: number;
+        }): Promise<{events: ITicketEventRow[]}> => {
+            const limit = payload.limit ?? 100;
+            const events: ITicketEventRow[] = [];
+            let after: string | undefined;
+            for (let page = 0; page < 1000; page += 1) {
+                const answer = await ticketCall(
+                    'ticket.event.find',
+                    {
+                        ticketId: payload.ticketId,
+                        limit,
+                        ...(after ? {after} : {}),
+                    },
+                    options,
+                );
+                const rows = Array.isArray(answer)
+                    ? answer
+                    : ((answer as {events?: unknown[]} | undefined)?.events ?? []);
+                for (const row of rows) events.push(normalizeEventRow(row));
+                if (rows.length < limit) break;
+                const last = normalizeEventRow(rows[rows.length - 1]);
+                if (!last.eventId || last.eventId === after) break;
+                after = last.eventId;
+            }
+            return {events};
         },
 
         /** `ticket.event.add` — a comment on the plan's timeline. */

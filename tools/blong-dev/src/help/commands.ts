@@ -693,7 +693,7 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'add',
                 summary: 'Append an entry of a kind',
                 usage:
-                    'blong-dev memory add <friction|todo|decision|faq> --title <title> [--area <area>]\n' +
+                    'blong-dev memory add <friction|todo|decision|faq|rationale> --title <title> [--area <area>]\n' +
                     '                         [--body <text>|--body-file <file>] [--status <status>]\n' +
                     '                         [--id <id>] [--plan <file|slug> | --no-plan]',
                 description:
@@ -774,10 +774,10 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 usage: 'blong-dev memory close <id|id@scope> [--note <text>] [--by <id>] [--reason <text>] [--plan <file>] [--no-plan]',
                 description:
                     'A friction becomes resolved, a todo done, a decision superseded by the ' +
-                    '`--by`/`--reason` it names; `--note` says what the outcome was. The entry and ' +
-                    'its body stay, because the reasoning outlives the status. It ticks the ' +
-                    "plan's box through the entry's reference. A question is closed by " +
-                    '`memory answer`, not here.',
+                    '`--by`/`--reason` it names, a rationale implemented with an `Implemented:` ' +
+                    'date line; `--note` says what the outcome was. The entry and its body stay, ' +
+                    'because the reasoning outlives the status. It ticks the plan\'s box through ' +
+                    'the entry\'s reference. A question is closed by `memory answer`, not here.',
                 options: [
                     {flag: '--note <text>', description: 'what the outcome was'},
                     {flag: '--by <id>', description: 'the successor of a superseded decision'},
@@ -799,6 +799,8 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'reopen',
                 summary: 'Put a closed entry back to open',
                 usage: 'blong-dev memory reopen <id|id@scope>',
+                description:
+                    'A rationale returns to `planned` and loses its `Implemented:` date line.',
             },
             {
                 name: 'renumber',
@@ -854,11 +856,25 @@ export const COMMANDS: readonly IHelpCommand[] = [
             {
                 name: 'search',
                 summary: 'Find entries by meaning',
-                usage: 'blong-dev memory search <query> [--source entry|docs|skill] [--kind <kind>] [--area <area>] [--limit <n>] [--no-record] [--json]',
+                usage: 'blong-dev memory search <query> [--source entry|docs|skill] [--kind <kinds>] [--status <statuses>] [--area <area>] [--max-tokens <n>] [--limit <n>] [--no-record] [--json]',
                 description:
                     'A semantic question. It is recorded as an `faq` entry, so answer it once the ' +
-                    'hits are read (`memory answer`); `--no-record` skips the recording.',
+                    'hits are read (`memory answer`); `--no-record` skips the recording. ' +
+                    '`--kind` and `--status` accept comma-separated or repeated values combined ' +
+                    'with OR tag groups; `--max-tokens` (or `--budget`) sets the recall token budget.',
                 examples: ['blong-dev memory search "why do agents edit memory files by hand"'],
+            },
+            {
+                name: 'group',
+                summary: 'Group related open entries from observations or budgeted recall',
+                usage: 'blong-dev memory group [<query>] [--kind todo,friction,…] [--status open,planned] [--area <area>] [--max-tokens <n>] [--size <10-20>] [--from-observations] [--json]',
+                description:
+                    'A discovery read for planning: it prints groups of 10–20 related entries with ' +
+                    'their ids, titles and statuses, and records no FAQ. Defaults to open `todo` ' +
+                    'and `friction` entries; `--kind decision,rationale` adds context. With a query ' +
+                    'or seed ids it runs budgeted recall; without one, or with ' +
+                    '`--from-observations`, it reads Hindsight observation scopes and themes and ' +
+                    'falls back to the query form when the bank has no observations.',
             },
             {
                 name: 'answer',
@@ -972,7 +988,7 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     'blong-dev plan init [<plan>] [--repo <owner/name>] [--label plan] ' +
                     '[--tracker <github|blong-ticket>] [--invite <userId,...>] ' +
                     '[--channel <conversationId>] [--channel-name <name>] [--no-slack] ' +
-                    '[--no-claim] [--dry-run]',
+                    '[--no-claim] [--no-rationale] [--rationale-area <package>] [--dry-run]',
                 description:
                     "Records the issue and the channel in the plan's front matter, and claims the " +
                     'plan for this host (`--no-claim` publishes it unowned). `<plan>` may be left ' +
@@ -1067,6 +1083,30 @@ export const COMMANDS: readonly IHelpCommand[] = [
                 name: 'status',
                 summary: 'Print the progress line, with the issue and channel links',
                 usage: 'blong-dev plan status <plan> [--json]',
+            },
+            {
+                name: 'from-memory',
+                summary: 'Scaffold a draft plan that links selected memory entries',
+                usage:
+                    'blong-dev plan from-memory <slug> <id...> [--title <title>] ' +
+                    '[--primary-area <area>] [--force]',
+                description:
+                    'Writes a check-clean draft plan whose work breakdown links the selected ' +
+                    'todos (checked when done) and whose Decisions and frictions section names ' +
+                    'the selected decisions, frictions and rationales. It links the entries ' +
+                    'rather than copying them; fill the overview paragraphs, then hand the plan ' +
+                    'to `plan init`.',
+            },
+            {
+                name: 'rationale',
+                summary: 'Backfill rationale entries from GitHub-mirrored plan tickets',
+                usage:
+                    'blong-dev plan rationale --tickets [--apply] [--area <area>] [--server <alias>]',
+                description:
+                    'Reads the plan tickets, keeps the ones mirrored to a GitHub issue, and turns ' +
+                    'each description\'s Overview paragraphs into a rationale entry. A dry run is ' +
+                    'the default; `--apply` writes the entries, rewrites the ticket descriptions and ' +
+                    'updates the matching local plan files. A second run creates nothing.',
             },
             {
                 name: 'adopt',

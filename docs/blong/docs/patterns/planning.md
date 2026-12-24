@@ -103,15 +103,17 @@ decided or hit on the way, read afterwards.
 
 ## The commands
 
-| Command                       | What it does                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `plan check <plan>`           | Parses the plan; reports a task with no area, a drift, a missing or bare link |
-| `plan tasks <plan> [--apply]` | Creates a todo per task and a `D-` per decision, writes the links, trims      |
-| `plan init <plan>`            | Approves: tasks, decisions, GitHub issue, Slack channel, front matter         |
-| `plan sync <plan>`            | Re-reads memory, ticks, aligns titles and links, republishes the issue        |
-| `plan sync --topic`           | Also re-applies the channel's topic, which leads with the issue link          |
-| `plan status <plan>`          | Progress per area, the issue and channel links, the decisions it cites        |
-| `plan adopt <plan> <id…>`     | Puts an existing todo, friction, decision or issue under the plan             |
+| Command                         | What it does                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `plan check <plan>`             | Parses the plan; reports a task with no area, a drift, a missing or bare link |
+| `plan tasks <plan> [--apply]`   | Creates a todo per task and a `D-` per decision, writes the links, trims      |
+| `plan init <plan>`              | Approves: tasks, decisions, GitHub issue, Slack channel, front matter         |
+| `plan sync <plan>`              | Re-reads memory, ticks, aligns titles and links, republishes the issue        |
+| `plan sync --topic`             | Also re-applies the channel's topic, which leads with the issue link          |
+| `plan status <plan>`            | Progress per area, the issue and channel links, the decisions it cites        |
+| `plan adopt <plan> <id…>`       | Puts an existing todo, friction, decision or issue under the plan             |
+| `plan from-memory <slug> <id…>` | Scaffolds a draft plan linking the selected memory entries                    |
+| `plan rationale --tickets`      | Backfills rationale entries from GitHub-mirrored plan tickets                 |
 
 `<plan>` is a file, a folder under `plans/`, or the folder name (`agent`). A dry run is what `tasks`
 and `init` do until `--apply` says otherwise; `--dry-run` is honoured by `init` too.
@@ -143,6 +145,45 @@ ticketUrl: https://chat.feasible.one/ticket/ticket/open/01J…
 
 The realm that answers it is described in the [ticket pattern](ticket): a plan ticket carries the
 board's own workflow, so a plan's progress is a row somebody can claim, move and comment on.
+
+## Overview, rationale and primaryArea
+
+A plan's `## 1. Overview` carries **The problem.** and **What we are building.**. `plan init` turns
+those two paragraphs into one `R-` rationale entry in the plan's `primaryArea` package, replaces
+them with a linked reference, and writes `primaryArea` into the front matter:
+
+```markdown
+## 1. Overview
+
+**Rationale.**
+[@@R-001 Planning from memory — Hindsight groups and rationale entries](../../tools/blong-dev/.github/memory/rationale.md#r-001--…)
+
+**Done means.**
+```
+
+`primaryArea` is a package folder (never a reserved root area), resolved from the front matter,
+`--rationale-area`, or the first package task or decision; `plan check` validates the link, entry
+kind, title and anchor, and `plan sync` re-renders it. `plan release` of a plan with no open tasks
+marks the linked rationale `implemented` with the release date; `memory reopen R-…` returns it to
+`planned` when a plan is sent back to in progress. `plan rationale --tickets` backfills rationale
+from the GitHub-mirrored plan tickets, rewriting each description and matching local plan file, and
+skips a ticket already linked.
+
+## Planning from memory
+
+When the plan starts from the repository's own open work, discover the group first and scaffold from
+it:
+
+```bash
+blong-dev memory group                          # observation themes, or budgeted recall
+blong-dev memory group "handler naming" --json
+blong-dev plan from-memory <slug> <id…> --title "<title>" --primary-area <package>
+```
+
+`plan from-memory` links the selected todos as task lines (checked when done) and the selected
+decisions, frictions and rationales under `## Decisions and frictions`, without duplicating any
+entry. Fill the overview paragraphs, run `plan check`, and hand the plan to `plan init` as usual.
+The `plan-from-memory` skill carries the full flow.
 
 ## The lifecycle
 

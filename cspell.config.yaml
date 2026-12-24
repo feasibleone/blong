@@ -228,6 +228,7 @@ words:
   - hincrby
   - HKDF
   - HMAC
+  - honor
   - honored
   - honoring
   - hostless
@@ -531,6 +532,7 @@ words:
   - statelessly
   - storageclass
   - Studio
+  - subclassing
   - subjectaccessreviews
   - sublabel
   - sublabels
@@ -553,6 +555,7 @@ words:
   - testrun
   - thumbindex
   - thunks
+  - TIBCO
   - Tidepool
   - Tileable
   - timezone
@@ -627,6 +630,7 @@ words:
   - WINDIR
   - wordmark
   - wordprocessingml
+  - workstream
   - worldtimeapi
   - Wrasse
   - writable

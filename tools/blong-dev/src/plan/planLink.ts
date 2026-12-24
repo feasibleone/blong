@@ -29,7 +29,7 @@ import {readPlan, type IPlanTask} from './planParse.ts';
  * Only the fallback reader uses it now: the tick goes through the plan parser, whose item
  * already joins a link the formatter wrapped onto a second line (`@@F-891`).
  */
-const TASK_WITH_ID = /^(- \[)(?<mark>[ xX])(\]\s+\[?@@(?<id>[FTD]-\d{3,})\b)/;
+const TASK_WITH_ID = /^(- \[)(?<mark>[ xX])(\]\s+\[?@@(?<id>(?:F|T|D|R)-\d{3,})\b)/;
 
 /**
  * The tasks a plan states, as the parser reads them.

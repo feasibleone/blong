@@ -127,6 +127,7 @@ function memoryTotals(memory: MemoryScopeCounts): Record<MemoryKind, IMemoryKind
         friction: {status: {}, total: 0},
         decision: {status: {}, total: 0},
         faq: {status: {}, total: 0},
+        rationale: {status: {}, total: 0},
     };
     for (const kinds of Object.values(memory)) {
         for (const [kind, count] of Object.entries(kinds) as Array<

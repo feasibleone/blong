@@ -343,255 +343,6 @@ for each edited entry or recompute the digest as part of the rewrite so a freshl
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
 
-### T-1378 — Add the rationale memory kind to the shared vocabulary
-
-> _2026-12-20 · tools/blong-dev · open · sha256:38ac5badc627_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `rationale` to `MemoryKind`, with file `rationale.md`, prefix `R`, statuses `planned` and
-`implemented`, sections `Planned`, `Implemented` and `Retired`, title `Rationale`, purpose prose,
-default status `planned`, and the `R` entry in `KIND_BY_PREFIX`. Make `memoryPaths.ts`,
-`memoryAdd.ts`, `memorySummary.ts`, `memoryEdit.ts`, `memoryMerge.ts` (`KIND_BY_TITLE` and
-`inferKind`), `memoryImport.ts`, `memoryReference.ts` and `memoryTypes.ts` (`LINE_REFERENCE`) derive
-from those maps; ensure `memory add rationale` (alias `r`), `memory migrate --kind rationale` and
-`memory import --kind rationale` accept the kind. Update `src/commands/memory.ts` usage and
-`src/help/commands.ts` kind lists.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1379 — Implement rationale state transitions with dated state lines
-
-> _2026-12-20 · tools/blong-dev · open · sha256:967b4e8a9659_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Make `memory close R-…` move a planned rationale to `## Implemented`, set status `implemented` and
-insert `Implemented: YYYY-MM-DD` as the first body line while keeping the meta date as the planned
-date. `memory reopen` returns it to `## Planned` and removes that line; `memory edit --status` uses
-the same transition; `memory add` rejects a rationale body that already has a date line. Extend
-`memoryCheck.ts` to require exactly one correctly dated `Implemented:` line on an implemented entry,
-forbid it on a planned one, and reject a date before the meta date or a malformed line.
-`memory show` and `memory list` display the state normally.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1380 — Test the rationale kind through add, close, reopen, check and merge
-
-> _2026-12-20 · tools/blong-dev · open · sha256:762deb23b9fd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add tap coverage for the skeleton and `R-001` allocation, `planned` → `implemented` and back, both
-state dates in `memory check`, malformed date lines, merge and import inference of `rationale`,
-summary counts, and `@@R-001` reference resolution in `memory refs`.
-
-- verify: `blong-dev memory check` and `cd tools/blong-dev && node --run ci-test`
-
-### T-1381 — Parse and render the overview rationale link in plans
-
-> _2026-12-20 · tools/blong-dev · open · sha256:b86144444489_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add an overview parser (in `planParse.ts` or a new `planOverview.ts`) that finds the `## Overview`
-section (numbered or not), extracts the labelled paragraphs `**The problem.**` and
-`**What we are building.**`, and recognises an existing `**Rationale.** [@@R-…](…)` line or bare
-token. Provide a renderer that replaces the two paragraphs with that line, both for an
-`IPlanDocument` and for plain markdown used by a ticket description. Report a plan whose overview
-holds only one of the paragraphs, or a rationale line that is malformed. Widen plan id patterns
-where citations are read to include `R`.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1382 — Create the rationale entry from the draft during plan init
-
-> _2026-12-20 · tools/blong-dev · open · sha256:38ed4689685d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `src/plan/planRationale.ts` with a `createPlanRationale` modelled on `createPlanDecisions`:
-validate that both overview paragraphs exist and the plan title fits the 100-character title limit,
-resolve the primary area, write one `R-` entry to that package's `rationale.md` with status
-`planned` and today's date, body holding the two paragraphs in order plus the usual provenance
-sentence, and replace the paragraphs in the plan with a linked rationale line using `entryLink`.
-Integrate it in `plan init` before publication (skippable with `--no-rationale`) and let the
-existing provenance rewrite update the sentence after publication; make a second run idempotent.
-Extend `plan check` to resolve the rationale link, kind and anchor, `plan sync` to re-render it,
-`plan status` to report the rationale id and status, and `memory index --semantic --plan` to include
-the rationale id.
-
-- verify: `blong-dev plan check hindsight` and `cd tools/blong-dev && node --run ci-test`
-
-### T-1383 — Resolve and record the plan's primaryArea in its front matter
-
-> _2026-12-20 · tools/blong-dev · open · sha256:aa8f83637b30_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `primaryArea` to `IPlanMeta`. Resolve it from the front matter, a `--rationale-area` option, or
-the first task or decision whose area is not one of the reserved root areas; reject a missing area
-when the plan has only reserved areas, and never silently fall back to `cross-cutting`. Have
-`plan init` write the resolved value into the front matter, `plan check` validate that it is a known
-package, and the backfill reuse the resolver.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1384 — Mark a plan's rationale implemented when the plan is released complete
-
-> _2026-12-20 · tools/blong-dev · open · sha256:1502654f75d7_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-In `plan release` with no open tasks and without `--force`, transition the linked `R-` entry to
-`implemented` through the memory API with the release date; `plan status` prints when an approved
-plan has all tasks done but its rationale is still planned. Keep `memory close R-…` as the direct
-route and document `memory reopen R-…` for a plan sent back to in progress.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1385 — Read plan tickets, mirrors and events through the plan ticket client
-
-> _2026-12-20 · tools/blong-dev · open · sha256:f516955f0fc1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Extend `src/plan/planTicket.ts` with paged `ticketFind` (filtering `ticketTypeId: 'plan'`),
-`ticketMirrorFind` and `ticketEventFind`, all through the existing `ticketCall`/`blong-dev call`
-seam, and normalise the fields the backfill reads (`ticketId`, `ticketTitle`, `ticketDescription`,
-`stateId`, `mirrorId`, `externalId`, `externalUrl`, `createdAt`, `updatedAt`). Test with
-`setTicketCall`.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1386 — Backfill rationale from GitHub-mirrored plan tickets
-
-> _2026-12-20 · tools/blong-dev · open · sha256:bf1be24f5df0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `blong-dev plan rationale --tickets [--apply] [--area <area>] [--server <alias>]`. List plan
-tickets, resolve mirror rows and keep only tickets whose mirror has kind `github` and an external id
-or URL; include every state. Parse each description, skip one already linked or missing the two
-paragraphs, resolve the primary area from the matching local plan, linked entry areas or `--area`,
-and create the `R-` entry: `planned` with the local plan's `created` or ticket `createdAt` date, or
-`implemented` for a `done` ticket with the transition-to-done event date (falling back to
-`updatedAt`) recorded in `Implemented:`. Rewrite the description's overview with the GitHub link and
-send `ticket.ticket.edit`; also update a matching local `plans/<slug>/plan.md` with the relative
-link and `primaryArea`. Default to a dry-run report and make a rerun create nothing.
-
-- verify: `blong-dev plan rationale --tickets --dry-run`
-
-### T-1387 — Backfill the mirrored plan tickets in the blong-agent ticket database
-
-> _2026-12-20 · tools/blong-dev · open · sha256:d1ff78a8e848_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Run `blong-dev plan rationale --tickets --dry-run` against the `ticket` route in `.blong_callrc`,
-review the reported plans, areas, states and dates, then run with `--apply`. Rerun to confirm zero
-creations and inspect the updated ticket descriptions and mirrored issues for a sample of planned
-and done plans.
-
-- verify: `blong-dev plan rationale --tickets --apply` then rerun prints no created entries
-
-### T-1389 — Scope observation consolidation by work lifecycle
-
-> _2026-12-20 · tools/blong-dev · open · sha256:449a97f42c16_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-In `hindsightDocument.ts` add the derived `work:open` tag for `open`, `planned` and `active`
-statuses and `work:closed` for the rest, and set `observationScopes` to `[[memory, work:open]]` or
-`[[memory, work:closed]]` instead of kind/area/status while keeping the existing tags for recall
-filters. Match the new scopes in `consolidation_strategies` so the open and closed work strategies
-apply to them instead of the old `kind:*`/`area:*`/`status:*` scope, and keep the docs/skill
-strategies. Update `hindsightDocument.test.ts` and the current-scope expectations.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1390 — Derive optional explicit entities for retained entries
-
-> _2026-12-20 · tools/blong-dev · open · sha256:1a4739ccada6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-In `hindsightDocument.ts` and `retainItem` add an opt-in entity list (`HINDSIGHT_ENTITIES=1`) built
-from the entry metadata: the `area` package as a `PACKAGE` entity, package and realm paths mentioned
-in the body, and cited memory ids as `ENTRY` entities, sent with `resolve_entities: false` so names
-stay literal. Keep it off by default and document why a controlled `entity_labels` vocabulary is not
-used in `chunks` mode. Test that the entity list is built predictably and is omitted when the flag
-is off.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1391 — Give recall a token budget and multi-kind filters
-
-> _2026-12-20 · tools/blong-dev · open · sha256:d54662a8aa8c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `maxTokens`, `types` and `tagsMatch` to `IRecallOptions` and pass them to the client's `recall`.
-Add a default budget to `IHindsightConfig` (~2400 tokens) resolved from
-`HINDSIGHT_RECALL_MAX_TOKENS` then `.hindsight_rc` `hindsight.maxTokens`. In `memory search`, accept
-comma-separated or repeated `--kind` and `--status`, combine them with OR tag groups, add
-`--max-tokens` and `--budget`, and keep the existing single-dimension forms unchanged. Cover the
-options in `hindsightStore.test.ts`, `hindsightConfig.test.ts` and `commands/memory.test.ts`.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1392 — Add the memory group command over observations and budgeted recall
-
-> _2026-12-20 · tools/blong-dev · open · sha256:43f2906ed5b1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add
-
-```bash
-blong-dev memory group [<query>] [--kind todo,friction,…] [--status open,planned] [--area <area>] [--max-tokens <n>] [--size <10-20>] [--from-observations] [--json].
-```
-
-With a query or seed ids, run budgeted recall with an OR filter across the selected kinds and
-statuses and return a group of 10–20 entries; with `--from-observations` (or no query), read
-observation scopes and observation nodes from Hindsight, map them to entry ids through the returned
-sources and print each theme with its supporting entries. Fall back to the recall form and a clear
-message when the bank holds no observations. Default kinds are open `todo` and `friction`;
-`--kind decision,rationale` adds context. Support `--json`, do not record an FAQ, and test with a
-fake store client.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1394 — Scaffold a draft plan from memory entries with plan from-memory
-
-> _2026-12-20 · tools/blong-dev · open · sha256:b120d1cf4e34_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add `blong-dev plan from-memory <slug> <id…> [--title <title>] [--primary-area <area>] [--force]`.
-It writes `plans/<slug>/plan.md` with front matter (`slug`, `title`, `status: draft`, `created`,
-`primaryArea`), the standard section skeleton, each open todo as a linked task line
-(`- [ ] [@@T-…](…) Title`, checked when done) without creating a duplicate entry, and each decision,
-friction or rationale as a linked line in `## Decisions and frictions` or a citation the plan
-already understands. Refuse an existing file without `--force`, report unknown ids, and test with a
-throwaway repository.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
-### T-1397 — Prove the plan-from-memory flow end to end
-
-> _2026-12-20 · tools/blong-dev · open · sha256:a7c55a032f52_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Add an integration-style tap test using a throwaway memory tree and a fake Hindsight client: seed
-open todos and frictions across two packages, group them, run `plan from-memory`, fill the overview
-paragraphs, run `plan init` with fake ticket/gh seams, and assert one `R-` entry in the primary
-package, the overview link in the plan and published body, the planned date, and that a second init
-changes nothing. Ensure the file and the semantic index stay green under `memory check`.
-
-- verify: `cd tools/blong-dev && node --run ci-test`
-
 ### T-1527 — Add a guard against new untyped validation schemas
 
 > _2026-12-21 · tools/blong-dev · open · sha256:cdb15d6918bd_
@@ -1466,25 +1217,6 @@ may change) and selection ignores it.
 Added parseDiagnostics splitting cluster-state.txt and ci-diagnostics.txt on === headings, keeping
 unknown headings, unnamed sections and missing-file notes.
 
-### T-1051 — Select the failure signals from the artifact
-
-> _2026-12-12 · tools/blong-dev · done · sha256:aec1b7ad8106_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`e2eSignals(sections)` implements the five-step selection in
-[the artifact contract](#the-artifact-contract): CR errors and conditions, not-running pods and
-their last state, failed Job logs, the operator's last reconcile failure, then a capped orientation
-tail. Each signal carries `{file, heading, label, kind, excerpt}`; excerpts are capped like
-`MAX_STDERR_LINES` in `ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed
-empty.
-
-- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
-  artifact with none of them returns the orientation list and a note.
-
-Added e2eSignals selecting CR errors/conditions/counts, not-running pods, failed Jobs, operator
-stacks, and an orientation tail in that order with capped provenance excerpts.
-
 ### T-1052 — Add the ci e2e verb with the artifact before the step log
 
 > _2026-12-12 · tools/blong-dev · done · sha256:2b65ed75bade_
@@ -1847,6 +1579,305 @@ claim records claimedBy for ticket-backed plans (ambient login before gh) and as
 through ticket.ticket.assign; release clears the account assignee through ticket.assignee.sync
 keeping other assignees/tags and moves the ticket to review; tests cover claim and release with no
 GitHub call.
+
+### T-1378 — Add the rationale memory kind to the shared vocabulary
+
+> _2026-12-20 · tools/blong-dev · done · sha256:4bffdf5836cc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `rationale` to `MemoryKind`, with file `rationale.md`, prefix `R`, statuses `planned` and
+`implemented`, sections `Planned`, `Implemented` and `Retired`, title `Rationale`, purpose prose,
+default status `planned`, and the `R` entry in `KIND_BY_PREFIX`. Make `memoryPaths.ts`,
+`memoryAdd.ts`, `memorySummary.ts`, `memoryEdit.ts`, `memoryMerge.ts` (`KIND_BY_TITLE` and
+`inferKind`), `memoryImport.ts`, `memoryReference.ts` and `memoryTypes.ts` (`LINE_REFERENCE`) derive
+from those maps; ensure `memory add rationale` (alias `r`), `memory migrate --kind rationale` and
+`memory import --kind rationale` accept the kind. Update `src/commands/memory.ts` usage and
+`src/help/commands.ts` kind lists.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added rationale to MemoryKind and the derived kind maps.
+
+### T-1379 — Implement rationale state transitions with dated state lines
+
+> _2026-12-20 · tools/blong-dev · done · sha256:6ba416602347_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Make `memory close R-…` move a planned rationale to `## Implemented`, set status `implemented` and
+insert `Implemented: YYYY-MM-DD` as the first body line while keeping the meta date as the planned
+date. `memory reopen` returns it to `## Planned` and removes that line; `memory edit --status` uses
+the same transition; `memory add` rejects a rationale body that already has a date line. Extend
+`memoryCheck.ts` to require exactly one correctly dated `Implemented:` line on an implemented entry,
+forbid it on a planned one, and reject a date before the meta date or a malformed line.
+`memory show` and `memory list` display the state normally.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Implemented planned/implemented transitions and the Implemented date rules.
+
+### T-1380 — Test the rationale kind through add, close, reopen, check and merge
+
+> _2026-12-20 · tools/blong-dev · done · sha256:f03c27509168_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add tap coverage for the skeleton and `R-001` allocation, `planned` → `implemented` and back, both
+state dates in `memory check`, malformed date lines, merge and import inference of `rationale`,
+summary counts, and `@@R-001` reference resolution in `memory refs`.
+
+- verify: `blong-dev memory check` and `cd tools/blong-dev && node --run ci-test`
+
+Added rationale tap coverage for add, close, reopen, check, merge, import, summary and refs.
+
+### T-1381 — Parse and render the overview rationale link in plans
+
+> _2026-12-20 · tools/blong-dev · done · sha256:7521169379dc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add an overview parser (in `planParse.ts` or a new `planOverview.ts`) that finds the `## Overview`
+section (numbered or not), extracts the labelled paragraphs `**The problem.**` and
+`**What we are building.**`, and recognises an existing `**Rationale.** [@@R-…](…)` line or bare
+token. Provide a renderer that replaces the two paragraphs with that line, both for an
+`IPlanDocument` and for plain markdown used by a ticket description. Report a plan whose overview
+holds only one of the paragraphs, or a rationale line that is malformed. Widen plan id patterns
+where citations are read to include `R`.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added planOverview parser/renderer and widened plan id patterns to R.
+
+### T-1382 — Create the rationale entry from the draft during plan init
+
+> _2026-12-20 · tools/blong-dev · done · sha256:17f6be6a0e94_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `src/plan/planRationale.ts` with a `createPlanRationale` modelled on `createPlanDecisions`:
+validate that both overview paragraphs exist and the plan title fits the 100-character title limit,
+resolve the primary area, write one `R-` entry to that package's `rationale.md` with status
+`planned` and today's date, body holding the two paragraphs in order plus the usual provenance
+sentence, and replace the paragraphs in the plan with a linked rationale line using `entryLink`.
+Integrate it in `plan init` before publication (skippable with `--no-rationale`) and let the
+existing provenance rewrite update the sentence after publication; make a second run idempotent.
+Extend `plan check` to resolve the rationale link, kind and anchor, `plan sync` to re-render it,
+`plan status` to report the rationale id and status, and `memory index --semantic --plan` to include
+the rationale id.
+
+- verify: `blong-dev plan check hindsight` and `cd tools/blong-dev && node --run ci-test`
+
+plan init creates the rationale, links the overview, and check/sync/status/index track it.
+
+### T-1383 — Resolve and record the plan's primaryArea in its front matter
+
+> _2026-12-20 · tools/blong-dev · done · sha256:0b752c864b24_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `primaryArea` to `IPlanMeta`. Resolve it from the front matter, a `--rationale-area` option, or
+the first task or decision whose area is not one of the reserved root areas; reject a missing area
+when the plan has only reserved areas, and never silently fall back to `cross-cutting`. Have
+`plan init` write the resolved value into the front matter, `plan check` validate that it is a known
+package, and the backfill reuse the resolver.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Resolved and recorded primaryArea in the front matter and validated it in check.
+
+### T-1384 — Mark a plan's rationale implemented when the plan is released complete
+
+> _2026-12-20 · tools/blong-dev · done · sha256:76b78bd1d4ee_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+In `plan release` with no open tasks and without `--force`, transition the linked `R-` entry to
+`implemented` through the memory API with the release date; `plan status` prints when an approved
+plan has all tasks done but its rationale is still planned. Keep `memory close R-…` as the direct
+route and document `memory reopen R-…` for a plan sent back to in progress.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+plan release marks the linked rationale implemented; status warns when it is still planned.
+
+### T-1385 — Read plan tickets, mirrors and events through the plan ticket client
+
+> _2026-12-20 · tools/blong-dev · done · sha256:ef3e0dfd9269_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Extend `src/plan/planTicket.ts` with paged `ticketFind` (filtering `ticketTypeId: 'plan'`),
+`ticketMirrorFind` and `ticketEventFind`, all through the existing `ticketCall`/`blong-dev call`
+seam, and normalise the fields the backfill reads (`ticketId`, `ticketTitle`, `ticketDescription`,
+`stateId`, `mirrorId`, `externalId`, `externalUrl`, `createdAt`, `updatedAt`). Test with
+`setTicketCall`.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added paged ticketFind, ticketMirrorFind and ticketEventFind to the plan ticket client.
+
+### T-1386 — Backfill rationale from GitHub-mirrored plan tickets
+
+> _2026-12-20 · tools/blong-dev · done · sha256:80253ca66cbf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `blong-dev plan rationale --tickets [--apply] [--area <area>] [--server <alias>]`. List plan
+tickets, resolve mirror rows and keep only tickets whose mirror has kind `github` and an external id
+or URL; include every state. Parse each description, skip one already linked or missing the two
+paragraphs, resolve the primary area from the matching local plan, linked entry areas or `--area`,
+and create the `R-` entry: `planned` with the local plan's `created` or ticket `createdAt` date, or
+`implemented` for a `done` ticket with the transition-to-done event date (falling back to
+`updatedAt`) recorded in `Implemented:`. Rewrite the description's overview with the GitHub link and
+send `ticket.ticket.edit`; also update a matching local `plans/<slug>/plan.md` with the relative
+link and `primaryArea`. Default to a dry-run report and make a rerun create nothing.
+
+- verify: `blong-dev plan rationale --tickets --dry-run`
+
+Added plan rationale --tickets with dry-run, apply and idempotent rewrite.
+
+### T-1387 — Backfill the mirrored plan tickets in the blong-agent ticket database
+
+> _2026-12-20 · tools/blong-dev · done · sha256:22a94a04f000_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Run `blong-dev plan rationale --tickets --dry-run` against the `ticket` route in `.blong_callrc`,
+review the reported plans, areas, states and dates, then run with `--apply`. Rerun to confirm zero
+creations and inspect the updated ticket descriptions and mirrored issues for a sample of planned
+and done plans.
+
+- verify: `blong-dev plan rationale --tickets --apply` then rerun prints no created entries
+
+Applied the backfill to the mirrored plan tickets; rerun created zero.
+
+### T-1389 — Scope observation consolidation by work lifecycle
+
+> _2026-12-20 · tools/blong-dev · done · sha256:9126fea047a0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+In `hindsightDocument.ts` add the derived `work:open` tag for `open`, `planned` and `active`
+statuses and `work:closed` for the rest, and set `observationScopes` to `[[memory, work:open]]` or
+`[[memory, work:closed]]` instead of kind/area/status while keeping the existing tags for recall
+filters. Match the new scopes in `consolidation_strategies` so the open and closed work strategies
+apply to them instead of the old `kind:*`/`area:*`/`status:*` scope, and keep the docs/skill
+strategies. Update `hindsightDocument.test.ts` and the current-scope expectations.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Scoped entries as work:open/work:closed and switched observationScopes to lifecycle scopes.
+
+### T-1390 — Derive optional explicit entities for retained entries
+
+> _2026-12-20 · tools/blong-dev · done · sha256:6a9314e42fcd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+In `hindsightDocument.ts` and `retainItem` add an opt-in entity list (`HINDSIGHT_ENTITIES=1`) built
+from the entry metadata: the `area` package as a `PACKAGE` entity, package and realm paths mentioned
+in the body, and cited memory ids as `ENTRY` entities, sent with `resolve_entities: false` so names
+stay literal. Keep it off by default and document why a controlled `entity_labels` vocabulary is not
+used in `chunks` mode. Test that the entity list is built predictably and is omitted when the flag
+is off.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added HINDSIGHT_ENTITIES opt-in package/entry entities with resolve_entities false.
+
+### T-1391 — Give recall a token budget and multi-kind filters
+
+> _2026-12-20 · tools/blong-dev · done · sha256:7895c817f624_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `maxTokens`, `types` and `tagsMatch` to `IRecallOptions` and pass them to the client's `recall`.
+Add a default budget to `IHindsightConfig` (~2400 tokens) resolved from
+`HINDSIGHT_RECALL_MAX_TOKENS` then `.hindsight_rc` `hindsight.maxTokens`. In `memory search`, accept
+comma-separated or repeated `--kind` and `--status`, combine them with OR tag groups, add
+`--max-tokens` and `--budget`, and keep the existing single-dimension forms unchanged. Cover the
+options in `hindsightStore.test.ts`, `hindsightConfig.test.ts` and `commands/memory.test.ts`.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added recall budget, types and match mode; search accepts multi-kind/status and --max-tokens.
+
+### T-1392 — Add the memory group command over observations and budgeted recall
+
+> _2026-12-20 · tools/blong-dev · done · sha256:ddbaed7af0ae_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add
+
+```bash
+blong-dev memory group [<query>] [--kind todo,friction,…] [--status open,planned] [--area <area>] [--max-tokens <n>] [--size <10-20>] [--from-observations] [--json].
+```
+
+With a query or seed ids, run budgeted recall with an OR filter across the selected kinds and
+statuses and return a group of 10–20 entries; with `--from-observations` (or no query), read
+observation scopes and observation nodes from Hindsight, map them to entry ids through the returned
+sources and print each theme with its supporting entries. Fall back to the recall form and a clear
+message when the bank holds no observations. Default kinds are open `todo` and `friction`;
+`--kind decision,rationale` adds context. Support `--json`, do not record an FAQ, and test with a
+fake store client.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added memory group over observations and budgeted recall with JSON output.
+
+### T-1394 — Scaffold a draft plan from memory entries with plan from-memory
+
+> _2026-12-20 · tools/blong-dev · done · sha256:48e0a1c45c79_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add `blong-dev plan from-memory <slug> <id…> [--title <title>] [--primary-area <area>] [--force]`.
+It writes `plans/<slug>/plan.md` with front matter (`slug`, `title`, `status: draft`, `created`,
+`primaryArea`), the standard section skeleton, each open todo as a linked task line
+(`- [ ] [@@T-…](…) Title`, checked when done) without creating a duplicate entry, and each decision,
+friction or rationale as a linked line in `## Decisions and frictions` or a citation the plan
+already understands. Refuse an existing file without `--force`, report unknown ids, and test with a
+throwaway repository.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added plan from-memory scaffolding with linked tasks and context entries.
+
+### T-1397 — Prove the plan-from-memory flow end to end
+
+> _2026-12-20 · tools/blong-dev · done · sha256:4f2b76fc2847_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Add an integration-style tap test using a throwaway memory tree and a fake Hindsight client: seed
+open todos and frictions across two packages, group them, run `plan from-memory`, fill the overview
+paragraphs, run `plan init` with fake ticket/gh seams, and assert one `R-` entry in the primary
+package, the overview link in the plan and published body, the planned date, and that a second init
+changes nothing. Ensure the file and the semantic index stay green under `memory check`.
+
+- verify: `cd tools/blong-dev && node --run ci-test`
+
+Added end-to-end test covering group, plan from-memory and plan init rationale creation.
+
+### T-1051 — Select the failure signals from the artifact
+
+> _2026-12-12 · tools/blong-dev · done · sha256:044a6e5a6d3f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`e2eSignals(sections)` implements the five-step selection in the artifact contract: CR errors and
+conditions, not-running pods and their last state, failed Job logs, the operator's last reconcile
+failure, then a capped orientation tail. Each signal carries
+`{file, heading, label, kind, excerpt}`; excerpts are capped like `MAX_STDERR_LINES` in
+`ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed empty.
+
+- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
+  artifact with none of them returns the orientation list and a note.
+
+Added e2eSignals selecting CR errors/conditions/counts, not-running pods, failed Jobs, operator
+stacks, and an orientation tail in that order with capped provenance excerpts.
 
 ## Retired
 

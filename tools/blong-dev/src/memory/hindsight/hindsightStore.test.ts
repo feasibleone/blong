@@ -22,7 +22,7 @@ import {
     retainItem,
 } from './hindsightStore.ts';
 
-const CONFIG: IHindsightConfig = {enabled: true, url: 'http://hindsight:8888', bank: 'blong'};
+const CONFIG: IHindsightConfig = {enabled: true, url: 'http://hindsight:8888', bank: 'blong', maxTokens: 2400};
 
 interface ICalls {
     retain: Array<{bank: string; items: Array<Record<string, unknown>>; options: unknown}>;
@@ -306,5 +306,40 @@ test('a timeout is reported as a timeout, not as a stack trace', async t => {
     });
     t.equal(failureReason(timeout, 2_000), 'no answer within 2s');
     t.equal(failureReason(new Error('boom'), 2_000), 'boom');
+    t.end();
+});
+
+test('recall passes the budget, types and match mode through', async t => {
+    const {calls, load} = recorder();
+    const store = createHindsightStore(CONFIG, load)!;
+    await store.recall('open work', {
+        tags: ['memory', 'kind:friction'],
+        tagsMatch: 'any_strict',
+        maxTokens: 1800,
+        types: ['world', 'experience'],
+        limit: 4,
+    });
+    const options = calls.recall[0]!.options;
+    t.equal(options['maxTokens'], 1800, 'the token budget reaches the server');
+    t.same(options['types'], ['world', 'experience'], 'the types filter reaches the server');
+    t.equal(options['tagsMatch'], 'any_strict', 'an explicit match mode wins over the default');
+    t.end();
+});
+
+test('retainItem sends explicit entities literally when present', async t => {
+    const item = retainItem({
+        ...document(),
+        entities: [
+            {text: 'core/blong-browser', type: 'PACKAGE'},
+            {text: 'T-002', type: 'ENTRY'},
+        ],
+    });
+    t.same(item.entities, [
+        {text: 'core/blong-browser', type: 'PACKAGE'},
+        {text: 'T-002', type: 'ENTRY'},
+    ]);
+    t.equal(item.resolve_entities, false, 'authored names are never merged by similarity');
+    const plain = retainItem(document());
+    t.notOk('entities' in plain, 'no entities when the entry has none');
     t.end();
 });

@@ -506,3 +506,10 @@ description:
 - One serialization style: single-line `description: …`.
 - One trigger phrasing: `Use this skill whenever …`.
 - `name` must equal the skill folder name.
+
+## Memory entries and rationale
+
+Memory files are written only through `blong-dev memory`; the standing rules for todos, frictions,
+decisions, FAQs and `rationale` (`R-`) entries live in
+[`.github/copilot-instructions.md`](../../copilot-instructions.md) → `[CRITICAL_OBSERVABILITY]`, and
+the planning flow from memory groups is the [plan-from-memory skill](../plan-from-memory/SKILL.md).

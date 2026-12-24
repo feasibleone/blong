@@ -11,6 +11,7 @@ import {entryDigestMatches} from './memoryDigest.ts';
 import {stripIndexBlock} from './memoryIndex.ts';
 import {parseDoc} from './memoryParse.ts';
 import {
+    KIND_BY_PREFIX,
     KIND_SECTIONS,
     KIND_TITLE,
     SECTION_FOR_STATUS,
@@ -60,12 +61,9 @@ function markerOf(char: '<' | '=' | '>', options: Pick<IMergeOptions, 'markerSiz
     return char.repeat(size);
 }
 
-const KIND_BY_TITLE: Record<string, MemoryKind> = {
-    [KIND_TITLE.friction]: 'friction',
-    [KIND_TITLE.todo]: 'todo',
-    [KIND_TITLE.decision]: 'decision',
-    [KIND_TITLE.faq]: 'faq',
-};
+const KIND_BY_TITLE: Record<string, MemoryKind> = Object.fromEntries(
+    Object.entries(KIND_TITLE).map(([kind, title]) => [title, kind as MemoryKind]),
+) as Record<string, MemoryKind>;
 
 /** Infer the memory kind from entries or the document title. */
 function inferKind(
@@ -76,11 +74,9 @@ function inferKind(
     for (const structure of structures) {
         const entry = structure.entries[0];
         if (entry) {
-            const prefix = entry.id.split('-')[0];
-            if (prefix === 'F') return 'friction';
-            if (prefix === 'T') return 'todo';
-            if (prefix === 'D') return 'decision';
-            if (prefix === 'Q') return 'faq';
+            const prefix = entry.id.split('-')[0] ?? '';
+            const kind = KIND_BY_PREFIX[prefix];
+            if (kind) return kind;
         }
     }
     for (const structure of structures) {

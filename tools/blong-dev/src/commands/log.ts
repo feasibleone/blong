@@ -120,10 +120,17 @@ interface IParsedArgs {
 }
 
 /** Minimal `--name value` / `--name=value` / `--flag` parser. */
-export function parseArgs(args: string[]): IParsedArgs {
+export function parseArgs(args: string[], multi: readonly string[] = []): IParsedArgs {
     const positionals: string[] = [];
     const options = new Map<string, string>();
     const flags = new Set<string>();
+    const setOption = (key: string, value: string): void => {
+        if (multi.includes(key) && options.has(key)) {
+            options.set(key, `${options.get(key)},${value}`);
+        } else {
+            options.set(key, value);
+        }
+    };
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
         if (!arg.startsWith('--')) {
@@ -132,12 +139,12 @@ export function parseArgs(args: string[]): IParsedArgs {
         }
         const eq = arg.indexOf('=');
         if (eq !== -1) {
-            options.set(arg.slice(2, eq), arg.slice(eq + 1));
+            setOption(arg.slice(2, eq), arg.slice(eq + 1));
             continue;
         }
         const next = args[i + 1];
         if (next !== undefined && !next.startsWith('--')) {
-            options.set(arg.slice(2), next);
+            setOption(arg.slice(2), next);
             i++;
         } else {
             flags.add(arg.slice(2));

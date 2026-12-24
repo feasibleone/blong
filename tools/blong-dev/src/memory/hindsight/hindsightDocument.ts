@@ -31,6 +31,14 @@ export interface IHindsightDocument {
     /** The entry's date as an ISO timestamp, when it has one. */
     timestamp?: string;
     observationScopes: string[][];
+    /** Optional explicit entities attached when `HINDSIGHT_ENTITIES=1`. */
+    entities?: IHindsightEntity[];
+}
+
+/** One entity attached to a retained document. */
+export interface IHindsightEntity {
+    text: string;
+    type: string;
 }
 
 /** Every memory document carries this tag, so a search can exclude foreign ones. */
@@ -49,6 +57,14 @@ export function areaTag(area: string): string {
 /** Tag for an entry's status (`status:open`). */
 export function statusTag(status: string): string {
     return `status:${status}`;
+}
+
+/** Statuses that still describe open work, whichever kind carries them. */
+const OPEN_STATUSES = new Set(['open', 'planned', 'active']);
+
+/** The lifecycle tag that scopes observations: `work:open` or `work:closed`. */
+export function workTag(status: string | undefined): string {
+    return status && !OPEN_STATUSES.has(status) ? 'work:closed' : 'work:open';
 }
 
 /** Tag for an entry's id (`id:F-316`). */
@@ -79,28 +95,93 @@ export function isoDate(date: string | undefined): string | undefined {
     return /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00Z` : date;
 }
 
+/** Paths a body mentions that name a package or realm. */
+const BODY_PATH = /\b(?:core|realm|suite|demo|test|tools|ext)\/(?:blong-)?[a-z0-9][a-z0-9-]*\b/g;
+
+/** Cited memory entries in a body. */
+const CITED_ENTRY = /\b(?:F|T|D|R)-\d{3,}\b/g;
+
+/** True when explicit entities are switched on for this process. */
+export function entitiesEnabled(env: Record<string, string | undefined> = process.env): boolean {
+    const value = (env['HINDSIGHT_ENTITIES'] ?? '').trim().toLowerCase();
+    return value === '1' || value === 'true' || value === 'yes' || value === 'on';
+}
+
+/**
+ * The entities a retained entry supplies when the pilot earns them.
+ *
+ * They are explicit names, never extracted: `chunks` mode calls no LLM and `entity_labels`
+ * only guides LLM extraction, so a literal list on the retain item is the only way to carry
+ * the package and cited entries into the graph.
+ */
+export function entryEntities(entry: IMemoryEntry): IHindsightEntity[] {
+    const found: IHindsightEntity[] = [];
+    const seen = new Set<string>();
+    const add = (text: string, type: string): void => {
+        const clean = text.trim();
+        if (!clean) return;
+        const key = `${type}:${clean}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        found.push({text: clean, type});
+    };
+    const addAll = (entities: readonly IHindsightEntity[]): void => {
+        for (const entity of entities) {
+            if (entity.type === 'ENTRY' && entity.text === entry.id) continue;
+            add(entity.text, entity.type);
+        }
+    };
+    if (entry.meta?.area) add(entry.meta.area, 'PACKAGE');
+    addAll(textEntities(entry.body.join('\n')));
+    return found;
+}
+
+/**
+ * Package paths and cited entry ids a body mentions, as explicit entities.
+ *
+ * The page documents use the same extractor: a documentation page that names a
+ * package links its observations to that package's observations in the topic
+ * tree, and a skill names the packages it drives.
+ */
+export function textEntities(text: string): IHindsightEntity[] {
+    const found: IHindsightEntity[] = [];
+    const seen = new Set<string>();
+    const add = (value: string, type: string): void => {
+        const clean = value.trim();
+        if (!clean) return;
+        const key = `${type}:${clean}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        found.push({text: clean, type});
+    };
+    for (const match of text.matchAll(BODY_PATH)) add(match[0], 'PACKAGE');
+    for (const match of text.matchAll(CITED_ENTRY)) add(match[0], 'ENTRY');
+    return found;
+}
+
 /** Build the document for one entry. */
 export function entryDocument(
     root: string,
     doc: IMemoryDoc,
     entry: IMemoryEntry,
+    options: {entities?: boolean} = {},
 ): IHindsightDocument {
     const path = relative(root, doc.path);
     const tags = [MEMORY_TAG, kindTag(doc.kind), idTag(entry.id), pathTag(path)];
-    const observationScopes = [kindTag(doc.kind)];
-    const metadata: Record<string, string> = {id: entry.id, kind: doc.kind, path};
 
     const {area, status, date} = entry.meta ?? {};
     if (area) {
         tags.push(areaTag(area));
-        observationScopes.push(areaTag(area));
-        metadata['area'] = area;
     }
     if (status) {
         tags.push(statusTag(status));
-        observationScopes.push(statusTag(status));
-        metadata['status'] = status;
     }
+    const lifecycle = workTag(status);
+    tags.push(lifecycle);
+    const observationScopes = [[MEMORY_TAG, lifecycle]];
+    const metadata: Record<string, string> = {id: entry.id, kind: doc.kind, path};
+    if (area) metadata['area'] = area;
+    if (status) metadata['status'] = status;
     if (date) metadata['date'] = date;
 
     const document: IHindsightDocument = {
@@ -113,8 +194,12 @@ export function entryDocument(
         context: `${doc.kind} entry ${entry.id} in ${path}`,
         tags,
         metadata,
-        observationScopes: [observationScopes],
+        observationScopes,
     };
+    if (options.entities ?? entitiesEnabled()) {
+        const entities = entryEntities(entry);
+        if (entities.length > 0) document.entities = entities;
+    }
 
     const timestamp = isoDate(date);
     if (timestamp) document.timestamp = timestamp;
@@ -128,8 +213,12 @@ export function entryDocument(
  * list lines, not `### <id>` entries, so the parser never yields them — which is
  * right, since they are the user's own list rather than something to index.
  */
-export function entryDocuments(root: string, docs: readonly IMemoryDoc[]): IHindsightDocument[] {
+export function entryDocuments(
+    root: string,
+    docs: readonly IMemoryDoc[],
+    options: {entities?: boolean} = {},
+): IHindsightDocument[] {
     return docs.flatMap(doc =>
-        parseDoc(doc.lines).entries.map(entry => entryDocument(root, doc, entry)),
+        parseDoc(doc.lines).entries.map(entry => entryDocument(root, doc, entry, options)),
     );
 }

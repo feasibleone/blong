@@ -20,7 +20,12 @@
 import {readFileSync, statSync} from 'node:fs';
 import {basename, dirname, relative} from 'node:path';
 
-import type {IHindsightDocument} from './hindsightDocument.ts';
+import {
+    entitiesEnabled,
+    textEntities,
+    type IHindsightDocument,
+    type IHindsightEntity,
+} from './hindsightDocument.ts';
 
 /** The tag every documentation page carries. */
 export const DOCS_TAG = 'kind:documentation';
@@ -80,7 +85,11 @@ function declaredName(text: string): string | null {
 }
 
 /** Build the document for one page or skill file. */
-export function pageDocument(root: string, source: IPageSource): IHindsightDocument {
+export function pageDocument(
+    root: string,
+    source: IPageSource,
+    options: {entities?: boolean} = {},
+): IHindsightDocument {
     const text = readFileSync(source.path, 'utf8');
     const path = relative(root, source.path);
     const isDocs = source.kind === 'docs';
@@ -100,10 +109,10 @@ export function pageDocument(root: string, source: IPageSource): IHindsightDocum
     } else {
         metadata['type'] = 'agent-skill';
         metadata['scope'] = 'behavioral-instruction';
-        observationScopes.push([`kind:skill`]);
+        observationScopes.push([SKILL_TAG]);
     }
 
-    return {
+    const document: IHindsightDocument = {
         documentId: id,
         // Verbatim: for a skill the front-matter description is the routing text, and
         // for a page the whole prose is the material a search is meant to find.
@@ -114,9 +123,29 @@ export function pageDocument(root: string, source: IPageSource): IHindsightDocum
         timestamp: statSync(source.path).mtime.toISOString(),
         observationScopes,
     };
+    if (options.entities ?? entitiesEnabled()) {
+        const entities: IHindsightEntity[] = [];
+        const name = isDocs
+            ? source.relativePath.replace(/\.md$/, '')
+            : (declaredName(text) ?? basename(dirname(source.relativePath)));
+        entities.push({text: name, type: isDocs ? 'PAGE' : 'SKILL'});
+        const seen = new Set<string>(entities.map(entity => `${entity.type}:${entity.text}`));
+        for (const entity of textEntities(text)) {
+            const key = `${entity.type}:${entity.text}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            entities.push(entity);
+        }
+        document.entities = entities;
+    }
+    return document;
 }
 
 /** Every page of every source, as retainable documents. */
-export function pageDocuments(root: string, sources: readonly IPageSource[]): IHindsightDocument[] {
-    return sources.map(source => pageDocument(root, source));
+export function pageDocuments(
+    root: string,
+    sources: readonly IPageSource[],
+    options: {entities?: boolean} = {},
+): IHindsightDocument[] {
+    return sources.map(source => pageDocument(root, source, options));
 }

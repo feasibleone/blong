@@ -16,6 +16,9 @@ export const DEFAULT_HINDSIGHT_URL = 'http://localhost:8888';
 /** Default bank: one index for the whole repository. */
 export const DEFAULT_HINDSIGHT_BANK = 'blong';
 
+/** Default recall budget, in tokens — enough for the 10–20 entries a group asks for. */
+export const DEFAULT_HINDSIGHT_MAX_TOKENS = 2400;
+
 /** A resolved Hindsight configuration. */
 export interface IHindsightConfig {
     /** False when the index is switched off; callers then do nothing at all. */
@@ -24,6 +27,8 @@ export interface IHindsightConfig {
     url: string;
     /** Bank to read and write. */
     bank: string;
+    /** Default recall token budget (`@@D-1402`). */
+    maxTokens: number;
 }
 
 /** Values that turn the index off, so `HINDSIGHT_DISABLED=0` leaves it on. */
@@ -57,10 +62,18 @@ export function resolveHindsightConfig(
     const url = (env['HINDSIGHT_API_URL'] ?? fromFile('url') ?? DEFAULT_HINDSIGHT_URL).trim();
     const bank = (env['HINDSIGHT_BANK'] ?? fromFile('bank') ?? DEFAULT_HINDSIGHT_BANK).trim();
     const off = (env['HINDSIGHT_DISABLED'] ?? '').trim().toLowerCase();
+    const rawTokens =
+        env['HINDSIGHT_RECALL_MAX_TOKENS'] ?? fromFile('maxTokens') ?? fromFile('max_tokens');
+    const parsedTokens = rawTokens === undefined ? NaN : Number(rawTokens);
+    const maxTokens =
+        Number.isFinite(parsedTokens) && parsedTokens > 0
+            ? Math.trunc(parsedTokens)
+            : DEFAULT_HINDSIGHT_MAX_TOKENS;
 
     return {
         enabled: !OFF_VALUES.has(off) && url !== '',
         url: url.replace(/\/+$/, ''),
         bank: bank === '' ? DEFAULT_HINDSIGHT_BANK : bank,
+        maxTokens,
     };
 }
