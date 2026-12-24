@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.15.0...blong-chat-v0.15.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+
 ## [0.15.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.14.1...blong-chat-v0.15.0) (2026-12-23)
 
 

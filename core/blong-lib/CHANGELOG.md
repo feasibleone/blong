@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.18.0...blong-lib-v1.19.0) (2026-12-24)
+
+
+### Features
+
+* **blong-dev:** planning from memory — rationale entries and Hindsight groups ([a44f466](https://github.com/feasibleone/blong/commit/a44f466db1274b81eac6c050b379a20bc2e6c69a))
+
 ## [1.18.0](https://github.com/feasibleone/blong/compare/blong-lib-v1.17.1...blong-lib-v1.18.0) (2026-12-23)
 
 

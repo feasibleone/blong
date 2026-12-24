@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.25.1](https://github.com/feasibleone/blong/compare/blong-suite-v1.25.0...blong-suite-v1.25.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+* empty folder ([4d0a791](https://github.com/feasibleone/blong/commit/4d0a791bfe248e706a2b27cf81e047867bc24dde))
+
 ## [1.25.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.24.4...blong-suite-v1.25.0) (2026-12-23)
 
 

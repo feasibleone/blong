@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.75.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.74.0...blong-gogo-v1.75.0) (2026-12-24)
+
+
+### Features
+
+* **blong-dev:** planning from memory — rationale entries and Hindsight groups ([a44f466](https://github.com/feasibleone/blong/commit/a44f466db1274b81eac6c050b379a20bc2e6c69a))
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+* empty folder ([4d0a791](https://github.com/feasibleone/blong/commit/4d0a791bfe248e706a2b27cf81e047867bc24dde))
+
 ## [1.74.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.73.1...blong-gogo-v1.74.0) (2026-12-23)
 
 
