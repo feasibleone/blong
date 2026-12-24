@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 72c59187f8f921ba
+    blong.feasible.one/spec-hash: 7b7a8e40a4be3165
   name: blongdeployments.blong.feasible.one
 spec:
   group: blong.feasible.one
@@ -307,6 +307,8 @@ spec:
                         type: integer
                       name:
                         type: string
+                      ready:
+                        type: boolean
                     type: object
                   type: array
                 lastResult:

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-sport
     app.kubernetes.io/part-of: blong-sport
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 882d808fdca7c388
+    blong.feasible.one/spec-hash: 1316772e000a47ee
   name: blong-sport
 spec:
   replicas: 1
@@ -32,6 +32,7 @@ spec:
         blong.feasible.one/namespace-blong: "true"
         blong.feasible.one/namespace-core: "true"
         blong.feasible.one/namespace-feedback: "true"
+        blong.feasible.one/namespace-gateway: "true"
         blong.feasible.one/namespace-login: "true"
         blong.feasible.one/namespace-party: "true"
         blong.feasible.one/namespace-sport: "true"
@@ -49,6 +50,9 @@ spec:
             - --access.adapter
             - --access.orchestrator
             - --access.gateway
+            - --gateway.adapter
+            - --gateway.orchestrator
+            - --gateway.gateway
             - --party.adapter
             - --party.orchestrator
             - --party.gateway
@@ -60,12 +64,24 @@ spec:
             - --feedback.gateway
             - --viewer.adapter
             - --viewer.gateway
+            - --login.error
+            - --core.error
+            - --core.lukaot
+            - --access.error
+            - --gateway.error
+            - --sport.error
+            - --sport.lukaot
+            - --feedback.error
+            - --viewer.error
             - --srv.orchestrator
             - --browser.serverConfig
             - --browser.gateway
             - --blob.adapter
             - --blob.orchestrator
             - --blob.gateway
+            - --srv.lukaot
+            - --srv.adapter
+            - --blob.error
             - --blong.adapter
             - --blong.orchestrator
             - --blong.gateway

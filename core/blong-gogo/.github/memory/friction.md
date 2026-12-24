@@ -1074,6 +1074,28 @@ installed Playwright browser and the suite backend listening on 8080, the proxy 
 MLE adapter throws. It also leaves Vite's child process behind after the summary. Run it with the
 backend up and the browser path explicit, then clean up port 5173.
 
+### F-1048 — release deploy of 1.74.0 dropped layers the plan never names
+
+> _2026-12-23 · core/blong-gogo · open · sha256:23de4c768e41_
+
+A Deploy run (51414134910) that shipped the blong-gogo-v1.74.0 batch left blong-agent 0.20.0 and
+blong-sport 0.24.0 in CrashLoopBackOff while the BlongDeployment still reported phase Ready: the old
+pods stay available under the rolling update and the CR only compares phase and observedVersion. The
+regression is in the framework batch (commit 1fbcef39): discoverLayerFolders now loads a discovered
+well-known layer folder only when a config block exists for it or its WELL_KNOWN_LAYERS activation
+matches an active intent, where before 1.74.0 every discovered folder was pushed as a child and
+loaded in every process. A release process runs with the release intent plus the
+plan's --realm.layer selectors, which come from handler groups, so a vocabulary layer (lukaot, which
+has no handler group) and any layer the plan never names (the gateway realm's
+adapter/orchestrator/gateway, srv's db adapter) disappear: blong-agent fails with Error
+errorAgentSessionNotFound not found at load because lukaot/error.ts never registers, and blong-sport
+loses the gateway models and srv.db and dies on ENOTFOUND for the gateway service when
+subject.validation falls back to a remote call. Both reproduce locally with the deployed pod's exact
+argv through node core/blong-gogo/bin/blong.ts and the release intent, no cluster needed. The Deploy
+job failure itself was the wait step: the operator ran a reconcile every ~1.5s for an hour and its
+status route stopped answering, so curl hung from 19:15 to 19:25 and the step exited with the status
+route could not be reached.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

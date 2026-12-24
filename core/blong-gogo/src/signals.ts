@@ -62,7 +62,18 @@ export function attachSignals(
     // The layer's declarations first, then what the *packages* in this process declared: a library has
     // no port of its own, so its names are contributed at module load and composed here, which is what
     // lets `blong-mock`'s handlers report on whichever realm attached them (`@@D-918`).
-    const composed = [...contributedVocabularies(), ...vocabularies];
+    //
+    // A layer file that *contributes* its declaration (the browser realm's does, because a page has
+    // no port to attach to) both lands in the contributed list and is carried by the layer, so the
+    // same vocabulary arrives twice and `compose` refuses the process with `"<id>" is declared twice`
+    // — the same file named twice (`@@D-920`). It appears once. A vocabulary repeated *within* the
+    // layer's own list is still the mistake the declaration layer catches, so only the contributed
+    // copy is subtracted here.
+    const contributed = contributedVocabularies();
+    const composed = [
+        ...contributed,
+        ...vocabularies.filter(vocabulary => !contributed.includes(vocabulary)),
+    ];
     if (composed.length === 0) return undefined;
     const registry = createRegistry(compose(...composed));
     if (policy && Object.keys(policy).length > 0) {
@@ -70,14 +81,14 @@ export function attachSignals(
         if (unknown.length > 0) {
             const warn = port.log?.warn;
             if (typeof warn === 'function')
-                warn.call(port.log, {unknown}, `lukaot: policy names no declared signal: ${unknown.join(', ')}`);
+                warn.call(
+                    port.log,
+                    {unknown},
+                    `lukaot: policy names no declared signal: ${unknown.join(', ')}`,
+                );
         }
     }
-    const proxy = signalView(
-        registry,
-        port.write ?? writeThroughFace(port.log),
-    );
+    const proxy = signalView(registry, port.write ?? writeThroughFace(port.log));
     port.signal = proxy.vocabulary;
     return proxy;
 }
-

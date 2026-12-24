@@ -17,6 +17,7 @@ resources:
   - services/blong.yaml
   - services/chat.yaml
   - services/core.yaml
+  - services/gateway.yaml
   - services/login.yaml
   - services/schedule.yaml
   - services/ticket.yaml

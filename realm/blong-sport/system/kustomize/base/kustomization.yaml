@@ -16,6 +16,7 @@ resources:
   - services/blong.yaml
   - services/core.yaml
   - services/feedback.yaml
+  - services/gateway.yaml
   - services/login.yaml
   - services/party.yaml
   - services/sport.yaml

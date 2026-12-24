@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-chat
     app.kubernetes.io/part-of: blong-chat
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: d28841c7c1979cf8
+    blong.feasible.one/spec-hash: 6a05bb9ccdd143fa
   name: blong-chat
 spec:
   replicas: 1
@@ -31,6 +31,7 @@ spec:
         blong.feasible.one/namespace-blong: "true"
         blong.feasible.one/namespace-chat: "true"
         blong.feasible.one/namespace-core: "true"
+        blong.feasible.one/namespace-gateway: "true"
         blong.feasible.one/namespace-login: "true"
     spec:
       containers:
@@ -46,14 +47,27 @@ spec:
             - --access.adapter
             - --access.orchestrator
             - --access.gateway
+            - --gateway.adapter
+            - --gateway.orchestrator
+            - --gateway.gateway
             - --chat.adapter
             - --chat.orchestrator
             - --chat.gateway
             - --viewer.adapter
             - --viewer.gateway
+            - --login.error
+            - --core.error
+            - --core.lukaot
+            - --access.error
+            - --gateway.error
+            - --chat.error
+            - --chat.lukaot
+            - --viewer.error
             - --srv.orchestrator
             - --browser.serverConfig
             - --browser.gateway
+            - --srv.lukaot
+            - --srv.adapter
             - --blong.adapter
             - --blong.orchestrator
             - --blong.gateway

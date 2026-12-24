@@ -12,6 +12,7 @@ import {
     type IReleaseStatusErrors,
 } from '../../../orchestrator/controller/kustomizeReleaseStatus.ts';
 import {DEFAULT_FRAMEWORK_ROOT} from '../../../artifact.ts';
+import {serialisePass} from '../../../queue.ts';
 
 /**
  * server/test/test/testReleaseStatus.ts — the release read-back, without a cluster.
@@ -270,6 +271,46 @@ export default handler(({lib: {group}}) => ({
                     );
                 } finally {
                     rmSync(dir, {recursive: true, force: true});
+                }
+            },
+
+            async function aStatusReadDoesNotQueueBehindAPass(assert: IAssert) {
+                // The workflow's wait step polls this route while a release's passes run. A pass
+                // is serialised (`serialisePass`, @@D-749) and the read must not be: a status
+                // request that waited behind the queue answered nothing for ten minutes during
+                // the 1.74.0 deploy and failed the wait step (`@@F-1048` `@@D-1502`).
+                let release: (() => void) | undefined;
+                const blocked = new Promise<void>(resolve => {
+                    release = resolve;
+                });
+                const queued = serialisePass(() => blocked);
+                try {
+                    const answered = await Promise.race([
+                        readReleaseStatus(
+                            {token: 'right', suite: 'blong-suite'},
+                            'right',
+                            find(declaration('blong-suite', {phase: 'Ready'})),
+                            'blong-suite',
+                            {} as IMeta,
+                            errors,
+                        ),
+                        new Promise<'timeout'>(resolve =>
+                            setTimeout(() => resolve('timeout'), 250),
+                        ),
+                    ]);
+                    assert.notEqual(
+                        answered,
+                        'timeout',
+                        'the status read answers while a pass is queued',
+                    );
+                    assert.equal(
+                        (answered as {phase?: string}).phase,
+                        'Ready',
+                        'and reports the phase it read',
+                    );
+                } finally {
+                    release?.();
+                    await queued;
                 }
             },
 

@@ -2408,6 +2408,10 @@ const crdResource = (plan: IDeploymentPlan): Record<string, unknown> => ({
                                             properties: {
                                                 name: {type: 'string'},
                                                 available: {type: 'integer'},
+                                                // The rollout's own verdict: false while a new
+                                                // ReplicaSet is still unschedulable or
+                                                // crash-looping behind the old, available pod.
+                                                ready: {type: 'boolean'},
                                             },
                                         },
                                     },

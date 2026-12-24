@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 63b6656341ac0d0b
+    blong.feasible.one/spec-hash: 2c4d7453aa286ba7
   name: marine
 spec:
   replicas: 1
@@ -37,12 +37,16 @@ spec:
             - /opt/deploy/suite/suite/blong-suite/index.ts
             - release
             - --marine.orchestrator
+            - --marine.adapter
             - --srv.orchestrator
             - --browser.serverConfig
             - --browser.gateway
             - --fs.adapter
             - --fs.orchestrator
             - --fs.gateway
+            - --srv.lukaot
+            - --srv.adapter
+            - --fs.error
           command:
             - node
             - --watch

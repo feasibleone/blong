@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: a8bdd3c14f89902e
+    blong.feasible.one/spec-hash: f5d3d788c7c1178d
   name: blong-agent
 spec:
   replicas: 1
@@ -32,6 +32,7 @@ spec:
         blong.feasible.one/namespace-blong: "true"
         blong.feasible.one/namespace-chat: "true"
         blong.feasible.one/namespace-core: "true"
+        blong.feasible.one/namespace-gateway: "true"
         blong.feasible.one/namespace-login: "true"
         blong.feasible.one/namespace-schedule: "true"
         blong.feasible.one/namespace-ticket: "true"
@@ -55,14 +56,29 @@ spec:
             - --agent.adapter
             - --agent.orchestrator
             - --agent.gateway
+            - --gateway.adapter
+            - --gateway.orchestrator
+            - --gateway.gateway
             - --viewer.adapter
             - --viewer.gateway
             - --chat.adapter
             - --chat.orchestrator
             - --chat.gateway
+            - --login.error
+            - --core.error
+            - --core.lukaot
+            - --access.error
+            - --ticket.lukaot
+            - --agent.lukaot
+            - --gateway.error
+            - --viewer.error
+            - --chat.error
+            - --chat.lukaot
             - --srv.orchestrator
             - --browser.serverConfig
             - --browser.gateway
+            - --srv.lukaot
+            - --srv.adapter
             - --blong.adapter
             - --blong.orchestrator
             - --blong.gateway

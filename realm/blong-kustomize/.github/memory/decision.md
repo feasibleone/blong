@@ -2918,6 +2918,22 @@ Wednesday sorted above a newer Tuesday and the sweep deleted the in-flight fill 
 old ones. The timestamp helper now normalizes a Date to its ISO string and `stepDeadline` accepts
 either a string or a Date.
 
+### D-1502 — The watch triggers on a generation change, not on presence in the listing
+
+> _2026-12-23 · realm/blong-kustomize · active · sha256:76f7617d3879_
+
+`kustomize.watch.run` re-lists the declarations on every thirty-second renewal, and the listing loop
+used to start a reconcile pass for every item it saw, so a cluster nobody touched got a full pass
+per suite per renewal, seven a minute, each rewriting the CR status: the storm behind `@@F-1048` and
+`@@T-1587`. The loop now compares each item's `metadata.generation` against the generation it last
+triggered on (`listedNeedsPass`) and triggers only when that differs, on a first sighting, or when
+the previous pass for that CR failed; the failure set is cleared on success and filled on rejection,
+so a failed pass is retried without a spec change. A CR whose spec did not change while its cluster
+drifted is left to the sixty-second interval timer that `operatorLoop` keeps as the safety net,
+because a listing carries no evidence of drift and the generation is the only thing the watch can
+decide without reading the cluster. The rule is exported pure, for the reason the reconcile scope
+decision is, so `test.watch.trigger` asserts it without a cluster.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

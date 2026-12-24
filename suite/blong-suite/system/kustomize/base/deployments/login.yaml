@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: e57537eb2c335529
+    blong.feasible.one/spec-hash: 3e96b5a9ace1dc16
   name: login
 spec:
   replicas: 1
@@ -39,6 +39,7 @@ spec:
             - release
             - --login.orchestrator
             - --login.gateway
+            - --login.error
             - --srv.orchestrator
             - --access.adapter
             - --access.orchestrator
@@ -48,6 +49,10 @@ spec:
             - --fs.adapter
             - --fs.orchestrator
             - --fs.gateway
+            - --srv.lukaot
+            - --srv.adapter
+            - --access.error
+            - --fs.error
           command:
             - node
             - --watch

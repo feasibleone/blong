@@ -8,8 +8,8 @@
  * can be unit-tested directly and reused by both the `k8s` port and the
  * `kustomize.plan.find` handler.
  */
-import {posix} from 'node:path';
 import {type IApiDocEntry, sortApiDocEntries} from '@feasibleone/blong-fn/apiDocs';
+import {posix} from 'node:path';
 import {
     type IBackingService,
     type IBackingServiceRequest,
@@ -205,6 +205,18 @@ export interface IRegistryPort {
     k8s?: IComponentK8sConfig;
 }
 
+/** One layer folder the loader discovered in a realm. */
+export interface IRegistryLayer {
+    realm: string;
+    layer: string;
+    /** Whether the layer was loaded in the process that produced this view. */
+    loaded: boolean;
+    /** The intents the layer's activation names, for a well-known folder (`WELL_KNOWN_LAYERS`). */
+    declared: string[];
+    /** How the loader came to the folder: `discovered`, an explicit child, a framework realm, … */
+    origin: string;
+}
+
 /** The framework-facing part of `IRegistry` this module reads. */
 export interface IDescribeCapable {
     describe?: () => {
@@ -220,6 +232,8 @@ export interface IDescribeCapable {
         pkg?: {name?: string; version?: string};
         /** Each loaded realm's own package, keyed by realm name (`@@D-1313`). */
         realmPkg?: Record<string, {name?: string; version?: string}>;
+        /** The loader's discovery ledger: one entry per layer folder it saw. */
+        discovery?: {layers?: unknown[]};
     };
     getPort?: (id: string) =>
         | {
@@ -236,6 +250,16 @@ export interface IRegistryView {
     realms: string[];
     groups: IRegistryGroup[];
     ports: IRegistryPort[];
+    /**
+     * The layer folders the loader discovered, one per realm and folder.
+     *
+     * Read for the layers that own no handler group: a `lukaot` vocabulary, an `error` map, and an
+     * adapter whose port is a single file at the layer root (the `srv` realm's `adapter/db.ts`).
+     * They are layers of the realm and a released process needs them, but `groups` never names
+     * them — and since the loader skips a layer folder its config does not carry, an unnamed one
+     * vanished from every deployment (`@@F-1048`).
+     */
+    layers?: IRegistryLayer[];
     /** What each realm is in a deployment, when it declared a role. */
     roles: Record<string, RealmRole>;
     /**
@@ -1276,6 +1300,20 @@ export const registryView = (registry?: IDescribeCapable): IRegistryView => {
         needs,
         pkg: described.pkg,
         realmPkg: described.realmPkg,
+        layers: (Array.isArray(described.discovery?.layers)
+            ? (described.discovery.layers as Array<Record<string, unknown>>)
+            : []
+        )
+            .filter(entry => typeof entry.realm === 'string' && typeof entry.layer === 'string')
+            .map(entry => ({
+                realm: String(entry.realm),
+                layer: String(entry.layer),
+                loaded: Boolean(entry.loaded),
+                declared: Array.isArray(entry.declared)
+                    ? (entry.declared as unknown[]).map(String)
+                    : [],
+                origin: String(entry.origin ?? ''),
+            })),
     };
 };
 
@@ -1285,6 +1323,15 @@ const runtimeLayer = (group: IRegistryGroup): string | undefined =>
 
 const realmOf = (groupName: string): string => groupName.split('.')[0] ?? groupName;
 
+/**
+ * The intents whose activation says a *deployed* process carries the layer (`WELL_KNOWN_LAYERS`).
+ *
+ * `default` layers load without a flag; `integration` and browser layers have no business in a
+ * deployment; a custom activation naming no known intent is not a well-known folder and is named by
+ * its handler group instead.
+ */
+const DEPLOYMENT_INTENTS = new Set(['microservice', 'k8s', 'upgrade']);
+
 /** `<realm>.<layer>` selectors present in the view, de-duplicated and ordered. */
 export const layerSelectors = (view: IRegistryView): string[] => {
     const seen = new Set<string>();
@@ -1293,6 +1340,16 @@ export const layerSelectors = (view: IRegistryView): string[] => {
         if (INTERNAL_REALMS.has(realm)) continue;
         const layer = runtimeLayer(group);
         if (layer) seen.add(`${realm}.${layer}`);
+    }
+    // And the layers no handler group names: a `lukaot` or `error` vocabulary, and an adapter whose
+    // port is one file at the layer root (`srv`'s `adapter/db.ts`). A released process takes its
+    // layers from these flags alone, so an unnamed one is not loaded at all — the deployment ran
+    // without its errors, its signals and its database adapter (`@@F-1048` `@@D-1501`).
+    for (const layer of view.layers ?? []) {
+        if (!layer.loaded || layer.origin !== 'discovered') continue;
+        if (!layer.declared.some(intent => DEPLOYMENT_INTENTS.has(intent))) continue;
+        if (INTERNAL_REALMS.has(layer.realm)) continue;
+        seen.add(`${layer.realm}.${layer.layer}`);
     }
     return [...seen];
 };

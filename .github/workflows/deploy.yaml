@@ -548,10 +548,26 @@ jobs:
                             id: $id,
                             method: "kustomize.release.status",
                             params: {token: $token, suite: $suite, namespace: $namespace}}')
-                      http=$(curl -sS -o "$RUNNER_TEMP/status.json" -w '%{http_code}' \
+                      # Bounded and retried, because the operator restarts itself to deploy a new
+                      # operator artifact (`Deploy the operator artifact`): a status call that lands
+                      # in that window waits on nothing and a bare curl sat on it for ten minutes
+                      # and then failed the job as "the status route could not be reached" — with
+                      # the whole `DEPLOY_TIMEOUT` still unspent (`@@F-1048`). A call that does not
+                      # answer is one more poll; the deadline is what ends the wait.
+                      http=$(curl -sS --connect-timeout 5 --max-time 30 \
+                          -o "$RUNNER_TEMP/status.json" -w '%{http_code}' \
                           -X POST "$status_endpoint" \
                           -H 'content-type: application/json' \
-                          -d "$body") || { echo "::error::the status route could not be reached"; exit 1; }
+                          -d "$body") || http=000
+                      if [ "$http" = "000" ]; then
+                          echo "the status route did not answer"
+                          if [ "$SECONDS" -ge "$deadline" ]; then
+                              echo "::error::the status route could not be reached within ${DEPLOY_TIMEOUT}s"
+                              exit 1
+                          fi
+                          sleep 10
+                          continue
+                      fi
                       if [ "$http" = "404" ] || \
                          jq -e '(.error.code // 0) == -32601' "$RUNNER_TEMP/status.json" >/dev/null 2>&1; then
                           echo "::notice::the operator does not report release status; the announcement is the outcome"
@@ -891,7 +907,10 @@ jobs:
                             id: $id,
                             method: "kustomize.release.status",
                             params: {token: $token, suite: "blong-operator"}}')
-                      http=$(curl -sS -o "$RUNNER_TEMP/operator-status.json" -w '%{http_code}' \
+                      # Bounded like the tenant wait's poll: a route that does not answer is one
+                      # more poll against the deadline, not a curl that sits for ten minutes.
+                      http=$(curl -sS --connect-timeout 5 --max-time 30 \
+                          -o "$RUNNER_TEMP/operator-status.json" -w '%{http_code}' \
                           -X POST "$status_endpoint" \
                           -H 'content-type: application/json' \
                           -d "$body") || http=000

@@ -3743,6 +3743,22 @@ package declares `typebox` `^1.4.10` and the lockfile resolves `typebox@1.4.10`.
 leaves TypeBox untouched and the lockfile audit proves the 1.4.10 resolution did not drift; no
 source or manifest change for TypeBox belongs in #574.
 
+### D-1501 — release layers are named by the plan, not loaded implicitly
+
+> _2026-12-23 · core/blong-gogo · active · sha256:9b3fd1e0164e_
+
+The 1.74.0 loader skips a discovered layer folder unless the realm's config carries a block for it
+or the folder's activation names an active intent, and a released process runs the release intent
+plus the plan's --realm.layer selectors only. The regression was fixed in three places rather than
+by reverting that filter. The planner now also names the layers the discovery ledger reports as
+loaded for a deployment (lukaot, error, and adapters whose port is a single file at the layer root
+such as srv.adapter). The browser realm's explicit false for adapter, orchestrator and lukaot now
+outranks the activation table, so its browser-only adapters stay off the server. The gateway realm's
+config block survives the k8s/cli/upgrade intent's gateway false, because that switch now applies to
+the framework component alone. Making the loader always load error and lukaot was rejected: the
+flags say which realms a process serves, and a layer loading without a flag makes a deployment
+depend on what another process happened to load.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

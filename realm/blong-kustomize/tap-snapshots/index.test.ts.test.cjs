@@ -58,9 +58,13 @@ Object {
       "layers": Array [
         "kustomize.orchestrator",
         "kustomize.gateway",
+        "kustomize.error",
+        "kustomize.lukaot",
+        "kustomize.adapter",
         "srv.orchestrator",
         "browser.serverConfig",
         "browser.gateway",
+        "srv.lukaot",
         "blong.adapter",
         "blong.orchestrator",
         "blong.gateway",
@@ -930,7 +934,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 5b6b3da6b880e418
+        blong.feasible.one/spec-hash: 9d4f63c034c7fa12
       name: kustomize
       namespace: blong-suite
     spec:
@@ -963,9 +967,13 @@ Object {
                 - release
                 - --kustomize.orchestrator
                 - --kustomize.gateway
+                - --kustomize.error
+                - --kustomize.lukaot
+                - --kustomize.adapter
                 - --srv.orchestrator
                 - --browser.serverConfig
                 - --browser.gateway
+                - --srv.lukaot
                 - --blong.adapter
                 - --blong.orchestrator
                 - --blong.gateway

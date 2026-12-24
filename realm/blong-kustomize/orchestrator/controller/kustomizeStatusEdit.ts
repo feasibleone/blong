@@ -27,8 +27,11 @@ export interface IStatusEdit {
     observedGeneration?: number;
     /** One sentence for a human: what happened, or what is missing. */
     message?: string;
-    /** Per Deployment, how many replicas are available — the evidence behind a phase. */
-    deployments?: Array<{name: string; available: number}>;
+    /**
+     * Per Deployment, how many replicas are available and whether the rollout is complete — the
+     * evidence behind a phase.
+     */
+    deployments?: Array<{name: string; available: number; ready?: boolean}>;
     /** The last pass, counted. */
     lastResult?: IStatusResult;
 }

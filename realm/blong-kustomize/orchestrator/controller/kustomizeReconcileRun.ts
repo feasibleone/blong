@@ -237,6 +237,12 @@ export const crListingScope = ({
  * and a listing that answered for one of them says nothing about the other. A Deployment no listing
  * mentioned reads as zero, which is what a suite that has not rolled out yet looks like.
  *
+ * `ready` is the rollout's own verdict, not `available > 0`: a Deployment whose new pods crash-loop
+ * keeps the *previous* pod available, so the count reads `1` while the release never ran — which is
+ * how a CR called a broken deployment `Ready` (`@@F-1048`). The count is what a reader sees; the
+ * rollout is complete when nothing is unavailable and every desired replica is both available and
+ * updated (`status.unavailableReplicas` / `updatedReplicas` / `spec.replicas`).
+ *
  * Pure and exported for the reason the scope is: this is the half a cluster is not needed for, and it
  * is the half that decided a CR could not leave `Progressing` (a backing service's Deployment was
  * looked for in the tenant's namespace, so it answered zero replicas for ever).
@@ -244,20 +250,31 @@ export const crListingScope = ({
 export const availableReplicas = (
     targets: Array<{name: string; namespace: string}>,
     listings: Array<{namespace: string; items: IClusterObject[]}>,
-): Array<{name: string; available: number}> => {
-    const replicas = new Map<string, number>();
+): Array<{name: string; available: number; ready: boolean}> => {
+    const seen = new Map<string, {available: number; ready: boolean}>();
     for (const {namespace, items} of listings) {
         for (const item of items) {
-            const status = item.status as {availableReplicas?: number} | undefined;
-            replicas.set(
-                `${namespace}/${String(item.metadata?.name ?? '')}`,
-                Number(status?.availableReplicas ?? 0),
-            );
+            const status = item.status as
+                | {
+                      availableReplicas?: number;
+                      updatedReplicas?: number;
+                      unavailableReplicas?: number;
+                  }
+                | undefined;
+            const spec = item.spec as {replicas?: number} | undefined;
+            const desired = Number(spec?.replicas ?? 1);
+            const available = Number(status?.availableReplicas ?? 0);
+            const updated = Number(status?.updatedReplicas ?? 0);
+            const unavailable = Number(status?.unavailableReplicas ?? 0);
+            seen.set(`${namespace}/${String(item.metadata?.name ?? '')}`, {
+                available,
+                ready: unavailable === 0 && available >= desired && updated >= desired,
+            });
         }
     }
     return targets.map(target => ({
         name: target.name,
-        available: replicas.get(`${target.namespace}/${target.name}`) ?? 0,
+        ...(seen.get(`${target.namespace}/${target.name}`) ?? {available: 0, ready: false}),
     }));
 };
 
@@ -499,14 +516,14 @@ export default handler(({handler}) => {
         wanted: IDesiredResource[],
         tenantNamespace: string,
         meta: IMeta,
-    ): Promise<Array<{name: string; available: number}>> => {
+    ): Promise<Array<{name: string; available: number; ready: boolean}>> => {
         const targets = wanted.map(entry => ({
             name: String(entry.object.metadata?.name ?? ''),
             namespace: entry.object.metadata?.namespace ?? tenantNamespace,
         }));
         if (!targets.length) return [];
         const find = call('clusterDeploymentFind');
-        if (!find) return targets.map(target => ({name: target.name, available: 0}));
+        if (!find) return targets.map(target => ({name: target.name, available: 0, ready: false}));
         // One listing per namespace, which is the scoping the pass itself reads through
         // (`listingScopes`): where a Deployment lives is what a listing needs to find it.
         const listings: Array<{namespace: string; items: IClusterObject[]}> = [];
@@ -1205,15 +1222,15 @@ export default handler(({handler}) => {
                 suiteNamespace,
                 meta,
             );
-            const available = deployments.filter(entry => entry.available > 0).length;
+            // `Ready` is the rollout's verdict, not the count: a Deployment whose new pods
+            // crash-loop keeps the previous pod available, so `available > 0` for every entry while
+            // the release never ran (`@@F-1048`).
             const phase: StatusPhase = failures.length
                 ? 'Failed'
-                : available === deployments.length
+                : deployments.every(entry => entry.ready)
                   ? 'Ready'
                   : 'Progressing';
-            const waiting = deployments
-                .filter(entry => entry.available === 0)
-                .map(entry => entry.name);
+            const waiting = deployments.filter(entry => !entry.ready).map(entry => entry.name);
             const edit = call('kustomizeStatusEdit');
             await edit?.(
                 {

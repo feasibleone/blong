@@ -21,6 +21,26 @@ const WATCH_MIN_CYCLE_MILLIS = 1000;
 /** A burst of events — one deploy writes several objects — becomes one pass. */
 const COALESCE_MILLIS = 250;
 
+/**
+ * Whether a CR a (re)opened watch listed needs a pass.
+ *
+ * A listing is the recovery for what the stream could not see: a CR that appeared while the
+ * operator was down, or whose spec changed across a renewal gap. Triggering every listed CR on
+ * every renewal — which is what the loop did — is a full pass for every suite every thirty
+ * seconds for a cluster nobody touched: the operator ran seven passes a minute for an hour after
+ * one deploy, serialised behind each other, and the status route the workflow's wait step polls
+ * shared the process with them (`@@F-1048` `@@D-1502`).
+ *
+ * A generation the loop has not seen before is a change (or a CR it has not reconciled yet). A pass
+ * that failed is retried on the next listing too — the one case that has to re-arm without a spec
+ * change. `undefined` on either side is nothing to compare, so the pass runs.
+ */
+export const listedNeedsPass = (
+    seen: number | undefined,
+    listed: number | undefined,
+    retry = false,
+): boolean => retry || seen === undefined || listed === undefined || listed !== seen;
+
 /** What the adapter's watch answers: what already exists, and the stream of what changes. */
 interface IWatchAnswer {
     events?: AsyncIterable<{
@@ -83,6 +103,8 @@ export default handler(({handler}) => {
          * from the status the loop itself just wrote.
          */
         const generation = new Map<string, number | undefined>();
+        /** The CRs whose last pass failed, so a listing retries them without a spec change. */
+        const failed = new Set<string>();
         const trigger = (namespace?: string, name?: string, delay = COALESCE_MILLIS): void => {
             const key = `${namespace ?? ''}/${name ?? ''}`;
             if (pending.has(key)) return;
@@ -96,12 +118,17 @@ export default handler(({handler}) => {
                     // Deliberately not awaited: a watch event must not block the stream. Which is why
                     // the failure is caught here — without this it escapes as an unhandled rejection
                     // and takes the operator down .
-                    void reconcile({...pass, name, namespace}, $meta).catch(error =>
-                        logger?.error?.({
-                            $meta: {mtid: 'event', method: 'kustomize.reconcile.run'},
-                            message: `watch: reconcile failed: ${String(error)}`,
-                        }),
-                    );
+                    void reconcile({...pass, name, namespace}, $meta)
+                        .then(() => {
+                            failed.delete(key);
+                        })
+                        .catch(error => {
+                            failed.add(key);
+                            logger?.error?.({
+                                $meta: {mtid: 'event', method: 'kustomize.reconcile.run'},
+                                message: `watch: reconcile failed: ${String(error)}`,
+                            });
+                        });
                 }, delay),
             );
         };
@@ -137,10 +164,13 @@ export default handler(({handler}) => {
                     }`,
                 });
                 // The stream lists before it streams, so acting on the list is what makes a restarted
-                // operator converge: whatever changed while it was down is not in the stream.
+                // operator converge: whatever changed while it was down is not in the stream. It is
+                // a change-and-retry trigger, not a re-apply timer — see `listedNeedsPass`.
                 for (const item of answer?.existing?.items ?? []) {
                     const key = `${item.metadata?.namespace ?? ''}/${item.metadata?.name ?? ''}`;
-                    generation.set(key, item.metadata?.generation);
+                    const listed = item.metadata?.generation;
+                    if (!listedNeedsPass(generation.get(key), listed, failed.has(key))) continue;
+                    generation.set(key, listed);
                     trigger(item.metadata?.namespace, item.metadata?.name, 0);
                 }
                 for await (const event of answer?.events ?? []) {

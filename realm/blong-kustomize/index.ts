@@ -61,6 +61,7 @@ export default server(() => ({
                     'test.volume.prune',
                     'test.reconcile.guard',
                     'test.reconcile.scope',
+                    'test.watch.trigger',
                     'test.gateway.static',
                     'test.service.catalog',
                     'test.metrics',

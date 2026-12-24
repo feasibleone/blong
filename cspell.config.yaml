@@ -228,6 +228,7 @@ words:
   - hincrby
   - HKDF
   - HMAC
+  - hnsw
   - honor
   - honored
   - honoring

@@ -1,21 +1,21 @@
 import {
-    Internal,
     browser as browserFactory,
+    Internal,
     kind,
     orchestrator,
     server as serverFactory,
     type IApiSchema,
     type IConfigRuntime,
+    type IConformanceProblem,
+    type IDiscoveryReport,
     type IErrorFactory,
     type ILog,
     type ILogger,
+    type ILukaotHelpers,
     type IManifest,
     type IModuleConfig,
     type IPlatformApi,
     type IRegistry,
-    type IConformanceProblem,
-    type IDiscoveryReport,
-    type ILukaotHelpers,
     type Kind,
     type Kinds,
     type SolutionFactory,
@@ -26,8 +26,8 @@ import {SLOW_STEP_MS, withProgress} from '@feasibleone/blong-lib';
 import {activationActive, KNOWN_INTENTS, WELL_KNOWN_LAYERS} from '@feasibleone/blong-lib/layers';
 import {Type, type TSchema} from 'typebox';
 import merge from 'ut-function.merge';
-import {methodParts} from './lib.ts';
 import {addDiscoveryProblem, createDiscoveryReport, recordLayer, recordRealm} from './discovery.ts';
+import {methodParts} from './lib.ts';
 
 import {
     assertNoOptionalKeyPairs,
@@ -204,12 +204,32 @@ async function discoverLayerFolders(
                       KNOWN_INTENTS.includes(key),
                   )
                 : [];
-        const hasConfigBlock = Boolean(
-            (mergedConfig as Record<string, unknown>)[name],
-        );
+        const configured = (mergedConfig as Record<string, unknown>)[name];
+        // A realm that switches a layer off says so with `false`, and that outranks the activation
+        // table: `core/blong-browser/server.ts` declares `adapter: false, orchestrator: false,
+        // lukaot: false` because those folders are the *browser* platform's, and reading `false` as
+        // "no block" loaded them under `k8s` anyway — which put their ports in the plan and made a
+        // released process extend a base only the browser platform registers (`@@F-1048` `@@D-1501`).
+        if (configured === false) {
+            if (report) {
+                recordLayer(report, {
+                    realm: realmName,
+                    layer: name,
+                    origin: 'discovered',
+                    declared,
+                    active: [...configNames],
+                    loaded: false,
+                    reason: 'skipped: config is false',
+                });
+            }
+            continue;
+        }
+        const hasConfigBlock = Boolean(configured);
         const active =
             hasConfigBlock ||
-            (layerFile ? activationActive(activation, configNames) : activationActive(WELL_KNOWN_LAYERS[name][kind_], configNames));
+            (layerFile
+                ? activationActive(activation, configNames)
+                : activationActive(WELL_KNOWN_LAYERS[name][kind_], configNames));
         if (!active) {
             if (report) {
                 recordLayer(report, {
@@ -501,6 +521,17 @@ export default async function loadRealm<T extends TSchema>(
          * Filled for the platform root and inherited by every load beneath it.
          */
         loadedRealmUrls?: Set<string>;
+        /**
+         * The realm factories this load tree has called, by identity.
+         *
+         * The second half of the same dedupe as {@link loadedRealmUrls}: a suite's child
+         * answers with the *module namespace* (`import('…/server.ts')`) whose `default` is
+         * the factory, and the namespace carries no `url` — so the wrapper below could not
+         * tell it from a realm the framework realms already loaded, and the realm loaded
+         * twice. Identity is what both importer and framework child hold: ESM caches the
+         * module, so the namespace's `default` is the same function object (`F-194`).
+         */
+        loadedRealmDefs?: WeakSet<object>;
         /** The declaration helpers a `lukaot/` file's factory receives (`@@D-1447`). */
         lukaot?: ILukaotHelpers;
         /**
@@ -695,15 +726,13 @@ export default async function loadRealm<T extends TSchema>(
     // once as a suite's child and once by the framework's `frameworkRealms` - is
     // recognised the second time. A realm answers with its *factory*, so its url
     // is readable only here, where the module has been created; the wrapper around
-    // a suite's children sees the factory and can read nothing off it (F-194).
+    // a suite's children sees the factory and can read nothing off it — it holds the
+    // factory it was handed, so that is the key it is recognised by (`F-194`).
     if (typeof (mod as {url?: unknown}).url === 'string') {
         api?.loadedRealmUrls?.add(normaliseUrl((mod as {url?: string}).url as string));
     }
-    if (
-        api?.discovery &&
-        defKind === 'solution' &&
-        !FRAMEWORK_COMPONENTS.has(name)
-    ) {
+    if (typeof def === 'function') api?.loadedRealmDefs?.add(def);
+    if (api?.discovery && defKind === 'solution' && !FRAMEWORK_COMPONENTS.has(name)) {
         recordRealm(api.discovery, {
             realm: name,
             platform: rootKind ?? platformApi.platform,
@@ -730,6 +759,17 @@ export default async function loadRealm<T extends TSchema>(
               isFile?: () => Promise<unknown>;
               isDirectory?: Record<string, () => Promise<unknown>>;
           }[] = [];
+    /**
+     * The framework's own component items, by identity.
+     *
+     * Read by the child loop to tell a component from a realm that happens to share its name:
+     * `gateway` names both the framework's HTTP gateway and the OAuth-application realm, and they
+     * share one config key. An intent that switches the component off (`gateway: false` in `k8s`,
+     * `cli` and `upgrade`) must silence the component without deleting the realm's block, or the
+     * realm is skipped as unconfigured — which is how a plan stopped naming the gateway's layers
+     * and a deployed process lost them (`@@F-1048`).
+     */
+    const componentItems = new WeakSet<object>();
     if (!api) {
         api = {
             platform: platformApi,
@@ -1234,6 +1274,7 @@ export default async function loadRealm<T extends TSchema>(
         ]).map(({name, load}) => {
             const fn = load;
             Object.defineProperty(fn, 'name', {value: name});
+            componentItems.add(fn);
             return fn;
         });
     }
@@ -1324,10 +1365,29 @@ export default async function loadRealm<T extends TSchema>(
     // ephemeral `gateway`/`rpcServer` ports in its `default` block; that block is
     // pushed *after* the framework's intent blocks and would otherwise silently
     // re-enable a listener the `cli` intent deliberately disabled.
+    //
+    // A key a *realm* child answers to is not that switch: `gateway` is the
+    // framework's gateway port and also the name of the `gateway` realm a suite
+    // attaches, and the two read one config key. Forcing the key to `false` deleted
+    // the realm's block, and the loader skips a child whose block is absent — so the
+    // realm vanished from every `k8s`, `cli` and `upgrade` run. The switch is kept in
+    // `switchedOff` and applied to the framework component alone, in the child loop.
+    const realmChildNames = new Set(
+        (Array.isArray(mod.children) ? mod.children : [])
+            .filter(
+                (child): child is (...args: unknown[]) => unknown => typeof child === 'function',
+            )
+            .map(child => (child as {name?: string}).name)
+            .filter((childName): childName is string => typeof childName === 'string'),
+    );
+    const switchedOff = new Set<string>();
     for (const config of frameworkConfigs) {
         if (!config || typeof config !== 'object') continue;
         for (const [key, value] of Object.entries(config)) {
-            if (value === false) (mergedConfig as Record<string, unknown>)[key] = false;
+            if (value !== false) continue;
+            switchedOff.add(key);
+            if (realmChildNames.has(key)) continue;
+            (mergedConfig as Record<string, unknown>)[key] = false;
         }
     }
 
@@ -1679,7 +1739,11 @@ export default async function loadRealm<T extends TSchema>(
      * that calls it can read the url off the module.
      */
     const loadedRealmUrls = new Set<string>();
-    if (isPlatformRoot) api!.loadedRealmUrls = loadedRealmUrls;
+    const loadedRealmDefs = new WeakSet<object>();
+    if (isPlatformRoot) {
+        api!.loadedRealmUrls = loadedRealmUrls;
+        api!.loadedRealmDefs = loadedRealmDefs;
+    }
     const trackChild = (child: unknown): unknown =>
         typeof child === 'function'
             ? Object.defineProperty(
@@ -1694,6 +1758,18 @@ export default async function loadRealm<T extends TSchema>(
                           const normalised = normaliseUrl(url);
                           if (loadedRealmUrls.has(normalised)) return undefined;
                           loadedRealmUrls.add(normalised);
+                      }
+                      // A child that imports a realm answers with the module namespace, whose
+                      // `default` is the factory — no `url` to compare, so identity is what
+                      // the loader recorded when that realm was created (`F-194`).
+                      const definition =
+                          (value as {default?: unknown} | undefined)?.default ?? value;
+                      if (
+                          (typeof definition === 'function' ||
+                              (typeof definition === 'object' && definition !== null)) &&
+                          loadedRealmDefs.has(definition as object)
+                      ) {
+                          return undefined;
                       }
                       return value;
                   },
@@ -1785,8 +1861,8 @@ export default async function loadRealm<T extends TSchema>(
         specifier: string;
         intents?: readonly string[];
     }): boolean => {
-        const realms = (mergedConfig as {framework?: {realms?: Record<string, unknown>}})
-            .framework?.realms;
+        const realms = (mergedConfig as {framework?: {realms?: Record<string, unknown>}}).framework
+            ?.realms;
         if (realms?.[realm.name] === false) return false;
         if (
             realm.intents &&
@@ -1847,10 +1923,8 @@ export default async function loadRealm<T extends TSchema>(
         .concat(frameworkChildren)
         .concat(children.map(trackChild) as [])
         .concat(extraChildren)) {
-        const itemNameForLedger =
-            typeof item === 'string' ? platformApi.basename(item) : item.name;
-        const frameworkInfo =
-            typeof item === 'function' ? frameworkChildInfo.get(item) : undefined;
+        const itemNameForLedger = typeof item === 'string' ? platformApi.basename(item) : item.name;
+        const frameworkInfo = typeof item === 'function' ? frameworkChildInfo.get(item) : undefined;
         const origin = api?.discovery
             ? ledgerOrigin(String(itemNameForLedger), Boolean(frameworkInfo))
             : undefined;
@@ -1900,11 +1974,10 @@ export default async function loadRealm<T extends TSchema>(
         }
         const itemName = typeof item === 'string' ? platformApi.basename(item) : item.name;
         const layerFolderName =
-            typeof item === 'string'
-                ? platformApi.basename(item)
-                : (item as {name?: string}).name;
+            typeof item === 'string' ? platformApi.basename(item) : (item as {name?: string}).name;
         const config = resolveOptionalEntry(mergedConfig, itemName) as Record<string, unknown>;
-        if (!config && !frameworkInfo) recordLayerOutcome({loaded: false, reason: 'skipped: no config block'});
+        if (!config && !frameworkInfo)
+            recordLayerOutcome({loaded: false, reason: 'skipped: no config block'});
         // This child's block in a candidate snapshot is the parent's block indexed
         // by the child's name — the getter a reload validator re-runs it with
         // (@@D-548), resolving an optional `name?` key for the active child too.
@@ -1916,7 +1989,11 @@ export default async function loadRealm<T extends TSchema>(
             {$meta: {mtid: 'event', method: config ? 'child.load' : 'child.skip'}},
             typeof item === 'string' ? item : item.name + '()',
         );
-        if (config) {
+        // A framework component an intent switched off stays off even when a realm of the same
+        // name owns the key: the switch belongs to the component, the block to the realm.
+        const componentOff =
+            typeof item === 'function' && componentItems.has(item) && switchedOff.has(itemName);
+        if (config && !componentOff) {
             if (typeof item === 'string') {
                 switch (defKind) {
                     case 'server':
@@ -2278,12 +2355,13 @@ export default async function loadRealm<T extends TSchema>(
                                 ),
                             ).result as Record<string, unknown>;
                             realm.addLayer(itemName, layerResult as never);
-                            if (layerFolderName === 'adapter' || layerFolderName === 'orchestrator') {
+                            if (
+                                layerFolderName === 'adapter' ||
+                                layerFolderName === 'orchestrator'
+                            ) {
                                 for (const key of Object.keys(layerResult)) {
                                     if (key.includes('.')) continue;
-                                    const member = layerResult[key] as
-                                        | {port?: unknown}
-                                        | undefined;
+                                    const member = layerResult[key] as {port?: unknown} | undefined;
                                     if (
                                         !member ||
                                         typeof member !== 'object' ||
@@ -2364,14 +2442,7 @@ export default async function loadRealm<T extends TSchema>(
                 // The group first: it is where a base's methods live, and the instance that named
                 // this base is attached to them the moment it is created.
                 if (groups.has(name)) {
-                    const group = await loadLayer(
-                        mergedConfig,
-                        true,
-                        false,
-                        base,
-                        folder,
-                        name,
-                    );
+                    const group = await loadLayer(mergedConfig, true, false, base, folder, name);
                     realm.addLayer(groupNameOf(name), layerOf(group as never));
                 }
                 // The module itself is imported and its factory kept — deliberately not registered

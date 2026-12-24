@@ -237,8 +237,8 @@ export default handler(({lib: {group}}) => ({
                         ],
                     ),
                     [
-                        {name: 'access', available: 1},
-                        {name: 'mysql', available: 1},
+                        {name: 'access', available: 1, ready: true},
+                        {name: 'mysql', available: 1, ready: true},
                     ],
                     'each Deployment is counted in the namespace its object names',
                 );
@@ -247,7 +247,7 @@ export default handler(({lib: {group}}) => ({
                         [{name: 'access', namespace: 'shop'}],
                         [{namespace: 'shop', items: [available('access', 0)]}],
                     ),
-                    [{name: 'access', available: 0}],
+                    [{name: 'access', available: 0, ready: false}],
                     'and one that has not rolled out yet reads as no available replicas',
                 );
                 assert.deepEqual(
@@ -255,8 +255,30 @@ export default handler(({lib: {group}}) => ({
                         [{name: 'mysql', namespace: 'shop-services'}],
                         [{namespace: 'shop', items: [available('mysql', 1)]}],
                     ),
-                    [{name: 'mysql', available: 0}],
+                    [{name: 'mysql', available: 0, ready: false}],
                     'while the same name in another namespace is a different object',
+                );
+                assert.deepEqual(
+                    availableReplicas(
+                        [{name: 'blong-agent', namespace: 'blong-agent'}],
+                        [
+                            {
+                                namespace: 'blong-agent',
+                                // The old pod still serves while the new ReplicaSet crash-loops:
+                                // the count reads 1 and the rollout is not done. This is the shape
+                                // that made a CR call a broken deployment Ready (`@@F-1048`).
+                                items: [
+                                    available('blong-agent', 1, {
+                                        desired: 1,
+                                        updated: 1,
+                                        unavailable: 1,
+                                    }),
+                                ],
+                            },
+                        ],
+                    ),
+                    [{name: 'blong-agent', available: 1, ready: false}],
+                    'a rollout still pending behind an available old pod is not converged',
                 );
                 assert.deepEqual(
                     availableReplicas([], []),
@@ -268,8 +290,21 @@ export default handler(({lib: {group}}) => ({
 }));
 
 /** A live Deployment, as much of it as the phase reads. */
-function available(name: string, availableReplicas: number): IClusterObject {
-    return {kind: 'Deployment', metadata: {name}, status: {availableReplicas}};
+function available(
+    name: string,
+    availableReplicas: number,
+    rollout: {desired?: number; updated?: number; unavailable?: number} = {},
+): IClusterObject {
+    return {
+        kind: 'Deployment',
+        metadata: {name},
+        spec: {replicas: rollout.desired ?? 1},
+        status: {
+            availableReplicas,
+            updatedReplicas: rollout.updated ?? availableReplicas,
+            unavailableReplicas: rollout.unavailable ?? 0,
+        },
+    };
 }
 
 /** A manifest the plan wants, carrying what a scope reads and nothing else. */

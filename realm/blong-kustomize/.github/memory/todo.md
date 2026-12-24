@@ -1308,6 +1308,30 @@ Added services/prometheus.yaml (opt-in only, empty kinds), its base workload, de
 ConfigMap support, provision cluster pod-read grant when opted in, and catalog/tree/provision tests;
 kustomize tests 225/225 pass.
 
+### T-1587 — operator reconcile storm blocks the status route
+
+> _2026-12-23 · realm/blong-kustomize · done · sha256:a84636139ebd_
+
+The operator's reconcile loop ran a full pass every 1.5 to 3 seconds for an hour after the 1.74.0
+batch deploy, applying 25 unchanged objects each time and reporting 9 obsolete, 0 deleted. While it
+ran, kustomize.release.status stopped answering for ten minutes (curl recv timeout) and the Deploy
+wait steps failed. Three fixes landed for the release failure itself (the plan naming ledger layers,
+the gateway realm config key collision, and the rollout-aware Ready phase), but the storm itself was
+not diagnosed. Next step: reproduce a pass on the kustomize realm with an obsolete object retained,
+watch what nudges the controller (cluster.custom.watch renewals and the pass result), and stop the
+re-apply when nothing changed. The status route must answer while a pass is running, so a status
+request should not queue behind a reconcile pass.
+
+The storm was the watch listing: `kustomize.watch.run` re-lists on every thirty-second renewal and
+triggered a pass per item, so three CRs made seven passes a minute and each one rewrote the CR
+status. The listing now compares `metadata.generation` (`listedNeedsPass`) and triggers only on a
+change, a first sighting, or a retry after a failed pass, asserted in the `test.watch.trigger`
+group; steady state is the sixty-second interval pass alone, and a burst is the deploy's real
+triggers only. The status read never enters `serialisePass` and now has a test saying so in the
+release status group. The ten-minute status hang itself was not reproduced in process: the workflow
+poll is bounded at thirty seconds with a retry until its deadline, and the one-CPU burst it ran in
+is gone.
+
 ## Retired
 
 - T-337 — done 2026-10-13
