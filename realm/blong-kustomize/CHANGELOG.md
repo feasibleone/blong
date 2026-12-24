@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.21.0...blong-kustomize-v0.22.0) (2026-12-24)
+
+
+### Features
+
+* **blong-dev:** planning from memory — rationale entries and Hindsight groups ([a44f466](https://github.com/feasibleone/blong/commit/a44f466db1274b81eac6c050b379a20bc2e6c69a))
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+
 ## [0.21.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.20.2...blong-kustomize-v0.21.0) (2026-12-23)
 
 

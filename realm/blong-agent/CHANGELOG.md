@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.20.0...blong-agent-v0.21.0) (2026-12-24)
+
+
+### Features
+
+* **blong-dev:** planning from memory — rationale entries and Hindsight groups ([a44f466](https://github.com/feasibleone/blong/commit/a44f466db1274b81eac6c050b379a20bc2e6c69a))
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+
 ## [0.20.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.19.1...blong-agent-v0.20.0) (2026-12-23)
 
 

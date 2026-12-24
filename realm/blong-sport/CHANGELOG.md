@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.25.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.24.0...blong-sport-v0.25.0) (2026-12-24)
+
+
+### Features
+
+* **blong-dev:** planning from memory — rationale entries and Hindsight groups ([a44f466](https://github.com/feasibleone/blong/commit/a44f466db1274b81eac6c050b379a20bc2e6c69a))
+
+
+### Bug Fixes
+
+* deploy ([5f70e1b](https://github.com/feasibleone/blong/commit/5f70e1b207b13308fcc4199475743fa91e729fe6))
+
 ## [0.24.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.23.2...blong-sport-v0.24.0) (2026-12-23)
 
 
