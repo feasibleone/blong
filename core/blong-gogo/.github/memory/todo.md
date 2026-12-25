@@ -570,224 +570,6 @@ hot-reload design separately if it needs a new lifecycle hook.
 - verify: a test mutates a schema and the check reports the stale artifact; generated files stay
   deterministic.
 
-### T-1444 — Confirm upgrade-minor 574 landed and capture the blong-gogo baseline
-
-> _2026-12-20 · core/blong-gogo · open · sha256:bb80a592825c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Confirm `upgrade-minor` (#574) has landed in `core/blong-gogo/package.json` and
-`common/config/rush/pnpm-lock.yaml` (its tasks T-1436 through T-1443 closed, TypeBox still at 1.1.8,
-Playwright/tap overrides in place); if it is still open, stop and wait or rebase rather than racing
-the same manifest. Then run the package's lint (tsc, cspell, eslint) and tap suite on that state
-before editing a manifest. Record any pre-existing failure in the task note so later failures stay
-attributable to this plan; the package currently has 112 test files.
-
-- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
-
-### T-1445 — Upgrade swagger-parser 13 and openapi-types 13, keeping OpenAPI references working
-
-> _2026-12-20 · core/blong-gogo · open · sha256:c0ffb6dc523a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Update `@apidevtools/swagger-parser` to `^13.1.0` in `core/blong-gogo/package.json` and
-`openapi-types` to `^13.1.1` there and in `core/blong/package.json` (both dependency entries). Run
-`node common/scripts/install-run-rush.js update`. Add `src/loadApi.test.ts` covering an internal
-`$ref`, an external JSON/YAML file `$ref` and a merged multi-document dereference so JSON Schema Ref
-Parser 15 behavior is observed rather than assumed. Adjust `loadApi` only if a test shows changed
-behavior.
-
-- verify: `cd core/blong-gogo && blong-dev lint`
-- verify: `cd core/blong-gogo && blong-dev test src/loadApi.test.ts src/ApiSchema.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/swagger.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/codec/adapter/openapi/request.test.ts`
-- verify: `cd core/blong && blong-dev lint && blong-dev test`
-
-### T-1446 — Upgrade @fastify/deepmerge to 4 and refresh the lockfile
-
-> _2026-12-20 · core/blong-gogo · open · sha256:03cae9955825_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `@fastify/deepmerge` to `^4.0.0` in `core/blong-gogo/package.json` and run
-`node common/scripts/install-run-rush.js update`. Confirm by grep that no source or test imports it;
-if one does, adapt for v4. Node 24 satisfies the v4 supported baseline.
-
-- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
-- verify: `node common/scripts/install-run-rush.js check`
-
-### T-1447 — Upgrade uuid to 14 and verify browser and server crypto
-
-> _2026-12-20 · core/blong-gogo · open · sha256:dcb30c2bc8ac_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `uuid` to `^14.0.3` in `core/blong-gogo/package.json` and `core/blong-lib/package.json`, then
-run `rush update`. The call sites import `{v4}` only; confirm server paths (`Gateway`, `loop`,
-`knex`, `webhook`) and the browser bundle both use global `crypto` under Node 24 and Chromium. Add a
-focused assertion only if a runtime path is not already covered by an existing test.
-
-- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-lib && blong-dev lint && blong-dev test`
-
-### T-1448 — Upgrade p-queue to 10 and verify queue-backed adapters and registry reload
-
-> _2026-12-20 · core/blong-gogo · open · sha256:ee65333d0444_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `p-queue` to `^10.0.0` in `core/blong-gogo/package.json`, `core/blong-chain/package.json` and
-`tools/blong-ttk/package.json`, then run `rush update`. Confirm no code in the package subscribes to
-queue events or calls `.clear()`; adapt any discovered `EventEmitter` usage to `addEventListener` or
-remove the dependency on the event.
-
-- verify: `cd core/blong-gogo && blong-dev lint`
-- verify: `cd core/blong-gogo && blong-dev test src/AdapterBase.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/registry.configContributions.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/registry.lib.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/registry.validation.override.test.ts`
-- verify: `cd core/blong-chain && blong-dev lint && blong-dev test`
-- verify: `cd tools/blong-ttk && blong-dev lint && blong-dev test`
-
-### T-1449 — Upgrade got to 16 and replace the removed isStream option
-
-> _2026-12-20 · core/blong-gogo · open · sha256:ca8fbae37abd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `got` to `^16.3.2` in `core/blong-gogo/package.json` and run `rush update`. Replace the
-`isStream: !!stream` option in `src/adapter/server/http.ts` with a `got.stream(url, options)` branch
-when `$meta.stream` is set, preserving the non-stream promise path and the `http.generic` error
-mapping. Audit all got options and types for v15/v16 removals (`promise.cancel`, `isStream`,
-`searchParameters`, `followRedirects`, `auth`, `OptionsOfUnknownResponseBody`), check any
-`responseType: 'buffer'` consumers for `Uint8Array` vs `Buffer`, and confirm `strictContentLength`
-and header-copying defaults do not break existing mocks. Ensure the stream path has a test that
-exercises the HTTP adapter, not just a mocked adapter.
-
-- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
-
-### T-1450 — Upgrade ky to 2 and verify browser and server request semantics
-
-> _2026-12-20 · core/blong-gogo · open · sha256:0f261c565f5e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `ky` to `^2.3.0` in `core/blong-gogo/package.json` and `core/blong-browser/package.json`, then
-run `rush update`. Confirm remaining uses are outside hooks/`prefixUrl`; verify `busGateway`'s
-`.json()` calls only hit JSON-RPC responses that always carry a body and handle an empty/204 answer
-where one can occur. Check `adapter/browser/http.ts` `searchParams` behavior when the input URL
-already has a query, and add or update a focused test for query merging and non-JSON/empty answers
-if existing coverage does not exercise them.
-
-- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-browser && blong-dev lint`
-- verify: `cd core/blong-browser && node --run test`
-
-### T-1451 — Upgrade chokidar to 6 and verify watcher lifecycle and reload
-
-> _2026-12-20 · core/blong-gogo · open · sha256:de7cecb0c325_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `chokidar` to `^6.0.1` in `core/blong-gogo/package.json` and `core/blong/package.json`, then run
-`rush update`. Run the existing `Watch` tests, then add or extend a lightweight watcher test that
-watches a temporary directory with the same option shape (`cwd`, `ignoreInitial`, `ignored`) and
-asserts an event arrives and `close()` ends the watcher cleanly. Note that `Watch._watch` already
-passes glob-shaped strings despite chokidar 4+ removing glob support; do not expand scope to
-redesign pattern watching, but record a friction or todo if the upgrade exposes that existing gap.
-
-- verify: `cd core/blong-gogo && blong-dev lint`
-- verify: `cd core/blong-gogo && blong-dev test src/Watch.test.ts`
-- verify: `cd core/blong && blong-dev lint && blong-dev test`
-
-### T-1452 — Upgrade @fastify/static to 11 and pin the dotfile default
-
-> _2026-12-20 · core/blong-gogo · open · sha256:260738954b4c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `@fastify/static` to `^11.0.0` in `core/blong-gogo/package.json` and
-`core/blong-asset/package.json`, then run `rush update`. Add a case to `src/static.test.ts` creating
-a dotfile in the static root and asserting it answers 404 under `/s` while `index.html` still
-answers 200. Confirm `core/blong-asset` tests still cover serving its routes with the new dotfile
-default.
-
-- verify: `cd core/blong-gogo && blong-dev lint`
-- verify: `cd core/blong-gogo && blong-dev test src/static.test.ts`
-- verify: `cd core/blong-asset && blong-dev lint && blong-dev test`
-
-### T-1453 — Upgrade @kubernetes/client-node to 2 and verify cluster operations
-
-> _2026-12-20 · core/blong-gogo · open · sha256:5a58b4752e76_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Set `@kubernetes/client-node` to `^2.0.3` in `core/blong-gogo/package.json` and
-`core/blong/package.json`, then run `rush update`. Typecheck the `KubeConfig` options and dynamic
-method dispatch in `src/adapter/server/k8s.ts`; update the version note in
-`src/adapter/server/k8s.test.ts` once the error shape has been rechecked against v2. Run the unit
-tests and then the integration adapter against the live k3d cluster so the undici transport, watch
-and error mapping are observed on a real API server.
-
-- verify: `cd core/blong-gogo && blong-dev lint`
-- verify: `cd core/blong-gogo && blong-dev test src/adapter/server/k8s.test.ts`
-- verify: `cd core/blong-gogo && blong-dev test src/adapter/server/k8sResourceType.test.ts`
-- verify: `cd test/blong-int-adapter && blong-dev test k8s.test.ts`
-
-### T-1454 — Run the full lint and test suite across every touched package
-
-> _2026-12-20 · core/blong-gogo · open · sha256:734f9f9065a1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-After all batches land, run the full package lint and tests plus every sibling package whose
-manifest moved, then boot the framework through the workspace link. This is the regression gate that
-proves the combined changes did not interact.
-
-- verify: `cd core/blong-gogo && node --run ci-lint`
-- verify: `cd core/blong-gogo && blong-dev test`
-- verify: `cd core/blong && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-browser && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-lib && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-chain && blong-dev lint && blong-dev test`
-- verify: `cd core/blong-asset && blong-dev lint && blong-dev test`
-- verify: `cd tools/blong-ttk && blong-dev lint && blong-dev test`
-- verify: `cd test/framework && blong-dev test --jobs=1`
-
-### T-1455 — Verify the browser bundle and browser runtime for ky and uuid
-
-> _2026-12-20 · core/blong-gogo · open · sha256:d9446eb47a95_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Run the browser bundle test that builds the framework's browser graph with Vite, then run the
-browser compatibility check against the suite on the Chromium revision installed by #574's
-Playwright 1.66.1 override. Use the downloaded Playwright Chromium when `/usr/bin/chromium-browser`
-is absent (discover it with `ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome`), and fall
-back to `cd suite/blong-suite && node --run build` plus the browser tests when no browser can
-launch; record the fallback in the task note.
-
-- verify: `cd core/blong-browser && node --run test -- src/browserBundle.test.ts`
-- verify: `cd suite/blong-suite && node --run build`
-- verify: `cd core/blong-gogo && node scripts/browser-compat-check.mjs`
-
-### T-1457 — Refresh and audit the Rush lockfile and version consistency
-
-> _2026-12-20 · core/blong-gogo · open · sha256:7b846ac49d37_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
-
-Run `node common/scripts/install-run-rush.js update` after the final manifest edits (plain update,
-never `--full`, which would re-solve unrelated ranges), then run rush check and rush install.
-Inspect the diff of `common/config/rush/pnpm-lock.yaml` and confirm that only the ten target majors
-and their required transitive changes moved, `typebox` stays at 1.1.8, and #574's Playwright/tap
-overrides are unchanged; revert accidental churn before hand-off.
-
-- verify: `node common/scripts/install-run-rush.js check`
-- verify: `node common/scripts/install-run-rush.js install`
-- verify: `git diff --stat common/config/rush/pnpm-lock.yaml`
-
 ### T-1522 — Resolve referenced types in Watch generated handler schemas
 
 > _2026-12-21 · core/blong-gogo · open · sha256:523eb1b2163a_
@@ -840,6 +622,16 @@ had to be reconstructed from the database (`agent_session` was `suspended` while
 interpolated `message` in the `error` field (the object is a Blong error whose `message` is
 non-enumerable, or an array from the error factory), so an operator reading the log can see what was
 refused without querying the database.
+
+### T-1588 — Expand Watch._watch glob patterns before handing paths to chokidar
+
+> _2026-12-24 · core/blong-gogo · open · sha256:47afa3447a32_
+
+Watch._watch passes glob-shaped strings such as `<folder>/*.ts` to chokidar.watch(). chokidar 4+
+removed glob support, so on chokidar 6 watching `./*.ts` emits no events (verified in the T-1451
+watcher probe). Fix by expanding each glob to concrete paths or watching the parent directories and
+filtering, then cover it with a watch reload test. Deferred from the major-dependency plan because
+it changes pattern-watching behaviour.
 
 ## Done
 
@@ -3574,6 +3366,291 @@ environment blocker rather than weakening the browser check.
 
 blong-realm blong-dev playwright passed 9 tests (Chromium 1260 preflight), and browser-check with
 CHROMIUM_PATH set and the suite backend on 8080 reported zero errors.
+
+### T-1444 — Confirm upgrade-minor 574 landed and capture the blong-gogo baseline
+
+> _2026-12-20 · core/blong-gogo · done · sha256:7cb1cb06e4bb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Confirm `upgrade-minor` (#574) has landed in `core/blong-gogo/package.json` and
+`common/config/rush/pnpm-lock.yaml` (its tasks T-1436 through T-1443 closed, TypeBox still at 1.1.8,
+Playwright/tap overrides in place); if it is still open, stop and wait or rebase rather than racing
+the same manifest. Then run the package's lint (tsc, cspell, eslint) and tap suite on that state
+before editing a manifest. Record any pre-existing failure in the task note so later failures stay
+attributable to this plan; the package currently has 112 test files.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+
+upgrade-minor #574 landed (commit 51abbd61, T-1436..T-1443 done; TypeBox is 1.4.10 and stays there).
+Baseline on this tree: blong-dev lint passed (tsc/cspell/eslint); blong-dev test exited 0 with 3003
+pass, 6 skip, pre-existing incomplete coverage warnings.
+
+### T-1445 — Upgrade swagger-parser 13 and openapi-types 13, keeping OpenAPI references working
+
+> _2026-12-20 · core/blong-gogo · done · sha256:b3f5eae507f7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Update `@apidevtools/swagger-parser` to `^13.1.0` in `core/blong-gogo/package.json` and
+`openapi-types` to `^13.1.1` there and in `core/blong/package.json` (both dependency entries). Run
+`node common/scripts/install-run-rush.js update`. Add `src/loadApi.test.ts` covering an internal
+`$ref`, an external JSON/YAML file `$ref` and a merged multi-document dereference so JSON Schema Ref
+Parser 15 behavior is observed rather than assumed. Adjust `loadApi` only if a test shows changed
+behavior.
+
+- verify: `cd core/blong-gogo && blong-dev lint`
+- verify: `cd core/blong-gogo && blong-dev test src/loadApi.test.ts src/ApiSchema.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/swagger.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/codec/adapter/openapi/request.test.ts`
+- verify: `cd core/blong && blong-dev lint && blong-dev test`
+
+Upgraded swagger-parser ^13.1.0 and openapi-types ^13.1.1 in blong-gogo and openapi-types in
+core/blong; rush update updated the lockfile. openapi-types 13's SchemaObject union required
+narrowing in ApiSchema.ts. Added src/loadApi.test.ts (internal, external JSON+YAML, merged
+multi-document, YAML file location): 4/4 pass. ApiSchema, swagger, openapi request tests pass;
+blong-gogo and core/blong lint and tests pass.
+
+### T-1446 — Upgrade @fastify/deepmerge to 4 and refresh the lockfile
+
+> _2026-12-20 · core/blong-gogo · done · sha256:843701b41b04_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `@fastify/deepmerge` to `^4.0.0` in `core/blong-gogo/package.json` and run
+`node common/scripts/install-run-rush.js update`. Confirm by grep that no source or test imports it;
+if one does, adapt for v4. Node 24 satisfies the v4 supported baseline.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+- verify: `node common/scripts/install-run-rush.js check`
+
+Upgraded @fastify/deepmerge to ^4.0.0, rush update refreshed the lockfile, rush check reports no
+mismatched dependencies, grep confirms no source/test imports, blong-gogo lint passes; full tap
+suite runs in T-1454.
+
+### T-1447 — Upgrade uuid to 14 and verify browser and server crypto
+
+> _2026-12-20 · core/blong-gogo · done · sha256:a6653c6681f6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `uuid` to `^14.0.3` in `core/blong-gogo/package.json` and `core/blong-lib/package.json`, then
+run `rush update`. The call sites import `{v4}` only; confirm server paths (`Gateway`, `loop`,
+`knex`, `webhook`) and the browser bundle both use global `crypto` under Node 24 and Chromium. Add a
+focused assertion only if a runtime path is not already covered by an existing test.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-lib && blong-dev lint && blong-dev test`
+
+Upgraded uuid to ^14.0.3 in blong-gogo and core/blong-lib; rush update and rush check pass.
+blong-gogo and blong-lib lint pass; blong-lib tests 552 pass (existing incomplete-coverage warnings
+only). Browser bundle check is T-1455 and full gogo suite is T-1454.
+
+### T-1448 — Upgrade p-queue to 10 and verify queue-backed adapters and registry reload
+
+> _2026-12-20 · core/blong-gogo · done · sha256:852af6f5da45_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `p-queue` to `^10.0.0` in `core/blong-gogo/package.json`, `core/blong-chain/package.json` and
+`tools/blong-ttk/package.json`, then run `rush update`. Confirm no code in the package subscribes to
+queue events or calls `.clear()`; adapt any discovered `EventEmitter` usage to `addEventListener` or
+remove the dependency on the event.
+
+- verify: `cd core/blong-gogo && blong-dev lint`
+- verify: `cd core/blong-gogo && blong-dev test src/AdapterBase.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/registry.configContributions.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/registry.lib.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/registry.validation.override.test.ts`
+- verify: `cd core/blong-chain && blong-dev lint && blong-dev test`
+- verify: `cd tools/blong-ttk && blong-dev lint && blong-dev test`
+
+Upgraded p-queue to ^10.0.0 in blong-gogo, core/blong-chain and tools/blong-ttk; rush update and
+rush check pass; no event/clear usage found (only new PQueue({concurrency}) and .add()). gogo lint +
+AdapterBase/registry tests pass (43 pass, 1 skip); blong-ttk lint + tests 178 pass; blong-chain lint
+passes and tests 188 pass / 1 pre-existing intentional-failure demo (examples/error-demo.test.ts).
+
+### T-1449 — Upgrade got to 16 and replace the removed isStream option
+
+> _2026-12-20 · core/blong-gogo · done · sha256:8e41eb061dda_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `got` to `^16.3.2` in `core/blong-gogo/package.json` and run `rush update`. Replace the
+`isStream: !!stream` option in `src/adapter/server/http.ts` with a `got.stream(url, options)` branch
+when `$meta.stream` is set, preserving the non-stream promise path and the `http.generic` error
+mapping. Audit all got options and types for v15/v16 removals (`promise.cancel`, `isStream`,
+`searchParameters`, `followRedirects`, `auth`, `OptionsOfUnknownResponseBody`), check any
+`responseType: 'buffer'` consumers for `Uint8Array` vs `Buffer`, and confirm `strictContentLength`
+and header-copying defaults do not break existing mocks. Ensure the stream path has a test that
+exercises the HTTP adapter, not just a mocked adapter.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+
+Upgraded got to ^16.3.2. Replaced isStream with got.stream() when $meta.stream is set; moved url to
+got(url, options) in http.ts, webhook.ts and keycloak.ts (v16 forbids url in options). Awaited the
+non-stream got call inside try so async option failures keep http.generic mapping. Added
+src/adapter/server/http.test.ts covering response, stream and error mapping; lint +
+http/webhook/jsonrpc tests pass (46 pass, 3 skip). Full gogo suite runs in T-1454 and HTTP
+integration in T-1456.
+
+### T-1450 — Upgrade ky to 2 and verify browser and server request semantics
+
+> _2026-12-20 · core/blong-gogo · done · sha256:c9d900bf3837_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `ky` to `^2.3.0` in `core/blong-gogo/package.json` and `core/blong-browser/package.json`, then
+run `rush update`. Confirm remaining uses are outside hooks/`prefixUrl`; verify `busGateway`'s
+`.json()` calls only hit JSON-RPC responses that always carry a body and handle an empty/204 answer
+where one can occur. Check `adapter/browser/http.ts` `searchParams` behavior when the input URL
+already has a query, and add or update a focused test for query merging and non-JSON/empty answers
+if existing coverage does not exercise them.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-browser && blong-dev lint`
+- verify: `cd core/blong-browser && node --run test`
+
+Upgraded ky to ^2.3.0 in blong-gogo and blong-browser; rush update/check pass; both packages lint.
+Adapted ky.create fetch callback to ky2's Request input, handled empty/204 and non-JSON JSON-RPC
+answers in busGateway/GatewayClient, and added src/adapter/browser/http.test.ts covering query
+merging and empty/non-JSON answers (25 pass with GatewayClient tests). Browser suite/build verify in
+T-1454/T-1455.
+
+### T-1451 — Upgrade chokidar to 6 and verify watcher lifecycle and reload
+
+> _2026-12-20 · core/blong-gogo · done · sha256:bebd49e0b4bf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `chokidar` to `^6.0.1` in `core/blong-gogo/package.json` and `core/blong/package.json`, then run
+`rush update`. Run the existing `Watch` tests, then add or extend a lightweight watcher test that
+watches a temporary directory with the same option shape (`cwd`, `ignoreInitial`, `ignored`) and
+asserts an event arrives and `close()` ends the watcher cleanly. Note that `Watch._watch` already
+passes glob-shaped strings despite chokidar 4+ removing glob support; do not expand scope to
+redesign pattern watching, but record a friction or todo if the upgrade exposes that existing gap.
+
+- verify: `cd core/blong-gogo && blong-dev lint`
+- verify: `cd core/blong-gogo && blong-dev test src/Watch.test.ts`
+- verify: `cd core/blong && blong-dev lint && blong-dev test`
+
+Upgraded chokidar to ^6.0.1 in blong-gogo and core/blong; rush update/check, both lints and
+core/blong tests pass. Added Watch.test.ts chokidar lifecycle test (ready, add event relative to
+cwd, close terminal). Confirmed the existing gap: Watch._watch glob-shaped paths (e.g. './*.ts')
+emit no events under chokidar 6; recorded follow-up todo T-1588 instead of widening scope.
+
+### T-1452 — Upgrade @fastify/static to 11 and pin the dotfile default
+
+> _2026-12-20 · core/blong-gogo · done · sha256:12df13efa5b9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `@fastify/static` to `^11.0.0` in `core/blong-gogo/package.json` and
+`core/blong-asset/package.json`, then run `rush update`. Add a case to `src/static.test.ts` creating
+a dotfile in the static root and asserting it answers 404 under `/s` while `index.html` still
+answers 200. Confirm `core/blong-asset` tests still cover serving its routes with the new dotfile
+default.
+
+- verify: `cd core/blong-gogo && blong-dev lint`
+- verify: `cd core/blong-gogo && blong-dev test src/static.test.ts`
+- verify: `cd core/blong-asset && blong-dev lint && blong-dev test`
+
+Upgraded @fastify/static to ^11.0.0 in blong-gogo and core/blong-asset; rush update/check pass.
+Added static.test.ts dotfile case: /s/.env answers 404 while /s/index.html answers 200. gogo and
+blong-asset lint pass; static.test (8 pass) and blong-asset tests (138 pass) pass.
+
+### T-1453 — Upgrade @kubernetes/client-node to 2 and verify cluster operations
+
+> _2026-12-20 · core/blong-gogo · done · sha256:ad69c1b7c230_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Set `@kubernetes/client-node` to `^2.0.3` in `core/blong-gogo/package.json` and
+`core/blong/package.json`, then run `rush update`. Typecheck the `KubeConfig` options and dynamic
+method dispatch in `src/adapter/server/k8s.ts`; update the version note in
+`src/adapter/server/k8s.test.ts` once the error shape has been rechecked against v2. Run the unit
+tests and then the integration adapter against the live k3d cluster so the undici transport, watch
+and error mapping are observed on a real API server.
+
+- verify: `cd core/blong-gogo && blong-dev lint`
+- verify: `cd core/blong-gogo && blong-dev test src/adapter/server/k8s.test.ts`
+- verify: `cd core/blong-gogo && blong-dev test src/adapter/server/k8sResourceType.test.ts`
+- verify: `cd test/blong-int-adapter && blong-dev test k8s.test.ts`
+
+Upgraded @kubernetes/client-node to ^2.0.3 in blong-gogo and core/blong; rush update/check pass.
+Rechecked ApiException shape (still {code, body, headers}) and updated the version note in
+k8s.test.ts. gogo lint + k8s unit tests (86 pass) pass; core/blong lint pass. Live k8s integration
+test test/blong-int-adapter/k8s.test.ts passed (7 pass) against the k3d cluster.
+
+### T-1454 — Run the full lint and test suite across every touched package
+
+> _2026-12-20 · core/blong-gogo · done · sha256:a3fe13331a74_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+After all batches land, run the full package lint and tests plus every sibling package whose
+manifest moved, then boot the framework through the workspace link. This is the regression gate that
+proves the combined changes did not interact.
+
+- verify: `cd core/blong-gogo && node --run ci-lint`
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: `cd core/blong && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-browser && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-lib && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-chain && blong-dev lint && blong-dev test`
+- verify: `cd core/blong-asset && blong-dev lint && blong-dev test`
+- verify: `cd tools/blong-ttk && blong-dev lint && blong-dev test`
+- verify: `cd test/framework && blong-dev test --jobs=1`
+
+Final verification passed: gogo ci-lint + test 3022 pass/6 skip; core/blong lint + 48 pass;
+blong-lib lint + 552 pass; blong-asset lint + 138 pass; blong-ttk lint + 178 pass; framework boot 3
+pass. blong-browser lint + vitest 1004 pass (blong-dev test invokes tap, which the package does not
+use). blong-chain lint pass and tests 188 pass with the pre-existing intentional failure demo
+examples/error-demo.test.ts.
+
+### T-1455 — Verify the browser bundle and browser runtime for ky and uuid
+
+> _2026-12-20 · core/blong-gogo · done · sha256:5d025eeeb386_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Run the browser bundle test that builds the framework's browser graph with Vite, then run the
+browser compatibility check against the suite on the Chromium revision installed by #574's
+Playwright 1.66.1 override. Use the downloaded Playwright Chromium when `/usr/bin/chromium-browser`
+is absent (discover it with `ls ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome`), and fall
+back to `cd suite/blong-suite && node --run build` plus the browser tests when no browser can
+launch; record the fallback in the task note.
+
+- verify: `cd core/blong-browser && node --run test -- src/browserBundle.test.ts`
+- verify: `cd suite/blong-suite && node --run build`
+- verify: `cd core/blong-gogo && node scripts/browser-compat-check.mjs`
+
+browserBundle.test.ts 4/4 pass after allowing json-schema-ref-parser's guarded dns/promises import;
+full blong-browser vitest 1004 pass; suite Vite build succeeds. browser-compat-check ran with
+Chromium 1260 against the live suite gateway and reported only the pre-existing favicon.ico 404
+(F-1054), with no ky/uuid runtime errors.
+
+### T-1457 — Refresh and audit the Rush lockfile and version consistency
+
+> _2026-12-20 · core/blong-gogo · done · sha256:d7693a6bdc89_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/575).
+
+Run `node common/scripts/install-run-rush.js update` after the final manifest edits (plain update,
+never `--full`, which would re-solve unrelated ranges), then run rush check and rush install.
+Inspect the diff of `common/config/rush/pnpm-lock.yaml` and confirm that only the ten target majors
+and their required transitive changes moved, `typebox` stays at 1.1.8, and #574's Playwright/tap
+overrides are unchanged; revert accidental churn before hand-off.
+
+- verify: `node common/scripts/install-run-rush.js check`
+- verify: `node common/scripts/install-run-rush.js install`
+- verify: `git diff --stat common/config/rush/pnpm-lock.yaml`
+
+rush update (plain), install and check pass. All ten target majors are declared in blong-gogo and
+shared siblings; typebox stays at 1.4.10; Playwright/tap overrides unchanged. Lockfile churn is the
+ten majors plus their transitive graph (swagger-parser/ref-parser, got, k8s
+client/node-fetch->undici deps, chokidar transitive updates, p-queue). @types/node@26.6.12 appears
+only transitively from @kubernetes/client-node 2.0.3 per D-1513.
 
 ## Retired
 

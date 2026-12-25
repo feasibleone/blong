@@ -78,7 +78,7 @@ export default adapter<IConfig>(({utError}) => {
                 host?: string;
                 port?: number;
                 url?: URL;
-                responseType?: Options['responseType'];
+                responseType?: Options['responseType'] | 'stream';
                 method?: Options['method'];
                 headers?: Options['headers'];
                 body?: Options['body'];
@@ -91,19 +91,27 @@ export default adapter<IConfig>(({utError}) => {
             try {
                 if (host) url.hostname = host;
                 if (port) url.port = String(port);
-                return got({
-                    url,
+                const options = {
                     searchParams,
                     https,
                     method: method || 'POST',
                     headers,
-                    responseType,
                     body,
                     form,
                     json,
                     throwHttpErrors: false,
                     followRedirect: false,
-                    isStream: !!stream,
+                };
+                if (stream) {
+                    // v15 removed `isStream`; the stream has no response body to parse, so the
+                    // codec's `responseType: 'stream'` is not passed to got's response parser.
+                    return got.stream(url, options);
+                }
+                // got 16 rejects option validation asynchronously; awaiting inside the try keeps
+                // those failures mapped to `http.generic` as they were before the major.
+                return await got(url, {
+                    ...options,
+                    ...(responseType && responseType !== 'stream' ? {responseType} : {}),
                 });
             } catch (error) {
                 throw this.error(_errors['http.generic'](error), $meta);

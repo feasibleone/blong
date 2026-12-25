@@ -32,6 +32,21 @@ interface IConfig {
  */
 const GENERATED_MARKER = "import unchanged from '@feasibleone/blong';";
 
+/**
+ * The schema fields the stub generator reads, narrowed for OpenAPI 3.1's `SchemaObject`.
+ *
+ * `openapi-types` 13 types `SchemaObject` as a union that includes `boolean`, array, non-array and
+ * mixed schemas, so `type` and `items` are not properties on every member. A boolean schema has no
+ * fields to read and answers `unknown`, which is what the empty shape produces here.
+ */
+type SchemaFields = {
+    type?: string | string[];
+    items?: SchemaObject;
+    properties?: Record<string, SchemaObject>;
+};
+const schemaFields = (schema: SchemaObject | undefined): SchemaFields =>
+    schema && typeof schema === 'object' ? (schema as SchemaFields) : {};
+
 export default class ApiSchema extends Internal implements IApiSchema {
     #config: IConfig = {
         logLevel: 'debug',
@@ -330,7 +345,7 @@ export default handler(
             );
         }
         const body = this._bodySchema(schema);
-        if (body && typeof body === 'object' && (body as SchemaObject).type === 'object') {
+        if (body && typeof body === 'object' && schemaFields(body).type === 'object') {
             const required = new Set(
                 ((body as {required?: string[]}).required ?? []).map(name => name),
             );
@@ -397,8 +412,8 @@ export default handler(
      * otherwise every parameter of a modern definition became `unknown` in the stub (`@@D-962`).
      */
     private _paramType(param: {type?: string; schema?: SchemaObject}): string {
-        const schema = param.schema ?? (param as SchemaObject);
-        switch (schema?.type) {
+        const schema = schemaFields(param.schema ?? (param as SchemaObject));
+        switch (schema.type) {
             case 'string':
                 return 'string';
             case 'integer':
@@ -407,7 +422,7 @@ export default handler(
             case 'boolean':
                 return 'boolean';
             case 'array':
-                return `${this._type((schema.items as SchemaObject) ?? {})}[]`;
+                return `${this._type(schema.items ?? {})}[]`;
             default:
                 return 'unknown';
         }
@@ -422,7 +437,8 @@ export default handler(
      * (`@@D-962`).
      */
     private _type(schema: SchemaObject): string {
-        switch (schema.type) {
+        const fields = schemaFields(schema);
+        switch (fields.type) {
             case 'string':
                 return 'string';
             case 'integer':
@@ -431,9 +447,9 @@ export default handler(
             case 'boolean':
                 return 'boolean';
             case 'array':
-                return `${this._type((schema.items as SchemaObject) ?? {})}[]`;
+                return `${this._type(fields.items ?? {})}[]`;
             case 'object': {
-                const properties = (schema as {properties?: Record<string, unknown>}).properties;
+                const properties = fields.properties;
                 if (!properties || Object.keys(properties).length === 0)
                     return 'Record<string, unknown>';
                 return `{${Object.entries(properties)

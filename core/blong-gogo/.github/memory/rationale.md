@@ -92,31 +92,6 @@ contract and generated-procedure opt-in, and lands with tests that pin the SQL a
 
 Planned in [#570](https://github.com/feasibleone/blong/issues/570).
 
-### R-010 — Upgrade blong-gogo's major dependencies with a no-regression verification gate
-
-> _2026-12-20 · core/blong-gogo · planned · sha256:422df87b2d23_
-
-**The problem.** `core/blong-gogo` carries ten direct dependencies (eight runtime, and several also
-declared as dev dependencies elsewhere in the workspace) whose installed major is behind the
-registry's latest major. Several of those majors contain real breaking changes rather than
-declaration bumps: `got` 15 removed the `isStream` option the HTTP adapter passes, `ky` 2 changed
-hooks, `prefixUrl`, `.json()` on empty bodies and `searchParams` merging, `@fastify/static` 11
-changed the dotfile default from `allow` to `ignore`, `@kubernetes/client-node` 2 replaced
-`node-fetch` with `undici` and moved to Kubernetes API 1.36, `@apidevtools/swagger-parser` 13 adopts
-JSON Schema Ref Parser 15 (strict RFC 6901 pointers and ESM), `chokidar` 6 rewrote its watcher
-pipeline, and `uuid` 14 expects global `crypto` everywhere. Upgrading without a gate risks breaking
-server HTTP calls, browser bundles, static asset serving, Kubernetes reconciliation or the watcher.
-
-**What we are building.** One manifest change per dependency family in
-`core/blong-gogo/package.json`, paired with the identical range update in the sibling packages that
-already declare the same package so `rush check` and pnpm see one version. Code changes stay local
-to `core/blong-gogo` where the new major actually changed behavior, and each batch gets targeted
-tests plus a final full verification matrix: lint/typecheck, tap suite, browser bundle build,
-browser runtime check, HTTP integration adapter and the Kubernetes integration adapter against the
-local cluster.
-
-Planned in [#575](https://github.com/feasibleone/blong/issues/575).
-
 ### R-015 — Multi-crud pretty procedure SQL — readable generated stored procedures
 
 > _2026-12-21 · core/blong-gogo · planned · sha256:50e4fbcb52fa_
@@ -249,3 +224,30 @@ and are untouched.
 Planned in [#490](https://github.com/feasibleone/blong/issues/490).
 
 ## Implemented
+
+### R-010 — Upgrade blong-gogo's major dependencies with a no-regression verification gate
+
+> _2026-12-20 · core/blong-gogo · implemented · sha256:eae0c56e6c58_
+
+Implemented: 2026-12-25
+
+**The problem.** `core/blong-gogo` carries ten direct dependencies (eight runtime, and several also
+declared as dev dependencies elsewhere in the workspace) whose installed major is behind the
+registry's latest major. Several of those majors contain real breaking changes rather than
+declaration bumps: `got` 15 removed the `isStream` option the HTTP adapter passes, `ky` 2 changed
+hooks, `prefixUrl`, `.json()` on empty bodies and `searchParams` merging, `@fastify/static` 11
+changed the dotfile default from `allow` to `ignore`, `@kubernetes/client-node` 2 replaced
+`node-fetch` with `undici` and moved to Kubernetes API 1.36, `@apidevtools/swagger-parser` 13 adopts
+JSON Schema Ref Parser 15 (strict RFC 6901 pointers and ESM), `chokidar` 6 rewrote its watcher
+pipeline, and `uuid` 14 expects global `crypto` everywhere. Upgrading without a gate risks breaking
+server HTTP calls, browser bundles, static asset serving, Kubernetes reconciliation or the watcher.
+
+**What we are building.** One manifest change per dependency family in
+`core/blong-gogo/package.json`, paired with the identical range update in the sibling packages that
+already declare the same package so `rush check` and pnpm see one version. Code changes stay local
+to `core/blong-gogo` where the new major actually changed behavior, and each batch gets targeted
+tests plus a final full verification matrix: lint/typecheck, tap suite, browser bundle build,
+browser runtime check, HTTP integration adapter and the Kubernetes integration adapter against the
+local cluster.
+
+Planned in [#575](https://github.com/feasibleone/blong/issues/575).

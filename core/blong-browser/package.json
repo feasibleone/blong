@@ -85,7 +85,7 @@
         "@feasibleone/blong-template": "workspace:*",
         "@speed-highlight/core": "^2.1.0",
         "@tanstack/react-query": "^5.67.3",
-        "ky": "^1.14.3",
+        "ky": "^2.3.0",
         "mermaid": "^12.0.0",
         "zustand": "^5.0.4"
     },

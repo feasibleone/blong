@@ -6,7 +6,7 @@ import {
     type IMeta,
 } from '@feasibleone/blong/types';
 import fastify, {type FastifyInstance, type FastifyReply, type FastifyRequest} from 'fastify';
-import got, {type HttpsOptions, type Options} from 'got';
+import got, {type HttpsOptions, type Options, type Response} from 'got';
 import {Duplex, Readable, Writable} from 'stream';
 import {v4} from 'uuid';
 
@@ -408,7 +408,6 @@ export default adapter<IConfig>(({utError, local, registry}) => {
                     ) => {
                         try {
                             const request = {
-                                url,
                                 searchParams,
                                 https,
                                 method: method || 'POST',
@@ -419,7 +418,6 @@ export default adapter<IConfig>(({utError, local, registry}) => {
                                 json,
                                 throwHttpErrors: false,
                                 followRedirect: false,
-                                // isStream: false,
                             };
                             // A capture, not a dump: the rung decides what is rendered, and the payload
                             // is built only when the configuration asks for one (`@@T-730`). The verb is
@@ -434,7 +432,9 @@ export default adapter<IConfig>(({utError, local, registry}) => {
                             }));
                             {
                                 const startedAt = Date.now();
-                                const result = await got(request);
+                                // got 16 has no fallback overload for a variable `responseType`;
+                                // the request always resolves to a response with the status/body below.
+                                const result = (await got(url, request)) as unknown as Response;
                                 const {headers, body, statusCode, statusMessage} = result;
                                 this.capture?.http?.({method: verb, phase: 'response'}, () => ({
                                     phase: 'response',

@@ -90,7 +90,7 @@ test('an answer with nothing to identity passes through', t => {
 
 test('a failure is read from the status the client actually reports', t => {
     // The generated client rejects with an `ApiException` carrying `{code, body, headers}` and **no**
-    // `response.statusCode` (checked against @kubernetes/client-node 1.4.0), so a mapping that read
+    // `response.statusCode` (rechecked against @kubernetes/client-node 2.0.3), so a mapping that read
     // only the latter matched nothing: every 404, 401, 403 and 409 arrived as `k8s.failed` with
     // `status: "none"`, and an apply that could not tell "absent" from "unreadable" tried to create
     // an object that was already there (F-404).

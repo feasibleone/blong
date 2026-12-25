@@ -20,7 +20,7 @@
         "ci-test": "blong-dev test"
     },
     "dependencies": {
-        "@fastify/static": "^10.1.12",
+        "@fastify/static": "^11.0.0",
         "fastify": "^5.12.10",
         "fastify-plugin": "^6.0.1"
     },

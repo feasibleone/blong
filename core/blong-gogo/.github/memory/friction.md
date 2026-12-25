@@ -2353,6 +2353,19 @@ steps. Future artifact regeneration from a script must mirror those two shapes.
 Used the subject-wrapped schema and double-called model wrapper in the regeneration script;
 artifacts regenerated and second run was unchanged.
 
+### F-1053 — p-queue 10 EventTarget incompatible with jsdom's EventTarget in tests
+
+> _2026-12-25 · core/blong-gogo · resolved · sha256:5e00c069c444_
+
+After upgrading p-queue to 10, core/blong-browser's browserTestRunSource tests failed with 'The
+eventTargets argument must be an instance of EventEmitter or EventTarget'. The package calls
+process.getBuiltinModule('node:events').setMaxListeners on itself; in jsdom Node's native
+setMaxListeners rejects jsdom's EventTarget. Resolved by masking node:events in src/test/setup.ts so
+jsdom takes the browser branch.
+
+Resolved by hiding node:events from process.getBuiltinModule in core/blong-browser/src/test/setup.ts
+so p-queue 10 takes its browser branch under jsdom; full browser vitest suite passes 1004 tests.
+
 ## Retired
 
 - F-864 — retired 2026-11-28 — id already held by core/blong-browser; re-filed under the next free

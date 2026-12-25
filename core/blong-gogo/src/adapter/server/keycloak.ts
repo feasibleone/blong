@@ -725,18 +725,20 @@ export default adapter<IConfig>(({utError}) => {
                             const {realm, clientId, clientSecret, grantType} = handleParams;
                             if (!realm) throw _errors['keycloak.missingKey']({key: 'realm'});
                             return (
-                                await got.post({
-                                    url: new URL(
+                                await got.post(
+                                    new URL(
                                         `/realms/${realm}/protocol/openid-connect/token`,
                                         config.keycloak.baseUrl,
                                     ),
-                                    form: {
-                                        client_id: clientId,
-                                        client_secret: clientSecret,
-                                        grant_type: grantType,
+                                    {
+                                        form: {
+                                            client_id: clientId,
+                                            client_secret: clientSecret,
+                                            grant_type: grantType,
+                                        },
+                                        responseType: 'json',
                                     },
-                                    responseType: 'json',
-                                })
+                                )
                             ).body;
                         }
 

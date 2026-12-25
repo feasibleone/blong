@@ -1997,6 +1997,24 @@ on the assumption that dispatch already reported it. After the change their catc
 to `promptLogin()` and reports non-auth errors through the existing error reporting path, so a page
 click never ends in silence.
 
+### D-1511 — Allow json-schema-ref-parser's guarded dns import in the browser bundle guard
+
+> _2026-12-25 · core/blong-browser · active · sha256:389280fbb5c0_
+
+swagger-parser 13 pulls json-schema-ref-parser 16, whose util/url.js dynamically imports
+node:dns/promises only after checking that window is undefined; Vite resolves the dynamic import
+statically and externalizes it, so the bundle guard now permits dns/promises from that package with
+the reason recorded in ALLOWED_BUILTINS.
+
+### D-1512 — Take the browser branch of p-queue 10's EventTarget setup in jsdom tests
+
+> _2026-12-25 · core/blong-browser · active · sha256:c0a8b687fe78_
+
+p-queue 10 extends EventTarget and calls
+process.getBuiltinModule('node:events').setMaxListeners(Infinity, this). jsdom provides its own
+EventTarget that Node rejects, while a browser has no process; setup.ts hides node:events from
+getBuiltinModule so tests take the browser branch and real browsers stay unaffected.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection

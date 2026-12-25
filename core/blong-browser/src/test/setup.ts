@@ -155,6 +155,17 @@ expect.addSnapshotSerializer({
     },
 });
 
+// p-queue 10 is an EventTarget and asks node:events to raise its listener limit through
+// process.getBuiltinModule. jsdom supplies its own EventTarget, which Node's setMaxListeners rejects,
+// while a real browser has no `process` and skips that branch — hide node:events here so jsdom
+// tests take the browser branch.
+const nodeProcess = (globalThis as {process?: {getBuiltinModule?: (id: string) => unknown}}).process;
+if (typeof nodeProcess?.getBuiltinModule === 'function') {
+    const getBuiltinModule = nodeProcess.getBuiltinModule.bind(nodeProcess);
+    nodeProcess.getBuiltinModule = (id: string) =>
+        id === 'node:events' ? undefined : getBuiltinModule(id);
+}
+
 // PrimeReact uses ResizeObserver — polyfill for jsdom
 global.ResizeObserver = vi.fn(
     class {
