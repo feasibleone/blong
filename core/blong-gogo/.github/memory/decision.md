@@ -3782,6 +3782,7 @@ declares @types/node ^26 as its own dependency, so the lockfile gains @types/nod
 peer resolution also adds duplicate snapshots for tap/jest/heft tooling. Keeping the direct range
 on 24.x while allowing the transitive package preserves client-node's contract without moving the
 runtime target.
+
 ### D-1510 — Generated and table-derived schemas stay JSON-Schema serializable
 
 > _2026-12-25 · core/blong-gogo · active · sha256:27dd294f0172_
