@@ -9,10 +9,11 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageSimplify(
-                        {skip: 'sensitive-field', keep: 'important-data', amount: 42},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {skip: 'sensitive-field', keep: 'important-data', amount: 42};
+                    const result = (await eipMessageSimplify(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.processed, true, 'simplified message processed');
                     const inner = result.item as Record<string, unknown>;
                     assert.equal(inner.skip, undefined, 'skip field removed');

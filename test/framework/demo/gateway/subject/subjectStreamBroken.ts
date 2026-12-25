@@ -5,7 +5,9 @@ export default validation(
         function subjectStreamBroken() {
             return {
                 params: type.Object({}),
-                result: type.Unknown(),
+                result: type.Object({
+                    not: type.String(),
+                }),
                 stream: {encrypt: false},
             };
         },

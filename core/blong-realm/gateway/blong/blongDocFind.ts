@@ -1,4 +1,4 @@
-import {validation} from '@feasibleone/blong';
+import {type TSchema, validation} from '@feasibleone/blong';
 
 /**
  * `blong.doc.find` — the namespaces whose Swagger UI the deployment publishes.
@@ -7,15 +7,13 @@ import {validation} from '@feasibleone/blong';
  * standard find result carries one card per namespace (`@@D-1313`).
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, listParamsOf}}) =>
         function blongDocFind() {
+            const listing = listParamsOf();
+            const properties = listing.properties as Record<string, TSchema>;
+            properties.filterBy = type.Optional(type.Record(type.String(), type.String()));
             return {
-                params: type.Object({
-                    search: type.Optional(type.String()),
-                    filterBy: type.Optional(type.Record(type.String(), type.String())),
-                    orderBy: type.Optional(type.Unknown()),
-                    paging: type.Optional(type.Unknown()),
-                }),
+                params: listing,
                 result: type.Object({
                     items: type.Array(
                         type.Object({

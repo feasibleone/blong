@@ -9,12 +9,35 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function blongSearchFind() {
+            const signalHit = type.Object(
+                {
+                    kind: type.Literal('signal'),
+                    ref: type.String(),
+                    score: type.Number(),
+                    service: type.String(),
+                    message: type.Union([type.String(), type.Null()]),
+                    count: type.Number(),
+                },
+                {additionalProperties: true},
+            );
+            const recordHit = type.Object(
+                {
+                    kind: type.Literal('record'),
+                    record: type.String(),
+                    score: type.Number(),
+                    service: type.String(),
+                    signal: type.String(),
+                    message: type.Union([type.String(), type.Null()]),
+                    time: type.Number(),
+                },
+                {additionalProperties: true},
+            );
             return {
                 params: type.Object({
                     query: type.Optional(type.String()),
                     limit: type.Optional(type.Number()),
                 }),
-                result: type.Unknown(),
+                result: type.Array(type.Union([signalHit, recordHit])),
             };
         },
 );

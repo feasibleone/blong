@@ -26,21 +26,6 @@ it, those edits; or `ticketSyncImport` reads a `plan` label as type `plan`, a `p
 `todo`, and leaves an assignment to another login out of the claim filter, which fixes every future
 handover at the source.
 
-### T-1514 — Type ticket gateway validations from the ticket tables
-
-> _2026-12-21 · realm/blong-ticket · open · sha256:2c1cac407c1c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Replace the `type.Unknown()` results and payloads in `realm/blong-ticket/gateway/ticket/*.ts` (23
-sites across 17 files). Read rows from the collected `schema.ticket.*` tables for ticket, tag,
-assignee, sprint, event and type rows, use shared CRUD/list param helpers for `find`, `sprint.find`
-and workflow inputs, and declare real shapes for `workflow.states`/ `transitions` and
-`tagText`/derived fields. Add route tests (tap and/or Playwright) that assert response serialization
-and invalid-param refusals for `ticket.ticket.add`, `edit`, `get`, `find` and `workflow.get`.
-
-- verify: `node --run ci-test` and `node --run ci-playwright` in `realm/blong-ticket`
-
 ### T-1568 — Split board rows into the backlog rail and the grid by state
 
 > _2026-12-21 · realm/blong-ticket · open · sha256:acc6111d588a_
@@ -955,3 +940,21 @@ read/write capabilities in `realm/blong-ticket/meta/db/accessAuthorizationMerge.
 
 Added ticket.ticket.report beside ticketTicketFind and ticket.dropdown.list to the ticket
 capabilities.
+
+### T-1514 — Type ticket gateway validations from the ticket tables
+
+> _2026-12-21 · realm/blong-ticket · done · sha256:e45d7158aba1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the `type.Unknown()` results and payloads in `realm/blong-ticket/gateway/ticket/*.ts` (23
+sites across 17 files). Read rows from the collected `schema.ticket.*` tables for ticket, tag,
+assignee, sprint, event and type rows, use shared CRUD/list param helpers for `find`, `sprint.find`
+and workflow inputs, and declare real shapes for `workflow.states`/ `transitions` and
+`tagText`/derived fields. Add route tests (tap and/or Playwright) that assert response serialization
+and invalid-param refusals for `ticket.ticket.add`, `edit`, `get`, `find` and `workflow.get`.
+
+- verify: `node --run ci-test` and `node --run ci-playwright` in `realm/blong-ticket`
+
+All 17 ticket gateway files now use concrete table-derived schemas and shared CRUD helpers; 23
+ticket gateway tap tests, package lint and typecheck pass (Playwright suite not run here).

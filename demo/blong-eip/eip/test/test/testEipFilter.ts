@@ -9,20 +9,19 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageFilter(
-                        {condition: true, data: 'test'},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {condition: true, data: 'test'};
+                    const result = (await eipMessageFilter(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.pipeA, true, 'message passed when condition is true');
                 },
                 async function filterBlocks(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = await eipMessageFilter(
-                        {condition: false, data: 'test'},
-                        $meta,
-                    );
+                    const params = {condition: false, data: 'test'};
+                    const result = await eipMessageFilter(params, $meta);
                     assert.equal(result, undefined, 'message blocked when condition is false');
                 },
             ]),

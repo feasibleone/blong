@@ -1,13 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage, EipResult} from '../../message.ts';
 
 /**
  * @description Splitter: breaks a message into individual items and processes each via mockItemProcess.
  * Use sequential=true for sequential execution, otherwise runs in parallel.
  */
-type Handler = (params: {
-    items: unknown[];
-    sequential?: boolean;
-}) => Promise<unknown[]>;
+type Handler = (params: {items: EipResult[]; sequential?: boolean}) => Promise<EipMessage[]>;
 
 export default handler(
     ({handler: {mockItemProcess}}) =>
@@ -16,7 +14,7 @@ export default handler(
             $meta: IMeta,
         ): ReturnType<Handler> {
             if (sequential) {
-                const results: unknown[] = [];
+                const results: EipMessage[] = [];
                 for (const item of items) results.push(await mockItemProcess(item, $meta));
                 return results;
             }

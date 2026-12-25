@@ -4,7 +4,9 @@ export default validation(
     async ({lib: {type}}) =>
         function parkingTest() {
             return {
-                params: type.Unknown(),
+                params: type.Object({
+                    zone: type.String(),
+                }),
                 result: type.Object({
                     zone: type.String(),
                     price: type.Number(),

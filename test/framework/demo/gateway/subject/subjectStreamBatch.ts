@@ -5,7 +5,10 @@ export default validation(
         function subjectStreamBatch() {
             return {
                 params: type.Object({}),
-                result: type.Unknown(),
+                result: type.Object({
+                    // Optional so the ordinary (non-Accept) reply can serialize the iterable handle.
+                    id: type.Optional(type.String()),
+                }),
                 stream: {encrypt: false},
             };
         },

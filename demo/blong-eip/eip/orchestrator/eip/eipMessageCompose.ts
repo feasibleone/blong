@@ -1,10 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage, EipRecord} from '../../message.ts';
 
 /**
  * @description Composer: calls handler A with part1 and handler B with part2 in parallel,
  * then merges the two results into a single response.
  */
-type Handler = (params: {part1: unknown; part2: unknown}) => Promise<unknown>;
+type Handler = (params: {part1: EipRecord; part2: EipRecord}) => Promise<EipMessage>;
 
 export default handler(
     ({handler: {mockPipeA, mockPipeB}}) =>

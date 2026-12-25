@@ -570,23 +570,6 @@ hot-reload design separately if it needs a new lifecycle hook.
 - verify: a test mutates a schema and the check reports the stale artifact; generated files stay
   deterministic.
 
-### T-1522 — Resolve referenced types in Watch generated handler schemas
-
-> _2026-12-21 · core/blong-gogo · open · sha256:523eb1b2163a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Extract `_generate` from `core/blong-gogo/src/Watch.ts` into a testable module. Parse each handler's
-`type Handler` plus the local type aliases/interfaces it references (and imported sibling type
-declarations where the import is resolvable), generate TypeBox only for the resolved set,
-deduplicate or scope colliding type names, and report an error naming handler and type when a
-reference cannot be resolved instead of emitting `Type.Unknown()` or an undefined identifier.
-Generate the ambient `ISchema` block from the result with plain `Parameters<name>[0]` signatures and
-no artificial index signature. Add unit tests for local interfaces, imports, optional/nullable
-fields, duplicate type names, unsupported `unknown` and unresolved references; cover `Watch` wiring.
-
-- verify: `node --run ci-test` in `core/blong-gogo`
-
 ### T-1584 — Publish @feasibleone/node-rdkafka 3.8.0 and run rush update
 
 > _2026-12-22 · core/blong-gogo · open · sha256:d3cc3c715151_
@@ -3651,6 +3634,26 @@ shared siblings; typebox stays at 1.4.10; Playwright/tap overrides unchanged. Lo
 ten majors plus their transitive graph (swagger-parser/ref-parser, got, k8s
 client/node-fetch->undici deps, chokidar transitive updates, p-queue). @types/node@26.6.12 appears
 only transitively from @kubernetes/client-node 2.0.3 per D-1513.
+### T-1522 — Resolve referenced types in Watch generated handler schemas
+
+> _2026-12-21 · core/blong-gogo · done · sha256:05fe158cc391_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Extract `_generate` from `core/blong-gogo/src/Watch.ts` into a testable module. Parse each handler's
+`type Handler` plus the local type aliases/interfaces it references (and imported sibling type
+declarations where the import is resolvable), generate TypeBox only for the resolved set,
+deduplicate or scope colliding type names, and report an error naming handler and type when a
+reference cannot be resolved instead of emitting `Type.Unknown()` or an undefined identifier.
+Generate the ambient `ISchema` block from the result with plain `Parameters<name>[0]` signatures and
+no artificial index signature. Add unit tests for local interfaces, imports, optional/nullable
+fields, duplicate type names, unsupported `unknown` and unresolved references; cover `Watch` wiring.
+
+- verify: `node --run ci-test` in `core/blong-gogo`
+
+Extracted schemaGen.ts from Watch._generate; resolves local and sibling-imported types, scopes
+duplicate names, rejects unknown/unresolved references, emits clean ambient ISchema and maps
+undefined union branches to null; 27 generator tests pass and Watch wiring is covered.
 
 ## Retired
 

@@ -7,13 +7,32 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function commanderNodeViewer() {
+            const scalar = type.Union([
+                type.String(),
+                type.Number(),
+                type.Boolean(),
+                type.Null(),
+            ]);
+            const nodeRecord = type.Record(type.String(), scalar);
+            const openRecord = type.Object({}, {additionalProperties: true});
             return {
                 params: type.Object({
                     source: type.String(),
                     level: type.Number(),
-                    node: type.Optional(type.Unknown()),
+                    node: type.Optional(type.Union([nodeRecord, openRecord])),
                 }),
-                result: type.Unknown(),
+                result: type.Object(
+                    {
+                        viewer: type.String(),
+                        model: type.Optional(
+                            type.Object({
+                                subject: type.String(),
+                                object: type.String(),
+                            }),
+                        ),
+                    },
+                    {additionalProperties: true},
+                ),
             };
         },
 );

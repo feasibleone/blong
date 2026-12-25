@@ -4,9 +4,12 @@ export default validation(
     async ({lib: {type}}) =>
         function payshieldEcho() {
             return {
-                params: type.Unknown(),
+                params: type.Object({
+                    data: type.String(),
+                    length: type.Number(),
+                }),
                 result: type.Object({
-                    data: type.Unknown(),
+                    data: type.String(),
                 }),
             };
         },

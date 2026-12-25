@@ -8,7 +8,7 @@ import {validation} from '@feasibleone/blong';
  * the handler converts them for MySQL.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketSprintAdd() {
             const sprint = type.Object({
                 sprintName: type.String(),
@@ -19,7 +19,7 @@ export default validation(
             });
             return {
                 params: type.Object({sprint}),
-                result: type.Object({sprint: type.Unknown()}),
+                result: type.Object({sprint: openRowOf(schema, 'ticket', 'sprint')}),
             };
         },
 );

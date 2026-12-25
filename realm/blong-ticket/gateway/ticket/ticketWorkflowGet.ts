@@ -8,18 +8,35 @@ import {validation} from '@feasibleone/blong';
  * the moves to allow a drop, and the initial state to say what a new card would be.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, tableOf, keyParamsOf}, schema}) =>
         function ticketWorkflowGet() {
+            const workflowTable = tableOf(schema, 'ticket', 'workflow');
+            const state = type.Object(
+                {
+                    stateId: type.String(),
+                    stateName: type.Optional(type.String()),
+                    sortOrder: type.Optional(type.Number()),
+                    stateKind: type.Optional(type.String()),
+                },
+                {additionalProperties: true},
+            );
+            const transition = type.Object(
+                {
+                    fromStateId: type.String(),
+                    toStateId: type.String(),
+                },
+                {additionalProperties: true},
+            );
             return {
-                params: type.Object({workflowId: type.String()}),
+                params: keyParamsOf(workflowTable, 'workflowId'),
                 result: type.Object({
                     workflow: type.Object({
                         workflowId: type.String(),
                         workflowName: type.String(),
                         workflowVersion: type.Number(),
                         initialStateId: type.Optional(type.String()),
-                        states: type.Array(type.Unknown()),
-                        transitions: type.Array(type.Unknown()),
+                        states: type.Array(state),
+                        transitions: type.Array(transition),
                     }),
                 }),
             };

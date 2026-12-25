@@ -1,8 +1,8 @@
-import {validation, type IModelSpec} from '@feasibleone/blong';
+import {validation, type IModelSpec, type IPropertyOverride} from '@feasibleone/blong';
 import {subjectModelFind} from '../../subjectModels.ts';
 
 /** Deep-clone a schema while preserving TypeBox's non-enumerable `~kind` metadata. */
-function cloneSchema<T>(value: T): T {
+export function cloneSchema<T>(value: T): T {
     if (Array.isArray(value)) return value.map(cloneSchema) as T;
     if (!value || typeof value !== 'object') return value;
     const out: Record<PropertyKey, unknown> = {};
@@ -13,6 +13,29 @@ function cloneSchema<T>(value: T): T {
         Object.defineProperty(out, key, descriptor);
     }
     return out as T;
+}
+
+/**
+ * Build the model passed to the CRUD validation generator: every model field is kept, while the
+ * main object's schema is the clean collected table schema. UI overlay keywords (`required: true`,
+ * widget metadata) stay out of table validation (`@@D-1465`); legacy inline detail siblings remain.
+ */
+export function withTableSchema(
+    model: IModelSpec,
+    tableSchema: object,
+    mergeWithSymbols: <T, S1>(target: T, source: S1) => T & S1,
+): IModelSpec {
+    const merged = mergeWithSymbols({}, model) as IModelSpec;
+    return {
+        ...merged,
+        schema: {
+            ...(model.schema ?? {}),
+            properties: {
+                ...(model.schema?.properties ?? {}),
+                [model.object]: cloneSchema(tableSchema) as IPropertyOverride,
+            },
+        },
+    };
 }
 
 /**
@@ -48,7 +71,12 @@ export default validation<{
                 subject: type.String(),
                 object: type.Optional(type.String()),
             }),
-            result: type.Unknown(),
+            // An introspection envelope: each value is itself an open TypeBox schema object
+            // (`@@D-1471`).
+            result: type.Record(
+                type.String(),
+                type.Object({}, {additionalProperties: true}),
+            ),
         }),
     };
     // Public models are exposed by default; a suite opts out only in rare
@@ -93,16 +121,10 @@ export default validation<{
         ...result,
         ...validation(
             models.map((model: IModelSpec) =>
-                mergeWithSymbols(
-                    {
-                        schema: type.Object({
-                            // Keep the collected table schema untouched: merging the model's UI
-                            // overlay into it would write UI-only keywords (`required: true`) onto
-                            // table columns, which the generated validation must not inherit.
-                            [model.object]: cloneSchema(schema[model.subject][model.object]),
-                        }),
-                    },
+                withTableSchema(
                     model,
+                    schema[model.subject][model.object],
+                    mergeWithSymbols,
                 ),
             ) as Parameters<typeof validation>[0],
             schema,

@@ -11,7 +11,27 @@ export default validation(
         function blongTemplateFind() {
             return {
                 params: type.Object({}),
-                result: type.Unknown(),
+                // The signal entry fields from the lukaot service, open for
+                // forward-compatible additions (`@@D-1471`).
+                result: type.Array(
+                    type.Object(
+                        {
+                            ref: type.String(),
+                            message: type.Optional(type.String()),
+                            service: type.String(),
+                            level: type.Optional(type.Number()),
+                            levelName: type.Optional(type.String()),
+                            count: type.Number(),
+                            firstSeen: type.Number(),
+                            lastSeen: type.Number(),
+                            retiredAt: type.Optional(type.Number()),
+                            exemplars: type.Array(type.String()),
+                            intents: type.Array(type.String()),
+                            declared: type.Boolean(),
+                        },
+                        {additionalProperties: true},
+                    ),
+                ),
             };
         },
 );

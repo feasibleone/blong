@@ -1,10 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage, EipResult} from '../../message.ts';
 
 /**
  * @description Claim Check: stores the message via mockDataSave and obtains an ID,
  * then retrieves the stored message via mockDataGet using that ID.
  */
-type Handler = (params: unknown) => Promise<unknown>;
+type Handler = (params: EipMessage) => Promise<EipResult>;
 
 export default handler(
     ({handler: {mockDataSave, mockDataGet}}) =>

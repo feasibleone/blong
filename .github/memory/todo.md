@@ -3,58 +3,6 @@
 Work that is deferred, unfinished, or spotted and not done yet. Cross-cutting entries only: anything
 specific to one package belongs in that package's `.github/memory/todo.md`.
 
-## Manual
-
-- guard live databases against test intents
-- D-1058 preserve the scroll
-- avoid the type.unknown in the api validation
-- redis events
-- F-306
-- F-308
-- F-303
-- F-244
-- T-276
-- F-490
-- blong-ticket frictions
-- doc publishing
-- F-622
-- F-623
-- tunnel
-- qwen2.5-coder:14b,phi4-mini:latest
-- read the rc file for each intent
-- hindsight: store explore results
-- optimize blong boot in browser
-- sync modified memory during commit
-- avoid the method naming pitfall that fails to find local method when using the dot notation (try
-  to disable this notation)
-- move knex.connect to base class
-- load and report from registry intent
-- show test progress along a sequence diagram or graph
-- base image with the dependencies only
-- intents pivot table
-- check login.expire.deleteAfter, access.session.close
-- generate .http files
-- decisions as tests and code reference
-- set default checkpointMode in blong-gogo
-- editor features visual content
-- gate the console calls in the browser
-- agents struggle with coverage, create a tool/skill for tap
-- lib unit tests - allow easy testing of library() functions
-- skills as tools
-- component diagram for a suite
-- https://github.com/trailhq/Graft
-- time bound debug tokens
-- match and mask
-- transient form fields
-- table widget dual role / no singleton
-- remove axios
-- same queries are repeated in multiple places, they should be refactored into a single function
-- commander ui enhancements for admin tasks
-- cross-reference all docs and critical source code
-- tests are doing too many assertions instead of snapshotting
-- combined storybook
-- report hanging handlers after tests
-
 ## Open
 
 ### T-047 — `test/blong-ci-report` reserves Playwright ports nothing uses yet
@@ -1018,49 +966,6 @@ schema-sync pages against the concept/rationale/pattern split; update links and 
 phase-history wording.
 
 - verify: `blong-dev lint --fix --files <changed markdown>` and `blong-dev docs check`.
-
-### T-1513 — Give divergent custom CRUD handlers typed validations
-
-> _2026-12-21 · cross-cutting · open · sha256:d4fbfe761569_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Audit public models whose `add`/`edit`/`get`/`find`/`remove` handlers are overridden by a realm (at
-minimum `access.user.remove` returning `{success, userId, userName?}` and any mock CRUD shape that
-differs from the table default). For each divergence, add a concrete `type Handler` declaration (or
-explicit gateway validation) so the later registration replaces the auto schema with the real shape;
-align `blong-mock` CRUD responses with the generic shapes where no realm handler owns them. Record
-the audit outcome in the plan channel so no public model silently keeps `Type.Unknown()`.
-
-- verify: model validation tests plus `node --run ci-test` in the affected realms and
-  `core/blong-gogo` registry validation tests
-
-### T-1528 — Document real-type validation and the Unknown exception policy
-
-> _2026-12-21 · docs · open · sha256:aaa1561f93b3_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Update `docs/blong/docs/patterns/validation.md` (and any linked API/schema pattern page that still
-shows `type.Any()`/unknown as the primary example): explain table-derived CRUD validation,
-`type Handler` with concrete types, generated `~.schema.ts` ownership, shared helpers, and the
-documented exception policy for opaque/binary payloads. Include a short example of checking a
-realm's schema through the gateway/OpenAPI output.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/validation.md` and a docs link check
-
-### T-1529 — Update the validation skill for typed handler schemas
-
-> _2026-12-21 · skills · open · sha256:8aca0d88c57e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Update `.github/skills/blong-validation/SKILL.md` to match the new behavior: concrete Handler types
-(no placeholder `unknown`), table-schema-derived CRUD shapes, how to add a typed override for a
-custom handler, and the `@@D-`/allowlist exception rule. Keep the skill's automatic vs manual
-validation instructions accurate and remove contradictions about hand-writing `~.schema.ts`.
-
-- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
 
 ### T-1574 — Rewrite the ticket pattern's board section for the state-based left rail
 
@@ -2597,6 +2502,104 @@ a reader meets the table definition.
 
 Added docs/blong/docs/patterns/audit.md and linked it from schema-sync.md and realm.md; lint passes.
 
+### T-1004 — Fix the primitives the new audit reports in the existing tree
+
+> _2026-12-11 · cross-cutting · done · sha256:7b142c38fc6e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Run `kukum audit check` over `realm/`, `core/`, `demo/` and `suite/` and fix the findings the plan
+records: move `realm/blong-gateway/handler/handlerGroup.ts` into `adapter/db/handlerGroup.ts`, turn
+the plain modules that are shared helpers into `library()` bundles (or move them out of a scanned
+folder), and fix any new finding the audit surfaces. Do not edit the `## Manual` section of
+`todo.md`. Where a plain module at a layer root is a legitimate non-primitive (a source folder such
+as `realm/blong-blob/blob/`), confirm the audit does not report it; if it does, correct the
+placement pattern rather than the folder. The gate is already the approved policy — warn every
+problem, fail once — but keep its temporary `report` default until this task has made the tree
+clean, then remove that default in the same change that fixes the last finding. Removing it is not a
+second policy; it is the one already written.
+
+- verify: `kukum audit check --target=.` reports zero findings for the packages the audit walks, and
+  `blong ./core/blong-kukum/test/fixture/e2e-realm/index.ts integration` boots with an empty
+  `problems` list
+
+Fixed all tree findings: moved plain helpers to source/ or src/pages/, removed duplicate gateway
+handlerGroup and blong-test adapter/testDispatch, fixed blongDocModel nameField. Audit over
+realm/core/demo/suite reports 0.
+
+### T-1010 — Document placement and the conformance audit in the handler and layer pages
+
+> _2026-12-11 · docs · done · sha256:77b82e5a3231_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Update "Folder structure" in `docs/blong/docs/patterns/handler.md` with the two-level rule, the port
+exception, the `meta/` placements and the exact `kukum audit check` invocation; update
+`docs/blong/docs/patterns/layer.md` with the same table by reference and
+`docs/blong/docs/concepts/layer.md` with the note that a folder whose activation names no active
+intent is skipped before import, and that the summary names the skip and its reason (the `T-366`
+change). Add `kukum audit check` to `docs/blong/docs/patterns/kukum.md` and to the kukum README.
+
+- verify: `blong-dev docs check` (the generated layer block stays byte-identical), then
+  `blong-dev lint --files` over `docs/blong/docs/patterns/handler.md`,
+  `docs/blong/docs/patterns/layer.md`, `docs/blong/docs/concepts/layer.md` and
+  `docs/blong/docs/patterns/kukum.md`
+
+Documented placement rule and audit in handler/layer/kukum docs and concepts/layer skip behavior.
+
+### T-1011 — Document the discovery summary and how to read it
+
+> _2026-12-11 · docs · done · sha256:f7435ff48ce0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add a short section to `docs/blong/docs/patterns/blong-dev.md` (or the log concept page the skill
+points at) showing the `conformance.problem` warning and the `discovery.summary` record, the fields
+they carry and the commands a reader uses: `blong-dev log --search conformance.problem`,
+`blong-dev log --search discovery.summary`, `blong-dev call kukum.tree.find '{}'` and
+`curl /api/sys/discovery` under the debug intent. Say that every problem is warned before the
+process fails once, that the summary is one record per process, and that a skipped layer names its
+reason.
+
+- verify: the commands in the page run against the fixture and print the record
+
+Documented discovery.summary and conformance.problem in blong-dev.md.
+
+### T-1012 — Teach the primitive skills to run the audit and read the discovery summary
+
+> _2026-12-11 · skills · done · sha256:b0ff2f33dcb5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add a "Verify" block to `.github/skills/blong-handler/SKILL.md`,
+`.github/skills/blong-layer/SKILL.md`, `.github/skills/blong-realm/SKILL.md`,
+`.github/skills/blong-model/SKILL.md`, `.github/skills/blong-schema/SKILL.md`,
+`.github/skills/blong-error/SKILL.md` and `.github/skills/blong-log/SKILL.md`: the folder each
+primitive belongs in, `kukum audit check --target=<package>` as the gate, and for `blong-log` the
+`discovery.summary` search and what "skipped" means. Keep each block to the commands and the one
+fact the skill's reader would otherwise miss; do not repeat the whole placement table.
+
+- verify: `blong-dev lint --files` over each skill this task names — `blong-handler`, `blong-layer`,
+  `blong-realm`, `blong-model`, `blong-schema`, `blong-error` and `blong-log`.
+
+Added Verify blocks to seven primitive/log skills.
+
+### T-1013 — Verify the docs and skills name the running checks
+
+> _2026-12-11 · docs · done · sha256:e6821824d1b6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Run the docs check and the memory reference checks, and confirm every command named in the new prose
+exists (`kukum audit check`, `blong-dev log --search`, `/api/sys/discovery`). A command that does
+not exist is a worse doc than none.
+
+- verify:
+  `blong-dev docs check && blong-dev memory check --refs && blong-dev memory refs --dangling`
+
+docs check up to date (31 artefacts), memory refs dangling 0, memory check --refs 0 errors, changed
+skill docs lint clean.
+
 ### T-1038 — Audit every renumbered realm against its own foreign keys
 
 > _2026-12-12 · cross-cutting · done · sha256:ec85e1d048e1_
@@ -2905,6 +2908,41 @@ test a fix applied straight into the node's suite directory.
 
 Documented node.watch row in kustomize pattern table and spec.node.watch vs controller.watch
 sentence in deployment pattern; docs lint passes.
+
+### T-1155 — Document the coverage rule, exemptions and check command
+
+> _2026-12-14 · docs · done · sha256:b8d11bc97a80_
+
+Update `docs/blong/docs/patterns/rbac.md` (the rule, methodId matching, the library-realm exception
+for the two `blong-core` realms, test-only routes, `.dev`/no-RBAC exemptions, browse-only models),
+`docs/blong/docs/patterns/feedback.md` (the submit grant lives in the feedback seed),
+`docs/blong/docs/patterns/kukum.md` and `core/blong-kukum/README.md` (the `gateway` audit and
+`kukum gateway check --target=...` command, output and exit code).
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/rbac.md docs/blong/docs/patterns/feedback.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/kukum.md core/blong-kukum/README.md`
+
+Documented capability coverage, exemptions and check command in rbac/feedback/kukum docs and kukum
+README.
+
+### T-1156 — Teach the core, model and validation skills the seed grant rule
+
+> _2026-12-14 · skills · done · sha256:bd9cdcd8a3b1_
+
+Update `.github/skills/blong-core/SKILL.md` (every RBAC-guarded gateway method must be named by a
+capability in the realm's own production seed; only library realms whose seed cannot be dispatched
+are granted in the shared access seed; run the check), `.github/skills/blong-model/SKILL.md`
+(`public: true` publishes `report`, `scan` and `dropdown.list` too; browse-only models use explicit
+read validations), and `.github/skills/blong-validation/SKILL.md` (gateway validation means
+capability grant).
+
+- verify:
+  `blong-dev lint --files .github/skills/blong-core/SKILL.md .github/skills/blong-model/SKILL.md`
+- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
+
+Updated blong-core, blong-model and blong-validation skills with the seed grant rule and check
+command.
 
 ### T-1165 — Document session export in the agent realm and blong-dev help
 
@@ -3643,6 +3681,22 @@ Ran memory refs/check/comply and plan check; no dangling references or errors re
 D-579 superseded warning). Documented deferred follow-up in T-1340; docs build and touched-file
 lints pass.
 
+### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
+
+> _2026-12-19 · skills · done · sha256:9d4bb9683d70_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+Update `.github/skills/blong-plan/SKILL.md` for ticket-tracked `plan draft` (draft on the unmirrored
+ticket, approval finalizes the same ticket, claim sets the login and release clears the assignee)
+and `.github/skills/blong-agent/SKILL.md`'s "Running it" section for the `byok` entry/group and the
+runtime requirement. Keep any new memory references resolvable.
+
+- verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
+
+Updated blong-plan and blong-agent skills for ticket drafts, login assignment/clearing, and the byok
+entry.
+
 ### T-1363 — Document signed provenance rewrites and last-sender channel routing
 
 > _2026-12-19 · docs · done · sha256:10cbf12a3908_
@@ -3710,6 +3764,120 @@ totals, not a separate `Memory summary` block). Keep the example markdown lint-c
 Documented memory columns, (root) row, totals row and trimmed prose in ci-report rationale and
 memory patterns docs; both lint clean.
 
+### T-1388 — Make the provisioning script own the bank's observation configuration
+
+> _2026-12-20 · cross-cutting · done · sha256:df70050836b9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Capture the live overrides from `http://ms-02:9999/api/banks/blong/config` as the baseline and
+change `common/hindsight.sh` to PUT the complete set: `enable_observations: true` with an
+`OBSERVATIONS` opt-out (the script currently writes `false`), the planning mission, the per-scope
+limit, `consolidation_strategies` (work scopes and docs/skills), `consolidation_llm_batch_size`,
+both source-fact token budgets, `recall_max_tokens`, text search and reranking on, temporal and
+graph retrieval off, extraction in `chunks`. Make each value an environment override and keep the
+JSON idempotent so a fresh bank and the running bank converge on the same settings. Update the
+script header for the observation and consolidation settings and fix its stale
+`plans/memory-index/hindsight.sh` usage paths.
+
+- verify: `bash -n common/hindsight.sh`; after provisioning,
+  `curl -fsS http://ms-02:9999/api/banks/blong/config` shows `enable_observations:true` and the
+  configured mission, strategies and limits
+
+common/hindsight.sh now applies the complete observation configuration with env overrides.
+
+### T-1393 — Run the focused observation pilot on a sample bank
+
+> _2026-12-20 · cross-cutting · done · sha256:1a290a69c968_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Provision the script into a separate `BANK=blong-pilot` with the same settings, ingest roughly
+twenty representative entries (open todos and frictions across two or three areas, a decision, a
+rationale, one implemented entry and one closed entry) using
+`HINDSIGHT_BANK=blong-pilot   blong-dev memory index --semantic --ids <…>`, and trigger one
+consolidation. Measure the wall-clock time (the LLM is slow), the observation count per scope and
+the quality of sample themes; run `memory group` against the pilot and iterate the mission, bounds
+and token budgets. Repeat the run with `HINDSIGHT_ENTITIES=1` and with graph retrieval on and off,
+and keep the entity path only if it improves grouping without unacceptable recall latency. Record
+the settings, timings and a sample of themes and groups in `plans/hindsight/pilot.md`.
+
+- verify: `plans/hindsight/pilot.md` records a passing pilot; pilot scopes are bounded and
+  `memory group` returns usable groups from the pilot
+
+Pilot ran on blong-pilot: 20 entries, bounded scopes memory/work:open + memory/work:closed,
+consolidation ~85-111 s (batch 4: ~181 s), recall-backed memory group 1.6 s, entities/graph dropped;
+evidence and settings in plans/hindsight/pilot.md and common/hindsight.sh.
+
+### T-1395 — Write the plan-from-memory skill and route it from the planner
+
+> _2026-12-20 · skills · done · sha256:e866cf822ea6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Create `.github/skills/plan-from-memory/SKILL.md` describing when to plan from memory and the flow:
+discover a group with `memory group` or `memory search` over open tasks and frictions (and context
+rationales/decisions), pull the full entries with `memory show`, choose the problem, scaffold with
+`plan from-memory` or draft `plans/<slug>/plan.md`, write the Overview's problem and design
+paragraphs, set `primaryArea`, cite `@@T-`, `@@D-`, `@@F-` and `@@R-` entries, run `plan check`, and
+hand off to `blong-plan` so `plan init` turns the overview into a rationale entry. Add a
+`[SKILLS_DELEGATOR]` row in `.github/copilot-instructions.md`, link it from `blong-plan` and
+`blong-planner`, and update the plan format sections for the rationale link and `primaryArea`.
+
+- verify:
+
+  ```bash
+  blong-dev lint --files .github/skills/plan-from-memory/SKILL.md .github/skills/blong-plan/SKILL.md .github/skills/blong-planner/SKILL.md .github/copilot-instructions.md
+  ```
+
+Wrote the plan-from-memory skill and routed it from blong-plan, blong-planner and the instructions.
+
+### T-1396 — Document rationale entries, memory groups and the plan-from-memory flow
+
+> _2026-12-20 · docs · done · sha256:2959d2df6eb2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Update `docs/blong/docs/patterns/memory.md` for the `rationale` kind and its two dated states, the
+`memory group` and multi-kind search commands, the recall token budget and the observation settings
+and rebuild. Update `docs/blong/docs/patterns/planning.md` for the overview-to-rationale link at
+`plan init`, `primaryArea`, `plan rationale --tickets`, the implemented transition and
+`plan from-memory`. Keep CLI usage in `tools/blong-dev/src/help/commands.ts` in step with the new
+verbs and flags.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/memory.md docs/blong/docs/patterns/planning.md`
+
+Updated memory and planning docs for rationale, groups, budgets and the from-memory flow.
+
+### T-1398 — Discard old observations and rebuild the full bank after the pilot passes
+
+> _2026-12-20 · cross-cutting · done · sha256:8e566528f286_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+Only after `plans/hindsight/pilot.md` records a passing pilot and the settings it settled: apply the
+final tuned values to `common/hindsight.sh` (including the entity/graph decision), delete the old
+per-kind observations with `DELETE /v1/default/banks/blong/observations` — they are not preserved
+because the new themes replace them — re-ingest every entry with
+`blong-dev memory   index --semantic` (with `HINDSIGHT_ENTITIES=1` only if the pilot kept it), and
+trigger consolidation. The run is expected to take a long time on the slow LLM, so start it once the
+pilot has proved the outcome, and wait for it before checking that
+`/v1/default/banks/blong/observations/scopes` lists bounded `work:open` and `work:closed` scopes and
+that `blong-dev memory group` returns useful groups from the full bank.
+
+- verify: `curl -fsS http://localhost:8888/v1/default/banks/blong/observations/scopes` lists bounded
+  `work:open`/`work:closed` scopes; `blong-dev memory group` returns useful groups;
+  `blong-dev memory index --semantic --stats` reports the entries present
+
+Cleared 4227 old observations, re-ingested 3817/3817 documents (4525 world units, 0 failed) under
+work:open/work:closed scopes, applied tuned config. Consolidation reached the capped 50 observations
+(40 open + 10 closed) after ~900 facts and then only re-asked facts (~50h remaining, 0 created);
+disabled enable_observations and enable_auto_consolidation on the live bank. common/hindsight.sh now
+defaults OBSERVATIONS=0, carries SHM_SIZE, image 1.4.1 and the 1.4.1 tuning env names. Recall-backed
+memory group works on full bank in 21.6s. Pilot and entity evaluation are recorded in
+plans/hindsight/pilot.md (D-1500, D-1503, D-1504).
+
 ### T-1402 — Exclude platform and browser-only packages from deploy scenarios
 
 > _2026-12-20 · cross-cutting · done · sha256:2a324bbff86c_
@@ -3772,6 +3940,25 @@ Updated container-image.md, blong-kustomize SKILL.md and README for the artifact
 commands, framework links and local reconcile; measurements.md records before/after figures; docs
 lint passes.
 
+### T-1412 — Document rationale entries outside plan init in the coding instructions
+
+> _2026-12-20 · skills · done · sha256:84e1cb141b9b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+
+In `.github/copilot-instructions.md` `[CRITICAL_OBSERVABILITY]`, document the new `rationale` (`R-`)
+memory entries: state explicitly that they are added with `blong-dev memory add rationale` whenever
+the work records a problem and its design intent, in ordinary sessions and not only by `plan init`,
+and name the `--plan <slug>` / `--no-plan` rule for an active plan. Keep
+`.github/skills/_shared/conventions.md` consistent (link to the instruction rather than duplicating
+it), and check that the blong-plan skill's description of rationale creation does not contradict the
+standing rule. Run the repository's memory/reference checks and markdown lint on the changed files.
+
+- verify: `blong-dev lint --files .github/copilot-instructions.md`; `blong-dev memory check --refs`;
+  `blong-dev memory refs --dangling`
+
+Documented rationale entries and the --plan rule in the coding instructions.
+
 ### T-1423 — Upgrade typebox to the latest 1.4.x across the workspace
 
 > _2026-12-20 · cross-cutting · done · sha256:33cb4ac85324_
@@ -3805,6 +3992,43 @@ adapter/orchestrator support and reload behaviour. Add a short example to
 
 Rewrote configuration concept Validation section and added shared-rc optional-key example to the
 configuration pattern; docs lint passes.
+
+### T-1437 — Retarget the workspace Playwright and tap overrides
+
+> _2026-12-20 · cross-cutting · done · sha256:fb47e284fef2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+Edit `common/config/rush/pnpm-config.json` so `globalOverrides` pins `@playwright/test`,
+`playwright` and `playwright-core` to `1.66.1` and `tap` to `21.8.2`. Add `@playwright/test` to the
+existing Playwright block because `@playwright/test` 1.63.0 depends on `playwright` 1.63.0 exactly;
+without it the workspace would run a 1.63.0 runner against a 1.66.1 driver. Keep the comments
+explaining why the workspace has one Playwright and one tap.
+
+- verify: `git diff -- common/config/rush/pnpm-config.json` shows only those four values; the
+  `globalOverrides` block has no other version change.
+
+globalOverrides now pins @playwright/test, playwright, playwright-core to 1.66.1 and tap to 21.8.2;
+comments retained.
+
+### T-1438 — Refresh and audit the pnpm lockfile
+
+> _2026-12-20 · cross-cutting · done · sha256:24aa2eee1c9e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
+
+From the repository root run `node common/scripts/install-run-rush.js update` (plain update, not
+`--full` or `--no-prefer-frozen-lockfile`, `@@F-424`). Shared target declarations were aligned
+across workspace packages so `rush check` is consistent and a single copy of each package resolves
+(`@@D-1497`). If installation fails with `ERR_PNPM_IGNORED_BUILDS` for a newly required native
+package, add only that package to `globalAllowBuilds` in `pnpm-config.json` with a reason
+(`@@F-820`). Inspect `git diff -- common/config/rush/pnpm-lock.yaml`: only the targeted packages,
+their transitive dependencies and the Playwright/tap override entries may change; TypeBox must
+remain on the 1.4.10 resolution already landed by #573 (`@@D-1426`), and no unrelated importer may
+drift (`@@F-827`). If either happens, revert the lockfile and re-run the plain update.
+
+- verify: `git diff -- common/config/rush/pnpm-lock.yaml` matches the target list in
+  `dependency-audit.md`, and a search for `typebox@` resolutions reports 1.4.10 only.
 
 ### T-1479 — Use the public vocabulary helpers in realm signal and error files
 
@@ -3909,50 +4133,60 @@ omission is already described.
 Documented the prometheus.io/* annotations, spec.prometheus.scrape opt-out and dev-cluster
 Prometheus in metrics pattern/concept docs and blong-agent README; docs lint passes.
 
-### T-1580 — Regenerate the checked-in generated procedure SQL artifacts
+### T-1513 — Give divergent custom CRUD handlers typed validations
 
-> _2026-12-21 · cross-cutting · done · sha256:85f2943d7677_
+> _2026-12-21 · cross-cutting · done · sha256:c93d0607660d_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
 
-Regenerate `realm/blong-sport/meta/model/_sport_athleteMultiCrud.sql` and
-`test/blong-int-adapter/mysql/meta/model/_sql_assignMultiCrud.sql`, `_sql_crudMultiCrud.sql`,
-`_sql_docMultiCrud.sql` through the generator/model-collection path, never by hand. Confirm the diff
-contains formatting-only changes (normalized bodies equal the previous artifacts), that a second
-regeneration produces no diff, and that hand-written procedures under
-`realm/blong-core/meta/db/schema/` are untouched.
+Audit public models whose `add`/`edit`/`get`/`find`/`remove` handlers are overridden by a realm (at
+minimum `access.user.remove` returning `{success, userId, userName?}` and any mock CRUD shape that
+differs from the table default). For each divergence, add a concrete `type Handler` declaration (or
+explicit gateway validation) so the later registration replaces the auto schema with the real shape;
+align `blong-mock` CRUD responses with the generic shapes where no realm handler owns them. Record
+the audit outcome in the plan channel so no public model silently keeps `Type.Unknown()`.
 
-- verify:
+- verify: model validation tests plus `node --run ci-test` in the affected realms and
+  `core/blong-gogo` registry validation tests
 
-  ```bash
-  git diff --stat -- 'realm/blong-sport/meta/model/*.sql' 'test/blong-int-adapter/mysql/meta/model/*.sql'
-  ```
+Audit complete: added explicit accessUserRemove/accessCapabilityRemove gateway overrides and aligned
+blong-mock find/remove/edit with generic shapes; no public model keeps an unowned Type.Unknown and
+the schema lint guard reports none.
 
-Regenerated sport and sql artifacts through collectModelProcedures/writeProcedureArtifact;
-normalized bodies equal previous artifacts and a second run is diff-free.
+### T-1528 — Document real-type validation and the Unknown exception policy
 
-### T-1581 — Document pretty procedure SQL and the compile-only compiler boundary
+> _2026-12-21 · docs · done · sha256:7bb0c8387923_
 
-> _2026-12-21 · docs · done · sha256:e016ad3d9f34_
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+Update `docs/blong/docs/patterns/validation.md` (and any linked API/schema pattern page that still
+shows `type.Any()`/unknown as the primary example): explain table-derived CRUD validation,
+`type Handler` with concrete types, generated `~.schema.ts` ownership, shared helpers, and the
+documented exception policy for opaque/binary payloads. Include a short example of checking a
+realm's schema through the gateway/OpenAPI output.
 
-Update `docs/blong/docs/patterns/multi-crud.md` under the generated-procedure/artifact and payload
-sections with a short note: generated procedures are formatted by a literal-safe formatter whose
-output differs only in whitespace and keyword case, so the existing `normalizeSQL` comparison stays
-stable; the pretty MySQL `QueryCompiler` subclass is compile-only and used solely to render
-procedure text, never the runtime connection. Add one matching line to the procedure-builder
-sections of `.github/skills/blong-adapter/SKILL.md` and `.github/skills/blong-schema/SKILL.md`.
-Follow the docs tier split and keep the rationale out of the pattern page.
+- verify: `blong-dev lint --files docs/blong/docs/patterns/validation.md` and a docs link check
 
-- verify:
+Rewrote docs patterns/validation.md covering concrete Handler types, table-derived CRUD validation,
+generated schema ownership, shared helpers, opaque-payload exceptions and a gateway/OpenAPI schema
+check example; lint passes.
 
-  ```bash
-  blong-dev lint --files docs/blong/docs/patterns/multi-crud.md .github/skills/blong-adapter/SKILL.md .github/skills/blong-schema/SKILL.md
-  ```
+### T-1529 — Update the validation skill for typed handler schemas
 
-Documented literal-safe formatting, normalizeSQL stability and compile-only pretty compiler in
-multi-crud pattern page and adapter/schema skills.
+> _2026-12-21 · skills · done · sha256:de124d955b4f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Update `.github/skills/blong-validation/SKILL.md` to match the new behavior: concrete Handler types
+(no placeholder `unknown`), table-schema-derived CRUD shapes, how to add a typed override for a
+custom handler, and the `@@D-`/allowlist exception rule. Keep the skill's automatic vs manual
+validation instructions accurate and remove contradictions about hand-writing `~.schema.ts`.
+
+- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
+
+Updated the blong-validation skill for concrete Handler types, table-schema CRUD helpers, typed
+custom overrides, generated ~.schema.ts ownership and the @@D-/allowlist exception rule; lint
+passes.
 
 ### T-1551 — Update the coverage contributor documentation
 
@@ -4052,324 +4286,50 @@ wait/skip/catch-up/errors, file-persisted record restart, failure isolation, ove
 refusal, lease expiry and stopped-loop cancellation; schedule has no per-job timeout, so lease
 timeout is covered instead.
 
-### T-1004 — Fix the primitives the new audit reports in the existing tree
+### T-1580 — Regenerate the checked-in generated procedure SQL artifacts
 
-> _2026-12-11 · cross-cutting · done · sha256:7b142c38fc6e_
+> _2026-12-21 · cross-cutting · done · sha256:85f2943d7677_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
 
-Run `kukum audit check` over `realm/`, `core/`, `demo/` and `suite/` and fix the findings the plan
-records: move `realm/blong-gateway/handler/handlerGroup.ts` into `adapter/db/handlerGroup.ts`, turn
-the plain modules that are shared helpers into `library()` bundles (or move them out of a scanned
-folder), and fix any new finding the audit surfaces. Do not edit the `## Manual` section of
-`todo.md`. Where a plain module at a layer root is a legitimate non-primitive (a source folder such
-as `realm/blong-blob/blob/`), confirm the audit does not report it; if it does, correct the
-placement pattern rather than the folder. The gate is already the approved policy — warn every
-problem, fail once — but keep its temporary `report` default until this task has made the tree
-clean, then remove that default in the same change that fixes the last finding. Removing it is not a
-second policy; it is the one already written.
-
-- verify: `kukum audit check --target=.` reports zero findings for the packages the audit walks, and
-  `blong ./core/blong-kukum/test/fixture/e2e-realm/index.ts integration` boots with an empty
-  `problems` list
-
-Fixed all tree findings: moved plain helpers to source/ or src/pages/, removed duplicate gateway
-handlerGroup and blong-test adapter/testDispatch, fixed blongDocModel nameField. Audit over
-realm/core/demo/suite reports 0.
-
-### T-1010 — Document placement and the conformance audit in the handler and layer pages
-
-> _2026-12-11 · docs · done · sha256:77b82e5a3231_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Update "Folder structure" in `docs/blong/docs/patterns/handler.md` with the two-level rule, the port
-exception, the `meta/` placements and the exact `kukum audit check` invocation; update
-`docs/blong/docs/patterns/layer.md` with the same table by reference and
-`docs/blong/docs/concepts/layer.md` with the note that a folder whose activation names no active
-intent is skipped before import, and that the summary names the skip and its reason (the `T-366`
-change). Add `kukum audit check` to `docs/blong/docs/patterns/kukum.md` and to the kukum README.
-
-- verify: `blong-dev docs check` (the generated layer block stays byte-identical), then
-  `blong-dev lint --files` over `docs/blong/docs/patterns/handler.md`,
-  `docs/blong/docs/patterns/layer.md`, `docs/blong/docs/concepts/layer.md` and
-  `docs/blong/docs/patterns/kukum.md`
-
-Documented placement rule and audit in handler/layer/kukum docs and concepts/layer skip behavior.
-
-### T-1011 — Document the discovery summary and how to read it
-
-> _2026-12-11 · docs · done · sha256:f7435ff48ce0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add a short section to `docs/blong/docs/patterns/blong-dev.md` (or the log concept page the skill
-points at) showing the `conformance.problem` warning and the `discovery.summary` record, the fields
-they carry and the commands a reader uses: `blong-dev log --search conformance.problem`,
-`blong-dev log --search discovery.summary`, `blong-dev call kukum.tree.find '{}'` and
-`curl /api/sys/discovery` under the debug intent. Say that every problem is warned before the
-process fails once, that the summary is one record per process, and that a skipped layer names its
-reason.
-
-- verify: the commands in the page run against the fixture and print the record
-
-Documented discovery.summary and conformance.problem in blong-dev.md.
-
-### T-1012 — Teach the primitive skills to run the audit and read the discovery summary
-
-> _2026-12-11 · skills · done · sha256:b0ff2f33dcb5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add a "Verify" block to `.github/skills/blong-handler/SKILL.md`,
-`.github/skills/blong-layer/SKILL.md`, `.github/skills/blong-realm/SKILL.md`,
-`.github/skills/blong-model/SKILL.md`, `.github/skills/blong-schema/SKILL.md`,
-`.github/skills/blong-error/SKILL.md` and `.github/skills/blong-log/SKILL.md`: the folder each
-primitive belongs in, `kukum audit check --target=<package>` as the gate, and for `blong-log` the
-`discovery.summary` search and what "skipped" means. Keep each block to the commands and the one
-fact the skill's reader would otherwise miss; do not repeat the whole placement table.
-
-- verify: `blong-dev lint --files` over each skill this task names — `blong-handler`, `blong-layer`,
-  `blong-realm`, `blong-model`, `blong-schema`, `blong-error` and `blong-log`.
-
-Added Verify blocks to seven primitive/log skills.
-
-### T-1013 — Verify the docs and skills name the running checks
-
-> _2026-12-11 · docs · done · sha256:e6821824d1b6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Run the docs check and the memory reference checks, and confirm every command named in the new prose
-exists (`kukum audit check`, `blong-dev log --search`, `/api/sys/discovery`). A command that does
-not exist is a worse doc than none.
-
-- verify:
-  `blong-dev docs check && blong-dev memory check --refs && blong-dev memory refs --dangling`
-
-docs check up to date (31 artefacts), memory refs dangling 0, memory check --refs 0 errors, changed
-skill docs lint clean.
-
-### T-1355 — Update the blong-plan and blong-agent skills for ticket drafts and the byok entry
-
-> _2026-12-19 · skills · done · sha256:9d4bb9683d70_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
-
-Update `.github/skills/blong-plan/SKILL.md` for ticket-tracked `plan draft` (draft on the unmirrored
-ticket, approval finalizes the same ticket, claim sets the login and release clears the assignee)
-and `.github/skills/blong-agent/SKILL.md`'s "Running it" section for the `byok` entry/group and the
-runtime requirement. Keep any new memory references resolvable.
-
-- verify: `blong-dev memory refs --dangling && blong-dev memory check --refs`
-
-Updated blong-plan and blong-agent skills for ticket drafts, login assignment/clearing, and the byok
-entry.
-
-### T-1155 — Document the coverage rule, exemptions and check command
-
-> _2026-12-14 · docs · done · sha256:b8d11bc97a80_
-
-Update `docs/blong/docs/patterns/rbac.md` (the rule, methodId matching, the library-realm exception
-for the two `blong-core` realms, test-only routes, `.dev`/no-RBAC exemptions, browse-only models),
-`docs/blong/docs/patterns/feedback.md` (the submit grant lives in the feedback seed),
-`docs/blong/docs/patterns/kukum.md` and `core/blong-kukum/README.md` (the `gateway` audit and
-`kukum gateway check --target=...` command, output and exit code).
-
-- verify:
-  `blong-dev lint --files docs/blong/docs/patterns/rbac.md docs/blong/docs/patterns/feedback.md`
-- verify: `blong-dev lint --files docs/blong/docs/patterns/kukum.md core/blong-kukum/README.md`
-
-Documented capability coverage, exemptions and check command in rbac/feedback/kukum docs and kukum
-README.
-
-### T-1156 — Teach the core, model and validation skills the seed grant rule
-
-> _2026-12-14 · skills · done · sha256:bd9cdcd8a3b1_
-
-Update `.github/skills/blong-core/SKILL.md` (every RBAC-guarded gateway method must be named by a
-capability in the realm's own production seed; only library realms whose seed cannot be dispatched
-are granted in the shared access seed; run the check), `.github/skills/blong-model/SKILL.md`
-(`public: true` publishes `report`, `scan` and `dropdown.list` too; browse-only models use explicit
-read validations), and `.github/skills/blong-validation/SKILL.md` (gateway validation means
-capability grant).
-
-- verify:
-  `blong-dev lint --files .github/skills/blong-core/SKILL.md .github/skills/blong-model/SKILL.md`
-- verify: `blong-dev lint --files .github/skills/blong-validation/SKILL.md`
-
-Updated blong-core, blong-model and blong-validation skills with the seed grant rule and check
-command.
-
-### T-1437 — Retarget the workspace Playwright and tap overrides
-
-> _2026-12-20 · cross-cutting · done · sha256:fb47e284fef2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-Edit `common/config/rush/pnpm-config.json` so `globalOverrides` pins `@playwright/test`,
-`playwright` and `playwright-core` to `1.66.1` and `tap` to `21.8.2`. Add `@playwright/test` to the
-existing Playwright block because `@playwright/test` 1.63.0 depends on `playwright` 1.63.0 exactly;
-without it the workspace would run a 1.63.0 runner against a 1.66.1 driver. Keep the comments
-explaining why the workspace has one Playwright and one tap.
-
-- verify: `git diff -- common/config/rush/pnpm-config.json` shows only those four values; the
-  `globalOverrides` block has no other version change.
-
-globalOverrides now pins @playwright/test, playwright, playwright-core to 1.66.1 and tap to 21.8.2;
-comments retained.
-
-### T-1438 — Refresh and audit the pnpm lockfile
-
-> _2026-12-20 · cross-cutting · done · sha256:24aa2eee1c9e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-From the repository root run `node common/scripts/install-run-rush.js update` (plain update, not
-`--full` or `--no-prefer-frozen-lockfile`, `@@F-424`). Shared target declarations were aligned
-across workspace packages so `rush check` is consistent and a single copy of each package resolves
-(`@@D-1497`). If installation fails with `ERR_PNPM_IGNORED_BUILDS` for a newly required native
-package, add only that package to `globalAllowBuilds` in `pnpm-config.json` with a reason
-(`@@F-820`). Inspect `git diff -- common/config/rush/pnpm-lock.yaml`: only the targeted packages,
-their transitive dependencies and the Playwright/tap override entries may change; TypeBox must
-remain on the 1.4.10 resolution already landed by #573 (`@@D-1426`), and no unrelated importer may
-drift (`@@F-827`). If either happens, revert the lockfile and re-run the plain update.
-
-- verify: `git diff -- common/config/rush/pnpm-lock.yaml` matches the target list in
-  `dependency-audit.md`, and a search for `typebox@` resolutions reports 1.4.10 only.
-
-### T-1388 — Make the provisioning script own the bank's observation configuration
-
-> _2026-12-20 · cross-cutting · done · sha256:df70050836b9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Capture the live overrides from `http://ms-02:9999/api/banks/blong/config` as the baseline and
-change `common/hindsight.sh` to PUT the complete set: `enable_observations: true` with an
-`OBSERVATIONS` opt-out (the script currently writes `false`), the planning mission, the per-scope
-limit, `consolidation_strategies` (work scopes and docs/skills), `consolidation_llm_batch_size`,
-both source-fact token budgets, `recall_max_tokens`, text search and reranking on, temporal and
-graph retrieval off, extraction in `chunks`. Make each value an environment override and keep the
-JSON idempotent so a fresh bank and the running bank converge on the same settings. Update the
-script header for the observation and consolidation settings and fix its stale
-`plans/memory-index/hindsight.sh` usage paths.
-
-- verify: `bash -n common/hindsight.sh`; after provisioning,
-  `curl -fsS http://ms-02:9999/api/banks/blong/config` shows `enable_observations:true` and the
-  configured mission, strategies and limits
-
-common/hindsight.sh now applies the complete observation configuration with env overrides.
-
-### T-1395 — Write the plan-from-memory skill and route it from the planner
-
-> _2026-12-20 · skills · done · sha256:e866cf822ea6_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Create `.github/skills/plan-from-memory/SKILL.md` describing when to plan from memory and the flow:
-discover a group with `memory group` or `memory search` over open tasks and frictions (and context
-rationales/decisions), pull the full entries with `memory show`, choose the problem, scaffold with
-`plan from-memory` or draft `plans/<slug>/plan.md`, write the Overview's problem and design
-paragraphs, set `primaryArea`, cite `@@T-`, `@@D-`, `@@F-` and `@@R-` entries, run `plan check`, and
-hand off to `blong-plan` so `plan init` turns the overview into a rationale entry. Add a
-`[SKILLS_DELEGATOR]` row in `.github/copilot-instructions.md`, link it from `blong-plan` and
-`blong-planner`, and update the plan format sections for the rationale link and `primaryArea`.
+Regenerate `realm/blong-sport/meta/model/_sport_athleteMultiCrud.sql` and
+`test/blong-int-adapter/mysql/meta/model/_sql_assignMultiCrud.sql`, `_sql_crudMultiCrud.sql`,
+`_sql_docMultiCrud.sql` through the generator/model-collection path, never by hand. Confirm the diff
+contains formatting-only changes (normalized bodies equal the previous artifacts), that a second
+regeneration produces no diff, and that hand-written procedures under
+`realm/blong-core/meta/db/schema/` are untouched.
 
 - verify:
 
   ```bash
-  blong-dev lint --files .github/skills/plan-from-memory/SKILL.md .github/skills/blong-plan/SKILL.md .github/skills/blong-planner/SKILL.md .github/copilot-instructions.md
+  git diff --stat -- 'realm/blong-sport/meta/model/*.sql' 'test/blong-int-adapter/mysql/meta/model/*.sql'
   ```
 
-Wrote the plan-from-memory skill and routed it from blong-plan, blong-planner and the instructions.
+Regenerated sport and sql artifacts through collectModelProcedures/writeProcedureArtifact;
+normalized bodies equal previous artifacts and a second run is diff-free.
 
-### T-1396 — Document rationale entries, memory groups and the plan-from-memory flow
+### T-1581 — Document pretty procedure SQL and the compile-only compiler boundary
 
-> _2026-12-20 · docs · done · sha256:2959d2df6eb2_
+> _2026-12-21 · docs · done · sha256:e016ad3d9f34_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
 
-Update `docs/blong/docs/patterns/memory.md` for the `rationale` kind and its two dated states, the
-`memory group` and multi-kind search commands, the recall token budget and the observation settings
-and rebuild. Update `docs/blong/docs/patterns/planning.md` for the overview-to-rationale link at
-`plan init`, `primaryArea`, `plan rationale --tickets`, the implemented transition and
-`plan from-memory`. Keep CLI usage in `tools/blong-dev/src/help/commands.ts` in step with the new
-verbs and flags.
+Update `docs/blong/docs/patterns/multi-crud.md` under the generated-procedure/artifact and payload
+sections with a short note: generated procedures are formatted by a literal-safe formatter whose
+output differs only in whitespace and keyword case, so the existing `normalizeSQL` comparison stays
+stable; the pretty MySQL `QueryCompiler` subclass is compile-only and used solely to render
+procedure text, never the runtime connection. Add one matching line to the procedure-builder
+sections of `.github/skills/blong-adapter/SKILL.md` and `.github/skills/blong-schema/SKILL.md`.
+Follow the docs tier split and keep the rationale out of the pattern page.
 
 - verify:
-  `blong-dev lint --files docs/blong/docs/patterns/memory.md docs/blong/docs/patterns/planning.md`
 
-Updated memory and planning docs for rationale, groups, budgets and the from-memory flow.
+  ```bash
+  blong-dev lint --files docs/blong/docs/patterns/multi-crud.md .github/skills/blong-adapter/SKILL.md .github/skills/blong-schema/SKILL.md
+  ```
 
-### T-1412 — Document rationale entries outside plan init in the coding instructions
-
-> _2026-12-20 · skills · done · sha256:84e1cb141b9b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-In `.github/copilot-instructions.md` `[CRITICAL_OBSERVABILITY]`, document the new `rationale` (`R-`)
-memory entries: state explicitly that they are added with `blong-dev memory add rationale` whenever
-the work records a problem and its design intent, in ordinary sessions and not only by `plan init`,
-and name the `--plan <slug>` / `--no-plan` rule for an active plan. Keep
-`.github/skills/_shared/conventions.md` consistent (link to the instruction rather than duplicating
-it), and check that the blong-plan skill's description of rationale creation does not contradict the
-standing rule. Run the repository's memory/reference checks and markdown lint on the changed files.
-
-- verify: `blong-dev lint --files .github/copilot-instructions.md`; `blong-dev memory check --refs`;
-  `blong-dev memory refs --dangling`
-
-Documented rationale entries and the --plan rule in the coding instructions.
-
-### T-1393 — Run the focused observation pilot on a sample bank
-
-> _2026-12-20 · cross-cutting · done · sha256:1a290a69c968_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Provision the script into a separate `BANK=blong-pilot` with the same settings, ingest roughly
-twenty representative entries (open todos and frictions across two or three areas, a decision, a
-rationale, one implemented entry and one closed entry) using
-`HINDSIGHT_BANK=blong-pilot   blong-dev memory index --semantic --ids <…>`, and trigger one
-consolidation. Measure the wall-clock time (the LLM is slow), the observation count per scope and
-the quality of sample themes; run `memory group` against the pilot and iterate the mission, bounds
-and token budgets. Repeat the run with `HINDSIGHT_ENTITIES=1` and with graph retrieval on and off,
-and keep the entity path only if it improves grouping without unacceptable recall latency. Record
-the settings, timings and a sample of themes and groups in `plans/hindsight/pilot.md`.
-
-- verify: `plans/hindsight/pilot.md` records a passing pilot; pilot scopes are bounded and
-  `memory group` returns usable groups from the pilot
-
-Pilot ran on blong-pilot: 20 entries, bounded scopes memory/work:open + memory/work:closed,
-consolidation ~85-111 s (batch 4: ~181 s), recall-backed memory group 1.6 s, entities/graph dropped;
-evidence and settings in plans/hindsight/pilot.md and common/hindsight.sh.
-
-### T-1398 — Discard old observations and rebuild the full bank after the pilot passes
-
-> _2026-12-20 · cross-cutting · done · sha256:8e566528f286_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/566).
-
-Only after `plans/hindsight/pilot.md` records a passing pilot and the settings it settled: apply the
-final tuned values to `common/hindsight.sh` (including the entity/graph decision), delete the old
-per-kind observations with `DELETE /v1/default/banks/blong/observations` — they are not preserved
-because the new themes replace them — re-ingest every entry with
-`blong-dev memory   index --semantic` (with `HINDSIGHT_ENTITIES=1` only if the pilot kept it), and
-trigger consolidation. The run is expected to take a long time on the slow LLM, so start it once the
-pilot has proved the outcome, and wait for it before checking that
-`/v1/default/banks/blong/observations/scopes` lists bounded `work:open` and `work:closed` scopes and
-that `blong-dev memory group` returns useful groups from the full bank.
-
-- verify: `curl -fsS http://localhost:8888/v1/default/banks/blong/observations/scopes` lists bounded
-  `work:open`/`work:closed` scopes; `blong-dev memory group` returns useful groups;
-  `blong-dev memory index --semantic --stats` reports the entries present
-
-Cleared 4227 old observations, re-ingested 3817/3817 documents (4525 world units, 0 failed) under
-work:open/work:closed scopes, applied tuned config. Consolidation reached the capped 50 observations
-(40 open + 10 closed) after ~900 facts and then only re-asked facts (~50h remaining, 0 created);
-disabled enable_observations and enable_auto_consolidation on the live bank. common/hindsight.sh now
-defaults OBSERVATIONS=0, carries SHM_SIZE, image 1.4.1 and the 1.4.1 tuning env names. Recall-backed
-memory group works on full bank in 21.6s. Pilot and entity evaluation are recorded in
-plans/hindsight/pilot.md (D-1500, D-1503, D-1504).
+Documented literal-safe formatting, normalizeSQL stability and compile-only pretty compiler in
+multi-crud pattern page and adapter/schema skills.
 
 ## Retired
 

@@ -1,11 +1,12 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage} from '../../message.ts';
 
 /**
  * @description Resequencer: collects messages until the batch size (3) is reached,
  * sorts them by the order field, then processes each via mockItemProcess.
  * Returns undefined while still accumulating.
  */
-type Handler = (params: {order: number; [key: string]: unknown}) => Promise<unknown[] | undefined>;
+type Handler = (params: EipMessage & {order: number}) => Promise<EipMessage[] | undefined>;
 
 const BATCH_SIZE = 3;
 
@@ -20,7 +21,7 @@ export default handler(
             if (list.length >= BATCH_SIZE) {
                 const batch = list.splice(0, list.length);
                 const sorted = batch.sort((a, b) => a.order - b.order);
-                const results: unknown[] = [];
+                const results: EipMessage[] = [];
                 for (const item of sorted) results.push(await mockItemProcess(item, $meta));
                 return results;
             }

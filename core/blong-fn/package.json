@@ -11,6 +11,7 @@
         "./copilotSession": "./copilotSession.ts",
         "./model": "./model/index.ts",
         "./model/defaults": "./model/defaults.ts",
+        "./model/schema": "./model/schema.ts",
         "./model/validation": "./model/validation.ts",
         "./secret": "./secret.ts",
         "./package.json": "./package.json"

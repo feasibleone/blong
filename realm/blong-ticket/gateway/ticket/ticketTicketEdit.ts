@@ -17,8 +17,14 @@ import {validation} from '@feasibleone/blong';
  * save replaces (`@@D-1102`). The form sends the array back, so refusing it would refuse every save.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, tableOf, openRowOf, partialRowOf, envelopeOf}, schema}) =>
         function ticketTicketEdit() {
+            const assigneeTable = tableOf(schema, 'ticket', 'assignee');
+            const assignee = type.Array(
+                assigneeTable
+                    ? partialRowOf(assigneeTable)
+                    : type.Object({}, {additionalProperties: true}),
+            );
             // A nullable column is nullable here too: the board's backlog drop writes `sprintId`
             // back to null, and a schema of plain strings would refuse the one gesture the board
             // exists for (`@@T-886`).
@@ -61,15 +67,18 @@ export default validation(
                     ticketId: type.Optional(type.String()),
                     patch: type.Optional(patch),
                     tag: type.Optional(type.Array(type.Object({tagName: type.String()}))),
-                    assignee: type.Optional(type.Array(type.Unknown())),
+                    assignee: type.Optional(assignee),
                 }),
-                result: type.Object({
-                    ticket: type.Unknown(),
-                    tag: type.Array(type.Unknown()),
+                result: envelopeOf('ticket', openRowOf(schema, 'ticket', 'ticket'), [
+                    {object: 'tag', row: openRowOf(schema, 'ticket', 'tag'), required: true},
                     // The save's answer replaces the form's value, so the assignee table it loaded
                     // comes back too (`@@T-892`).
-                    assignee: type.Optional(type.Array(type.Unknown())),
-                }),
+                    {
+                        object: 'assignee',
+                        row: openRowOf(schema, 'ticket', 'assignee'),
+                        required: true,
+                    },
+                ]),
             };
         },
 );

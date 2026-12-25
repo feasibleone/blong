@@ -5,22 +5,25 @@ import {validation} from '@feasibleone/blong';
  * Registers the RPC route for generic children dispatch.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, pagingOf}}) =>
         function commanderBranchList() {
+            const scalar = type.Union([
+                type.String(),
+                type.Number(),
+                type.Boolean(),
+                type.Null(),
+            ]);
+            const nodeRecord = type.Record(type.String(), scalar);
+            const openRecord = type.Object({}, {additionalProperties: true});
             return {
                 params: type.Object({
                     source: type.String(),
                     level: type.Optional(type.Number()),
-                    parent: type.Optional(type.Unknown()),
-                    paging: type.Optional(
-                        type.Object({
-                            pageSize: type.Optional(type.Number()),
-                            pageNumber: type.Optional(type.Number()),
-                        }),
-                    ),
+                    parent: type.Optional(type.Union([nodeRecord, openRecord])),
+                    paging: type.Optional(pagingOf()),
                 }),
                 result: type.Object({
-                    items: type.Array(type.Unknown()),
+                    items: type.Array(type.Union([nodeRecord, openRecord])),
                 }),
             };
         },

@@ -7,11 +7,23 @@ import {validation} from '@feasibleone/blong';
  * of session rows without their pictures, which is what makes the list cheap.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, listParamsOf, openRowOf, tableOf}, schema}) =>
         function feedbackSessionFind() {
+            const sessionTable = tableOf(schema, 'feedback', 'session');
+            const row = openRowOf(schema, 'feedback', 'session');
+            const page = type.Object(
+                {
+                    items: type.Array(row),
+                    pagination: type.Object(
+                        {recordsTotal: type.Number()},
+                        {additionalProperties: true},
+                    ),
+                },
+                {additionalProperties: true},
+            );
             return {
-                params: type.Unknown(),
-                result: type.Unknown(),
+                params: listParamsOf(sessionTable),
+                result: type.Union([type.Array(row), page]),
             };
         },
 );

@@ -6,97 +6,52 @@ import type {
 } from '@feasibleone/blong';
 import {Type, type TObject, type TSchema} from 'typebox';
 import {withDefaults} from './defaults.ts';
-
-interface ITableSchema extends TObject {
-    constraints?: {
-        foreign?: Record<string, string | {references?: string}>;
-    };
-}
+import {
+    detailTablesOf,
+    envelopeOf,
+    foreignTarget,
+    keyFieldOf,
+    keyParamsOf,
+    listParamsOf,
+    jsonSafeSchema,
+    nonNullBranch,
+    objectOf,
+    openRow,
+    readParamsOf,
+    requestRowOf,
+    requiredOf,
+    tableOf,
+    type IEnvelopeDetail,
+    type ITableSchema,
+} from './schema.ts';
 
 interface IVerifiedDetail {
     detail: IModelDetailResolved;
     table: ITableSchema;
 }
 
-function tableOf(
-    schemas: IObjectSchema | undefined,
-    subject: string,
-    object: string,
-): ITableSchema | undefined {
-    const table = schemas?.[subject]?.[object] as unknown as ITableSchema | undefined;
-    return table && typeof table === 'object' && table.properties ? table : undefined;
-}
-
-function foreignTarget(table: ITableSchema, foreignKey: string): string | undefined {
-    const foreign = table.constraints?.foreign?.[foreignKey];
-    if (typeof foreign === 'string') return foreign;
-    if (foreign && typeof foreign === 'object' && typeof foreign.references === 'string') {
-        return foreign.references;
-    }
-    return undefined;
-}
-
-function requiredOf(table: TObject): string[] {
-    return Array.isArray(table.required) ? [...table.required] : [];
-}
-
-/** The branch of a nullable property that rejects null. */
-function nonNullBranch(schema: TSchema | undefined): TSchema {
-    if (!schema) return Type.String();
-    const anyOf = (schema as {anyOf?: TSchema[]}).anyOf;
-    if (Array.isArray(anyOf)) {
-        const branches = anyOf.filter(branch => (branch as {type?: string})?.type !== 'null');
-        if (branches.length === 1) return branches[0]!;
-        if (branches.length > 1) return Type.Union(branches);
-    }
-    return schema;
-}
-
-function objectOf(
-    properties: Record<string, TSchema>,
-    required: string[],
-    additionalProperties: boolean,
-): TObject {
-    return Type.Object(
-        {...properties},
-        {required, additionalProperties},
-    );
-}
-
 function verifyDetail(
     model: ReturnType<typeof withDefaults>,
     detail: IModelDetailResolved,
     schemas: IObjectSchema | undefined,
+    keyField: string,
 ): IVerifiedDetail | undefined {
     if (!detail.modelReference) return undefined;
     const table = tableOf(schemas, detail.subject, detail.relatedObject);
     if (!table) return undefined;
     if (!(detail.keyField in (table.properties ?? {}))) return undefined;
-    const expected = `${model.subject}.${model.object}.${model.keyField}`;
+    const expected = `${model.subject}.${model.object}.${keyField}`;
     if (foreignTarget(table, detail.foreignKey) !== expected) return undefined;
     return {detail, table};
 }
 
-function mainRequest(table: TObject, keyField: string, mode: 'add' | 'edit'): TObject {
-    const properties = {...(table.properties ?? {})} as Record<string, TSchema>;
-    const required = requiredOf(table).filter(field => field !== keyField);
-    if (mode === 'add') {
-        delete properties[keyField];
-    } else {
-        if (!(keyField in properties)) properties[keyField] = Type.String();
-        properties[keyField] = nonNullBranch(properties[keyField]);
-        if (!required.includes(keyField)) required.push(keyField);
-    }
-    return objectOf(properties, required, true);
-}
-
-function getParams(table: TObject, keyField: string): TObject {
-    const keySchema = nonNullBranch((table.properties ?? {})[keyField] as TSchema | undefined);
-    return Type.Object({[keyField]: keySchema}, {required: [keyField], additionalProperties: true});
-}
-
 function relatedEnvelope({detail, table}: IVerifiedDetail): TObject {
-    const properties = (table.properties ?? {}) as Record<string, TSchema>;
+    const properties = Object.fromEntries(
+        Object.entries((table.properties ?? {}) as Record<string, TSchema>).map(([name, schema]) => [
+            name,
+            jsonSafeSchema(schema),
+        ]),
+    );
     const required = requiredOf(table);
     const keyProperty = nonNullBranch(properties[detail.keyField]);
 
@@ -126,48 +81,71 @@ function relatedEnvelope({detail, table}: IVerifiedDetail): TObject {
     );
 }
 
-function aggregateResult(
-    object: string,
-    mainTable: TObject,
-    verified: IVerifiedDetail[],
-): TObject {
-    const properties: Record<string, TSchema> = {
-        [object]: objectOf(
-            (mainTable.properties ?? {}) as Record<string, TSchema>,
-            requiredOf(mainTable),
-            true,
-        ),
-    };
-    for (const {detail, table} of verified) {
-        properties[detail.relatedObject] = Type.Array(
-            objectOf(
-                (table.properties ?? {}) as Record<string, TSchema>,
-                requiredOf(table),
-                true,
+function pageResult(table: TObject): TObject {
+    return Type.Object(
+        {
+            items: Type.Array(openRow(table)),
+            pagination: Type.Object(
+                {recordsTotal: Type.Number()},
+                {additionalProperties: true},
             ),
-        );
-    }
-    return Type.Object(properties, {
-        required: [object, ...verified.map(({detail}) => detail.relatedObject)],
-        additionalProperties: true,
-    });
+        },
+        {additionalProperties: true},
+    );
+}
+
+function findResult(table: TObject): TSchema {
+    return Type.Union([Type.Array(openRow(table)), pageResult(table)]);
+}
+
+function scanResult(): TObject {
+    return Type.Object(
+        {
+            dependants: Type.Array(
+                Type.Object(
+                    {
+                        table: Type.String(),
+                        column: Type.String(),
+                        count: Type.Number(),
+                        label: Type.String(),
+                    },
+                    {additionalProperties: true},
+                ),
+            ),
+            total: Type.Number(),
+        },
+        {additionalProperties: true},
+    );
+}
+
+function dropdownResult(): TSchema {
+    return Type.Record(
+        Type.String(),
+        Type.Array(
+            Type.Object(
+                {value: Type.String(), label: Type.String()},
+                {additionalProperties: true},
+            ),
+        ),
+    );
 }
 
 /**
  * Build gateway validation for models with verified related details (`@@D-1334`) and the
- * add/edit/get key and envelope rules (`@@D-1335`).
+ * add/edit/get key and envelope rules (`@@D-1335`). Table schemas are the source of the
+ * generated CRUD shapes (`@@D-1465` `@@D-1466`).
  */
 export function validation(models: IModelSpec[], schemas?: IObjectSchema): Record<string, ValidationFn> {
     const validations: Record<string, ValidationFn> = {};
     for (const rawModel of models) {
         const model = withDefaults(rawModel);
-        const {subject, object, keyField} = model;
+        const {subject, object} = model;
         const mainTable = tableOf(schemas, subject, object);
+        const keyField = keyFieldOf(mainTable, model.keyField, object);
         const details = model.details ?? [];
         const verified = details
-            .map(detail => verifyDetail(model, detail, schemas))
+            .map(detail => verifyDetail(model, detail, schemas, keyField))
             .filter((entry): entry is IVerifiedDetail => entry !== undefined);
-        const multiCrud = Boolean(mainTable && verified.length > 0);
 
         const legacyDetailProps = () =>
             Object.fromEntries(
@@ -176,20 +154,22 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
                     .map(detail => [
                         detail.object,
                         Type.Optional(
+                            // Legacy inline detail has no table to type it from (`@@D-1465`).
                             model.schema?.properties?.[detail.object] ?? Type.Unknown(),
                         ),
                     ]),
             );
-        const crudParams = () =>
-            Type.Object({
-                [object]: model.schema?.properties?.[object] ?? Type.Unknown(),
-                ...legacyDetailProps(),
-            });
-
         const addEditParams = (mode: 'add' | 'edit') => {
-            if (!multiCrud) return crudParams();
+            if (!mainTable) {
+                // A model whose table schema was not collected keeps the permissive
+                // fallback; no required list is fabricated (`@@D-1465`).
+                return Type.Object({
+                    [object]: model.schema?.properties?.[object] ?? Type.Unknown(),
+                    ...legacyDetailProps(),
+                });
+            }
             return Type.Object({
-                [object]: mainRequest(mainTable!, keyField, mode),
+                [object]: requestRowOf(mainTable, keyField, mode),
                 ...legacyDetailProps(),
                 ...Object.fromEntries(
                     verified.map(entry => [
@@ -200,25 +180,36 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
             });
         };
 
-        const result = () =>
-            multiCrud
-                ? aggregateResult(object, mainTable!, verified)
-                : Type.Unknown();
+        const resultDetails = (): IEnvelopeDetail[] => {
+            const entries: IEnvelopeDetail[] = verified.map(({detail, table}) => ({
+                object: detail.relatedObject,
+                table,
+                required: true,
+            }));
+            for (const reference of detailTablesOf(schemas, subject, object, keyField)) {
+                if (entries.some(entry => entry.object === reference.object)) continue;
+                entries.push({object: reference.object, table: reference.table});
+            }
+            return entries;
+        };
+
+        const result = (): TSchema =>
+            mainTable ? envelopeOf(object, openRow(mainTable), resultDetails()) : Type.Unknown();
 
         Object.assign(validations, {
             [`${subject}.${object}.find`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Unknown(),
+                params: mainTable ? listParamsOf(mainTable) : Type.Unknown(),
+                result: mainTable ? findResult(mainTable) : Type.Unknown(),
                 description: `Find ${object} with optional paging`,
             }),
             [`${subject}.${object}.get`]: () => ({
-                params: multiCrud ? getParams(mainTable!, keyField) : Type.Unknown(),
+                params: mainTable ? readParamsOf(mainTable, keyField) : Type.Unknown(),
                 result: result(),
                 description: `Get ${object} by key`,
             }),
             [`${subject}.${object}.report`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Unknown(),
+                params: mainTable ? listParamsOf(mainTable) : Type.Unknown(),
+                result: mainTable ? pageResult(mainTable) : Type.Unknown(),
                 description: `Get report data for ${object} with optional paging`,
             }),
             [`${subject}.${object}.edit`]: () => ({
@@ -232,8 +223,13 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
                 description: `Add new ${object}`,
             }),
             [`${subject}.${object}.remove`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Unknown(),
+                params: mainTable
+                    ? keyParamsOf(mainTable, keyField, {
+                          cascade: Type.Optional(Type.Boolean()),
+                          cascadeResource: Type.Optional(Type.Boolean()),
+                      })
+                    : Type.Unknown(),
+                result: mainTable ? Type.Number() : Type.Unknown(),
                 description: `Remove ${object} by key`,
             }),
             /**
@@ -244,14 +240,14 @@ export function validation(models: IModelSpec[], schemas?: IObjectSchema): Recor
              * take with it, so no capability has to be seeded for it. `@@D-784`
              */
             [`${subject}.${object}.scan`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Unknown(),
+                params: mainTable ? keyParamsOf(mainTable, keyField) : Type.Unknown(),
+                result: mainTable ? scanResult() : Type.Unknown(),
                 description: `Count the records that refer to one ${object}`,
                 authorizeAs: `${subject}.${object}.remove`,
             }),
             [`${subject}.dropdown.list`]: () => ({
-                params: Type.Unknown(),
-                result: Type.Unknown(),
+                params: Type.Object({}),
+                result: dropdownResult(),
                 description: `Get dropdown options for all objects in ${subject}`,
             }),
         });

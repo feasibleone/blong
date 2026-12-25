@@ -9,6 +9,7 @@ export default handler(({handler: {callbackCallbackReceive}}) => ({
     callbackHandleQuoteCallback: async (
         params: {
             id: string;
+            // Opaque external callback payload — kept permissive @@D-1471
             body: unknown;
             headers: Record<string, string>;
         },

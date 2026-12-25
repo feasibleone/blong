@@ -6,7 +6,7 @@ import {validation} from '@feasibleone/blong';
  * The lease duration is optional; the adapter's default applies when the caller names none.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketTicketClaim() {
             return {
                 params: type.Object({
@@ -14,7 +14,7 @@ export default validation(
                     workerId: type.String(),
                     leaseMs: type.Optional(type.Number()),
                 }),
-                result: type.Object({ticket: type.Unknown()}),
+                result: type.Object({ticket: openRowOf(schema, 'ticket', 'ticket')}),
             };
         },
 );

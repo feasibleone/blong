@@ -25,6 +25,7 @@ import {
     type TSchemaOptions,
     type TString,
     type TStringOptions,
+    type TUnion,
     type TUnknown,
 } from 'typebox';
 // import type {client} from 'node-vault';
@@ -52,6 +53,7 @@ export interface ICipher {
 export type * from 'mongodb';
 // export type {client} from 'node-vault';
 export type {IJsonSchema, OpenAPI, OpenAPIV2, OpenAPIV3, OpenAPIV3_1} from 'openapi-types';
+export type {TObject, TSchema};
 export type * from './agent.ts';
 export type * from './blob.ts';
 export type * from './chat.ts';
@@ -671,6 +673,73 @@ export interface IObjectSchema {
     };
 }
 
+/** A table schema with optional primary-key/foreign-key constraints. */
+export interface ITableSchema extends TObject {
+    constraints?: {
+        primaryKey?: string | {columns?: string[]; constraintName?: string};
+        foreign?: Record<string, string | {references?: string}>;
+    };
+}
+
+/** One table referenced by a foreign key of a master table. */
+export interface ISchemaDetailTable {
+    object: string;
+    table: ITableSchema;
+    foreignKey: string;
+}
+
+/** One detail of an aggregate result envelope built by `envelopeOf`. */
+export interface IEnvelopeDetail {
+    object: string;
+    row?: TSchema;
+    table?: TObject;
+    required?: boolean;
+    array?: boolean;
+}
+
+/**
+ * Table-schema helpers shared by generated CRUD validation and gateway overrides
+ * (`@@D-1468`). Implemented once in `@feasibleone/blong-fn/model/schema` and injected into
+ * `lib` by the runtime, so a realm's validation needs no package dependency of its own.
+ */
+export interface ISchemaLib {
+    isTableSchema(value: unknown): value is ITableSchema;
+    jsonSafeSchema<T extends TSchema>(schema: T): T;
+    tableOf(
+        schemas: IObjectSchema | undefined,
+        subject: string,
+        object: string,
+    ): ITableSchema | undefined;
+    foreignTarget(table: TObject, foreignKey: string): string | undefined;
+    requiredOf(table: TObject): string[];
+    nonNullBranch(schema: TSchema | undefined): TSchema;
+    keyFieldOf(table: TObject | undefined, keyField?: string, object?: string): string;
+    objectOf(
+        properties: Record<string, TSchema>,
+        required: string[],
+        additionalProperties?: boolean,
+    ): TObject;
+    openRow(table: TObject): TObject;
+    openRowOf(schemas: IObjectSchema | undefined, subject: string, object: string): TObject;
+    partialRowOf(table: TObject): TObject;
+    keyParamsOf(
+        table: TObject | undefined,
+        keyField: string,
+        extra?: Record<string, TSchema>,
+    ): TObject;
+    pagingOf(): TObject;
+    listParamsOf(table?: TObject): TObject;
+    readParamsOf(table: TObject | undefined, keyField: string): TObject;
+    requestRowOf(table: TObject, keyField: string, mode: 'add' | 'edit'): TObject;
+    envelopeOf(object: string, row: TSchema, details?: IEnvelopeDetail[]): TObject;
+    detailTablesOf(
+        schemas: IObjectSchema | undefined,
+        subject: string,
+        object: string,
+        keyField: string,
+    ): ISchemaDetailTable[];
+}
+
 export interface IGateway {
     route: (
         validations: Record<string, GatewaySchema>,
@@ -920,7 +989,7 @@ export interface IRegistryDescription {
     discovery?: IDiscoveryReport;
 }
 
-type BlongType = typeof Type & {
+export type BlongType = typeof Type & {
     increment: () => TSchema;
     integerNull: (options?: TNumberOptions) => TSchema;
     integerNotNull: (options?: TNumberOptions) => TSchema;
@@ -1551,7 +1620,15 @@ export interface IStep {
 }
 export type Sequence = (boolean | string | IStep)[];
 
-export type ApiSchema = TObject | TArray | TBoolean | TString | TNumber | TUnknown | TIntersect;
+export type ApiSchema =
+    | TObject
+    | TArray
+    | TBoolean
+    | TString
+    | TNumber
+    | TUnknown
+    | TIntersect
+    | TUnion;
 
 export type GatewaySchema = (
     | {
@@ -1825,7 +1902,7 @@ export interface IManifest {
     [key: string]: unknown;
 }
 
-export interface ILib {
+export interface ILib extends ISchemaLib {
     type: BlongType;
     error: <T>(errors: T) => Record<keyof T, (params?: unknown, $meta?: IMeta) => ITypedError>;
     rename: <T extends object>(object: T, name: string) => T & {name: string};

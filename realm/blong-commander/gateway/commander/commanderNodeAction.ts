@@ -7,14 +7,30 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function commanderNodeAction() {
+            const scalar = type.Union([
+                type.String(),
+                type.Number(),
+                type.Boolean(),
+                type.Null(),
+            ]);
+            const nodeRecord = type.Record(type.String(), scalar);
+            const openRecord = type.Object({}, {additionalProperties: true});
+            const action = type.Object({
+                name: type.String(),
+                title: type.String(),
+            });
             return {
                 params: type.Object({
                     source: type.String(),
                     level: type.Number(),
-                    node: type.Optional(type.Unknown()),
+                    node: type.Optional(type.Union([nodeRecord, openRecord])),
                     action: type.String(),
                 }),
-                result: type.Unknown(),
+                result: type.Union([
+                    type.Object({items: type.Array(action)}),
+                    action,
+                    type.Object({error: type.String()}),
+                ]),
             };
         },
 );

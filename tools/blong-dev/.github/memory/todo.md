@@ -343,21 +343,6 @@ for each edited entry or recompute the digest as part of the rewrite so a freshl
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
 
-### T-1527 — Add a guard against new untyped validation schemas
-
-> _2026-12-21 · tools/blong-dev · open · sha256:cdb15d6918bd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Add a lightweight check (in the `blong-dev lint` pipeline or a focused test invoked by it) that
-scans tracked `gateway/**/*.ts` validation files and `~.schema.ts` files for `Type.Unknown()`,
-`type.Unknown()` and `unknown` in generated handler types. An occurrence passes only with a nearby
-`@@D-` reference or an explicit allowlist entry (with a reason) for opaque external payloads.
-Include a test fixture that proves the check reports an unannotated occurrence and that generated
-`~.schema.ts` files match the generator output.
-
-- verify: `blong-dev lint` in `tools/blong-dev` and `blong-dev lint --files <sample fixture>`
-
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report
@@ -704,6 +689,29 @@ one it is, and assert the line in the command's own tests.
 plan check says 'ticket linked' when the front matter holds a ticketUrl, 'issue linked' when it
 holds an issueUrl, else 'no issue yet'.
 
+### T-984 — Add the guarded backfill script for the legacy audit columns
+
+> _2026-12-10 · tools/blong-dev · done · sha256:f520efbb128a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
+
+`tools/blong-dev/sql/audit-backfill.sql`, one block per table that has a bare audit column:
+`marine_coral`, `marine_family`, `marine_habitat`, `marine_species`, `agent_persona`,
+`agent_session`, `agent_checkpoint`, `agent_event`, `agent_sessionMetric`, `chat_workspace`,
+`chat_account`, `chat_channel`, `feedback_item`, `gateway_subscription`, `ticket_workflow`,
+`ticket_mirror`, `ticket_ticket`, `ticket_event`. Each block reads `information_schema.tables` and
+prepares the `UPDATE` only when the table exists, because a statement naming an absent table fails
+at parse time; the assignment is `COALESCE(<object>CreatedAt, createdAt)` (and the same for
+`UpdatedAt`), so a rerun never overwrites a value written since the deploy. Marine's bare actor
+columns are integers, not resource ids, so only its timestamps are copied. The script is idempotent
+and runs after the release, never before it. The draft is `plans/seed-audit/backfill.sql`; this task
+moves it to `tools/blong-dev/sql/audit-backfill.sql` unchanged.
+
+- verify: `blong-dev lint --files tools/blong-dev/sql/audit-backfill.sql`
+
+Added guarded tools/blong-dev/sql/audit-backfill.sql with one information_schema-guarded COALESCE
+update per historical table.
+
 ### T-1014 — Let plan init take a channel id in the space-separated form
 
 > _2026-12-11 · tools/blong-dev · done · sha256:289696c237e8_
@@ -722,6 +730,191 @@ Done in this change: the boolean is renamed to --topic, so --channel keeps its v
 draft; the space-separated form is pinned by 'plan init records the channel --channel names, not the
 word true', and 'plan sync --topic composes the channel topic without calling Slack' proves the sync
 branch still reads its flag and that a dry run no longer spends a Slack call (F-941).
+
+### T-1047 — Share the CI artifact download between failures and e2e
+
+> _2026-12-12 · tools/blong-dev · done · sha256:5302c655500d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Move `downloadReports` out of `commands/ci.ts` into `ci/artifact.ts` as a
+`downloadArtifact({repo, runId, name, dir, notes})` that keeps the reuse-if-present rule and the
+note that names why an artifact could not be downloaded. The `reports` caller passes
+`name: 'reports'` and its existing directory; `--full` and its notes stay unchanged. The e2e caller
+passes `kustomize-diagnostics` and `dev/ci/e2e/<run>`.
+
+- verify: `blong-dev test "src/ci/*.test.ts"` and `blong-dev ci failures --run 622 --full` reuses an
+  already-unpacked `dev/ci/622` with the same note.
+
+Moved the artifact download into src/ci/artifact.ts; failures and e2e share downloadArtifact with
+their own cache markers and notes.
+
+### T-1048 — Resolve a Kustomize E2E run without the reports site
+
+> _2026-12-12 · tools/blong-dev · done · sha256:92c1b1f07140_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Extend `resolveTarget` in `ci/target.ts` with an options argument carrying a default scope
+(`release-please` or `newest`) and whether the site is a fallback. `ci failures` passes the current
+behaviour; `ci e2e` passes `newest` and no site fallback. The workflow name is a constant in
+`ci/e2e.ts` and is passed through `flags.workflow`-style, so `--run`, `--pr`, `--sha` and `--branch`
+keep working. Without `gh`, return no target and a note saying `gh` is required for this workflow.
+
+- verify: `blong-dev ci e2e --json` picks the newest completed run and its `how` says so;
+  `blong-dev ci e2e --run <a run whose e2e job was skipped> --json` reports the skip.
+
+Added defaultScope/siteFallback options and a pure selectRun to target.ts; e2e defaults to the
+newest completed run with no site fallback and names gh as required.
+
+### T-1049 — Read the failed job and its steps from the jobs API
+
+> _2026-12-12 · tools/blong-dev · done · sha256:c42dc04780c0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add to `ci/e2e.ts` a reader over `repos/{repo}/actions/runs/{runId}/jobs` that returns the failed
+job and the failed steps (the API's `steps` array has `name`, `number`, `status`, `conclusion`). No
+failed job is a finding of its own: report a skipped `e2e` job, a cancelled run, or a green run,
+whichever the jobs say. Read the job log with `repos/{repo}/actions/jobs/{jobId}/logs` and
+`--allow-escape-sequences`, as `readOperations` does.
+
+- verify: unit fixture with a failed job and a skipped job; `--json` names the step.
+
+Added selectE2eJob and diagnoseE2e over the jobs API document, handling failed steps, skipped e2e
+jobs, cancelled and green runs.
+
+### T-1050 — Split the diagnostics artifact into named sections
+
+> _2026-12-12 · tools/blong-dev · done · sha256:681ba3a4f616_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`parseDiagnostics(dir)` reads `cluster-state.txt` and `ci-diagnostics.txt`, splits on `=== … ===`
+lines, and returns `{file, heading, lines}` in file order. A missing file is a note, not a crash; a
+section with no heading is one unnamed section; an unknown heading is kept (the workflow's wording
+may change) and selection ignores it.
+
+- verify: a fixture built from the headings the workflow writes now; a second fixture with no
+  headings.
+
+Added parseDiagnostics splitting cluster-state.txt and ci-diagnostics.txt on === headings, keeping
+unknown headings, unnamed sections and missing-file notes.
+
+### T-1051 — Select the failure signals from the artifact
+
+> _2026-12-12 · tools/blong-dev · done · sha256:044a6e5a6d3f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`e2eSignals(sections)` implements the five-step selection in the artifact contract: CR errors and
+conditions, not-running pods and their last state, failed Job logs, the operator's last reconcile
+failure, then a capped orientation tail. Each signal carries
+`{file, heading, label, kind, excerpt}`; excerpts are capped like `MAX_STDERR_LINES` in
+`ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed empty.
+
+- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
+  artifact with none of them returns the orientation list and a note.
+
+Added e2eSignals selecting CR errors/conditions/counts, not-running pods, failed Jobs, operator
+stacks, and an orientation tail in that order with capped provenance excerpts.
+
+### T-1052 — Add the ci e2e verb with the artifact before the step log
+
+> _2026-12-12 · tools/blong-dev · done · sha256:2b65ed75bade_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`commands/ci.ts` gains `e2e`: resolve the target, download the artifact, parse it, read the failed
+step's tail, render. Flags: the existing selectors plus `--json`, `--write` and `--no-artifact`
+(read the step log alone when the artifact has expired). Update the usage header and the
+unknown-verb message. The failed step's log is read after the artifact and is printed after the
+signals.
+
+- verify: `blong-dev ci e2e --help` lists the verb; a red run's output has the artifact signal
+  before the step tail (asserted by index in a fixture test).
+
+Added ci e2e in commands/ci.ts reading the artifact before the failed job log, parsing
+--no-artifact, and updating the usage/help and unknown-verb message.
+
+### T-1053 — Render the e2e diagnosis for the console, JSON and --write
+
+> _2026-12-12 · tools/blong-dev · done · sha256:01c4da0e3f06_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Add `IE2eDiagnosis` to `ci/types.ts` (target, failed job, failed steps, signals, artifact presence,
+notes) and `renderE2e` to `ci/render.ts` with the console view, the JSON document and the markdown
+file. `--write` writes `ci-e2e-diagnosis.md`, not the `ci-diagnosis.md` the `failures` verb owns, so
+the two answers do not overwrite each other.
+
+- verify: a fixture answer prints the header, the artifact signal with its `file › heading` label,
+  then the step tail; `--json` parses into `IE2eDiagnosis`.
+
+Added IE2eDiagnosis and renderE2e/renderE2eJson/renderE2eMarkdown; --write stamps
+ci-e2e-diagnosis.md without touching ci-diagnosis.md.
+
+### T-1054 — Pin the diagnostics parser and signal selection with fixtures
+
+> _2026-12-12 · tools/blong-dev · done · sha256:dfa2434c05e5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+`src/ci/e2e.test.ts` with inline fixtures: `status.lastResult.errors`, a thrown reconcile with no CR
+status, a CrashLoopBackOff pod with a previous-container message, a failed migration Job, a missing
+`cluster-state.txt`, and an artifact whose only content is node pressure. Assert the order, the
+provenance and the "no signal" note.
+
+- verify: `blong-dev test "src/ci/e2e.test.ts"`.
+
+Added src/ci/e2e.test.ts fixtures for CR errors/conditions/counts, operator stack beside Ready CR,
+CrashLoopBackOff previous log, failed Jobs, missing file, orientation-only and signal order.
+
+### T-1055 — Pin the e2e target, skip and missing-artifact answers
+
+> _2026-12-12 · tools/blong-dev · done · sha256:d2402dde9b56_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Unit-test the selection with a run list and a jobs document as inputs (no `gh`), covering the
+newest-completed default, an explicit `--run`, a path-filter skip and a run whose artifact expired.
+Assert that the skip is not reported as green and that the missing artifact produces a note naming
+the half that is missing.
+
+- verify: `blong-dev test "src/ci/e2e.test.ts"`.
+
+Added tests for newest-completed default, explicit --run, path-filter skip not green,
+cancelled/green outcomes, missing-artifact note and timestamp-based step slicing.
+
+### T-1056 — Accept one real red e2e run, opt-in
+
+> _2026-12-12 · tools/blong-dev · done · sha256:a189e482fac2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Extend `src/ci/acceptance.test.ts` with a case gated by `BLONG_CI_E2E_ACCEPTANCE=<run>`: run
+`blong-dev ci e2e --run <run> --json`, assert a failed step, at least one artifact signal and that
+the signal precedes the step in the rendered output. No stable red run exists in the repository, so
+the number is supplied by the environment and the case skips without it.
+
+- verify: `BLONG_CI_E2E_ACCEPTANCE=<red run> blong-dev test src/ci/acceptance.test.ts` from
+  `tools/blong-dev`.
+
+Added opt-in BLONG_CI_E2E_ACCEPTANCE acceptance case and ran it green against real red run 296.
+
+### T-1057 — Verify the ci diagnosis suite stays green
+
+> _2026-12-12 · tools/blong-dev · done · sha256:9c570e381831_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+
+Run the whole module's tests and the package's lint over the touched files, including the `failures`
+path, because the artifact download moved out of `commands/ci.ts`.
+
+- verify: `blong-dev test "src/ci/*.test.ts"`
+- verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
+
+ci test suite green (180 pass, 2 skipped) and lint clean over the touched ci files.
 
 ### T-1121 — Add a memory counter client with a callrc route and an injected seam
 
@@ -878,106 +1071,6 @@ a CHANGELOG-only change as release; a deleted package as source; generated metri
 Added dependency-free releasePr.ts, CLI and fixtures test; PR #529 file set classifies release and
 real commit pair CLI reports release.
 
-### T-1225 — Remove generated index blocks and stored totals from memory files
-
-> _2026-12-17 · tools/blong-dev · done · sha256:3607be50752e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Change `memoryTypes.ts`, `memoryParse.ts`, `memoryEdit.ts`, `memoryIndex.ts` and `memoryCheck.ts` so
-the authored format is entries, ledger and manual items only. Drop index insertion and index
-freshness checks; keep the parser tolerant of an existing block while the migration runs.
-`memory format` strips a block instead of regenerating it. Verify existing parse, edit and check
-tests are updated for the new shape and no writer emits `memory:index`.
-
-- verify: `cd tools/blong-dev && npx tap src/memory/memory{Parse,Edit,Check,Format}.test.ts`
-
-Removed index writer and freshness checks; parser keeps legacy markers and check flags them.
-
-### T-1226 — Add the per-entry digest to the meta line and validate it
-
-> _2026-12-17 · tools/blong-dev · done · sha256:9d5ff350e14d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Implement `memoryDigest.ts` over the canonical entry fields, extend meta rendering/parsing with the
-optional digest field, and have add, edit, format, import and migrate compute it. `memory check`
-reports a missing or mismatched digest naming the id and the re-sign command; add `memory sign <id>`
-for a reviewed manual edit. Exclude the digest from body parsing and semantic indexing. Tests cover
-a changed title, meta, body and section, and that a clean round-trip does not rewrite the digest.
-
-- verify: `cd tools/blong-dev && npx tap src/memory/memory{Digest,Parse,Check,Edit}.test.ts`
-
-Added memoryDigest.ts, optional sha256 meta field, signing in every writer, check validation and
-memory sign.
-
-### T-1227 — Provide computed `memory summary` and `memory list` views
-
-> _2026-12-17 · tools/blong-dev · done · sha256:d7b7a3ac2068_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Add `memorySummary.ts` that derives the status rows (`open (N)`, `done (N)`, …) from parsed entries
-per file and across a scope, and route `memory list` through it. Do not write either view into
-memory files. Tests use a fixture with entries in several statuses, including an unparsed entry, and
-assert the rows and grouped bullets match the entries.
-
-- verify:
-  `cd tools/blong-dev && npx tap src/memory/memorySummary.test.ts src/commands/memory.test.ts`
-
-Added memorySummary.ts, memory summary and grouped memory list views derived from entries.
-
-### T-1228 — Migrate every memory file to the index-free, signed format
-
-> _2026-12-17 · tools/blong-dev · done · sha256:85f15f1c6e7d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Extend `memory migrate --apply` to strip the generated block, sort entries canonically by numeric id
-within each section, and sign every entry. Run it over the repository's memory files in a dedicated
-change so the migration is reviewable on its own. Keep `memory check` passing after migration and
-leave the old format readable for a checkout that pulls midway.
-
-- verify: `blong-dev memory migrate --apply && blong-dev memory check --refs && git diff --stat`
-
-memory migrate --apply strips index blocks, canonicalises order and signs all 129 memory files.
-
-### T-1229 — Implement the three-way semantic memory merge
-
-> _2026-12-17 · tools/blong-dev · done · sha256:a5d8e9417f2c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Add `memoryMerge.ts` with the entry/ledger/manual merge rules above, deterministic id ordering,
-legacy index stripping and digest validation. It consumes parsed base/ours/theirs lines and returns
-merged lines plus conflicts naming entry ids. Tests cover independent adds, add plus close in one
-file, identical add on both sides, divergent edits to one entry, ledger unions, manual additions and
-unparsed fallback.
-
-- verify: `cd tools/blong-dev && npx tap src/memory/memoryMerge.test.ts`
-
-Added memoryMerge.ts three-way semantic merge by entry id, ledger and manual items with textual
-fallback.
-
-### T-1230 — Expose `memory merge` and the git merge-driver installer
-
-> _2026-12-17 · tools/blong-dev · done · sha256:f2f69445cdbc_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
-
-Add the command used by the driver (`%O %A %B %L`), writing the merged file to the ours path and
-exiting non-zero on a real entry conflict. Add `blong-dev git merge-driver install` to set the local
-`merge.blong-memory.driver` config and write the `.gitattributes` entries if missing. Document that
-GitHub does not run the driver and conflicts there are resolved by merging the base locally with the
-driver or running the command by hand. Test the driver end-to-end with a real temporary git
-repository and two branches over one memory file.
-
-- verify:
-  `cd tools/blong-dev && npx tap src/memory/memoryMergeGit.test.ts src/commands/memory.test.ts`
-
-Added memory merge file mode and blong-dev git merge-driver install; end-to-end git merge test
-covers clean and conflict cases.
-
 ### T-1192 — Make blong-dev memory regexes linear and fix HTML comment end tags
 
 > _2026-12-17 · tools/blong-dev · done · sha256:722cd0ce00a2_
@@ -1094,426 +1187,105 @@ is raised.
 
 Rejected **proto**/constructor/prototype in setPath with clear error; callRc tests pass.
 
-### T-1371 — Expose per-scope memory status counts from the memory library
+### T-1225 — Remove generated index blocks and stored totals from memory files
 
-> _2026-12-19 · tools/blong-dev · done · sha256:369b33aa3a23_
+> _2026-12-17 · tools/blong-dev · done · sha256:3607be50752e_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-Add a function in `tools/blong-dev/src/memory/memorySummary.ts` that walks `listMemoryFiles(root)`
-and returns counts keyed by scope (`root` or package folder) and kind, with status counts and an
-entry total. Keep `summaryLines`/`summaryRows` untouched for the CLI text view; make
-`memory summary --json` rows carry their `scope` so script consumers get the same attribution. Add
-unit tests in `tools/blong-dev/src/memory/memorySummary.test.ts` covering a root scope, a package
-scope, an empty file and an unparsed entry.
+Change `memoryTypes.ts`, `memoryParse.ts`, `memoryEdit.ts`, `memoryIndex.ts` and `memoryCheck.ts` so
+the authored format is entries, ledger and manual items only. Drop index insertion and index
+freshness checks; keep the parser tolerant of an existing block while the migration runs.
+`memory format` strips a block instead of regenerating it. Verify existing parse, edit and check
+tests are updated for the new shape and no writer emits `memory:index`.
 
-- verify: `cd tools/blong-dev && blong-dev test`
+- verify: `cd tools/blong-dev && npx tap src/memory/memory{Parse,Edit,Check,Format}.test.ts`
 
-Added memoryScopeCounts(root) to memorySummary.ts with status/total counts per scope and kind;
-memory summary --json rows now carry scope; tests cover root, package, empty and unparsed entries.
+Removed index writer and freshness checks; parser keeps legacy markers and check flags them.
 
-### T-1372 — Feed memory counts from the checkout into ci-report
+### T-1226 — Add the per-entry digest to the meta line and validate it
 
-> _2026-12-19 · tools/blong-dev · done · sha256:f3175be5e91c_
+> _2026-12-17 · tools/blong-dev · done · sha256:9d5ff350e14d_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-In `tools/blong-dev/src/commands/ciReport.ts`, call the new memory library function with `root` and
-pass the result as a `memory` option to `renderCiReport`. No workflow artifact, environment variable
-or job ordering is involved; a fixture checkout without memory files yields no memory columns.
+Implement `memoryDigest.ts` over the canonical entry fields, extend meta rendering/parsing with the
+optional digest field, and have add, edit, format, import and migrate compute it. `memory check`
+reports a missing or mismatched digest naming the id and the re-sign command; add `memory sign <id>`
+for a reviewed manual edit. Exclude the digest from body parsing and semantic indexing. Tests cover
+a changed title, meta, body and section, and that a clean round-trip does not rewrite the digest.
 
-- verify: `cd test/blong-ci-report && npm run report:local`
+- verify: `cd tools/blong-dev && npx tap src/memory/memory{Digest,Parse,Check,Edit}.test.ts`
 
-ciReport reads memoryScopeCounts(root) from the checkout and passes it to renderCiReport; no
-workflow artifact or job ordering involved.
+Added memoryDigest.ts, optional sha256 meta field, signing in every writer, check validation and
+memory sign.
 
-### T-1373 — Render memory columns, the root row and a totals row in the CI summary table
+### T-1227 — Provide computed `memory summary` and `memory list` views
 
-> _2026-12-19 · tools/blong-dev · done · sha256:20762c855537_
+> _2026-12-17 · tools/blong-dev · done · sha256:d7b7a3ac2068_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-In `tools/blong-dev/src/report/renderReport.ts`, extend `IRenderOptions` with the memory counts, add
-the four memory columns when memory data exists, attach each package's counts to its row, add the
-`(root)` row after the package rows, and render the bold totals row directly under the header with
-summed test counts, test time and delta, aggregate coverage and delta mark, and memory totals. Move
-`outside the tests` into the totals Duration cell, remove the passed/failed/ flaky/total/test-time
-values from the bold prose line, and remove the `*vs last merged main*` line now carried by the
-totals row. Keep result icons, slowest-test marks, per-row deltas, silent-package warnings and
-failure attribution unchanged.
+Add `memorySummary.ts` that derives the status rows (`open (N)`, `done (N)`, …) from parsed entries
+per file and across a scope, and route `memory list` through it. Do not write either view into
+memory files. Tests use a fixture with entries in several statuses, including an unparsed entry, and
+assert the rows and grouped bullets match the entries.
 
-- verify: `cd tools/blong-dev && blong-dev test`
+- verify:
+  `cd tools/blong-dev && npx tap src/memory/memorySummary.test.ts src/commands/memory.test.ts`
 
-renderCiReport renders Todo/Friction/Decision/FAQ columns when memory data exists, a (root) row
-after packages, and a bold totals row under the header; prose trimmed and trend line removed.
+Added memorySummary.ts, memory summary and grouped memory list views derived from entries.
 
-### T-1047 — Share the CI artifact download between failures and e2e
+### T-1228 — Migrate every memory file to the index-free, signed format
 
-> _2026-12-12 · tools/blong-dev · done · sha256:5302c655500d_
+> _2026-12-17 · tools/blong-dev · done · sha256:85f15f1c6e7d_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-Move `downloadReports` out of `commands/ci.ts` into `ci/artifact.ts` as a
-`downloadArtifact({repo, runId, name, dir, notes})` that keeps the reuse-if-present rule and the
-note that names why an artifact could not be downloaded. The `reports` caller passes
-`name: 'reports'` and its existing directory; `--full` and its notes stay unchanged. The e2e caller
-passes `kustomize-diagnostics` and `dev/ci/e2e/<run>`.
+Extend `memory migrate --apply` to strip the generated block, sort entries canonically by numeric id
+within each section, and sign every entry. Run it over the repository's memory files in a dedicated
+change so the migration is reviewable on its own. Keep `memory check` passing after migration and
+leave the old format readable for a checkout that pulls midway.
 
-- verify: `blong-dev test "src/ci/*.test.ts"` and `blong-dev ci failures --run 622 --full` reuses an
-  already-unpacked `dev/ci/622` with the same note.
+- verify: `blong-dev memory migrate --apply && blong-dev memory check --refs && git diff --stat`
 
-Moved the artifact download into src/ci/artifact.ts; failures and e2e share downloadArtifact with
-their own cache markers and notes.
+memory migrate --apply strips index blocks, canonicalises order and signs all 129 memory files.
 
-### T-1048 — Resolve a Kustomize E2E run without the reports site
+### T-1229 — Implement the three-way semantic memory merge
 
-> _2026-12-12 · tools/blong-dev · done · sha256:92c1b1f07140_
+> _2026-12-17 · tools/blong-dev · done · sha256:a5d8e9417f2c_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-Extend `resolveTarget` in `ci/target.ts` with an options argument carrying a default scope
-(`release-please` or `newest`) and whether the site is a fallback. `ci failures` passes the current
-behaviour; `ci e2e` passes `newest` and no site fallback. The workflow name is a constant in
-`ci/e2e.ts` and is passed through `flags.workflow`-style, so `--run`, `--pr`, `--sha` and `--branch`
-keep working. Without `gh`, return no target and a note saying `gh` is required for this workflow.
+Add `memoryMerge.ts` with the entry/ledger/manual merge rules above, deterministic id ordering,
+legacy index stripping and digest validation. It consumes parsed base/ours/theirs lines and returns
+merged lines plus conflicts naming entry ids. Tests cover independent adds, add plus close in one
+file, identical add on both sides, divergent edits to one entry, ledger unions, manual additions and
+unparsed fallback.
 
-- verify: `blong-dev ci e2e --json` picks the newest completed run and its `how` says so;
-  `blong-dev ci e2e --run <a run whose e2e job was skipped> --json` reports the skip.
+- verify: `cd tools/blong-dev && npx tap src/memory/memoryMerge.test.ts`
 
-Added defaultScope/siteFallback options and a pure selectRun to target.ts; e2e defaults to the
-newest completed run with no site fallback and names gh as required.
+Added memoryMerge.ts three-way semantic merge by entry id, ledger and manual items with textual
+fallback.
 
-### T-1049 — Read the failed job and its steps from the jobs API
+### T-1230 — Expose `memory merge` and the git merge-driver installer
 
-> _2026-12-12 · tools/blong-dev · done · sha256:c42dc04780c0_
+> _2026-12-17 · tools/blong-dev · done · sha256:f2f69445cdbc_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/537).
 
-Add to `ci/e2e.ts` a reader over `repos/{repo}/actions/runs/{runId}/jobs` that returns the failed
-job and the failed steps (the API's `steps` array has `name`, `number`, `status`, `conclusion`). No
-failed job is a finding of its own: report a skipped `e2e` job, a cancelled run, or a green run,
-whichever the jobs say. Read the job log with `repos/{repo}/actions/jobs/{jobId}/logs` and
-`--allow-escape-sequences`, as `readOperations` does.
+Add the command used by the driver (`%O %A %B %L`), writing the merged file to the ours path and
+exiting non-zero on a real entry conflict. Add `blong-dev git merge-driver install` to set the local
+`merge.blong-memory.driver` config and write the `.gitattributes` entries if missing. Document that
+GitHub does not run the driver and conflicts there are resolved by merging the base locally with the
+driver or running the command by hand. Test the driver end-to-end with a real temporary git
+repository and two branches over one memory file.
 
-- verify: unit fixture with a failed job and a skipped job; `--json` names the step.
+- verify:
+  `cd tools/blong-dev && npx tap src/memory/memoryMergeGit.test.ts src/commands/memory.test.ts`
 
-Added selectE2eJob and diagnoseE2e over the jobs API document, handling failed steps, skipped e2e
-jobs, cancelled and green runs.
-
-### T-1050 — Split the diagnostics artifact into named sections
-
-> _2026-12-12 · tools/blong-dev · done · sha256:681ba3a4f616_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`parseDiagnostics(dir)` reads `cluster-state.txt` and `ci-diagnostics.txt`, splits on `=== … ===`
-lines, and returns `{file, heading, lines}` in file order. A missing file is a note, not a crash; a
-section with no heading is one unnamed section; an unknown heading is kept (the workflow's wording
-may change) and selection ignores it.
-
-- verify: a fixture built from the headings the workflow writes now; a second fixture with no
-  headings.
-
-Added parseDiagnostics splitting cluster-state.txt and ci-diagnostics.txt on === headings, keeping
-unknown headings, unnamed sections and missing-file notes.
-
-### T-1052 — Add the ci e2e verb with the artifact before the step log
-
-> _2026-12-12 · tools/blong-dev · done · sha256:2b65ed75bade_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`commands/ci.ts` gains `e2e`: resolve the target, download the artifact, parse it, read the failed
-step's tail, render. Flags: the existing selectors plus `--json`, `--write` and `--no-artifact`
-(read the step log alone when the artifact has expired). Update the usage header and the
-unknown-verb message. The failed step's log is read after the artifact and is printed after the
-signals.
-
-- verify: `blong-dev ci e2e --help` lists the verb; a red run's output has the artifact signal
-  before the step tail (asserted by index in a fixture test).
-
-Added ci e2e in commands/ci.ts reading the artifact before the failed job log, parsing
---no-artifact, and updating the usage/help and unknown-verb message.
-
-### T-1053 — Render the e2e diagnosis for the console, JSON and --write
-
-> _2026-12-12 · tools/blong-dev · done · sha256:01c4da0e3f06_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Add `IE2eDiagnosis` to `ci/types.ts` (target, failed job, failed steps, signals, artifact presence,
-notes) and `renderE2e` to `ci/render.ts` with the console view, the JSON document and the markdown
-file. `--write` writes `ci-e2e-diagnosis.md`, not the `ci-diagnosis.md` the `failures` verb owns, so
-the two answers do not overwrite each other.
-
-- verify: a fixture answer prints the header, the artifact signal with its `file › heading` label,
-  then the step tail; `--json` parses into `IE2eDiagnosis`.
-
-Added IE2eDiagnosis and renderE2e/renderE2eJson/renderE2eMarkdown; --write stamps
-ci-e2e-diagnosis.md without touching ci-diagnosis.md.
-
-### T-1054 — Pin the diagnostics parser and signal selection with fixtures
-
-> _2026-12-12 · tools/blong-dev · done · sha256:dfa2434c05e5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-`src/ci/e2e.test.ts` with inline fixtures: `status.lastResult.errors`, a thrown reconcile with no CR
-status, a CrashLoopBackOff pod with a previous-container message, a failed migration Job, a missing
-`cluster-state.txt`, and an artifact whose only content is node pressure. Assert the order, the
-provenance and the "no signal" note.
-
-- verify: `blong-dev test "src/ci/e2e.test.ts"`.
-
-Added src/ci/e2e.test.ts fixtures for CR errors/conditions/counts, operator stack beside Ready CR,
-CrashLoopBackOff previous log, failed Jobs, missing file, orientation-only and signal order.
-
-### T-1055 — Pin the e2e target, skip and missing-artifact answers
-
-> _2026-12-12 · tools/blong-dev · done · sha256:d2402dde9b56_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Unit-test the selection with a run list and a jobs document as inputs (no `gh`), covering the
-newest-completed default, an explicit `--run`, a path-filter skip and a run whose artifact expired.
-Assert that the skip is not reported as green and that the missing artifact produces a note naming
-the half that is missing.
-
-- verify: `blong-dev test "src/ci/e2e.test.ts"`.
-
-Added tests for newest-completed default, explicit --run, path-filter skip not green,
-cancelled/green outcomes, missing-artifact note and timestamp-based step slicing.
-
-### T-1056 — Accept one real red e2e run, opt-in
-
-> _2026-12-12 · tools/blong-dev · done · sha256:a189e482fac2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Extend `src/ci/acceptance.test.ts` with a case gated by `BLONG_CI_E2E_ACCEPTANCE=<run>`: run
-`blong-dev ci e2e --run <run> --json`, assert a failed step, at least one artifact signal and that
-the signal precedes the step in the rendered output. No stable red run exists in the repository, so
-the number is supplied by the environment and the case skips without it.
-
-- verify: `BLONG_CI_E2E_ACCEPTANCE=<red run> blong-dev test src/ci/acceptance.test.ts` from
-  `tools/blong-dev`.
-
-Added opt-in BLONG_CI_E2E_ACCEPTANCE acceptance case and ran it green against real red run 296.
-
-### T-1057 — Verify the ci diagnosis suite stays green
-
-> _2026-12-12 · tools/blong-dev · done · sha256:9c570e381831_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
-
-Run the whole module's tests and the package's lint over the touched files, including the `failures`
-path, because the artifact download moved out of `commands/ci.ts`.
-
-- verify: `blong-dev test "src/ci/*.test.ts"`
-- verify: `blong-dev lint --files src/ci/*.ts src/commands/ci.ts`
-
-ci test suite green (180 pass, 2 skipped) and lint clean over the touched ci files.
-
-### T-1357 — Rewrite plan provenance through the memory API so entries are re-signed
-
-> _2026-12-19 · tools/blong-dev · done · sha256:3e5b6a66eb00_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
-
-Replace the raw `readFileSync`/`writeFileSync` replacement in `rewriteProvenance`
-(`tools/blong-dev/src/commands/plan.ts`) with a memory-domain helper that parses the affected memory
-document, finds entries whose body contains the exact provenance sentence, replaces only that
-sentence, and writes through `entryLines`/`signMeta` so the `sha256:` digest covers the new body.
-Keep the idempotent behavior and the count of rewritten files/entries printed by `plan init`,
-`plan sync`, and `plan release --remove`.
-
-- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
-
-rewriteProvenance now delegates to memoryEdit.rewriteEntryBodies, which re-renders and re-signs only
-entries whose body holds the sentence; plan init/sync/release await it and plan.test.ts passes
-
-### T-1361 — Cover plan init checksum validity and provenance re-signing in plan tests
-
-> _2026-12-19 · tools/blong-dev · done · sha256:f7d8ed3612b8_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
-
-Tighten `tools/blong-dev/src/commands/plan.test.ts` so the entry meta regex requires a `sha256:`
-checksum rather than making it optional, and add a regression test that runs a plan publish path
-whose provenance sentence changes (init or release --remove) and asserts the edited entry's digest
-matches `computeEntryDigest`/`entryDigestMatches` and that `memory check` reports no digest
-mismatch. Include a case with pre-existing entries whose body mentions the plan but does not start
-with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
-
-- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
-
-plan.test.ts now requires a sha256 digest and adds a release --remove regression proving re-signed
-entries match entryDigestMatches, memory check passes, and a non-provenance mention stays
-byte-for-byte unchanged
-
-### T-984 — Add the guarded backfill script for the legacy audit columns
-
-> _2026-12-10 · tools/blong-dev · done · sha256:f520efbb128a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/479).
-
-`tools/blong-dev/sql/audit-backfill.sql`, one block per table that has a bare audit column:
-`marine_coral`, `marine_family`, `marine_habitat`, `marine_species`, `agent_persona`,
-`agent_session`, `agent_checkpoint`, `agent_event`, `agent_sessionMetric`, `chat_workspace`,
-`chat_account`, `chat_channel`, `feedback_item`, `gateway_subscription`, `ticket_workflow`,
-`ticket_mirror`, `ticket_ticket`, `ticket_event`. Each block reads `information_schema.tables` and
-prepares the `UPDATE` only when the table exists, because a statement naming an absent table fails
-at parse time; the assignment is `COALESCE(<object>CreatedAt, createdAt)` (and the same for
-`UpdatedAt`), so a rerun never overwrites a value written since the deploy. Marine's bare actor
-columns are integers, not resource ids, so only its timestamps are copied. The script is idempotent
-and runs after the release, never before it. The draft is `plans/seed-audit/backfill.sql`; this task
-moves it to `tools/blong-dev/sql/audit-backfill.sql` unchanged.
-
-- verify: `blong-dev lint --files tools/blong-dev/sql/audit-backfill.sql`
-
-Added guarded tools/blong-dev/sql/audit-backfill.sql with one information_schema-guarded COALESCE
-update per historical table.
-
-### T-1399 — Define the deploy artifact policy and derive scenario filters
-
-> _2026-12-20 · tools/blong-dev · done · sha256:3c5e91d44c2c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Add `tools/blong-dev/src/artifact/artifactPolicy.ts` with the platform closure rule (the dependency
-closure of `@feasibleone/blong-gogo` from Rush project manifests, verified against a deployed
-image's `extractor-metadata.json` in a fixture), the shared dev path globs, the per-project
-browser-only dependency map, and the per-scenario dist rule. Add
-`tools/blong-dev/src/artifact/validateTree.ts` (tree checks for absent platform projects, dev paths,
-forbidden npm packages, extra `dist/` trees and `devDependencies`) so the policy has one definition
-used by sync, audit and tests. A scenario generator merges `projectSettings` into every
-`common/config/rush/deploy*.json` while preserving its comments and keys; `check` reports a missing
-or stale scenario. Reject positional drift by writing a unit test that adds a fake realm dependency
-and asserts the generated project list gains its filters.
-
-- verify: `cd tools/blong-dev && blong-dev test -- artifactPolicy` exits 0 and the policy test fails
-  on a scenario whose project list is emptied
-
-Added tools/blong-dev/src/artifact/artifactPolicy.ts and jsonc.ts; platform closure, dev-path and
-browser-only exclusions, and scenario renderers drive six deploy scenarios; policy unit tests pass.
-
-### T-1400 — Add blong-dev artifact check and normalize commands
-
-> _2026-12-20 · tools/blong-dev · done · sha256:b9ccd81439d9_
-
-Add `tools/blong-dev/src/commands/artifact.ts` with verbs `sync` (write scenario filters), `check`
-(validate scenario files and, with `--tree <dir>`, an assembled deploy tree), `normalize <dir>`
-(strip `devDependencies` from each deployed project `package.json`, leaving other maps intact) and
-`--json` for CI. Wire the help entry into `src/help/commands.ts` and keep the command free of Rush
-internals so it runs from any package. `check --tree` derives the allowed projects from
-`<tree>/extractor-metadata.json`, the allowed dist trees from its main project (plus
-`blong-kustomize` when the tree is an operator scenario), and checks the platform closure against a
-framework root supplied by `--framework-root` or `BLONG_FRAMEWORK_ROOT` (default
-`/opt/blong/common/deploy`). On a missing framework root it reports a clear failure rather than
-passing silently.
-
-- verify: `blong-dev artifact sync --check` exits 0; `blong-dev artifact normalize` on a fixture
-  removes `devDependencies`, and `blong-dev artifact check --tree` rejects a fixture with `.tap/` or
-  `mermaid`
-
-Added blong-dev artifact sync/check/normalize in commands/artifact.ts and validateTree.ts; CLI
-dispatch, help entries and usage test updated; artifact tests pass.
-
-### T-1401 — Verify the artifact policy and commands pass their tests and lint
-
-> _2026-12-20 · tools/blong-dev · done · sha256:c034117e44b2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Run the full package tests and the repository's lint gate on the new command, policy and help
-entries; confirm the help usage test covers the new command and its verbs.
-
-- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`
-
-tools/blong-dev lint passes and artifact tests pass; full blong-dev test passes 2458/2464 with the
-pre-existing environment-dependent hindsightConfig default URL failure only.
-
-### T-1406 — Prove sport and agent deploy trees carry no platform or dev content
-
-> _2026-12-20 · tools/blong-dev · done · sha256:b2d8bed76b15_
-
-Add a regression test (a tap entry beside the artifact modules) that runs the sport and agent
-scenarios into temporary folders when a Rush install is present and applies the same tree checks as
-`artifact check`: no image-closure projects, no dev paths, no browser-only packages in
-`common/temp/node_modules`, only the main `dist/`, no `devDependencies` in deployed manifests, and
-the main project still present with its `dist/index.html`. Keep the test fast by reusing one deploy
-per scenario and assert the measured categories (`test/CI hidden`, `common/temp`, package dist
-trees) are absent or within the policy rather than hard-coding an exact byte size; log the after
-sizes for the docs task. If the workspace has no Rush install, skip with an explicit message rather
-than failing.
-
-- verify: `cd tools/blong-dev && blong-dev test -- artifact` exits 0 and fails when a fixture tree
-  adds `mermaid` to `common/temp/node_modules` or a second `dist/`
-
-deploy.test.ts runs fresh sport and agent rush deploys, normalizes and checks them; 42 assertions
-pass with no platform projects, dev paths, devDependencies or browser-only packages.
-
-### T-1407 — Verify the artifact test suite and lint across touched packages
-
-> _2026-12-20 · tools/blong-dev · done · sha256:1a6c9858bc29_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
-
-Run the tests and lint for every package this plan touches and confirm no generated scenario or
-memory reference is stale.
-
-- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`;
-  `cd core/blong-gogo && blong-dev test`; `cd core/blong-browser && blong-dev test`;
-  `cd realm/blong-kustomize && blong-dev test`; `cd realm/blong-sport && blong-dev test`;
-  `cd realm/blong-agent && blong-dev test`; `blong-dev plan check review-dependencies`
-
-Ran lint/test for tools/blong-dev (artifact tests pass; one pre-existing env hindsight default
-failure), core/blong-gogo (2450 pass), core/blong-browser (vitest 989 pass, lint pass),
-realm/blong-kustomize (188 pass, lint pass), realm/blong-sport (26 pass), realm/blong-agent (385
-pass) and test/blong-int-kustomize (17 pass); artifact sync --check clean.
-
-### T-1485 — Guard deployed source against imports of other platform packages
-
-> _2026-12-20 · tools/blong-dev · done · sha256:03d5fc37de96_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Extend the runtime-import guard (or add a sibling source guard under `src/repo/`) to inspect
-deployed source in the artifact packages and reject imports/resolve calls naming any
-`@feasibleone/*` package other than `@feasibleone/blong` and its published subpaths. Allow the
-existing build/test exemptions and type-only imports; report the file, line, and package in the
-finding. Add fixture cases for a forbidden static import, dynamic import, `require.resolve` and
-`import.meta.resolve`, and an allowed blong subpath.
-
-- verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`
-
-runtimeImportGuard checks deployed realm/suite/demo source for any @feasibleone/\* import other than
-blong subpaths, catching static/dynamic/require.resolve/import.meta.resolve and allowing type-only
-imports and self-carried packages; fixtures and repo scan green.
-
-### T-1487 — Exclude the platform closure and browser-only platform packages from suite artifacts
-
-> _2026-12-20 · tools/blong-dev · done · sha256:bd3bd9448db5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Restore the platform closure calculation in `artifactPolicy.ts` and make every non-image scenario
-exclude platform projects from its deployed project set and platform package names from each
-project's `dependenciesToExclude`; keep `deploy.json` carrying its closure. Add
-`@feasibleone/blong-chain`, `@feasibleone/blong-template`, and `@feasibleone/blong-mle` (plus
-`blong-mock` where no server runtime import remains) to the browser/build-only exclusion set for the
-projects that pull them. Reintroduce the platform-project and framework-metadata checks in
-`validateTree.ts`, driven by `extractor-metadata.json` from `BLONG_FRAMEWORK_ROOT`/the image
-default, and update `artifactPolicy.test.ts`, `validateTree.test.ts`, and `deploy.test.ts` so a
-fresh sport/agent deploy passes with no platform project and only the main portal's `dist`.
-
-- verify: `cd tools/blong-dev && blong-dev test -- src/artifact && blong-dev lint`;
-  `blong-dev artifact sync && blong-dev artifact sync --check`
-
-artifactPolicy computes platformClosure from blong-gogo, excludes platform projects from non-image
-scenarios and platform package names from dependency walk, adds browser/build-only platform deps;
-validateTree checks framework metadata/platform projects; scenarios synced; artifact tests 91 pass
-and deploy test passes.
+Added memory merge file mode and blong-dev git merge-driver install; end-to-end git merge test
+covers clean and conflict cases.
 
 ### T-1345 — Draft a plan onto its unmirrored ticket when the tracker is blong-ticket
 
@@ -1579,6 +1351,96 @@ claim records claimedBy for ticket-backed plans (ambient login before gh) and as
 through ticket.ticket.assign; release clears the account assignee through ticket.assignee.sync
 keeping other assignees/tags and moves the ticket to review; tests cover claim and release with no
 GitHub call.
+
+### T-1357 — Rewrite plan provenance through the memory API so entries are re-signed
+
+> _2026-12-19 · tools/blong-dev · done · sha256:3e5b6a66eb00_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Replace the raw `readFileSync`/`writeFileSync` replacement in `rewriteProvenance`
+(`tools/blong-dev/src/commands/plan.ts`) with a memory-domain helper that parses the affected memory
+document, finds entries whose body contains the exact provenance sentence, replaces only that
+sentence, and writes through `entryLines`/`signMeta` so the `sha256:` digest covers the new body.
+Keep the idempotent behavior and the count of rewritten files/entries printed by `plan init`,
+`plan sync`, and `plan release --remove`.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+rewriteProvenance now delegates to memoryEdit.rewriteEntryBodies, which re-renders and re-signs only
+entries whose body holds the sentence; plan init/sync/release await it and plan.test.ts passes
+
+### T-1361 — Cover plan init checksum validity and provenance re-signing in plan tests
+
+> _2026-12-19 · tools/blong-dev · done · sha256:f7d8ed3612b8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/560).
+
+Tighten `tools/blong-dev/src/commands/plan.test.ts` so the entry meta regex requires a `sha256:`
+checksum rather than making it optional, and add a regression test that runs a plan publish path
+whose provenance sentence changes (init or release --remove) and asserts the edited entry's digest
+matches `computeEntryDigest`/`entryDigestMatches` and that `memory check` reports no digest
+mismatch. Include a case with pre-existing entries whose body mentions the plan but does not start
+with the exact provenance sentence, verifying they stay byte-for-byte unchanged.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+plan.test.ts now requires a sha256 digest and adds a release --remove regression proving re-signed
+entries match entryDigestMatches, memory check passes, and a non-provenance mention stays
+byte-for-byte unchanged
+
+### T-1371 — Expose per-scope memory status counts from the memory library
+
+> _2026-12-19 · tools/blong-dev · done · sha256:369b33aa3a23_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+Add a function in `tools/blong-dev/src/memory/memorySummary.ts` that walks `listMemoryFiles(root)`
+and returns counts keyed by scope (`root` or package folder) and kind, with status counts and an
+entry total. Keep `summaryLines`/`summaryRows` untouched for the CLI text view; make
+`memory summary --json` rows carry their `scope` so script consumers get the same attribution. Add
+unit tests in `tools/blong-dev/src/memory/memorySummary.test.ts` covering a root scope, a package
+scope, an empty file and an unparsed entry.
+
+- verify: `cd tools/blong-dev && blong-dev test`
+
+Added memoryScopeCounts(root) to memorySummary.ts with status/total counts per scope and kind;
+memory summary --json rows now carry scope; tests cover root, package, empty and unparsed entries.
+
+### T-1372 — Feed memory counts from the checkout into ci-report
+
+> _2026-12-19 · tools/blong-dev · done · sha256:f3175be5e91c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In `tools/blong-dev/src/commands/ciReport.ts`, call the new memory library function with `root` and
+pass the result as a `memory` option to `renderCiReport`. No workflow artifact, environment variable
+or job ordering is involved; a fixture checkout without memory files yields no memory columns.
+
+- verify: `cd test/blong-ci-report && npm run report:local`
+
+ciReport reads memoryScopeCounts(root) from the checkout and passes it to renderCiReport; no
+workflow artifact or job ordering involved.
+
+### T-1373 — Render memory columns, the root row and a totals row in the CI summary table
+
+> _2026-12-19 · tools/blong-dev · done · sha256:20762c855537_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/561).
+
+In `tools/blong-dev/src/report/renderReport.ts`, extend `IRenderOptions` with the memory counts, add
+the four memory columns when memory data exists, attach each package's counts to its row, add the
+`(root)` row after the package rows, and render the bold totals row directly under the header with
+summed test counts, test time and delta, aggregate coverage and delta mark, and memory totals. Move
+`outside the tests` into the totals Duration cell, remove the passed/failed/ flaky/total/test-time
+values from the bold prose line, and remove the `*vs last merged main*` line now carried by the
+totals row. Keep result icons, slowest-test marks, per-row deltas, silent-package warnings and
+failure attribution unchanged.
+
+- verify: `cd tools/blong-dev && blong-dev test`
+
+renderCiReport renders Todo/Friction/Decision/FAQ columns when memory data exists, a (root) row
+after packages, and a bold totals row under the header; prose trimmed and trend line removed.
 
 ### T-1378 — Add the rationale memory kind to the shared vocabulary
 
@@ -1861,23 +1723,165 @@ changes nothing. Ensure the file and the semantic index stay green under `memory
 
 Added end-to-end test covering group, plan from-memory and plan init rationale creation.
 
-### T-1051 — Select the failure signals from the artifact
+### T-1399 — Define the deploy artifact policy and derive scenario filters
 
-> _2026-12-12 · tools/blong-dev · done · sha256:044a6e5a6d3f_
+> _2026-12-20 · tools/blong-dev · done · sha256:3c5e91d44c2c_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
 
-`e2eSignals(sections)` implements the five-step selection in the artifact contract: CR errors and
-conditions, not-running pods and their last state, failed Job logs, the operator's last reconcile
-failure, then a capped orientation tail. Each signal carries
-`{file, heading, label, kind, excerpt}`; excerpts are capped like `MAX_STDERR_LINES` in
-`ci/evidence.ts`, and a signal with no excerpt is dropped rather than printed empty.
+Add `tools/blong-dev/src/artifact/artifactPolicy.ts` with the platform closure rule (the dependency
+closure of `@feasibleone/blong-gogo` from Rush project manifests, verified against a deployed
+image's `extractor-metadata.json` in a fixture), the shared dev path globs, the per-project
+browser-only dependency map, and the per-scenario dist rule. Add
+`tools/blong-dev/src/artifact/validateTree.ts` (tree checks for absent platform projects, dev paths,
+forbidden npm packages, extra `dist/` trees and `devDependencies`) so the policy has one definition
+used by sync, audit and tests. A scenario generator merges `projectSettings` into every
+`common/config/rush/deploy*.json` while preserving its comments and keys; `check` reports a missing
+or stale scenario. Reject positional drift by writing a unit test that adds a fake realm dependency
+and asserts the generated project list gains its filters.
 
-- verify: one fixture per signal, including a CR that is `Ready` beside an operator stack; an
-  artifact with none of them returns the orientation list and a note.
+- verify: `cd tools/blong-dev && blong-dev test -- artifactPolicy` exits 0 and the policy test fails
+  on a scenario whose project list is emptied
 
-Added e2eSignals selecting CR errors/conditions/counts, not-running pods, failed Jobs, operator
-stacks, and an orientation tail in that order with capped provenance excerpts.
+Added tools/blong-dev/src/artifact/artifactPolicy.ts and jsonc.ts; platform closure, dev-path and
+browser-only exclusions, and scenario renderers drive six deploy scenarios; policy unit tests pass.
+
+### T-1400 — Add blong-dev artifact check and normalize commands
+
+> _2026-12-20 · tools/blong-dev · done · sha256:b9ccd81439d9_
+
+Add `tools/blong-dev/src/commands/artifact.ts` with verbs `sync` (write scenario filters), `check`
+(validate scenario files and, with `--tree <dir>`, an assembled deploy tree), `normalize <dir>`
+(strip `devDependencies` from each deployed project `package.json`, leaving other maps intact) and
+`--json` for CI. Wire the help entry into `src/help/commands.ts` and keep the command free of Rush
+internals so it runs from any package. `check --tree` derives the allowed projects from
+`<tree>/extractor-metadata.json`, the allowed dist trees from its main project (plus
+`blong-kustomize` when the tree is an operator scenario), and checks the platform closure against a
+framework root supplied by `--framework-root` or `BLONG_FRAMEWORK_ROOT` (default
+`/opt/blong/common/deploy`). On a missing framework root it reports a clear failure rather than
+passing silently.
+
+- verify: `blong-dev artifact sync --check` exits 0; `blong-dev artifact normalize` on a fixture
+  removes `devDependencies`, and `blong-dev artifact check --tree` rejects a fixture with `.tap/` or
+  `mermaid`
+
+Added blong-dev artifact sync/check/normalize in commands/artifact.ts and validateTree.ts; CLI
+dispatch, help entries and usage test updated; artifact tests pass.
+
+### T-1401 — Verify the artifact policy and commands pass their tests and lint
+
+> _2026-12-20 · tools/blong-dev · done · sha256:c034117e44b2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Run the full package tests and the repository's lint gate on the new command, policy and help
+entries; confirm the help usage test covers the new command and its verbs.
+
+- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`
+
+tools/blong-dev lint passes and artifact tests pass; full blong-dev test passes 2458/2464 with the
+pre-existing environment-dependent hindsightConfig default URL failure only.
+
+### T-1406 — Prove sport and agent deploy trees carry no platform or dev content
+
+> _2026-12-20 · tools/blong-dev · done · sha256:b2d8bed76b15_
+
+Add a regression test (a tap entry beside the artifact modules) that runs the sport and agent
+scenarios into temporary folders when a Rush install is present and applies the same tree checks as
+`artifact check`: no image-closure projects, no dev paths, no browser-only packages in
+`common/temp/node_modules`, only the main `dist/`, no `devDependencies` in deployed manifests, and
+the main project still present with its `dist/index.html`. Keep the test fast by reusing one deploy
+per scenario and assert the measured categories (`test/CI hidden`, `common/temp`, package dist
+trees) are absent or within the policy rather than hard-coding an exact byte size; log the after
+sizes for the docs task. If the workspace has no Rush install, skip with an explicit message rather
+than failing.
+
+- verify: `cd tools/blong-dev && blong-dev test -- artifact` exits 0 and fails when a fixture tree
+  adds `mermaid` to `common/temp/node_modules` or a second `dist/`
+
+deploy.test.ts runs fresh sport and agent rush deploys, normalizes and checks them; 42 assertions
+pass with no platform projects, dev paths, devDependencies or browser-only packages.
+
+### T-1407 — Verify the artifact test suite and lint across touched packages
+
+> _2026-12-20 · tools/blong-dev · done · sha256:1a6c9858bc29_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/567).
+
+Run the tests and lint for every package this plan touches and confirm no generated scenario or
+memory reference is stale.
+
+- verify: `cd tools/blong-dev && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test`; `cd core/blong-browser && blong-dev test`;
+  `cd realm/blong-kustomize && blong-dev test`; `cd realm/blong-sport && blong-dev test`;
+  `cd realm/blong-agent && blong-dev test`; `blong-dev plan check review-dependencies`
+
+Ran lint/test for tools/blong-dev (artifact tests pass; one pre-existing env hindsight default
+failure), core/blong-gogo (2450 pass), core/blong-browser (vitest 989 pass, lint pass),
+realm/blong-kustomize (188 pass, lint pass), realm/blong-sport (26 pass), realm/blong-agent (385
+pass) and test/blong-int-kustomize (17 pass); artifact sync --check clean.
+
+### T-1485 — Guard deployed source against imports of other platform packages
+
+> _2026-12-20 · tools/blong-dev · done · sha256:03d5fc37de96_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Extend the runtime-import guard (or add a sibling source guard under `src/repo/`) to inspect
+deployed source in the artifact packages and reject imports/resolve calls naming any
+`@feasibleone/*` package other than `@feasibleone/blong` and its published subpaths. Allow the
+existing build/test exemptions and type-only imports; report the file, line, and package in the
+finding. Add fixture cases for a forbidden static import, dynamic import, `require.resolve` and
+`import.meta.resolve`, and an allowed blong subpath.
+
+- verify: `cd tools/blong-dev && blong-dev test -- runtimeImportGuard && blong-dev lint`
+
+runtimeImportGuard checks deployed realm/suite/demo source for any @feasibleone/\* import other than
+blong subpaths, catching static/dynamic/require.resolve/import.meta.resolve and allowing type-only
+imports and self-carried packages; fixtures and repo scan green.
+
+### T-1487 — Exclude the platform closure and browser-only platform packages from suite artifacts
+
+> _2026-12-20 · tools/blong-dev · done · sha256:bd3bd9448db5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Restore the platform closure calculation in `artifactPolicy.ts` and make every non-image scenario
+exclude platform projects from its deployed project set and platform package names from each
+project's `dependenciesToExclude`; keep `deploy.json` carrying its closure. Add
+`@feasibleone/blong-chain`, `@feasibleone/blong-template`, and `@feasibleone/blong-mle` (plus
+`blong-mock` where no server runtime import remains) to the browser/build-only exclusion set for the
+projects that pull them. Reintroduce the platform-project and framework-metadata checks in
+`validateTree.ts`, driven by `extractor-metadata.json` from `BLONG_FRAMEWORK_ROOT`/the image
+default, and update `artifactPolicy.test.ts`, `validateTree.test.ts`, and `deploy.test.ts` so a
+fresh sport/agent deploy passes with no platform project and only the main portal's `dist`.
+
+- verify: `cd tools/blong-dev && blong-dev test -- src/artifact && blong-dev lint`;
+  `blong-dev artifact sync && blong-dev artifact sync --check`
+
+artifactPolicy computes platformClosure from blong-gogo, excludes platform projects from non-image
+scenarios and platform package names from dependency walk, adds browser/build-only platform deps;
+validateTree checks framework metadata/platform projects; scenarios synced; artifact tests 91 pass
+and deploy test passes.
+
+### T-1527 — Add a guard against new untyped validation schemas
+
+> _2026-12-21 · tools/blong-dev · done · sha256:efb8fd4937f6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Add a lightweight check (in the `blong-dev lint` pipeline or a focused test invoked by it) that
+scans tracked `gateway/**/*.ts` validation files and `~.schema.ts` files for `Type.Unknown()`,
+`type.Unknown()` and `unknown` in generated handler types. An occurrence passes only with a nearby
+`@@D-` reference or an explicit allowlist entry (with a reason) for opaque external payloads.
+Include a test fixture that proves the check reports an unannotated occurrence and that generated
+`~.schema.ts` files match the generator output.
+
+- verify: `blong-dev lint` in `tools/blong-dev` and `blong-dev lint --files <sample fixture>`
+
+Added blong-dev lint schemaUnknownGuard scanning gateway validations and ~.schema.ts for
+Type.Unknown()/unknown with @@D- annotation or reasoned allowlist, plus generated-schema drift
+checks; 4 fixture tests pass and tools/blong-dev lint passes.
 
 ## Retired
 

@@ -3,6 +3,8 @@ import {monotonicFactory} from 'ulidx';
 import _merge from 'ut-function.merge';
 import {v4, v7} from 'uuid';
 import _yaml from 'yaml';
+// Table-schema helpers are part of `lib` so validations use them without importing a package (`@@D-1468`).
+export * from '@feasibleone/blong-fn/model/schema';
 
 // Core logic to merge two types (T is target, U is source/override)
 type DeepMerge<T, U> = T extends object

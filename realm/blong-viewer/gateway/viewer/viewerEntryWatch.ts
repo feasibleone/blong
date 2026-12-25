@@ -1,4 +1,5 @@
 import {validation} from '@feasibleone/blong';
+import {logEntrySchema} from '../../logEntrySchema.ts';
 
 /**
  * `viewer.entry.watch` — the schema of a wake (`@@D-948`).
@@ -26,7 +27,7 @@ export default validation(
                         last: type.Optional(type.String()),
                         size: type.Number(),
                         /** What arrived since `after`; absent when the reader asked for the cursor. */
-                        entries: type.Optional(type.Array(type.Unknown())),
+                        entries: type.Optional(type.Array(logEntrySchema(type))),
                     },
                     {additionalProperties: true},
                 ),

@@ -1,13 +1,14 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipResult, EipValue} from '../../message.ts';
 
 /**
  * @description Normalizer: converts the value to a standard representation based on
  * the format field, then calls mockItemProcess with the normalised message.
  * Supported formats: 'uppercase', 'lowercase', 'trim' (defaults to string coercion).
  */
-type Handler = (params: {format: string; value: unknown}) => Promise<unknown>;
+type Handler = (params: {format: string; value: EipValue}) => Promise<EipResult>;
 
-function normalize(format: string, value: unknown): string {
+function normalize(format: string, value: EipValue): string {
     const str = String(value);
     switch (format) {
         case 'uppercase':

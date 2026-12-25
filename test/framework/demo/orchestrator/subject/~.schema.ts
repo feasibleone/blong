@@ -1,6 +1,14 @@
 import { validationHandlers } from '@feasibleone/blong'
 import { Type, type Static } from 'typebox'
 
+type Auth = Static<typeof Auth>
+const Auth = Type.Object({
+  actorId: Type.Optional(Type.Union([Type.String(), Type.Number()])),
+  sessionId: Type.Optional(Type.String()),
+  auditId: Type.Optional(Type.String()),
+  actions: Type.Optional(Type.Array(Type.String()))
+})
+
 type subjectAge = Static<typeof subjectAge>
 const subjectAge = Type.Function(
   [
@@ -16,9 +24,9 @@ const subjectAge = Type.Function(
 
 type subjectHello = Static<typeof subjectHello>
 const subjectHello = Type.Function(
-  [Type.Unknown()],
+  [Type.Object({})],
   Type.Object({
-    hello: Type.Unknown()
+    hello: Auth
   })
 )
 

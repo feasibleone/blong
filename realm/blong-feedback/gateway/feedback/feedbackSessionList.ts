@@ -2,7 +2,7 @@ import {validation} from '@feasibleone/blong';
 
 /** `feedback.session.list` — the review queue, newest first (`@@T-473`). */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function feedbackSessionList() {
             return {
                 params: type.Object({
@@ -11,7 +11,9 @@ export default validation(
                     ),
                     limit: type.Optional(type.Number()),
                 }),
-                result: type.Object({sessions: type.Array(type.Unknown())}),
+                result: type.Object({
+                    sessions: type.Array(openRowOf(schema, 'feedback', 'session')),
+                }),
             };
         },
 );

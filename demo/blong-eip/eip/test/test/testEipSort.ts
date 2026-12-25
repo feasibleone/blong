@@ -10,14 +10,16 @@ export default handler(
                     {$meta}: {$meta: IMeta},
                 ) {
                     // Send out-of-order messages; third call should trigger sorted processing
-                    const r1 = await eipMessageSort({order: 3, data: 'third'}, $meta);
+                    const params1 = {order: 3, data: 'third'};
+                    const r1 = await eipMessageSort(params1, $meta);
                     assert.equal(r1, undefined, 'not yet processed after first message');
-                    const r2 = await eipMessageSort({order: 1, data: 'first'}, $meta);
+                    const params2 = {order: 1, data: 'first'};
+                    const r2 = await eipMessageSort(params2, $meta);
                     assert.equal(r2, undefined, 'not yet processed after second message');
-                    const r3 = (await eipMessageSort(
-                        {order: 2, data: 'second'},
-                        $meta,
-                    )) as Array<Record<string, unknown>>;
+                    const params3 = {order: 2, data: 'second'};
+                    const r3 = (await eipMessageSort(params3, $meta)) as Array<
+                        Record<string, unknown>
+                    >;
                     assert.ok(Array.isArray(r3), 'returns array of results after batch');
                     assert.equal(r3.length, 3, 'all three items processed');
                     // Items should be processed in sorted order

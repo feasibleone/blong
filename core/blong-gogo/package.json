@@ -13,7 +13,8 @@
         "./ConfigRuntime.js": "./src/ConfigRuntime.ts",
         "./cli.ts": "./src/cli.ts",
         "./rawBody": "./src/rawBody.ts",
-        "./grant.ts": "./src/grant.ts"
+        "./grant.ts": "./src/grant.ts",
+        "./validationKit.ts": "./src/validationKit.ts"
     },
     "bin": {
         "blong": "./bin/blong.ts",

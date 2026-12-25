@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * an external URL. A comment written by a person and one written by an agent are the same call.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketEventAdd() {
             return {
                 params: type.Object({
@@ -16,7 +16,7 @@ export default validation(
                     eventText: type.Optional(type.String()),
                     assetJSON: type.Optional(type.String()),
                 }),
-                result: type.Object({event: type.Unknown()}),
+                result: type.Object({event: openRowOf(schema, 'ticket', 'event')}),
             };
         },
 );

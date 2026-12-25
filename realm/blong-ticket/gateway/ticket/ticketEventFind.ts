@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * an offset that shifts when a comment arrives.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketEventFind() {
             return {
                 params: type.Object({
@@ -15,7 +15,9 @@ export default validation(
                     after: type.Optional(type.String()),
                     limit: type.Optional(type.Number()),
                 }),
-                result: type.Object({events: type.Array(type.Unknown())}),
+                result: type.Object({
+                    events: type.Array(openRowOf(schema, 'ticket', 'event')),
+                }),
             };
         },
 );

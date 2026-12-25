@@ -9,7 +9,7 @@ import {validation} from '@feasibleone/blong';
  * the detail arrays.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf, envelopeOf}, schema}) =>
         function ticketTicketAdd() {
             const ticket = type.Object({
                 ticketTitle: type.String(),
@@ -50,11 +50,14 @@ export default validation(
                     tag: type.Optional(tag),
                     assignee: type.Optional(assignee),
                 }),
-                result: type.Object({
-                    ticket: type.Unknown(),
-                    tag: type.Array(type.Unknown()),
-                    assignee: type.Array(type.Unknown()),
-                }),
+                result: envelopeOf('ticket', openRowOf(schema, 'ticket', 'ticket'), [
+                    {object: 'tag', row: openRowOf(schema, 'ticket', 'tag'), required: true},
+                    {
+                        object: 'assignee',
+                        row: openRowOf(schema, 'ticket', 'assignee'),
+                        required: true,
+                    },
+                ]),
             };
         },
 );

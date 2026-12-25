@@ -896,6 +896,31 @@ RECONCILE 200 included. An earlier attempt put a gateway.skipSocket beside the g
 the loader derive a second value for the resolver; it was replaced by this, which keeps one setting
 per question and needs no bridge.
 
+### D-547 — Config validation: opt-in schema, composed allow-list, top-level only
+
+> _2026-10-14 · core/blong-gogo · active · sha256:1993e93c612f_
+
+Config validation is wired as: every module's config block is checked for unknown top-level keys,
+and a module that declares a `validation` schema also gets type checks. The allow-list is the
+module's children, the keys its own source config blocks name, the names of the ports and layer
+members it registered, and the framework keys. Three choices were forced by reality rather than
+preference.
+
+The platform root used to judge only the keys the command line introduced, because a shared rc file
+couples many suites. That narrowing is superseded: the root judges every key now, shared rc keys opt
+in with a trailing `?` when the component is present and active (@@D-1420 @@D-1422), unknown keys
+are computed from the block and the composed allow-list rather than TypeBox's error shape
+(@@D-1419), and an optional key and its non-optional twin may not share one configuration source
+(@@D-1421). The same convention extends to adapters and orchestrators as layer members (@@D-1423).
+
+Ports are opt-in on a declared schema: the slice a port receives is its parent realm's declaration
+of it, so a port with no schema cannot distinguish a parent-declared key (backend gets host,
+protocol, imports from its realm) from an override.
+
+Required keys and nested unknown keys are NOT enforced: the declared schemas predate enforcement and
+are incomplete (codec declares Object({}) and still carries k8s; testClient requires a key its
+config never sets). Enforcing them fails valid configuration. A todo tracks tightening this.
+
 ### D-548 — A config reload is validated before its snapshot is installed
 
 > _2026-10-14 · core/blong-gogo · active · sha256:19a4085b817a_
@@ -3568,31 +3593,6 @@ Rejected: keeping lukaot re-exports on `@feasibleone/blong`, having vocabulary f
 directly, naming the primitive kind `vocabulary` beside `lukaot`, making the viewer depend on
 lukaot's writer functions, and linking lukaot into suite artifacts just for the log viewer.
 
-### D-547 — Config validation: opt-in schema, composed allow-list, top-level only
-
-> _2026-10-14 · core/blong-gogo · active · sha256:1993e93c612f_
-
-Config validation is wired as: every module's config block is checked for unknown top-level keys,
-and a module that declares a `validation` schema also gets type checks. The allow-list is the
-module's children, the keys its own source config blocks name, the names of the ports and layer
-members it registered, and the framework keys. Three choices were forced by reality rather than
-preference.
-
-The platform root used to judge only the keys the command line introduced, because a shared rc file
-couples many suites. That narrowing is superseded: the root judges every key now, shared rc keys opt
-in with a trailing `?` when the component is present and active (@@D-1420 @@D-1422), unknown keys
-are computed from the block and the composed allow-list rather than TypeBox's error shape
-(@@D-1419), and an optional key and its non-optional twin may not share one configuration source
-(@@D-1421). The same convention extends to adapters and orchestrators as layer members (@@D-1423).
-
-Ports are opt-in on a declared schema: the slice a port receives is its parent realm's declaration
-of it, so a port with no schema cannot distinguish a parent-declared key (backend gets host,
-protocol, imports from its realm) from an override.
-
-Required keys and nested unknown keys are NOT enforced: the declared schemas predate enforcement and
-are incomplete (codec declares Object({}) and still carries k8s; testClient requires a key its
-config never sets). Enforcing them fails valid configuration. A todo tracks tightening this.
-
 ### D-1450 — Strip Type.Promise from generated schemas for TypeBox 1.4
 
 > _2026-12-21 · core/blong-gogo · active · sha256:d6631b1e363e_
@@ -3782,6 +3782,14 @@ declares @types/node ^26 as its own dependency, so the lockfile gains @types/nod
 peer resolution also adds duplicate snapshots for tap/jest/heft tooling. Keeping the direct range
 on 24.x while allowing the transitive package preserves client-node's contract without moving the
 runtime target.
+### D-1510 — Generated and table-derived schemas stay JSON-Schema serializable
+
+> _2026-12-25 · core/blong-gogo · active · sha256:27dd294f0172_
+
+schemaGen maps Type.Undefined() union branches to Type.Null() because the gateway serializes an
+absent result as null and Fastify rejects JSON Schema type undefined. Table-derived schemas pass
+through jsonSafeSchema so Type.BigInt branches become a string pattern branch; both choices keep
+concrete schemas without reverting to Type.Unknown().
 
 ## Superseded
 

@@ -9,10 +9,10 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const results = (await eipMessageRecipient(
-                        {data: 'test'},
-                        $meta,
-                    )) as Array<Record<string, unknown>>;
+                    const params = {data: 'test'};
+                    const results = (await eipMessageRecipient(params, $meta)) as Array<
+                        Record<string, unknown>
+                    >;
                     assert.equal(results.length, 2, 'two results returned');
                     assert.equal(results[0].pipeA, true, 'first result from handler A');
                     assert.equal(results[1].pipeB, true, 'second result from handler B');
@@ -21,10 +21,10 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const results = (await eipMessageRecipient(
-                        {sequential: true, data: 'test'},
-                        $meta,
-                    )) as Array<Record<string, unknown>>;
+                    const params = {sequential: true, data: 'test'};
+                    const results = (await eipMessageRecipient(params, $meta)) as Array<
+                        Record<string, unknown>
+                    >;
                     assert.equal(results.length, 2, 'two results returned');
                     assert.equal(results[0].pipeA, true, 'first result from handler A');
                     assert.equal(results[1].pipeB, true, 'second result from handler B');

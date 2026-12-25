@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * caller sees the whole of what it now holds.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketSprintEdit() {
             const patch = type.Object({
                 sprintName: type.Optional(type.String()),
@@ -18,7 +18,7 @@ export default validation(
             });
             return {
                 params: type.Object({sprintId: type.String(), patch}),
-                result: type.Object({sprint: type.Unknown()}),
+                result: type.Object({sprint: openRowOf(schema, 'ticket', 'sprint')}),
             };
         },
 );

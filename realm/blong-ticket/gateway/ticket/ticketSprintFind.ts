@@ -7,16 +7,20 @@ import {validation} from '@feasibleone/blong';
  * by `sprintSort`.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, tableOf, openRowOf, partialRowOf}, schema}) =>
         function ticketSprintFind() {
+            const sprintTable = tableOf(schema, 'ticket', 'sprint');
+            const filter = sprintTable
+                ? partialRowOf(sprintTable)
+                : type.Object({}, {additionalProperties: true});
             return {
                 params: type.Object({
-                    filter: type.Optional(
-                        type.Object({sprintStatus: type.Optional(type.String())}),
-                    ),
+                    filter: type.Optional(filter),
                     limit: type.Optional(type.Number()),
                 }),
-                result: type.Object({sprints: type.Array(type.Unknown())}),
+                result: type.Object({
+                    sprints: type.Array(openRowOf(schema, 'ticket', 'sprint')),
+                }),
             };
         },
 );
