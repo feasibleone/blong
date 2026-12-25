@@ -3773,6 +3773,15 @@ have been. The check runs on the folder's entries rather than on the module it w
 folder can be empty of everything, and judging the layer by what it loads would need the load the
 skip exists to avoid.
 
+### D-1510 — Generated and table-derived schemas stay JSON-Schema serializable
+
+> _2026-12-25 · core/blong-gogo · active · sha256:27dd294f0172_
+
+schemaGen maps Type.Undefined() union branches to Type.Null() because the gateway serializes an
+absent result as null and Fastify rejects JSON Schema type undefined. Table-derived schemas pass
+through jsonSafeSchema so Type.BigInt branches become a string pattern branch; both choices keep
+concrete schemas without reverting to Type.Unknown().
+
 ### D-1513 — Keep direct @types/node on 24.x and accept the transitive 26 from client-node 2
 
 > _2026-12-25 · core/blong-gogo · active · sha256:2db6f7b13c57_
@@ -3782,15 +3791,6 @@ declares @types/node ^26 as its own dependency, so the lockfile gains @types/nod
 peer resolution also adds duplicate snapshots for tap/jest/heft tooling. Keeping the direct range
 on 24.x while allowing the transitive package preserves client-node's contract without moving the
 runtime target.
-
-### D-1510 — Generated and table-derived schemas stay JSON-Schema serializable
-
-> _2026-12-25 · core/blong-gogo · active · sha256:27dd294f0172_
-
-schemaGen maps Type.Undefined() union branches to Type.Null() because the gateway serializes an
-absent result as null and Fastify rejects JSON Schema type undefined. Table-derived schemas pass
-through jsonSafeSchema so Type.BigInt branches become a string pattern branch; both choices keep
-concrete schemas without reverting to Type.Unknown().
 
 ## Superseded
 

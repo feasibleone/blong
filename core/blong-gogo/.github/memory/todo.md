@@ -2129,6 +2129,191 @@ send an audit value and see it returned.
 Unit tests cover SQL provenance selection; access migration-user test reads back resource audit
 columns, and live procedure and generic writes were verified in the dev databases.
 
+### T-994 — Check a primitive's definition shape in one pure module
+
+> _2026-12-11 · core/blong-gogo · done · sha256:3e2c9021586c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-gogo/src/definitionCheck.ts` with the `checkModel`/`checkSchema`/
+`checkValidation`/`checkApi`/`checkErrorMap`/`checkFactory` functions sketched in
+[The runtime check](https://github.com/feasibleone/blong/issues/485#the-runtime-check). Each returns
+`Problem[]` (`{kind, severity: 'error' | 'wip', message}`) from the one severity table; nothing in
+the module imports the loader or writes a log. Call it from `core/blong-gogo/src/layerProxy.ts` in
+the `function:model`, `function:schema`, `function:validation`, `function:api`, `object:schema` and
+`function:fixture` cases, after the definition has been awaited, and write the result into
+`target.result.problems`.
+
+- verify: `cd core/blong-gogo && node --run test` with unit tests for each checker, including a
+  model missing `object`, a schema table that is an array and a `constraints` array
+
+Added definitionCheck.ts with
+checkModel/checkSchema/checkValidation/checkApi/checkErrorMap/checkFactory and severity table; wired
+into layerProxy.
+
+### T-995 — Skip an inactive layer before it is imported, and record it
+
+> _2026-12-11 · core/blong-gogo · done · sha256:622f928b44e2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+In `core/blong-gogo/src/load.ts`, change `discoverLayerFolders` to take the realm's merged config
+and `configNames` and to decide before it pushes a folder: a folder with a truthy config block
+loads; otherwise `activationActive` decides, and an inactive folder is not added to `extraChildren`,
+so none of its files is imported. Keep the `layer.<platform>.ts` distinction from
+[the decision](https://github.com/feasibleone/blong/issues/485#decisions-this-plan-takes) — a custom
+export whose keys are not all intents loads as it does today. Record
+`skipped: no active intent (not imported)` with the folder's `declared` intents. Gate
+`discoverRealmTestMethods` by the same `integration`/`playwright` check the `test` folder uses, so
+an isolated realm wrapper does not import `test/test` in a serving intent. This is the
+implementation of `T-366`; close it when the task lands.
+
+- verify: a fixture whose inactive layer module throws on import loads without that module running;
+  an explicit `--<realm>.<layer>` flag makes it load and the module runs; the ledger names both
+  outcomes
+
+discoverLayerFolders now skips inactive folders before import, discoverRealmTestMethods gated by
+test intents; fixtures prove skip and explicit activation.
+
+### T-996 — Record each discovered, loaded and skipped layer in a shared ledger
+
+> _2026-12-11 · core/blong-gogo · done · sha256:4173ff825d45_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `IDiscoveryReport` (in `core/blong-gogo/src/definitionCheck.ts` or a sibling `discovery.ts`) and
+the ledger on the shared `api` in `core/blong-gogo/src/load.ts`, as described in
+[The discovery ledger](https://github.com/feasibleone/blong/issues/485#the-discovery-ledger). Record
+one outcome in every branch of the child loop and in `discoverLayerFolders`: loaded, no config
+block, platform, no active intent (not imported), framework realm disabled, framework intent,
+package not declared, already loaded, `.dev` group, missing entry. Record the layer's `declared`
+intents and the process's `active` ones, and mark `unexpected` only for an explicit child that
+loaded with no active intent. In the browser, record a group the realm's `children` glob or config
+does not name — the case `@@F-569` paid for. Hand the completed report to
+`core/blong-gogo/src/Registry.ts` through `setDiscovery`, beside `setRealmConfig`.
+
+- verify: a load test over a fixture suite with one inactive layer, one `.dev` group and one
+  disabled framework realm asserts the exact `layers` entries and reasons
+
+Added IDiscoveryReport ledger on shared api and Registry, with realm/layer/port outcomes and skip
+reasons.
+
+### T-997 — Capture placement and shape problems from the loader into the ledger
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5cdc87693489_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+In `core/blong-gogo/src/Watch.ts` (`_loadHandlers` and `load`), look up `placementProblems()` from
+`@feasibleone/blong-lib/placements` for every imported file and add the result to the file's ledger
+problems. `Realm.addLayer` collects `result.problems` from each layer and appends them to the
+registry's report. Reuse the existing `frameworkSourceEmpty` detection (a default export the loader
+cannot classify) so the plain-module case is one problem with a file name rather than a second log
+line. Emit each problem through `frameworkConformanceProblem` at warn level as it is collected, and
+deduplicate by file+kind+message so a reload does not repeat one.
+
+- verify: a fixture load with a handler at `orchestrator/foo.ts`, a `model()` in `adapter/db` and a
+  plain module in `adapter/db` produces three warning records and three ledger entries naming the
+  three files
+
+Loader and layerProxy record placement/shape/plain-module problems into the ledger and emit
+frameworkConformanceProblem warnings.
+
+### T-998 — Verify the placement vocabulary and ledger match one fixture load
+
+> _2026-12-11 · core/blong-gogo · done · sha256:b99b28b8fc54_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Run the package's tests and lint, then load a fixture suite with the intents the other tasks use.
+The assertion is that a layer which the placement table rejects appears once in the ledger's
+`problems`, and a layer which the table accepts appears in `layers` with `loaded: true`.
+
+- verify: `cd core/blong-gogo && node --run test && node --run ci-lint`
+
+Added conformance.load.test and definitionCheck.test; gogo tsc/lint clean.
+
+### T-999 — Emit one discovery summary per process from the registry
+
+> _2026-12-11 · core/blong-gogo · done · sha256:919a970252a5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Declare `frameworkDiscoverySummary` in `core/blong-gogo/src/frameworkSignals.ts` with the message
+and `method: 'discovery.summary'`, then emit it once in `core/blong-gogo/src/Registry.ts` `start()`
+after the `create ports` step, passing the report's arrays as params. Take the realm list from the
+ledger's own entries, not from every `modules` key — `modules` also holds the framework components
+(`codec`, `adapter`, `orchestrator`). Count ports that were not created because `config === false`
+before they are deleted. Emit no record when the summary has already been reported by this process
+at the same config version; on a reload that changes the set, emit once at `debug`. Keep the
+per-layer `layer.add` debug lines unchanged — the summary is the count beside the per-problem
+warnings, not a replacement for them.
+
+- verify: a test loads the fixture twice (unchanged, then with a layer removed) and asserts one
+  `info` record at startup and one `debug` record on the change, never one per layer
+
+Declared frameworkDiscoverySummary and emit it once from Registry.start with arrays and skipped
+count; reload change emits debug.
+
+### T-1000 — Emit every problem as a warning and fail once, after the summary
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5983029591b4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `conformanceGate(problems, configNames, mode)` beside `Registry.start` as sketched in
+[The gate](https://github.com/feasibleone/blong/issues/485#the-gate). It emits
+`frameworkConformanceProblem` for every problem that the loader did not already log, then throws one
+`ConformanceError` carrying the array and a numbered message when there is an `error`, or a `wip`
+outside `dev`. Wire it into `start()` after the summary and before `start ports`, and into the
+reload path in `reload` mode, where it logs the aggregate and refuses the change. The temporary
+`report` default is removed by the tree-cleanup task, not by a second policy.
+
+- verify: the broken realm logs one warning per problem and the thrown error names all of them in
+  one run; the same load under `dev` with only `wip` problems survives; the same load under
+  `release` fails; a reload that adds an `error` records the warnings and leaves the process running
+
+Added conformanceGate/ConformanceError: warns all problems then fails once; wired into
+Registry.start.
+
+### T-1001 — Expose the discovery report through the registry and the debug endpoint
+
+> _2026-12-11 · core/blong-gogo · done · sha256:5ae3598a623e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `discovery?: IDiscoveryReport` to `IRegistryDescription` and return it from
+`Registry.describe()` (`core/blong-gogo/src/Registry.ts`, beside `realmConfig`). Add
+`GET /api/sys/discovery` in `core/blong-gogo/src/SystemDebug.ts` with the same `auth` config as
+`/api/sys/modules`, returning the report. Extend `kukum.tree.find` to include it so a planner reads
+the same answer the log has.
+
+- verify: `SystemDebug.test`-style assertion that the route returns the report and that a registry
+  with no ledger answers `undefined` rather than throwing
+
+Registry.describe().discovery, /api/sys/discovery and kukum.tree.find carry the report.
+
+### T-1005 — Add the deliberately broken realm and pin the runtime half
+
+> _2026-12-11 · core/blong-gogo · done · sha256:65b0cad72b3d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong-gogo/test/fixture/broken-realm` with one case per failure mode — a handler at
+`orchestrator/foo.ts`, a `model()` in `adapter/db`, a `schema()` returning an array, a plain module
+in `adapter/db`, a `handlerGroup.ts` at the realm root, and a layer folder whose activation is
+`{k8s: true}` and whose module throws on import — plus a `CASES.md` table naming which half sees
+each case. Exclude the folder from `tsc` and lint, as kukum's `test/fixture` already is. Add tap
+tests beside `definitionCheck.ts` for each checker (accept and reject) and a loader test that starts
+the fixture under `integration`: assert one warning per case, the summary's problem count, and one
+thrown error whose message lists every case; assert the `{k8s: true}` module never ran; add a
+`wip`-only case and assert it survives under `dev` and fails under `integration` and `release`.
+
+- verify: `cd core/blong-gogo && node --run test`
+
+Added broken-realm and wip-realm fixtures, definitionCheck and loader tests pin warnings, aggregate
+failure, skip and wip policy.
+
 ### T-1021 — Record each adapter's handler-group config in load order
 
 > _2026-12-12 · core/blong-gogo · done · sha256:2f37a7b3fb12_
@@ -2843,425 +3028,22 @@ cite the old rule. Keep `T-340` for required/nested enforcement.
 
 Updated D-547 to cite D-1419..D-1423 and refreshed comments; reference and compliance checks pass.
 
-### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
+### T-1436 — Raise blong-gogo's newer-minor and patch dependency ranges
 
-> _2026-12-20 · core/blong-gogo · done · sha256:e695aa5d6dc4_
+> _2026-12-20 · core/blong-gogo · done · sha256:4883ee89f01f_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
 
-Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
-model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
-generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
-`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
-registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
-Keep the helpers pure enough for the browser platform.
+Edit `core/blong-gogo/package.json` to the target ranges in `dependency-audit.md`: the 21
+non-typebox newer-minor rows from section 1 plus the 15 patch-only rows from section 2. Leave
+`typebox` at its current `^1.4.10` (the #573 migration has landed; no typebox change belongs here)
+and the seven major-only packages untouched. Do not change scripts or workspace dependencies.
+Because `ensureConsistentVersions` is enabled, every workspace package declaring one of the shared
+target dependencies was aligned to the same range (`@@D-1497`).
 
-- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
-Moved validation/withDefaults/modelWarnings into core/blong; blong-mock re-exports them; Registry
-lib injects sqlDateTime, cipherPair and the three model helpers; ILib extended; registry.lib tests
-cover them.
-
-### T-1478 — Verify the runtime helper surface and lib injection
-
-> _2026-12-20 · core/blong-gogo · done · sha256:529012720d89_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
-
-Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
-`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
-exports are declared for packaging and that the browser build pulls no server-only helper.
-
-- verify: `cd core/blong && blong-dev test && blong-dev lint`;
-  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
-  `cd core/blong-mock && blong-dev test && blong-dev lint`;
-  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
-
-core/blong 207 tests pass, core/blong-gogo registry tests pass, blong-mock and blong-lib tests pass,
-browser model vitest 36 pass; lint green; publish-able subpaths declared.
-
-### T-1575 — Add the literal-safe SQL scanner and statement formatter
-
-> _2026-12-21 · core/blong-gogo · done · sha256:e75ba0792248_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Create `core/blong-gogo/src/adapter/schema/knex/sqlFormat.ts` exporting `formatSqlFragment(sql)` and
-the shared scanner. The scanner treats `'...'`/`"..."` strings (with doubled-quote and backslash
-escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
-`--`/`#`/`/* ... */` comments as opaque; only code spans are transformed. Uppercase the
-generated-SQL keyword set, reflow existing whitespace runs into 4-space indented clauses, list items
-and blocks (`SELECT` list, `FROM`, `JOIN`, `ON`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `SET`
-assignments, `JSON_TABLE ... COLUMNS`, `AND`/`OR`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `BEGIN`/`END`),
-and keep `formatSqlFragment(formatSqlFragment(sql)) === formatSqlFragment(sql)`. Never create or
-remove a whitespace separator so `normalizeSQL(formatSqlFragment(sql)) === normalizeSQL(sql)` for
-generated statements. Add `sqlFormat.test.ts` with literal/identifier preservation
-(`'Rock and Roll'`, `'$."athlete"."athleteId"'`, `''` and `\'`, a backticked `and`, `N'...'`,
-`X'abcd'`), layout, idempotence and normalized-equality cases.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/sqlFormat.test.ts"`
-
-Added sqlFormat.ts scanner and formatSqlFragment with literal-safe preservation, layout, idempotence
-and normalizeSQL tests.
-
-### T-1576 — Add a compile-only pretty MySQL query compiler for procedure text
-
-> _2026-12-21 · core/blong-gogo · done · sha256:5213cd3836c9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Create `core/blong-gogo/src/adapter/schema/knex/prettyCompiler.ts` with `PrettyQueryCompiler`
-extending knex's `QueryCompiler_MySQL` (formats `query.sql` in `toSQL()` with `formatSqlFragment`,
-preserving bindings), `PrettyMySQLClient` extending `Client_MySQL2` whose `queryCompiler()` returns
-it, and a `prettyKnex()` factory with no `connection` so no driver or pool starts. Load the knex
-internal modules through `createRequire(import.meta.url)` with a local minimal type. Keep the module
-internal to the schema/knex procedure path; do not touch the runtime knex creation in
-`adapter/server/knex.ts` or `adapter/schema/knex/json.ts`. Test that select/insert/update/delete
-builders compile to pretty SQL with unchanged bindings, and that a plain
-`KnexLib({client: 'mysql2'})` instance still produces the stock lowercase compiler output.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/prettyCompiler.test.ts"`
-
-Added compile-only prettyCompiler.ts with PrettyQueryCompiler, PrettyMySQLClient and prettyKnex;
-tests pin stock mysql2 compiler and unchanged bindings.
-
-### T-1577 — Format every generated procedure in `ProcedureBuilder.compile`
-
-> _2026-12-21 · core/blong-gogo · done · sha256:990b2101b74c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Point `sqlCompiler()` in `procedure.ts` at `prettyKnex()`. In `compile()`, format each recorded
-statement once after `inlineBindings` (knex chains, `qb.raw` fragments and `metadataSql`) and indent
-the handler, transaction and body inside the `CREATE PROCEDURE … BEGIN … END` wrapper; keep the
-generated header comment and single-line parameter list intact. `runAdHocProcedure` continues to use
-the same builder. Extend `procedure.test.ts` for the pretty chained/adhoc output, determinism and
-the ad-hoc create/call/drop flow, and add a `utils.test.ts` (and/or `schemaMysql` sync) assertion
-that `normalizeSQL(extractProcedureBody(pretty))` equals the unformatted body so
-`schemaProcedureSyncImpl` skips an unchanged formatted procedure.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
-
-ProcedureBuilder now compiles through prettyKnex and formats handler, transaction and statements;
-utils/procedure tests cover layout, determinism and normalizeSQL stability.
-
-### T-1578 — Make multi-crud raw blocks render cleanly through the formatter
-
-> _2026-12-21 · core/blong-gogo · done · sha256:c85639d9586a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-`multiCrud.ts` emits compounded raw fragments: the `IF pOperation … ELSEIF … END IF` dispatch,
-per-detail `IF EXISTS … SIGNAL …` guards, `INSERT … SELECT … FROM JSON_TABLE`,
-`UPDATE … SET … WHERE`, `DELETE … JOIN …` and resultset `SELECT`s. Split the dispatch/compound
-blocks at top-level semicolons where the formatter needs statement boundaries, without changing SQL
-tokens, aliases or JSON paths, and verify clauses, `SET` assignments, `SELECT` columns and
-`JSON_TABLE` `COLUMNS` entries are rendered one per indented line. Extend `multiCrud.test.ts` with
-layout and token/normalized-equality assertions alongside the golden comparison.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
-
-Multi-crud compound blocks render through the formatter with indented dispatch, clauses, SET
-assignments, SELECT lists and JSON_TABLE COLUMNS; layout and token/normalized tests added.
-
-### T-1579 — Update the procedure golden fixtures to the pretty layout
-
-> _2026-12-21 · core/blong-gogo · done · sha256:8e0280df8018_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
-
-Regenerate `core/blong-gogo/src/adapter/schema/knex/fixtures/procedure.chained.sql`,
-`procedure.adhoc.sql`, `procedure.adhoc-run.create.sql`, `procedure.adhoc-run-fail.create.sql`,
-`multiCrud.athlete.sql`, `multiCrud.auto-increment.sql`, `multiCrud.no-details.sql` and
-`multiCrud.resource-edge.sql` from the generator; never hand-edit them. Update assertions that
-assume single-line lowercase SQL (the `multiCrud.test.ts` regexes need `m`/multiline patterns, and
-`json.test.ts` checks the `CREATE PROCEDURE` line) while keeping the semantic assertions. Confirm
-two generations are byte-identical and every fixture satisfies the normalized-equality invariant.
-
-- verify:
-
-  ```bash
-  cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
-  ```
-
-Regenerated all eight procedure/multiCrud fixtures through the generator and updated multiline regex
-assertions.
-
-### T-1493 — Decrypt failed token-refresh responses and preserve the server error type
-
-> _2026-12-21 · core/blong-gogo · done · sha256:87a6312a4f37_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-In `core/blong-gogo/src/codec/adapter/mle/ready.ts`, update the automatic `refresh()` path so it
-decrypts `body.error` as well as `body.result` before inspecting `body?.error`. Build the thrown
-error from the decrypted error's `type`, `message` and `statusCode` (falling back to
-`rpc.refreshFailed` and 401 only when absent), keep `auth: true`, and clear the in-memory tokens on
-refusal. Add a tap test in `core/blong-gogo/src/codec/adapter/mle/ready.test.ts` (or the nearest
-existing codec test harness) that feeds an encrypted `login.refreshTokenExpired` error through the
-refresh path and asserts the thrown error has that type, the server message, 401 and cleared tokens;
-also assert a missing type still yields `rpc.refreshFailed`.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/codec/adapter/mle/*.test.ts"`
-
-ready.ts refresh() decrypts body.error before inspecting it and keeps server type/message/status;
-added ready.test.ts covering encrypted refusal, fallback type and cleared tokens.
-
-### T-1500 — Verify the refresh-error decryption with a codec-level regression test
-
-> _2026-12-21 · core/blong-gogo · done · sha256:ed2eec9a5227_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
-
-If not already covered by the Group 1 codec test, add a test around `mle/ready.ts` (or the codec
-test harness) that constructs the server's encrypted error envelope for `login.refreshTokenExpired`,
-runs the automatic refresh path, and asserts the thrown error is classified as
-`login.refreshTokenExpired` with status 401 rather than a generic `rpc.refreshFailed`; assert
-`refreshToken`/`token` are cleared and a subsequent call carries no Authorization header. Keep the
-existing MLE codec flow test green.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/codec/**/*.test.ts" "src/mle.test.ts"`
-
-ready.test.ts proves encrypted refreshTokenExpired survives, fallback rpc.refreshFailed, cleared
-tokens and no Authorization header on the next call; existing MLE tests pass.
-
-### T-1549 — Fix the coverage package map and merge every gogo contributor
-
-> _2026-12-21 · core/blong-gogo · done · sha256:03ffa58f9d86_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
-
-`run-coverage.sh` currently maps `blong-core` to the missing `core/blong-core` and `semantic-log` to
-the missing `core/semantic-log`, and omits packages that already produce coverage. Correct the
-paths, add the verified contributors (`test/blong-int-sql`, `test/blong-sim-api`,
-`test/blong-sim-tcp`, `test/blong-int-kustomize`, `realm/blong-agent`, `realm/blong-kustomize`,
-`realm/blong-chat`, `core/config-hot-reload`, and any of `realm/blong-sport`, `core/blong-chain`,
-`core/blong-lib` that produce gogo references), and add their `--include` globs. `realm/blong-agent`
-and `realm/blong-chat` are also the carriers for #559's BYOK and Slack coverage once that plan
-lands. Add a check that fails when a package's `.tap/coverage` references `blong-gogo/src` but its
-package is not in the merge set.
-
-- verify: `cd core/blong-gogo && blong-dev test src/mergeCoverage.test.ts`
-- verify: `cd core/blong-gogo && blong-dev lint --files run-coverage.sh src/mergeCoverage.test.ts`
-
-Fixed package map (blong-core to realm/blong-core, dropped semantic-log), added 42 verified
-contributors with generated includes and per-package reporting; added contributor guard plus tests
-in mergeCoverage.test.ts.
-
-### T-1550 — Record the fresh merged coverage baseline by area and file
-
-> _2026-12-21 · core/blong-gogo · done · sha256:09234779a192_
-
-Ran unit-only and merged coverage at `3fdb9c02`; recorded commands, totals and area table in the
-plan's `evidence-baseline.md` (gogo 69.63%, merged 61.69%; 75% target retained).
-
-### T-1567 — Fill low-cost unit gaps left by integration
-
-> _2026-12-21 · core/blong-gogo · done · sha256:2e3c8259b7b5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
-
-After the integration groups, use the merged report to find zero/near-zero modules that are pure or
-awkward to reach over HTTP: `GatewayClient.ts`, `ResolutionDiscovery.ts`, `loadBrowser.ts`,
-`timeout.ts`, the JSON-RPC/OpenAPI codec error branches and `adapter/impl/*` helpers. Add only
-focused tests that close real branches; do not duplicate behaviour already asserted by the
-integration suites. `test/blong-sim-tcp` and `test/blong-sim-api` should already cover the TCP and
-OpenAPI adapter paths once merged.
-
-- verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
-  tests changed and the branch each closes.
-
-Added focused unit tests for GatewayClient (send/decorate/service.get/errors), timeout
-(startRequest/timeout/cancel), loadBrowser module load, JSON-RPC receive
-(errors/progress/http/empty), and OpenAPI load/ready (swagger+openapi bundles, namespace guard,
-dispatch). All tests pass; ResolutionDiscovery could not be imported because ut-bus is not installed
-in this workspace.
-
-### T-994 — Check a primitive's definition shape in one pure module
-
-> _2026-12-11 · core/blong-gogo · done · sha256:3e2c9021586c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-gogo/src/definitionCheck.ts` with the `checkModel`/`checkSchema`/
-`checkValidation`/`checkApi`/`checkErrorMap`/`checkFactory` functions sketched in
-[The runtime check](https://github.com/feasibleone/blong/issues/485#the-runtime-check). Each returns
-`Problem[]` (`{kind, severity: 'error' | 'wip', message}`) from the one severity table; nothing in
-the module imports the loader or writes a log. Call it from `core/blong-gogo/src/layerProxy.ts` in
-the `function:model`, `function:schema`, `function:validation`, `function:api`, `object:schema` and
-`function:fixture` cases, after the definition has been awaited, and write the result into
-`target.result.problems`.
-
-- verify: `cd core/blong-gogo && node --run test` with unit tests for each checker, including a
-  model missing `object`, a schema table that is an array and a `constraints` array
-
-Added definitionCheck.ts with
-checkModel/checkSchema/checkValidation/checkApi/checkErrorMap/checkFactory and severity table; wired
-into layerProxy.
-
-### T-995 — Skip an inactive layer before it is imported, and record it
-
-> _2026-12-11 · core/blong-gogo · done · sha256:622f928b44e2_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-In `core/blong-gogo/src/load.ts`, change `discoverLayerFolders` to take the realm's merged config
-and `configNames` and to decide before it pushes a folder: a folder with a truthy config block
-loads; otherwise `activationActive` decides, and an inactive folder is not added to `extraChildren`,
-so none of its files is imported. Keep the `layer.<platform>.ts` distinction from
-[the decision](https://github.com/feasibleone/blong/issues/485#decisions-this-plan-takes) — a custom
-export whose keys are not all intents loads as it does today. Record
-`skipped: no active intent (not imported)` with the folder's `declared` intents. Gate
-`discoverRealmTestMethods` by the same `integration`/`playwright` check the `test` folder uses, so
-an isolated realm wrapper does not import `test/test` in a serving intent. This is the
-implementation of `T-366`; close it when the task lands.
-
-- verify: a fixture whose inactive layer module throws on import loads without that module running;
-  an explicit `--<realm>.<layer>` flag makes it load and the module runs; the ledger names both
-  outcomes
-
-discoverLayerFolders now skips inactive folders before import, discoverRealmTestMethods gated by
-test intents; fixtures prove skip and explicit activation.
-
-### T-996 — Record each discovered, loaded and skipped layer in a shared ledger
-
-> _2026-12-11 · core/blong-gogo · done · sha256:4173ff825d45_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `IDiscoveryReport` (in `core/blong-gogo/src/definitionCheck.ts` or a sibling `discovery.ts`) and
-the ledger on the shared `api` in `core/blong-gogo/src/load.ts`, as described in
-[The discovery ledger](https://github.com/feasibleone/blong/issues/485#the-discovery-ledger). Record
-one outcome in every branch of the child loop and in `discoverLayerFolders`: loaded, no config
-block, platform, no active intent (not imported), framework realm disabled, framework intent,
-package not declared, already loaded, `.dev` group, missing entry. Record the layer's `declared`
-intents and the process's `active` ones, and mark `unexpected` only for an explicit child that
-loaded with no active intent. In the browser, record a group the realm's `children` glob or config
-does not name — the case `@@F-569` paid for. Hand the completed report to
-`core/blong-gogo/src/Registry.ts` through `setDiscovery`, beside `setRealmConfig`.
-
-- verify: a load test over a fixture suite with one inactive layer, one `.dev` group and one
-  disabled framework realm asserts the exact `layers` entries and reasons
-
-Added IDiscoveryReport ledger on shared api and Registry, with realm/layer/port outcomes and skip
-reasons.
-
-### T-997 — Capture placement and shape problems from the loader into the ledger
-
-> _2026-12-11 · core/blong-gogo · done · sha256:5cdc87693489_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-In `core/blong-gogo/src/Watch.ts` (`_loadHandlers` and `load`), look up `placementProblems()` from
-`@feasibleone/blong-lib/placements` for every imported file and add the result to the file's ledger
-problems. `Realm.addLayer` collects `result.problems` from each layer and appends them to the
-registry's report. Reuse the existing `frameworkSourceEmpty` detection (a default export the loader
-cannot classify) so the plain-module case is one problem with a file name rather than a second log
-line. Emit each problem through `frameworkConformanceProblem` at warn level as it is collected, and
-deduplicate by file+kind+message so a reload does not repeat one.
-
-- verify: a fixture load with a handler at `orchestrator/foo.ts`, a `model()` in `adapter/db` and a
-  plain module in `adapter/db` produces three warning records and three ledger entries naming the
-  three files
-
-Loader and layerProxy record placement/shape/plain-module problems into the ledger and emit
-frameworkConformanceProblem warnings.
-
-### T-998 — Verify the placement vocabulary and ledger match one fixture load
-
-> _2026-12-11 · core/blong-gogo · done · sha256:b99b28b8fc54_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Run the package's tests and lint, then load a fixture suite with the intents the other tasks use.
-The assertion is that a layer which the placement table rejects appears once in the ledger's
-`problems`, and a layer which the table accepts appears in `layers` with `loaded: true`.
-
-- verify: `cd core/blong-gogo && node --run test && node --run ci-lint`
-
-Added conformance.load.test and definitionCheck.test; gogo tsc/lint clean.
-
-### T-999 — Emit one discovery summary per process from the registry
-
-> _2026-12-11 · core/blong-gogo · done · sha256:919a970252a5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Declare `frameworkDiscoverySummary` in `core/blong-gogo/src/frameworkSignals.ts` with the message
-and `method: 'discovery.summary'`, then emit it once in `core/blong-gogo/src/Registry.ts` `start()`
-after the `create ports` step, passing the report's arrays as params. Take the realm list from the
-ledger's own entries, not from every `modules` key — `modules` also holds the framework components
-(`codec`, `adapter`, `orchestrator`). Count ports that were not created because `config === false`
-before they are deleted. Emit no record when the summary has already been reported by this process
-at the same config version; on a reload that changes the set, emit once at `debug`. Keep the
-per-layer `layer.add` debug lines unchanged — the summary is the count beside the per-problem
-warnings, not a replacement for them.
-
-- verify: a test loads the fixture twice (unchanged, then with a layer removed) and asserts one
-  `info` record at startup and one `debug` record on the change, never one per layer
-
-Declared frameworkDiscoverySummary and emit it once from Registry.start with arrays and skipped
-count; reload change emits debug.
-
-### T-1000 — Emit every problem as a warning and fail once, after the summary
-
-> _2026-12-11 · core/blong-gogo · done · sha256:5983029591b4_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `conformanceGate(problems, configNames, mode)` beside `Registry.start` as sketched in
-[The gate](https://github.com/feasibleone/blong/issues/485#the-gate). It emits
-`frameworkConformanceProblem` for every problem that the loader did not already log, then throws one
-`ConformanceError` carrying the array and a numbered message when there is an `error`, or a `wip`
-outside `dev`. Wire it into `start()` after the summary and before `start ports`, and into the
-reload path in `reload` mode, where it logs the aggregate and refuses the change. The temporary
-`report` default is removed by the tree-cleanup task, not by a second policy.
-
-- verify: the broken realm logs one warning per problem and the thrown error names all of them in
-  one run; the same load under `dev` with only `wip` problems survives; the same load under
-  `release` fails; a reload that adds an `error` records the warnings and leaves the process running
-
-Added conformanceGate/ConformanceError: warns all problems then fails once; wired into
-Registry.start.
-
-### T-1001 — Expose the discovery report through the registry and the debug endpoint
-
-> _2026-12-11 · core/blong-gogo · done · sha256:5ae3598a623e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `discovery?: IDiscoveryReport` to `IRegistryDescription` and return it from
-`Registry.describe()` (`core/blong-gogo/src/Registry.ts`, beside `realmConfig`). Add
-`GET /api/sys/discovery` in `core/blong-gogo/src/SystemDebug.ts` with the same `auth` config as
-`/api/sys/modules`, returning the report. Extend `kukum.tree.find` to include it so a planner reads
-the same answer the log has.
-
-- verify: `SystemDebug.test`-style assertion that the route returns the report and that a registry
-  with no ledger answers `undefined` rather than throwing
-
-Registry.describe().discovery, /api/sys/discovery and kukum.tree.find carry the report.
-
-### T-1005 — Add the deliberately broken realm and pin the runtime half
-
-> _2026-12-11 · core/blong-gogo · done · sha256:65b0cad72b3d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong-gogo/test/fixture/broken-realm` with one case per failure mode — a handler at
-`orchestrator/foo.ts`, a `model()` in `adapter/db`, a `schema()` returning an array, a plain module
-in `adapter/db`, a `handlerGroup.ts` at the realm root, and a layer folder whose activation is
-`{k8s: true}` and whose module throws on import — plus a `CASES.md` table naming which half sees
-each case. Exclude the folder from `tsc` and lint, as kukum's `test/fixture` already is. Add tap
-tests beside `definitionCheck.ts` for each checker (accept and reject) and a loader test that starts
-the fixture under `integration`: assert one warning per case, the summary's problem count, and one
-thrown error whose message lists every case; assert the `{k8s: true}` module never ran; add a
-`wip`-only case and assert it survives under `dev` and fails under `integration` and `release`.
-
-- verify: `cd core/blong-gogo && node --run test`
-
-Added broken-realm and wip-realm fixtures, definitionCheck and loader tests pin warnings, aggregate
-failure, skip and wip policy.
+- verify: `git diff -- core/blong-gogo/package.json` lists only those 36 ranges; `typebox`,
+  `typescript`, `got`, `chokidar`, `uuid`, `openapi-types`, `@kubernetes/client-node` and
+  `@apidevtools/swagger-parser` are absent from the diff.
 
 ### T-1439 — Prove TypeBox remains on 1.4.10 after the lockfile refresh
 
@@ -3279,23 +3061,6 @@ adds a second typebox version, stop and revert before running tests (`@@F-424`, 
   contains no typebox range, lockfile resolution or source change from this plan.
 
 Lockfile has only typebox@1.4.10 and this plan changes no typebox range, resolution or source.
-
-### T-1436 — Raise blong-gogo's newer-minor and patch dependency ranges
-
-> _2026-12-20 · core/blong-gogo · done · sha256:4883ee89f01f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/574).
-
-Edit `core/blong-gogo/package.json` to the target ranges in `dependency-audit.md`: the 21
-non-typebox newer-minor rows from section 1 plus the 15 patch-only rows from section 2. Leave
-`typebox` at its current `^1.4.10` (the #573 migration has landed; no typebox change belongs here)
-and the seven major-only packages untouched. Do not change scripts or workspace dependencies.
-Because `ensureConsistentVersions` is enabled, every workspace package declaring one of the shared
-target dependencies was aligned to the same range (`@@D-1497`).
-
-- verify: `git diff -- core/blong-gogo/package.json` lists only those 36 ranges; `typebox`,
-  `typescript`, `got`, `chokidar`, `uuid`, `openapi-types`, `@kubernetes/client-node` and
-  `@apidevtools/swagger-parser` are absent from the diff.
 
 ### T-1440 — Pass blong-gogo lint and typecheck with the new toolchain
 
@@ -3635,6 +3400,82 @@ ten majors plus their transitive graph (swagger-parser/ref-parser, got, k8s
 client/node-fetch->undici deps, chokidar transitive updates, p-queue). @types/node@26.6.12 appears
 only transitively from @kubernetes/client-node 2.0.3 per D-1513.
 
+### T-1477 — Inject `sqlDateTime`, `cipherPair`, and the model helpers through the runtime lib
+
+> _2026-12-20 · core/blong-gogo · done · sha256:e695aa5d6dc4_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Move `validation`, `withDefaults`, and `modelWarnings` from `core/blong-mock` into `core/blong` (a
+model-helper module exported from the runtime API), have `blong-mock` re-export them for its mock
+generation, and add those plus `sqlDateTime` and `cipherPair` to the `lib` object built in
+`Registry._createHandlers` and to `ILib` in `core/blong/types.ts`. Both server and browser
+registries must receive the same names; no realm may import `blong-lib` or `blong-mock` for them.
+Keep the helpers pure enough for the browser platform.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+Moved validation/withDefaults/modelWarnings into core/blong; blong-mock re-exports them; Registry
+lib injects sqlDateTime, cipherPair and the three model helpers; ILib extended; registry.lib tests
+cover them.
+
+### T-1478 — Verify the runtime helper surface and lib injection
+
+> _2026-12-20 · core/blong-gogo · done · sha256:529012720d89_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/577).
+
+Run the tests and lint for the packages changed by the foundation: `core/blong`, `core/blong-gogo`,
+`core/blong-lib`, `core/blong-mock`, and `core/blong-browser`'s model tests. Confirm the new subpath
+exports are declared for packaging and that the browser build pulls no server-only helper.
+
+- verify: `cd core/blong && blong-dev test && blong-dev lint`;
+  `cd core/blong-gogo && blong-dev test && blong-dev lint`;
+  `cd core/blong-mock && blong-dev test && blong-dev lint`;
+  `cd core/blong-browser && ./node_modules/.bin/vitest run src/model`
+
+core/blong 207 tests pass, core/blong-gogo registry tests pass, blong-mock and blong-lib tests pass,
+browser model vitest 36 pass; lint green; publish-able subpaths declared.
+
+### T-1493 — Decrypt failed token-refresh responses and preserve the server error type
+
+> _2026-12-21 · core/blong-gogo · done · sha256:87a6312a4f37_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+In `core/blong-gogo/src/codec/adapter/mle/ready.ts`, update the automatic `refresh()` path so it
+decrypts `body.error` as well as `body.result` before inspecting `body?.error`. Build the thrown
+error from the decrypted error's `type`, `message` and `statusCode` (falling back to
+`rpc.refreshFailed` and 401 only when absent), keep `auth: true`, and clear the in-memory tokens on
+refusal. Add a tap test in `core/blong-gogo/src/codec/adapter/mle/ready.test.ts` (or the nearest
+existing codec test harness) that feeds an encrypted `login.refreshTokenExpired` error through the
+refresh path and asserts the thrown error has that type, the server message, 401 and cleared tokens;
+also assert a missing type still yields `rpc.refreshFailed`.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/codec/adapter/mle/*.test.ts"`
+
+ready.ts refresh() decrypts body.error before inspecting it and keeps server type/message/status;
+added ready.test.ts covering encrypted refusal, fallback type and cleared tokens.
+
+### T-1500 — Verify the refresh-error decryption with a codec-level regression test
+
+> _2026-12-21 · core/blong-gogo · done · sha256:ed2eec9a5227_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
+
+If not already covered by the Group 1 codec test, add a test around `mle/ready.ts` (or the codec
+test harness) that constructs the server's encrypted error envelope for `login.refreshTokenExpired`,
+runs the automatic refresh path, and asserts the thrown error is classified as
+`login.refreshTokenExpired` with status 401 rather than a generic `rpc.refreshFailed`; assert
+`refreshToken`/`token` are cleared and a subsequent call carries no Authorization header. Keep the
+existing MLE codec flow test green.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/codec/**/*.test.ts" "src/mle.test.ts"`
+
+ready.test.ts proves encrypted refreshTokenExpired survives, fallback rpc.refreshFailed, cleared
+tokens and no Authorization header on the next call; existing MLE tests pass.
+
 ### T-1522 — Resolve referenced types in Watch generated handler schemas
 
 > _2026-12-21 · core/blong-gogo · done · sha256:05fe158cc391_
@@ -3655,6 +3496,165 @@ fields, duplicate type names, unsupported `unknown` and unresolved references; c
 Extracted schemaGen.ts from Watch._generate; resolves local and sibling-imported types, scopes
 duplicate names, rejects unknown/unresolved references, emits clean ambient ISchema and maps
 undefined union branches to null; 27 generator tests pass and Watch wiring is covered.
+
+### T-1549 — Fix the coverage package map and merge every gogo contributor
+
+> _2026-12-21 · core/blong-gogo · done · sha256:03ffa58f9d86_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+`run-coverage.sh` currently maps `blong-core` to the missing `core/blong-core` and `semantic-log` to
+the missing `core/semantic-log`, and omits packages that already produce coverage. Correct the
+paths, add the verified contributors (`test/blong-int-sql`, `test/blong-sim-api`,
+`test/blong-sim-tcp`, `test/blong-int-kustomize`, `realm/blong-agent`, `realm/blong-kustomize`,
+`realm/blong-chat`, `core/config-hot-reload`, and any of `realm/blong-sport`, `core/blong-chain`,
+`core/blong-lib` that produce gogo references), and add their `--include` globs. `realm/blong-agent`
+and `realm/blong-chat` are also the carriers for #559's BYOK and Slack coverage once that plan
+lands. Add a check that fails when a package's `.tap/coverage` references `blong-gogo/src` but its
+package is not in the merge set.
+
+- verify: `cd core/blong-gogo && blong-dev test src/mergeCoverage.test.ts`
+- verify: `cd core/blong-gogo && blong-dev lint --files run-coverage.sh src/mergeCoverage.test.ts`
+
+Fixed package map (blong-core to realm/blong-core, dropped semantic-log), added 42 verified
+contributors with generated includes and per-package reporting; added contributor guard plus tests
+in mergeCoverage.test.ts.
+
+### T-1550 — Record the fresh merged coverage baseline by area and file
+
+> _2026-12-21 · core/blong-gogo · done · sha256:09234779a192_
+
+Ran unit-only and merged coverage at `3fdb9c02`; recorded commands, totals and area table in the
+plan's `evidence-baseline.md` (gogo 69.63%, merged 61.69%; 75% target retained).
+
+### T-1567 — Fill low-cost unit gaps left by integration
+
+> _2026-12-21 · core/blong-gogo · done · sha256:2e3c8259b7b5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/588).
+
+After the integration groups, use the merged report to find zero/near-zero modules that are pure or
+awkward to reach over HTTP: `GatewayClient.ts`, `ResolutionDiscovery.ts`, `loadBrowser.ts`,
+`timeout.ts`, the JSON-RPC/OpenAPI codec error branches and `adapter/impl/*` helpers. Add only
+focused tests that close real branches; do not duplicate behaviour already asserted by the
+integration suites. `test/blong-sim-tcp` and `test/blong-sim-api` should already cover the TCP and
+OpenAPI adapter paths once merged.
+
+- verify: `cd core/blong-gogo && blong-dev test` and `blong-dev lint`; list the modules whose unit
+  tests changed and the branch each closes.
+
+Added focused unit tests for GatewayClient (send/decorate/service.get/errors), timeout
+(startRequest/timeout/cancel), loadBrowser module load, JSON-RPC receive
+(errors/progress/http/empty), and OpenAPI load/ready (swagger+openapi bundles, namespace guard,
+dispatch). All tests pass; ResolutionDiscovery could not be imported because ut-bus is not installed
+in this workspace.
+
+### T-1575 — Add the literal-safe SQL scanner and statement formatter
+
+> _2026-12-21 · core/blong-gogo · done · sha256:e75ba0792248_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/sqlFormat.ts` exporting `formatSqlFragment(sql)` and
+the shared scanner. The scanner treats `'...'`/`"..."` strings (with doubled-quote and backslash
+escapes), backtick identifiers, `N'...'`/`X'...'`/`B'...'`/`_charset'...'` literals and
+`--`/`#`/`/* ... */` comments as opaque; only code spans are transformed. Uppercase the
+generated-SQL keyword set, reflow existing whitespace runs into 4-space indented clauses, list items
+and blocks (`SELECT` list, `FROM`, `JOIN`, `ON`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `SET`
+assignments, `JSON_TABLE ... COLUMNS`, `AND`/`OR`, `IF`/`ELSEIF`/`ELSE`/`END IF`, `BEGIN`/`END`),
+and keep `formatSqlFragment(formatSqlFragment(sql)) === formatSqlFragment(sql)`. Never create or
+remove a whitespace separator so `normalizeSQL(formatSqlFragment(sql)) === normalizeSQL(sql)` for
+generated statements. Add `sqlFormat.test.ts` with literal/identifier preservation
+(`'Rock and Roll'`, `'$."athlete"."athleteId"'`, `''` and `\'`, a backticked `and`, `N'...'`,
+`X'abcd'`), layout, idempotence and normalized-equality cases.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/sqlFormat.test.ts"`
+
+Added sqlFormat.ts scanner and formatSqlFragment with literal-safe preservation, layout, idempotence
+and normalizeSQL tests.
+
+### T-1576 — Add a compile-only pretty MySQL query compiler for procedure text
+
+> _2026-12-21 · core/blong-gogo · done · sha256:5213cd3836c9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Create `core/blong-gogo/src/adapter/schema/knex/prettyCompiler.ts` with `PrettyQueryCompiler`
+extending knex's `QueryCompiler_MySQL` (formats `query.sql` in `toSQL()` with `formatSqlFragment`,
+preserving bindings), `PrettyMySQLClient` extending `Client_MySQL2` whose `queryCompiler()` returns
+it, and a `prettyKnex()` factory with no `connection` so no driver or pool starts. Load the knex
+internal modules through `createRequire(import.meta.url)` with a local minimal type. Keep the module
+internal to the schema/knex procedure path; do not touch the runtime knex creation in
+`adapter/server/knex.ts` or `adapter/schema/knex/json.ts`. Test that select/insert/update/delete
+builders compile to pretty SQL with unchanged bindings, and that a plain
+`KnexLib({client: 'mysql2'})` instance still produces the stock lowercase compiler output.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/prettyCompiler.test.ts"`
+
+Added compile-only prettyCompiler.ts with PrettyQueryCompiler, PrettyMySQLClient and prettyKnex;
+tests pin stock mysql2 compiler and unchanged bindings.
+
+### T-1577 — Format every generated procedure in `ProcedureBuilder.compile`
+
+> _2026-12-21 · core/blong-gogo · done · sha256:990b2101b74c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Point `sqlCompiler()` in `procedure.ts` at `prettyKnex()`. In `compile()`, format each recorded
+statement once after `inlineBindings` (knex chains, `qb.raw` fragments and `metadataSql`) and indent
+the handler, transaction and body inside the `CREATE PROCEDURE … BEGIN … END` wrapper; keep the
+generated header comment and single-line parameter list intact. `runAdHocProcedure` continues to use
+the same builder. Extend `procedure.test.ts` for the pretty chained/adhoc output, determinism and
+the ad-hoc create/call/drop flow, and add a `utils.test.ts` (and/or `schemaMysql` sync) assertion
+that `normalizeSQL(extractProcedureBody(pretty))` equals the unformatted body so
+`schemaProcedureSyncImpl` skips an unchanged formatted procedure.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/procedure.test.ts"`
+
+ProcedureBuilder now compiles through prettyKnex and formats handler, transaction and statements;
+utils/procedure tests cover layout, determinism and normalizeSQL stability.
+
+### T-1578 — Make multi-crud raw blocks render cleanly through the formatter
+
+> _2026-12-21 · core/blong-gogo · done · sha256:c85639d9586a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+`multiCrud.ts` emits compounded raw fragments: the `IF pOperation … ELSEIF … END IF` dispatch,
+per-detail `IF EXISTS … SIGNAL …` guards, `INSERT … SELECT … FROM JSON_TABLE`,
+`UPDATE … SET … WHERE`, `DELETE … JOIN …` and resultset `SELECT`s. Split the dispatch/compound
+blocks at top-level semicolons where the formatter needs statement boundaries, without changing SQL
+tokens, aliases or JSON paths, and verify clauses, `SET` assignments, `SELECT` columns and
+`JSON_TABLE` `COLUMNS` entries are rendered one per indented line. Extend `multiCrud.test.ts` with
+layout and token/normalized-equality assertions alongside the golden comparison.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts"`
+
+Multi-crud compound blocks render through the formatter with indented dispatch, clauses, SET
+assignments, SELECT lists and JSON_TABLE COLUMNS; layout and token/normalized tests added.
+
+### T-1579 — Update the procedure golden fixtures to the pretty layout
+
+> _2026-12-21 · core/blong-gogo · done · sha256:8e0280df8018_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/590).
+
+Regenerate `core/blong-gogo/src/adapter/schema/knex/fixtures/procedure.chained.sql`,
+`procedure.adhoc.sql`, `procedure.adhoc-run.create.sql`, `procedure.adhoc-run-fail.create.sql`,
+`multiCrud.athlete.sql`, `multiCrud.auto-increment.sql`, `multiCrud.no-details.sql` and
+`multiCrud.resource-edge.sql` from the generator; never hand-edit them. Update assertions that
+assume single-line lowercase SQL (the `multiCrud.test.ts` regexes need `m`/multiline patterns, and
+`json.test.ts` checks the `CREATE PROCEDURE` line) while keeping the semantic assertions. Confirm
+two generations are byte-identical and every fixture satisfies the normalized-equality invariant.
+
+- verify:
+
+  ```bash
+  cd core/blong-gogo && blong-dev test "src/adapter/schema/knex/multiCrud.test.ts" "src/adapter/schema/knex/procedure.test.ts" "src/adapter/schema/knex/json.test.ts"
+  ```
+
+Regenerated all eight procedure/multiCrud fixtures through the generator and updated multiline regex
+assertions.
 
 ## Retired
 
