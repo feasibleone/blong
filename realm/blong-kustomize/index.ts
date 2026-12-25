@@ -62,6 +62,7 @@ export default server(() => ({
                     'test.reconcile.guard',
                     'test.reconcile.scope',
                     'test.watch.trigger',
+                    'test.controller.loop',
                     'test.gateway.static',
                     'test.service.catalog',
                     'test.metrics',

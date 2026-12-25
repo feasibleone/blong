@@ -2948,6 +2948,21 @@ entries as `reason`. The message is capped so it stays readable in a `kubectl ge
 per-Deployment detail is what an API reader gets, and a pod listing that fails leaves the reason out
 rather than failing the pass, because the count is still the evidence.
 
+### D-1514 — A pass that leaves a rollout unfinished is looked at again
+
+> _2026-12-25 · realm/blong-kustomize · active · sha256:3e99fbc797b6_
+
+The status route reads the CR status and nothing else, so a CR left mid-rollout by its last pass
+stays `Progressing` unless another pass runs for it. Neither existing trigger does: the watch fires
+on a change to the spec, and the timer's pass reconciles the first CR in scope (`@@F-1055`). The
+pass now returns the Deployments it left waiting, and the loop arms a follow-up look at that CR —
+ten seconds, doubling to the interval, one pending look per CR, dropped as soon as a pass finds
+nothing waiting. Ten seconds because the release is waiting on the answer; the interval as the
+ceiling because a suite that cannot converge should cost no more than the timer already does. The
+alternative — the timer reconciling every CR — was refused for now: it would put the timer back at
+one pass per CR per minute for suites nobody changed, which is the storm the watch was fixed to
+stop, and the loop has no way to name the CRs without an adapter call the pass already makes.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

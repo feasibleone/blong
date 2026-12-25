@@ -3,6 +3,17 @@ import {OPERATOR_ENV} from '../operator.ts';
 import type {IPlanConfig} from '../plan.ts';
 
 /**
+ * How long to wait before looking at a suite that is still rolling out, given the wait before the
+ * last look.
+ *
+ * Starts short, because a release is waiting on the answer and a rollout that has just finished is
+ * the one case this exists for, then doubles up to the interval: a suite that cannot converge costs
+ * one pass a minute, which is what the timer costs anyway (`@@F-1055`).
+ */
+export const followUpDelay = (previous: number, intervalMs: number, firstMs = 10_000): number =>
+    previous ? Math.min(previous * 2, intervalMs) : Math.min(firstMs, intervalMs / 2);
+
+/**
  * operatorLoop.ts — the operator's loop: started by config or by the generated Deployment, resyncing
  * on an interval and a watch.
  */
@@ -11,11 +22,12 @@ export const startController = (self: {
     request?: (...params: unknown[]) => Promise<unknown>;
     log?: {info?: (entry: object) => void; error?: (entry: object) => void};
     signal?: VocabularyProxy;
-}): void => {
+}): {stop: () => void} => {
     const configured = self.config?.controller;
     const fromEnv = process.env[OPERATOR_ENV.intervalSeconds];
     const interval = configured?.intervalSeconds ?? Number(fromEnv ?? 0);
-    if (!Number.isFinite(interval) || interval <= 0 || typeof self.request !== 'function') return;
+    if (!Number.isFinite(interval) || interval <= 0 || typeof self.request !== 'function')
+        return {stop: () => undefined};
 
     const from =
         configured?.from ??
@@ -47,6 +59,31 @@ export const startController = (self: {
         return Array.isArray(packet) ? packet.slice(0, -1) : [packet];
     };
 
+    /** Pending looks at suites left mid-rollout, by the CR each one is about. */
+    const followUps = new Map<string, {timer: NodeJS.Timeout; wait: number}>();
+
+    /**
+     * Look again at a suite this loop's pass left mid-rollout.
+     *
+     * Nothing else would: the watch triggers on a change to the spec, and the timer's pass reads one
+     * CR. A pass that applied a release sees `Progressing` — the new pods are still starting — and
+     * without this the CR said so for ever after the rollout finished, so a release waiting on the
+     * status timed out on a suite that had converged (`@@F-1055`). One pending look per CR, and its
+     * wait doubles up to the interval, so a suite that cannot converge costs no more than the timer
+     * does while a second suite's rollout does not cancel its own.
+     */
+    function armFollowUp(key: string, target: {name: string; namespace: string}): void {
+        const pending = followUps.get(key);
+        const wait = followUpDelay(pending?.wait ?? 0, interval * 1000);
+        if (pending) clearTimeout(pending.timer);
+        const timer = setTimeout(() => {
+            followUps.delete(key);
+            void pass(target);
+        }, wait);
+        timer.unref?.();
+        followUps.set(key, {timer, wait});
+    }
+
     const pass = async (target: {name?: string; namespace?: string} = {}): Promise<void> => {
         try {
             const [result] = await call('kustomize.reconcile.run', {
@@ -62,6 +99,20 @@ export const startController = (self: {
                 target: target.name ? ` on ${target.namespace ?? ''}/${target.name}` : '',
                 result: JSON.stringify(result),
             });
+            const answer = result as
+                | {waiting?: string[]; suite?: {name?: string; namespace?: string}}
+                | undefined;
+            const name = target.name ?? answer?.suite?.name;
+            const namespace = target.namespace ?? answer?.suite?.namespace;
+            const key = name && namespace ? `${namespace}/${name}` : '';
+            if (from === 'cr' && name && namespace && answer?.waiting?.length) {
+                armFollowUp(`${namespace}/${name}`, {name, namespace});
+            } else if (key && followUps.has(key)) {
+                // The CR this look was about has settled, so its next rollout starts its wait afresh.
+                const pending = followUps.get(key);
+                if (pending) clearTimeout(pending.timer);
+                followUps.delete(key);
+            }
         } catch (error) {
             self.signal?.kustomizeControllerPassFailed?.({error: String(error)});
         }
@@ -103,7 +154,9 @@ export const startController = (self: {
     // `from: 'cr'` and no name, the reconcile reads the first CR in the tenant namespace and stops,
     // so the other CRs are covered by the watch and by nothing else. Naming them here would need a
     // list the loop cannot take — it has `request` and no adapter — which is why the gap is written
-    // down instead of closed (see the `from: 'cr'` block in `kustomizeReconcileRun`).
+    // down instead of closed (see the `from: 'cr'` block in `kustomizeReconcileRun`). What the gap
+    // does not leave behind is a rollout nobody looks at again: the pass that finds one arms a
+    // follow-up for the CR it read (`@@F-1055`).
     let running = false;
     const timer = setInterval(() => {
         // One interval pass at a time: serialisePass queues every call, so a pass waiting on a step
@@ -118,6 +171,13 @@ export const startController = (self: {
     // The loop must not keep the process alive on its own: a short-lived intent that happens to be
     // configured with an interval should still exit.
     timer.unref?.();
+    return {
+        stop: () => {
+            clearInterval(timer);
+            for (const pending of followUps.values()) clearTimeout(pending.timer);
+            followUps.clear();
+        },
+    };
 };
 
 export default startController;

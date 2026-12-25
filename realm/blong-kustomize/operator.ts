@@ -75,6 +75,10 @@ export const OPERATOR_NAMESPACED_RULES: IPolicyRule[] = [
         resources: ['services', 'configmaps', 'secrets', 'persistentvolumeclaims'],
         verbs: WRITE,
     },
+    // Read, never write: a pass waiting on a rollout asks the pods why they are not ready, which is
+    // the one thing a count cannot say (`@@F-1051`). Listing them was a 403 until the grant named
+    // them, and a pod is not the operator's to change.
+    {apiGroups: [''], resources: ['pods'], verbs: READ},
     {apiGroups: ['apps'], resources: ['deployments', 'daemonsets', 'statefulsets'], verbs: WRITE},
     {apiGroups: ['batch'], resources: ['jobs', 'cronjobs'], verbs: WRITE},
     {apiGroups: ['networking.k8s.io'], resources: ['ingresses', 'networkpolicies'], verbs: WRITE},
@@ -92,7 +96,13 @@ export const OPERATOR_NAMESPACED_RULES: IPolicyRule[] = [
  */
 export const OPERATOR_GRANT_PROBES: {verb: string; resource: string}[] =
     OPERATOR_NAMESPACED_RULES.flatMap(rule =>
-        rule.resources.map(resource => ({verb: 'create', resource})),
+        rule.resources.map(resource => ({
+            // A rule that writes is asked whether it may create; a rule that only reads is asked
+            // whether it may list, because asking it to create would report a grant wrong that is
+            // exactly as wide as it should be.
+            verb: rule.verbs.includes('create') ? 'create' : 'list',
+            resource,
+        })),
     ).filter(
         (probe, index, probes) =>
             probes.findIndex(other => other.resource === probe.resource) === index,

@@ -6,7 +6,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 7cf8717c397d1a11
+    blong.feasible.one/spec-hash: 60973b67016b592b
   name: blong-operator
 rules:
   - apiGroups:
@@ -24,6 +24,14 @@ rules:
       - update
       - patch
       - delete
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
   - apiGroups:
       - apps
     resources:
