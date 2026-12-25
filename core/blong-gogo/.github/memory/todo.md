@@ -3634,6 +3634,7 @@ shared siblings; typebox stays at 1.4.10; Playwright/tap overrides unchanged. Lo
 ten majors plus their transitive graph (swagger-parser/ref-parser, got, k8s
 client/node-fetch->undici deps, chokidar transitive updates, p-queue). @types/node@26.6.12 appears
 only transitively from @kubernetes/client-node 2.0.3 per D-1513.
+
 ### T-1522 — Resolve referenced types in Watch generated handler schemas
 
 > _2026-12-21 · core/blong-gogo · done · sha256:05fe158cc391_
