@@ -1105,6 +1105,20 @@ deleted). `kustomizeSuiteGenerate` now writes into a per-process staging directo
 tree from it and swaps it over the target once complete, the same fix the artifact cache got for
 `@@F-407`.
 
+### F-1051 — A stalled rollout's status said which Deployment, never why
+
+> _2026-12-24 · realm/blong-kustomize · open · sha256:6946e476b0da_
+
+The suite release that did not converge said only
+`applied; waiting for access, assets, core, login, marine` for fifteen minutes: a count and a name
+list tell a rollout that is still starting from one whose pods cannot be placed or keep exiting
+exactly as well as each other, and the workflow's wait step printed nothing else. The operator
+already lists the Deployments and can list pods (`clusterPodFind`), so the missing piece was
+composition rather than access. The status message now carries each waiting Deployment's available
+and desired replicas plus the not-ready pod's own words, and the wait step prints them when the
+message changes. What the run could not answer without the cluster's kubeconfig is whether the pods
+were pending or crash-looping; a status that says which is the answer the next run gets.
+
 ## Resolved
 
 ### F-371 — The browser login fails while the same handler authenticates the token

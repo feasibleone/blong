@@ -31,7 +31,14 @@ export interface IStatusEdit {
      * Per Deployment, how many replicas are available and whether the rollout is complete — the
      * evidence behind a phase.
      */
-    deployments?: Array<{name: string; available: number; ready?: boolean}>;
+    deployments?: Array<{
+        name: string;
+        available: number;
+        desired?: number;
+        ready?: boolean;
+        /** Why the rollout has not finished, from the pod that is not ready (`@@F-1051`). */
+        reason?: string;
+    }>;
     /** The last pass, counted. */
     lastResult?: IStatusResult;
 }

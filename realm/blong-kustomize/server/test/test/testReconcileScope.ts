@@ -6,6 +6,7 @@ import {
     availableReplicas,
     listingScopes,
     mayPrune,
+    podNotReadyReason,
     unreadableFailures,
     withExpect,
 } from '../../../orchestrator/controller/kustomizeReconcileRun.ts';
@@ -237,8 +238,8 @@ export default handler(({lib: {group}}) => ({
                         ],
                     ),
                     [
-                        {name: 'access', available: 1, ready: true},
-                        {name: 'mysql', available: 1, ready: true},
+                        {name: 'access', available: 1, desired: 1, ready: true},
+                        {name: 'mysql', available: 1, desired: 1, ready: true},
                     ],
                     'each Deployment is counted in the namespace its object names',
                 );
@@ -247,7 +248,7 @@ export default handler(({lib: {group}}) => ({
                         [{name: 'access', namespace: 'shop'}],
                         [{namespace: 'shop', items: [available('access', 0)]}],
                     ),
-                    [{name: 'access', available: 0, ready: false}],
+                    [{name: 'access', available: 0, desired: 1, ready: false}],
                     'and one that has not rolled out yet reads as no available replicas',
                 );
                 assert.deepEqual(
@@ -255,7 +256,7 @@ export default handler(({lib: {group}}) => ({
                         [{name: 'mysql', namespace: 'shop-services'}],
                         [{namespace: 'shop', items: [available('mysql', 1)]}],
                     ),
-                    [{name: 'mysql', available: 0, ready: false}],
+                    [{name: 'mysql', available: 0, desired: 1, ready: false}],
                     'while the same name in another namespace is a different object',
                 );
                 assert.deepEqual(
@@ -277,7 +278,7 @@ export default handler(({lib: {group}}) => ({
                             },
                         ],
                     ),
-                    [{name: 'blong-agent', available: 1, ready: false}],
+                    [{name: 'blong-agent', available: 1, desired: 1, ready: false}],
                     'a rollout still pending behind an available old pod is not converged',
                 );
                 assert.deepEqual(
@@ -286,8 +287,79 @@ export default handler(({lib: {group}}) => ({
                     'and a tree that names no Deployment asks for nothing',
                 );
             },
+
+            async function aReasonIsTheReadyPodsOwnWords(assert: IAssert) {
+                assert.equal(
+                    podNotReadyReason([]),
+                    undefined,
+                    'no pod to read is no reason claimed',
+                );
+                assert.equal(
+                    podNotReadyReason([pod({containerStatuses: [{name: 'blong', ready: true}]})]),
+                    undefined,
+                    'and a pod whose only container is ready says nothing',
+                );
+                assert.equal(
+                    podNotReadyReason([
+                        pod({
+                            containerStatuses: [
+                                {
+                                    name: 'blong',
+                                    ready: false,
+                                    state: {
+                                        waiting: {
+                                            reason: 'CrashLoopBackOff',
+                                            message:
+                                                'back-off 5m0s restarting failed container=blong',
+                                        },
+                                    },
+                                },
+                            ],
+                        }),
+                    ]),
+                    'blong: CrashLoopBackOff — back-off 5m0s restarting failed container=blong',
+                    'a container that keeps exiting names its waiting reason',
+                );
+                assert.equal(
+                    podNotReadyReason([
+                        pod({
+                            containerStatuses: [
+                                {
+                                    name: 'blong',
+                                    ready: false,
+                                    lastState: {terminated: {reason: 'OOMKilled', exitCode: 137}},
+                                },
+                            ],
+                        }),
+                    ]),
+                    'blong: OOMKilled',
+                    'and one that exited without waiting says how it ended',
+                );
+                assert.equal(
+                    podNotReadyReason([
+                        pod({
+                            phase: 'Pending',
+                            conditions: [
+                                {
+                                    type: 'PodScheduled',
+                                    status: 'False',
+                                    reason: 'Unschedulable',
+                                    message: '0/2 nodes are available: 2 Insufficient memory.',
+                                },
+                            ],
+                        }),
+                    ]),
+                    'Pending — 0/2 nodes are available: 2 Insufficient memory.',
+                    'a pod the scheduler never placed carries its condition message',
+                );
+            },
         ]),
 }));
+
+/** A live pod, as much of it as the reason reads. */
+function pod(status: Record<string, unknown>): IClusterObject {
+    return {kind: 'Pod', metadata: {name: 'access-abc'}, status};
+}
 
 /** A live Deployment, as much of it as the phase reads. */
 function available(

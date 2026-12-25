@@ -2934,6 +2934,20 @@ because a listing carries no evidence of drift and the generation is the only th
 decide without reading the cluster. The rule is exported pure, for the reason the reconcile scope
 decision is, so `test.watch.trigger` asserts it without a cluster.
 
+### D-1509 — A waiting status names each Deployment's replicas and its pod's reason
+
+> _2026-12-24 · realm/blong-kustomize · active · sha256:6a7a31083802_
+
+The wait step and the CR status both read a phase and a message, so a stalled rollout has to say
+enough in them to be acted on. Applied and waiting is not: a rollout still starting and one whose
+pods cannot be placed or keep exiting read the same (`@@F-1051`). The operator now lists the pods of
+the Deployments that are not ready (`clusterPodFind`, matched by the instance label) and puts the
+first not-ready container's waiting or terminated reason, or the pod condition message of a pod
+never scheduled, in `status.message` beside available and desired, and in the status `deployments`
+entries as `reason`. The message is capped so it stays readable in a `kubectl get` table, the
+per-Deployment detail is what an API reader gets, and a pod listing that fails leaves the reason out
+rather than failing the pass, because the count is still the evidence.
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

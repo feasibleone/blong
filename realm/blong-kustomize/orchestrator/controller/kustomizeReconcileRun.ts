@@ -248,10 +248,10 @@ export const crListingScope = ({
  * looked for in the tenant's namespace, so it answered zero replicas for ever).
  */
 export const availableReplicas = (
-    targets: Array<{name: string; namespace: string}>,
+    targets: Array<{name: string; namespace: string; desired?: number}>,
     listings: Array<{namespace: string; items: IClusterObject[]}>,
-): Array<{name: string; available: number; ready: boolean}> => {
-    const seen = new Map<string, {available: number; ready: boolean}>();
+): Array<{name: string; available: number; desired: number; ready: boolean}> => {
+    const seen = new Map<string, {available: number; desired: number; ready: boolean}>();
     for (const {namespace, items} of listings) {
         for (const item of items) {
             const status = item.status as
@@ -268,14 +268,93 @@ export const availableReplicas = (
             const unavailable = Number(status?.unavailableReplicas ?? 0);
             seen.set(`${namespace}/${String(item.metadata?.name ?? '')}`, {
                 available,
+                desired,
                 ready: unavailable === 0 && available >= desired && updated >= desired,
             });
         }
     }
     return targets.map(target => ({
         name: target.name,
-        ...(seen.get(`${target.namespace}/${target.name}`) ?? {available: 0, ready: false}),
+        ...(seen.get(`${target.namespace}/${target.name}`) ?? {
+            available: 0,
+            desired: target.desired ?? 1,
+            ready: false,
+        }),
     }));
+};
+
+/**
+ * Why a Deployment's pods are not ready, as one phrase.
+ *
+ * A count cannot tell the two failures apart: a pod the scheduler could not place and a container
+ * that keeps exiting both leave `available` at the old pod's replica or at zero while the rollout
+ * never finishes — which is all a status that says `waiting for access` told the release that
+ * stalled on the suite (`@@F-1051`). The phrase is the pod's own: the container's waiting or
+ * terminated reason when there is one (`CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`), and the
+ * pod's condition message when the pod was never placed (`0/2 nodes are available: …, insufficient
+ * memory`). Bounded, because a status message is read in a `kubectl get` table.
+ *
+ * Pure and exported for the reason the availability rule is: the shape of a container status is
+ * Kubernetes' and needs no cluster to hold against.
+ */
+export const podNotReadyReason = (pods: IClusterObject[]): string | undefined => {
+    const text = (value: unknown): string =>
+        typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+    const shorten = (value: string, limit = 160): string =>
+        value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
+    let pending: string | undefined;
+    for (const pod of pods) {
+        const status = pod.status as
+            | {
+                  phase?: string;
+                  conditions?: Array<{
+                      type?: string;
+                      status?: string;
+                      reason?: string;
+                      message?: string;
+                  }>;
+                  containerStatuses?: Array<{
+                      name?: string;
+                      ready?: boolean;
+                      state?: {
+                          waiting?: {reason?: string; message?: string};
+                          terminated?: {reason?: string; message?: string};
+                      };
+                      lastState?: {terminated?: {reason?: string; message?: string}};
+                  }>;
+              }
+            | undefined;
+        for (const container of status?.containerStatuses ?? []) {
+            const waiting = container.state?.waiting;
+            if (waiting && (text(waiting.reason) || text(waiting.message))) {
+                const message = text(waiting.message);
+                return shorten(
+                    `${text(container.name) || 'container'}: ${text(waiting.reason)}${message ? ` — ${message}` : ''}`,
+                );
+            }
+            // A container that exited and is not coming back ready: an OOM kill leaves no waiting
+            // reason until the restart back-off starts, and the terminated reason is the diagnosis.
+            const terminated =
+                container.ready === false
+                    ? (container.lastState?.terminated ?? container.state?.terminated)
+                    : undefined;
+            if (terminated && text(terminated.reason)) {
+                const message = text(terminated.message);
+                return shorten(
+                    `${text(container.name) || 'container'}: ${text(terminated.reason)}${message ? ` — ${message}` : ''}`,
+                );
+            }
+        }
+        if (status?.phase === 'Pending' && !pending) {
+            const condition = status.conditions?.find(
+                entry => entry.status === 'False' && (text(entry.message) || text(entry.reason)),
+            );
+            pending = shorten(
+                `Pending${condition ? ` — ${text(condition.message) || text(condition.reason)}` : ''}`,
+            );
+        }
+    }
+    return pending;
 };
 
 /**
@@ -516,14 +595,23 @@ export default handler(({handler}) => {
         wanted: IDesiredResource[],
         tenantNamespace: string,
         meta: IMeta,
-    ): Promise<Array<{name: string; available: number; ready: boolean}>> => {
+    ): Promise<
+        Array<{name: string; available: number; desired: number; ready: boolean; reason?: string}>
+    > => {
         const targets = wanted.map(entry => ({
             name: String(entry.object.metadata?.name ?? ''),
             namespace: entry.object.metadata?.namespace ?? tenantNamespace,
+            desired: Number((entry.object.spec as {replicas?: number} | undefined)?.replicas ?? 1),
         }));
         if (!targets.length) return [];
         const find = call('clusterDeploymentFind');
-        if (!find) return targets.map(target => ({name: target.name, available: 0, ready: false}));
+        if (!find)
+            return targets.map(target => ({
+                name: target.name,
+                available: 0,
+                desired: target.desired,
+                ready: false,
+            }));
         // One listing per namespace, which is the scoping the pass itself reads through
         // (`listingScopes`): where a Deployment lives is what a listing needs to find it.
         const listings: Array<{namespace: string; items: IClusterObject[]}> = [];
@@ -536,7 +624,41 @@ export default handler(({handler}) => {
                 // replicas rather than as a failed pass.
             }
         }
-        return availableReplicas(targets, listings);
+        const availability = availableReplicas(targets, listings);
+        const unready = availability.filter(entry => !entry.ready);
+        const listPods = call('clusterPodFind');
+        if (!unready.length || !listPods) return availability;
+        // Why the rollout has not finished, from the pods themselves: the status a release waits on
+        // has to say what a count cannot (`@@F-1051`). One listing per namespace the unready
+        // Deployments live in, matched by the label that names the process (`INSTANCE_LABEL`), so a
+        // Deployment with no pods at all still answers nothing rather than the pods of its neighbour.
+        const podsByInstance = new Map<string, IClusterObject[]>();
+        const unreadyNamespaces = new Set(
+            targets
+                .filter(target => !availability.find(entry => entry.name === target.name)?.ready)
+                .map(target => target.namespace),
+        );
+        for (const namespace of unreadyNamespaces) {
+            try {
+                const found = (await listPods({namespace}, meta)) as {items?: IClusterObject[]};
+                for (const pod of found?.items ?? []) {
+                    const instance = pod.metadata?.labels?.[INSTANCE_LABEL];
+                    if (!instance) continue;
+                    const key = `${namespace}/${instance}`;
+                    podsByInstance.set(key, [...(podsByInstance.get(key) ?? []), pod]);
+                }
+            } catch {
+                // A pod listing that fails leaves the reason unknown rather than failing the pass.
+            }
+        }
+        return availability.map(entry => {
+            if (entry.ready) return entry;
+            const target = targets.find(candidate => candidate.name === entry.name);
+            const reason = podNotReadyReason(
+                podsByInstance.get(`${target?.namespace ?? tenantNamespace}/${entry.name}`) ?? [],
+            );
+            return reason ? {...entry, reason} : entry;
+        });
     };
 
     /**
@@ -1230,7 +1352,16 @@ export default handler(({handler}) => {
                 : deployments.every(entry => entry.ready)
                   ? 'Ready'
                   : 'Progressing';
-            const waiting = deployments.filter(entry => !entry.ready).map(entry => entry.name);
+            const waiting = deployments.filter(entry => !entry.ready);
+            // A waiting list alone left the release that stalled on the suite with nothing to act
+            // on: the count and the pod's own reason are what tell a rollout that is still starting
+            // from one whose pods cannot be placed or keep exiting (`@@F-1051`).
+            const waitingMessage = waiting
+                .map(
+                    entry =>
+                        `${entry.name} ${entry.available}/${entry.desired}${entry.reason ? ` (${entry.reason})` : ''}`,
+                )
+                .join(', ');
             const edit = call('kustomizeStatusEdit');
             await edit?.(
                 {
@@ -1244,7 +1375,7 @@ export default handler(({handler}) => {
                     message: failures.length
                         ? `${failures.length} step(s) failed, first: ${failures[0].key}`
                         : waiting.length
-                          ? `applied; waiting for ${waiting.join(', ')}`
+                          ? `applied; waiting for ${waitingMessage}`.slice(0, 640)
                           : `${created} created, ${updated} updated, ${unchanged} unchanged`,
                     deployments,
                     lastResult: {

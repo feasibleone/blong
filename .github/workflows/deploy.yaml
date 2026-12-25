@@ -538,6 +538,9 @@ jobs:
                   # job says so rather than failing a release for a missing feature.
                   status_endpoint="${DEPLOY_ENDPOINT%/approve}/status"
                   deadline=$((SECONDS + DEPLOY_TIMEOUT))
+                  # The message the last poll printed, so the per-Deployment lines below are written
+                  # when it changes rather than on every ten-second poll.
+                  last_message=''
                   while :; do
                       body=$(jq -n \
                           --arg id "status-${GITHUB_RUN_ID}-${ALIAS}" \
@@ -579,6 +582,17 @@ jobs:
                       observed_generation=$(jq -r '.result.observedGeneration // ""' "$RUNNER_TEMP/status.json")
                       message=$(jq -r '.result.message // ""' "$RUNNER_TEMP/status.json")
                       echo "phase $phase${message:+ — $message}"
+                      # The waiting message names the Deployments; how many replicas each has
+                      # available, and the reason its not-ready pod gives, is what tells a rollout
+                      # that is still starting from one whose pods cannot be placed or keep exiting
+                      # — the difference a release that stalled on the suite could not see
+                      # (`@@F-1051`).
+                      if [ "$message" != "$last_message" ]; then
+                          jq -r '.result.deployments[]?
+                              | "  \(.name): \(.available)/\(.desired // 1) available\(if .ready then "" else " — not ready" end)\(if .reason then " — \(.reason)" else "" end)"' \
+                              "$RUNNER_TEMP/status.json" 2>/dev/null || true
+                          last_message="$message"
+                      fi
                       if [ "$phase" = "Missing" ]; then
                           echo "::error::$NAMESPACE/$SUITE declares nothing to converge"
                           exit 1
