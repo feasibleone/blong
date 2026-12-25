@@ -9,20 +9,22 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageDynamic(
-                        {destination: 'mockPipeA', data: 'test'},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {destination: 'mockPipeA', data: 'test'};
+                    const result = (await eipMessageDynamic(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.pipeA, true, 'dynamically routed to mockPipeA');
                 },
                 async function dynamicToB(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageDynamic(
-                        {destination: 'mockPipeB', data: 'test'},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {destination: 'mockPipeB', data: 'test'};
+                    const result = (await eipMessageDynamic(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.pipeB, true, 'dynamically routed to mockPipeB');
                 },
             ]),

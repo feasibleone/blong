@@ -14,13 +14,24 @@ description:
 > `_shared/conventions.md`).
 >
 > **`~.schema.ts` is GENERATED — never hand-write it.** The framework derives it from each handler's
-> `type Handler` declaration (`Watch._generate()` + `TypeScriptToBox.Generate`); writing it by hand
-> only creates drift. Declare the `Handler` type and let the runtime produce the file.
+> `type Handler` declaration (`Watch._generate()` → `core/blong-gogo/src/schemaGen.ts`); writing it
+> by hand only creates drift. Declare the `Handler` type and let the runtime produce the file.
 
 ## [CRITICAL_GUARDRAILS]
 
 - **Prefer automatic validation** (`Handler` type → `~.schema.ts`) over manual TypeBox.
-- **`~.schema.ts` is auto-generated** — let the framework regenerate it; don't hand-edit.
+- **`~.schema.ts` is auto-generated** — let the framework regenerate it; don't hand-edit. A
+  committed generated file is regenerated and checked by the `blong-dev lint` schema guard, never
+  hand-edited (`@@D-1470`).
+- **Use concrete types, not placeholder `unknown`.** A `type Handler` with bare `unknown` fails the
+  generator naming the handler and type; gateway validations use concrete TypeBox (`@@D-1469`).
+- **Table schemas drive CRUD validation.** `find/get/add/edit/remove/scan/report/dropdown.list`
+  are derived from the collected table schemas; reuse the schema helpers the runtime injects into
+  `lib` (`tableOf`, `openRowOf`, `listParamsOf`, `envelopeOf`, …) for custom routes and typed
+  overrides — no extra package import is needed (`@@D-1465` `@@D-1466` `@@D-1468`).
+- **Opaque/binary payloads are documented exceptions.** Keep the schema permissive (open record or
+  documented `Type.Unknown()` for an external callback/binary value) and put a nearby `@@D-1471`
+  reference or a reasoned allowlist entry; `blong-dev lint` rejects an unannotated occurrence.
 - **Validate formats + constraints:** `format: 'email'|'uri'|'date'|'uuid'`, min/max, patterns.
 - **Enums via union literals** for fixed value sets; make truly-optional fields optional.
 - **Wire validations in the orchestrator `activation`:**
@@ -90,10 +101,12 @@ export default handler(() =>
 ### Step 2: Let the framework generate ~.schema.ts
 
 **Do not write this file.** The runtime generates and updates `<group>/~.schema.ts` from the
-`type Handler` declarations in the folder (`Watch._generate()` → `TypeScriptToBox.Generate`), and
-`adapter.knex` consumes it. It regenerates when the file is older than the handler files or when a
-handler type changes. Declaring the type (Step 1) is the whole job; a hand-written `~.schema.ts`
-just drifts from the handlers.
+`type Handler` declarations in the folder (`Watch._generate()` → `core/blong-gogo/src/schemaGen.ts`),
+and `adapter.knex` consumes it. The generator resolves local and sibling-imported aliases and
+interfaces, fails loudly on an unresolved type or bare `unknown`, and emits the ambient `ISchema`
+block. Declaring the type (Step 1) is the whole job; a hand-written `~.schema.ts` just drifts from
+the handlers and fails the lint guard's drift check. `blong-dev lint` scans gateway validation
+files and `~.schema.ts` for `Type.Unknown()`/`type.Unknown()`/`unknown` unless annotated.
 
 To see what the framework produced for a realm:
 
@@ -101,6 +114,44 @@ To see what the framework produced for a realm:
 kukum source get --target=<realm> --path=orchestrator/<group>/~.schema.ts
 kukum method find          # which groups are registered, with handler counts
 ```
+
+### Table-schema CRUD validation
+
+For a model with a collected table schema, `@feasibleone/blong-fn/model/validation.ts` derives the
+standard CRUD validations. Result rows stay open (`additionalProperties: true`) so joined/derived
+columns survive; request rows follow the table's required and nullable rules (`add` omits the key,
+`edit` requires it); child tables verified by foreign key become detail envelopes.
+
+A CRUD route with an extra filter, detail envelope or custom handler uses the helpers the runtime
+injects into `lib` (`tableOf`, `openRowOf`, `keyParamsOf`, `listParamsOf`,
+`requestRowOf`, `envelopeOf`) instead of repeating columns. They are implemented once in
+`@feasibleone/blong-fn/model/schema` and injected through `ILib`, so the realm needs no dependency on
+that package:
+
+```typescript
+import {type TSchema, validation} from '@feasibleone/blong';
+
+export default validation(
+    async ({lib: {type, tableOf, listParamsOf, openRowOf}, schema}) =>
+        function ticketTicketFind() {
+            const ticketTable = tableOf(schema, 'ticket', 'ticket');
+            const listing = listParamsOf(ticketTable);
+            const properties = listing.properties as Record<string, TSchema>;
+            properties.backlog = type.Optional(type.Boolean());
+            return {
+                params: listing,
+                result: type.Array(openRowOf(schema, 'ticket', 'ticket')),
+            };
+        },
+);
+```
+
+Keep params objects open — never add `additionalProperties: false` to a params schema, because it
+strips the route's auth at the gateway (`@@F-903`). To add a typed override for a custom handler
+that is not table-backed, write the gateway file with concrete `type.Object(...)` params/result;
+that file is the validation, while `~.schema.ts` remains generated for `type Handler` groups.
+`subject.object.schema` returns the collected table schemas as an open introspection envelope when
+you need to inspect what a realm validates.
 
 ### Step 3: Configure Validation
 
@@ -283,7 +334,12 @@ export default validation(
                             maxLength: 100,
                         }),
                     ),
-                    metadata: type.Optional(type.Record(type.String(), type.Any())),
+                    metadata: type.Optional(
+                        type.Record(
+                            type.String(),
+                            type.Union([type.String(), type.Number(), type.Boolean()]),
+                        ),
+                    ),
                 }),
 
                 result: type.Object({
@@ -317,10 +373,10 @@ type Handler = ({
 }>;
 ```
 
-Generates:
+Generates a schema file alongside the other handlers in the group:
 
 ```typescript
-const handler = Type.Function(
+const calculateAverage = Type.Function(
     [
         Type.Object({
             numbers: Type.Array(Type.Number(), {
@@ -328,13 +384,14 @@ const handler = Type.Function(
             }),
         }),
     ],
-    Type.Promise(
-        Type.Object({
-            average: Type.Number({description: 'Average value'}),
-        }),
-    ),
+    Type.Object({
+        average: Type.Number({description: 'Average value'}),
+    }),
 );
 ```
+
+The generator unwraps `Type.Promise(...)` from the return type and writes the ambient `ISchema`
+declaration the handler proxy uses.
 
 ## Validation Configuration
 
@@ -417,6 +474,8 @@ tags: ['user', 'authentication'];
 - **Automatic over manual** validation; **descriptive JSDoc** on every property (feeds OpenAPI).
 - **Formats + constraints** (`format`, min/max, patterns); **union literals** for fixed sets.
 - **Let the framework regenerate `~.schema.ts`**; don't hand-edit.
+- **Concrete types over `unknown`**; reuse table-schema helpers for CRUD routes, and annotate any
+  truly opaque payload with `@@D-1471` or a reasoned allowlist entry.
 - **Consistent types** for the same concepts across the API; **test that invalid inputs reject**.
 
 ## Validation in Tests
@@ -456,4 +515,8 @@ async function testValidation(assert, {$meta}) {
 
 - **Auto-validation:** `test/framework/demo/orchestrator/subject/~.schema.ts`
 - **Handler with types:** `test/framework/demo/orchestrator/subject/subjectAge.ts`
-- **Manual validation:** Check gateway folders in realms
+- **Table-schema CRUD helpers:** `core/blong-fn/model/schema.ts` (injected via `ILib`) and
+  `model/validation.ts`
+- **Typed gateway overrides:** `realm/blong-ticket/gateway/ticket/ticketTicketFind.ts` and
+  `realm/blong-feedback/gateway/feedback/feedbackSessionGet.ts`
+- **Manual validation:** check gateway folders in realms

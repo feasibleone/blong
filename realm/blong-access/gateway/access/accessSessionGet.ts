@@ -7,11 +7,17 @@ import {validation} from '@feasibleone/blong';
  * generated CRUD writes); this route keeps the page's read reachable.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, detailTablesOf, envelopeOf, keyFieldOf, openRow, openRowOf, readParamsOf, tableOf}, schema}) =>
         function accessSessionGet() {
+            const table = tableOf(schema, 'access', 'session');
+            const keyField = keyFieldOf(table, 'sessionId', 'session');
+            const details = detailTablesOf(schema, 'access', 'session', keyField).map(reference => ({
+                object: reference.object,
+                row: openRow(reference.table),
+            }));
             return {
-                params: type.Unknown(),
-                result: type.Unknown(),
+                params: readParamsOf(table, keyField),
+                result: envelopeOf('session', openRowOf(schema, 'access', 'session'), details),
                 description: 'Get session by key',
             };
         },

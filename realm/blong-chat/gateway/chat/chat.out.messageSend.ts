@@ -13,14 +13,59 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function chatOutMessageSend() {
+            const attachment = type.Object(
+                {
+                    url: type.Optional(type.String()),
+                    thumbnail: type.Optional(type.String()),
+                    contentType: type.Optional(type.String()),
+                    filename: type.Optional(type.String()),
+                    title: type.Optional(type.String()),
+                    details: type.Optional(
+                        type.Object(
+                            {
+                                lat: type.Optional(type.Number()),
+                                lon: type.Optional(type.Number()),
+                                address: type.Optional(type.String()),
+                            },
+                            {additionalProperties: true},
+                        ),
+                    ),
+                },
+                {additionalProperties: true},
+            );
+            const option = type.Object({
+                value: type.String(),
+                label: type.String(),
+                description: type.Optional(type.String()),
+            });
+            const prompt = type.Object({
+                promptId: type.String(),
+                kind: type.Union([
+                    type.Literal('choice'),
+                    type.Literal('multiChoice'),
+                    type.Literal('text'),
+                    type.Literal('confirm'),
+                ]),
+                text: type.String(),
+                detail: type.Optional(type.String()),
+                options: type.Optional(type.Array(option)),
+                placeholder: type.Optional(type.String()),
+                presentation: type.Optional(
+                    type.Union([
+                        type.Literal('inline'),
+                        type.Literal('form'),
+                        type.Literal('inlineForm'),
+                    ]),
+                ),
+            });
             return {
                 params: type.Object({
                     platform: type.Union([type.Literal('slack'), type.Literal('viber')]),
                     account: type.Optional(type.String()),
                     conversationId: type.String(),
                     text: type.Optional(type.String()),
-                    attachments: type.Optional(type.Array(type.Unknown())),
-                    prompt: type.Optional(type.Unknown()),
+                    attachments: type.Optional(type.Array(attachment)),
+                    prompt: type.Optional(prompt),
                 }),
                 result: type.Object({}, {additionalProperties: true}),
             };

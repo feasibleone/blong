@@ -5,9 +5,11 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+## Done
+
 ### T-1510 — Export shared table-schema helpers for CRUD validation
 
-> _2026-12-21 · core/blong-fn · open · sha256:2f72cb08cf47_
+> _2026-12-21 · core/blong-fn · done · sha256:e7fdba0e2f96_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
 
@@ -21,9 +23,12 @@ primary keys and open results. Do not change runtime behavior yet beyond the exp
 
 - verify: `node --run ci-test` in `core/blong-fn` and `core/blong-mock`
 
+Added core/blong-fn/model/schema.ts with openRow, key/list/request/envelope helpers, exported the
+subpath and covered nullable/custom-key/open-row cases; 7 tests and ci-lint pass.
+
 ### T-1511 — Derive model CRUD validations from the table schemas
 
-> _2026-12-21 · core/blong-fn · open · sha256:7c0321916307_
+> _2026-12-21 · core/blong-fn · done · sha256:b245eaf4a79c_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
 
@@ -37,3 +42,7 @@ for each operation (`Value.Check` valid and invalid payloads, nullable edit valu
 result keys), preserving existing master-detail tests.
 
 - verify: `node --run ci-test` in `core/blong-mock` and `core/blong-fn`
+
+Rewrote model/validation.ts to derive CRUD validations from collected table schemas via the shared
+helpers, keeping permissive fallback only when no table exists; blong-mock validation tests and mock
+response shapes pass.

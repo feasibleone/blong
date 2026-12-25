@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * the release moves to and defaults to `done`.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketTicketRelease() {
             return {
                 params: type.Object({
@@ -23,7 +23,7 @@ export default validation(
                     summary: type.Optional(type.String()),
                     githubLogin: type.Optional(type.String()),
                 }),
-                result: type.Object({ticket: type.Unknown()}),
+                result: type.Object({ticket: openRowOf(schema, 'ticket', 'ticket')}),
             };
         },
 );

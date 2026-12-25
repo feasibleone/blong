@@ -7,12 +7,12 @@ import {validation} from '@feasibleone/blong';
  * `reason` names why it did not.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketSyncPush() {
             return {
                 params: type.Object({ticketId: type.String()}),
                 result: type.Object({
-                    ticket: type.Optional(type.Unknown()),
+                    ticket: type.Optional(openRowOf(schema, 'ticket', 'ticket')),
                     pushed: type.Boolean(),
                     reason: type.Optional(type.String()),
                 }),

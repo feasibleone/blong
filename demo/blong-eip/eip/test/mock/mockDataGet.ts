@@ -5,7 +5,7 @@ export default handler(
         async function mockDataGet(
             params: {id: string},
             _$meta: IMeta,
-        ): Promise<{id: string; payload: unknown}> {
+        ): Promise<{id: string; payload: string}> {
             return {id: params.id, payload: 'stored-data'};
         },
 );

@@ -8,7 +8,10 @@ export default validation(
                     count: type.Optional(type.Number()),
                     hang: type.Optional(type.Boolean()),
                 }),
-                result: type.Unknown(),
+                result: type.Object({
+                    // Optional so the ordinary (non-Accept) reply can serialize the iterable handle.
+                    n: type.Optional(type.Number()),
+                }),
                 stream: {encrypt: false},
             };
         },

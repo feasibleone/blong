@@ -37,20 +37,6 @@ one. Adding a checkpoint for the selection would change the committed flow artif
 the change that introduced the filter. Until then the shown count is observable only from the
 returned rows.
 
-### T-1518 — Type commander gateway parameters and rows
-
-> _2026-12-21 · realm/blong-commander · open · sha256:eb78bfd91e43_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Replace the nine `type.Unknown()` sites in `realm/blong-commander/gateway/commander/*.ts` with
-shared list/paging types, a scalar node record type (`string | number | boolean | null` values plus
-an open record where raw rows can arrive), a `source`/`action` contract and typed `items` rows. Keep
-the opened leaf content an explicitly documented open payload where the backend owns its shape, and
-test the gateway schemas against the orchestrator handlers.
-
-- verify: `node --run ci-test` in `realm/blong-commander`
-
 ## Done
 
 ### T-411 — Vault and Kafka explore trees list the other job's data
@@ -100,3 +86,20 @@ shared bucket's objects (blong-int-adapter puts test/blong-test.txt in it) — o
 bucket list and the objects under it, and the breadcrumb S3 (dev) / blong-integration stays as the
 drill evidence. The bucket list itself needed no filter: no test creates a bucket. Baseline
 regenerated and the whole file runs 10/10.
+
+### T-1518 — Type commander gateway parameters and rows
+
+> _2026-12-21 · realm/blong-commander · done · sha256:c89bc13ff2ae_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the nine `type.Unknown()` sites in `realm/blong-commander/gateway/commander/*.ts` with
+shared list/paging types, a scalar node record type (`string | number | boolean | null` values plus
+an open record where raw rows can arrive), a `source`/`action` contract and typed `items` rows. Keep
+the opened leaf content an explicitly documented open payload where the backend owns its shape, and
+test the gateway schemas against the orchestrator handlers.
+
+- verify: `node --run ci-test` in `realm/blong-commander`
+
+All commander gateway validations use typed rows, source/action contracts and documented open leaf
+records; 22 tap tests and lint pass.

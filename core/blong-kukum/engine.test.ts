@@ -497,3 +497,37 @@ t.test('model template enables the stored-procedure opt-in and kopi keeps it off
     t.notMatch(kopi, /storedProcedure/, 'realm scaffolding defaults the opt-in off');
     t.end();
 });
+
+t.test('handler scaffold templates use concrete placeholder types', async t => {
+    const descriptor = getPrimitive('handler');
+    t.ok(descriptor, 'handler primitive exists');
+    if (!descriptor) return t.end();
+    for (const kind of descriptor.kinds) {
+        const [file] = descriptor.files({...context, kind});
+        t.ok(file, `handler/${kind} produces a file`);
+        t.notMatch(file?.content ?? '', /\bunknown\b/, `handler/${kind} has no unknown placeholder`);
+    }
+    const api = descriptor.files({...context, kind: 'api'})[0]?.content ?? '';
+    t.match(api, /type Handler = \(params: \{itemId: string\}\) => Promise<\{ok: boolean\}>/);
+    const db = descriptor.files({...context, kind: 'db'})[0]?.content ?? '';
+    t.match(db, /type ItemRow = \{itemId: string\}/, 'db scaffold has a typed row record');
+    t.match(db, /Promise<ItemRow\[\]>/);
+    const superFile = descriptor.files({...context, kind: 'super'})[0]?.content ?? '';
+    t.match(superFile, /import \{type IMeta, handler\}/, 'super scaffold imports IMeta');
+    t.match(superFile, /params: Payload, \$meta: IMeta\).*Promise<Payload>/);
+
+    const schemaGenUrl = new URL('../blong-gogo/src/schemaGen.ts', import.meta.url).href;
+    const {generateSchemaSource} = (await import(/* @vite-ignore */ schemaGenUrl)) as {
+        generateSchemaSource: (
+            files: Array<{filename: string; name: string}>,
+            options: {readFile: (filename: string) => string | undefined},
+        ) => Promise<string | undefined>;
+    };
+    const generated = await generateSchemaSource(
+        [{filename: '/tmp/handlerScaffold.ts', name: 'testItemAdd'}],
+        {readFile: () => api},
+    );
+    t.ok(generated, 'the default API template generates a schema file');
+    t.notMatch(generated ?? '', /Type\.Unknown\(\)/, 'the generated schema has no Type.Unknown');
+    t.end();
+});

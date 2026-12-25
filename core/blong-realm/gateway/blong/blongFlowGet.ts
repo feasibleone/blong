@@ -15,8 +15,20 @@ export default validation(
                 params: type.Object({
                     reference: type.String(),
                 }),
-                // Mermaid text the service drew, or a message saying it did not.
-                result: type.Unknown(),
+                // Mermaid text the service drew, or a message saying it did not; the observed
+                // detail stays open for fields a later service release adds (`@@D-1471`).
+                result: type.Object(
+                    {
+                        id: type.Optional(type.String()),
+                        kind: type.Optional(type.String()),
+                        closed: type.Optional(type.Boolean()),
+                        observed: type.Optional(
+                            type.Object({}, {additionalProperties: true}),
+                        ),
+                        diagram: type.String(),
+                    },
+                    {additionalProperties: true},
+                ),
             };
         },
 );

@@ -117,9 +117,12 @@ const handler: PrimitiveDescriptor = {
                         path,
                         content: `import {library} from '@feasibleone/blong';
 
-export default library(() => function ${name}(input: unknown): unknown {
-    return input;
-});
+export default library(
+    () =>
+        function ${name}<Input>(input: Input): Input {
+            return input;
+        },
+);
 `,
                     },
                 ];
@@ -135,7 +138,7 @@ export default library(() => function ${name}(input: unknown): unknown {
  */
 export default library(({config}) => ({
     /** Describe what this helper does. */
-    ${ctx.subject}Describe(input: unknown): unknown {
+    ${ctx.subject}Describe<Input>(input: Input): Input {
         return input;
     },
 }));
@@ -149,7 +152,9 @@ export default library(({config}) => ({
                         content: `import {type IMeta, handler} from '@feasibleone/blong/types';
 import type {Knex} from 'knex';
 
-type Handler = (params: {${ctx.object}Id: string}) => Promise<unknown>;
+type ${capitalize(ctx.object)}Row = {${ctx.object}Id: string};
+
+type Handler = (params: {${ctx.object}Id: string}) => Promise<${capitalize(ctx.object)}Row[]>;
 
 /**
  * ${name} — persistence for ${ctx.subject}.${ctx.object}.
@@ -170,14 +175,16 @@ export default handler(
                 return [
                     {
                         path,
-                        content: `import {handler} from '@feasibleone/blong';
+                        content: `import {type IMeta, handler} from '@feasibleone/blong/types';
+
+type Payload = {[key: string]: string | number | boolean | null};
 
 /**
  * ${name} — overrides specific methods of the inherited adapter/orchestrator.
  * Return an object literal of method shorthand; only the listed names are replaced.
  */
 export default handler(() => ({
-    async ${name}(params: unknown, $meta: unknown): Promise<unknown> {
+    async ${name}(params: Payload, $meta: IMeta): Promise<Payload> {
         return params;
     },
 }));

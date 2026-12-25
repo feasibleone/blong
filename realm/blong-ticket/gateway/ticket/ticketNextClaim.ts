@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * a normal one — nothing is free — so `ticket` is optional in the result.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketNextClaim() {
             return {
                 params: type.Object({
@@ -20,7 +20,9 @@ export default validation(
                     hostTagPrefix: type.Optional(type.String()),
                     assigneeKey: type.Optional(type.String()),
                 }),
-                result: type.Object({ticket: type.Optional(type.Unknown())}),
+                result: type.Object({
+                    ticket: type.Optional(openRowOf(schema, 'ticket', 'ticket')),
+                }),
             };
         },
 );

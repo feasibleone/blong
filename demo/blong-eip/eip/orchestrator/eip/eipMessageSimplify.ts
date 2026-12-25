@@ -1,10 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage, EipResult, EipValue} from '../../message.ts';
 
 /**
  * @description Content Filter: removes unwanted fields (skip) from the message
  * before forwarding the simplified message to mockItemProcess.
  */
-type Handler = (params: {skip?: unknown; [key: string]: unknown}) => Promise<unknown>;
+type Handler = (params: EipMessage & {skip?: EipValue}) => Promise<EipResult>;
 
 export default handler(
     ({handler: {mockItemProcess}}) =>

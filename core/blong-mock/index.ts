@@ -68,7 +68,7 @@ export async function mock(
                     search,
                     ...params
                 }: {
-                    paging?: {pageNumber: number; pageSize: number};
+                    paging?: {pageNumber: number; pageSize: number; count?: boolean};
                     orderBy?: (string | {field: string; dir: 'ASC' | 'DESC'})[];
                     search?: string;
                     [key: string]: unknown;
@@ -82,7 +82,7 @@ export async function mock(
                     search,
                     ...params,
                 });
-                return structuredClone(await fixture(`${subject}.${object}`))
+                const matched = structuredClone(await fixture(`${subject}.${object}`))
                     .filter(item => {
                         for (const [key, value] of Object.entries(params)) {
                             if (typeof value === 'string' && typeof item[key] === 'string') {
@@ -119,8 +119,10 @@ export async function mock(
                             }
                         }
                         return 0;
-                    })
-                    .slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
+                    });
+                const recordsTotal = matched.length;
+                const items = matched.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
+                return paging?.count ? {items, pagination: {recordsTotal}} : items;
             },
             [`${subject}.${object}.get`]: get,
             async [`${subject}.${object}.remove`](
@@ -136,10 +138,9 @@ export async function mock(
                 const index = items.findIndex(item => item[keyField] === id);
                 if (index !== -1) {
                     items.splice(index, 1);
-                    return {success: true};
-                } else {
-                    return {success: false, message: 'Item not found'};
+                    return 1;
                 }
+                return 0;
             },
             async [`${subject}.${object}.report`](
                 this: IAdapter<object, object>,
@@ -150,7 +151,7 @@ export async function mock(
                     search,
                     ...filterParams
                 }: {
-                    paging?: {pageNumber: number; pageSize: number};
+                    paging?: {pageNumber: number; pageSize: number; count?: boolean};
                     orderBy?: (string | {field: string; dir: 'ASC' | 'DESC'})[];
                     search?: string;
                     [key: string]: unknown;
@@ -223,9 +224,8 @@ export async function mock(
                 if (index !== -1) {
                     items[index] = {...items[index], ...data};
                     return get.apply(this, [{[keyField]: id}]);
-                } else {
-                    return {success: false, message: 'Item not found'};
                 }
+                return {};
             },
             async [`${subject}.${object}.add`](
                 this: IAdapter<object, object>,

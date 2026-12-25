@@ -1,4 +1,5 @@
 import {validation} from '@feasibleone/blong';
+import {logEntrySchema} from '../../logEntrySchema.ts';
 
 /**
  * `viewer.entry.search` — the schema a filter or a search asks with (`@@D-946`).
@@ -23,7 +24,7 @@ export default validation(
                     limit: type.Optional(type.Number()),
                 }),
                 result: type.Object({
-                    entries: type.Array(type.Unknown()),
+                    entries: type.Array(logEntrySchema(type)),
                     total: type.Number(),
                 }),
             };

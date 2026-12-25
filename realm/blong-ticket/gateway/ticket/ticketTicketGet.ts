@@ -7,15 +7,18 @@ import {validation} from '@feasibleone/blong';
  * and assignees so the page needs one call rather than three.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf, envelopeOf}, schema}) =>
         function ticketTicketGet() {
             return {
                 params: type.Object({ticketId: type.String()}),
-                result: type.Object({
-                    ticket: type.Unknown(),
-                    tag: type.Array(type.Unknown()),
-                    assignee: type.Array(type.Unknown()),
-                }),
+                result: envelopeOf('ticket', openRowOf(schema, 'ticket', 'ticket'), [
+                    {object: 'tag', row: openRowOf(schema, 'ticket', 'tag'), required: true},
+                    {
+                        object: 'assignee',
+                        row: openRowOf(schema, 'ticket', 'assignee'),
+                        required: true,
+                    },
+                ]),
             };
         },
 );

@@ -9,10 +9,13 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const results = (await eipMessageScatter(
-                        {destinations: ['mockPipeA', 'mockPipeB', 'mockPipeC'], data: 'test'},
-                        $meta,
-                    )) as Array<Record<string, unknown>>;
+                    const params = {
+                        destinations: ['mockPipeA', 'mockPipeB', 'mockPipeC'],
+                        data: 'test',
+                    };
+                    const results = (await eipMessageScatter(params, $meta)) as Array<
+                        Record<string, unknown>
+                    >;
                     assert.equal(results.length, 3, 'three results returned');
                     assert.equal(results[0].pipeA, true, 'first result from mockPipeA');
                     assert.equal(results[1].pipeB, true, 'second result from mockPipeB');

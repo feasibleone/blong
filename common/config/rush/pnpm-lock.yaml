@@ -1044,6 +1044,9 @@ importers:
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5
+      tap:
+        specifier: 21.8.2
+        version: 21.8.2(@swc/core@1.15.21)(@types/node@24.19.5)(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(supports-color@10.2.2)(typescript@6.0.3)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

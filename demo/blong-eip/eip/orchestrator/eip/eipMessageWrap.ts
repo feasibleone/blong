@@ -1,10 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage, EipResult} from '../../message.ts';
 
 /**
  * @description Envelope Wrapper: encodes params as a base64 payload and forwards
  * the envelope to mockItemProcess.
  */
-type Handler = (params: unknown) => Promise<unknown>;
+type Handler = (params: EipMessage) => Promise<EipResult>;
 
 export default handler(
     ({handler: {mockItemProcess}}) =>

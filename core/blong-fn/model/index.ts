@@ -5,4 +5,5 @@
  * here is pure and depends only on typebox and the public model types.
  */
 export {modelWarnings, withDefaults} from './defaults.ts';
+export * from './schema.ts';
 export {validation} from './validation.ts';

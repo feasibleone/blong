@@ -5,20 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-1524 — Type framework demo handlers and gateway validations
-
-> _2026-12-21 · test/framework · open · sha256:5776e2eac349_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Replace `unknown` in `test/framework/demo/orchestrator/subject/subjectHello.ts` and regenerate
-`test/framework/demo/orchestrator/subject/~.schema.ts`; type the params/results of
-`test/framework/ctp/gateway/payshield/echo.ts` and `test/framework/parking/gateway/parking/test.ts`
-(`payshield` echo data as its codec/message shape, parking test params as its actual input object)
-and add/update the framework/test route assertions.
-
-- verify: `node --run ci-test` in `test/framework`
-
 ## Done
 
 ### T-1555 — Add a full-stack Gateway lifecycle integration group
@@ -92,3 +78,21 @@ start with the upgraded dependency tree.
 - verify: `cd test/framework && blong-dev test --jobs=1` exits 0.
 
 test/framework blong-dev test --jobs=1 exited 0: 46 tests and 3 test files passed.
+
+### T-1524 — Type framework demo handlers and gateway validations
+
+> _2026-12-21 · test/framework · done · sha256:d14075cc3293_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace `unknown` in `test/framework/demo/orchestrator/subject/subjectHello.ts` and regenerate
+`test/framework/demo/orchestrator/subject/~.schema.ts`; type the params/results of
+`test/framework/ctp/gateway/payshield/echo.ts` and `test/framework/parking/gateway/parking/test.ts`
+(`payshield` echo data as its codec/message shape, parking test params as its actual input object)
+and add/update the framework/test route assertions.
+
+- verify: `node --run ci-test` in `test/framework`
+
+Typed subjectHello, payshield echo, parking test and the demo stream validations, regenerated
+subject/~.schema.ts and kept stream frame fields optional for the non-stream serializer;
+test/framework ci-test 3 suites pass and lint passes.

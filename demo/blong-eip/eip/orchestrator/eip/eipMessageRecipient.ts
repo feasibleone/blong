@@ -1,13 +1,11 @@
 import {type IMeta, handler} from '@feasibleone/blong';
+import type {EipMessage} from '../../message.ts';
 
 /**
  * @description Recipient List: sends the message to handler A and handler B.
  * Use sequential=true for sequential execution, otherwise runs in parallel.
  */
-type Handler = (params: {
-    sequential?: boolean;
-    [key: string]: unknown;
-}) => Promise<unknown[]>;
+type Handler = (params: EipMessage & {sequential?: boolean}) => Promise<EipMessage[]>;
 
 export default handler(
     ({handler: {mockPipeA, mockPipeB}}) =>

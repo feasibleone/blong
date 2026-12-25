@@ -5,7 +5,8 @@
     "type": "module",
     "scripts": {
         "build": "true",
-        "ci-lint": "blong-dev lint"
+        "ci-lint": "blong-dev lint",
+        "ci-test": "node ../../tools/blong-dev/bin/blong-dev.ts test"
     },
     "dependencies": {
         "@feasibleone/blong": "workspace:^1.0.0"
@@ -13,6 +14,7 @@
     "devDependencies": {
         "@feasibleone/blong-dev": "workspace:*",
         "@types/node": "^24.19.5",
+        "tap": "^21.8.2",
         "typescript": "^6.0.3"
     }
 }

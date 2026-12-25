@@ -9,10 +9,11 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageRoute(
-                        {destination: 'A', data: 'test'},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {destination: 'A', data: 'test'};
+                    const result = (await eipMessageRoute(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.pipeA, true, 'routed to handler A');
                     assert.equal(result.pipeB, undefined, 'not routed to handler B');
                 },
@@ -20,10 +21,11 @@ export default handler(
                     assert: typeof Assert,
                     {$meta}: {$meta: IMeta},
                 ) {
-                    const result = (await eipMessageRoute(
-                        {destination: 'B', data: 'test'},
-                        $meta,
-                    )) as Record<string, unknown>;
+                    const params = {destination: 'B', data: 'test'};
+                    const result = (await eipMessageRoute(params, $meta)) as Record<
+                        string,
+                        unknown
+                    >;
                     assert.equal(result.pipeB, true, 'routed to handler B');
                     assert.equal(result.pipeA, undefined, 'not routed to handler A');
                 },

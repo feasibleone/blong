@@ -25,18 +25,6 @@ address and not about which layer answers. Watch the stream: viewer.entry.watch 
 port, so a forwarded iterable has to keep the caller's abort signal if the adapter is ever split
 into a process of its own.
 
-### T-1519 — Type viewer gateway entries from the lukaot record shape
-
-> _2026-12-21 · realm/blong-viewer · open · sha256:7534dc04bf79_
-
-Replace the three `type.Unknown()` entries arrays in `realm/blong-viewer/gateway/viewer/*.ts` with a
-typed log-record envelope matching lukaot's public `LogRecord` fields while leaving record
-properties open for newer producers. If lukaot's type is not exported through a stable package path,
-declare the envelope in the realm and cite the source. Add tests that a record with an added field
-still passes validation.
-
-- verify: `node --run ci-test` in `realm/blong-viewer`
-
 ## Done
 
 ### T-794 — blong-view keeps its cursor and gains the record-carrying option
@@ -58,3 +46,18 @@ change: the integration block never named viewer:{}, so the realm's adapters nev
 test.viewer.flow resolved to nothing (the run failed with undefined.name inside the chain). With the
 block added and both modes asserted, CI=1 blong ./index.ts integration in realm/blong-viewer
 exits 0.
+
+### T-1519 — Type viewer gateway entries from the lukaot record shape
+
+> _2026-12-21 · realm/blong-viewer · done · sha256:cf7209725ef8_
+
+Replace the three `type.Unknown()` entries arrays in `realm/blong-viewer/gateway/viewer/*.ts` with a
+typed log-record envelope matching lukaot's public `LogRecord` fields while leaving record
+properties open for newer producers. If lukaot's type is not exported through a stable package path,
+declare the envelope in the realm and cite the source. Add tests that a record with an added field
+still passes validation.
+
+- verify: `node --run ci-test` in `realm/blong-viewer`
+
+Added realm/blong-viewer/logEntrySchema.ts for the lukaot record with open properties and typed the
+three viewer entry routes; 11 tap tests including added-field acceptance pass and lint passes.

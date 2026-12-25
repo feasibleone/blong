@@ -15,7 +15,13 @@ export default validation(
                     customerId: type.String(),
                     paymentMethod: type.String(),
                 }),
-                result: type.Unknown(),
+                result: type.Object({
+                    orderId: type.String(),
+                    total: type.Number(),
+                    discountedTotal: type.Number(),
+                    status: type.String(),
+                    confirmedAt: type.String(),
+                }),
             };
         },
 );

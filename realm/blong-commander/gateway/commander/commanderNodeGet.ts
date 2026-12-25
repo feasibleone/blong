@@ -7,13 +7,22 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function commanderNodeGet() {
+            const scalar = type.Union([
+                type.String(),
+                type.Number(),
+                type.Boolean(),
+                type.Null(),
+            ]);
+            const nodeRecord = type.Record(type.String(), scalar);
+            const openRecord = type.Object({}, {additionalProperties: true});
             return {
                 params: type.Object({
                     source: type.String(),
                     level: type.Number(),
-                    node: type.Optional(type.Unknown()),
+                    node: type.Optional(type.Union([nodeRecord, openRecord])),
                 }),
-                result: type.Unknown(),
+                // The leaf content belongs to the backend that owns the node (`@@D-1471`).
+                result: openRecord,
             };
         },
 );

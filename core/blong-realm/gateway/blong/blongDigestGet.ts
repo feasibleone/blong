@@ -18,7 +18,36 @@ export default validation(
                     since: type.Optional(type.String()),
                     limit: type.Optional(type.Number()),
                 }),
-                result: type.Unknown(),
+                result: type.Object(
+                    {
+                        cursor: type.Number(),
+                        stats: type.Object(
+                            {
+                                dropped: type.Number(),
+                                retained: type.Number(),
+                                oldest: type.Number(),
+                            },
+                            {additionalProperties: true},
+                        ),
+                        entries: type.Array(
+                            type.Object(
+                                {
+                                    seq: type.Number(),
+                                    at: type.Number(),
+                                    kind: type.Union([
+                                        type.Literal('signal-added'),
+                                        type.Literal('signal-retired'),
+                                        type.Literal('exemplar-retained'),
+                                    ]),
+                                    // The producer's payload belongs to the service (`@@D-1471`).
+                                    data: type.Object({}, {additionalProperties: true}),
+                                },
+                                {additionalProperties: true},
+                            ),
+                        ),
+                    },
+                    {additionalProperties: true},
+                ),
             };
         },
 );

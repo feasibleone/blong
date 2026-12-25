@@ -80,19 +80,6 @@ seven persona channels at the time of writing, all with `bindingKind: persona`. 
 a conversation then patches the title and renames its session; `blong-dev log` shows nothing under
 `chatChannelNameUnavailable` once the scope is right.
 
-### T-1516 — Type chat gateway payloads from the chat contract
-
-> _2026-12-21 · realm/blong-chat · open · sha256:5d0a819170d5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Replace the three `type.Unknown()` sites in `realm/blong-chat/gateway/chat/chat.out.messageSend.ts`
-and `chat.prompt.find.ts` with schemas built from `IChatPrompt`, `IChatPromptOption` and
-`IChatAttachment` in `@feasibleone/blong`, and type the prompt list result from the stored prompt
-entry. Keep the result open where platform responses add keys, and test the route payloads.
-
-- verify: `node --run ci-test` in `realm/blong-chat`
-
 ## Done
 
 ### T-494 — Register the blong-chat package in rush.json
@@ -534,6 +521,22 @@ keeping the viewer-specific `chat.account.identity` assertion.
 
 Added report actions and chat.dropdown.list to chatView/chatManage, and replaced the chat-local
 gateway loop with the shared coverage gate pointer.
+
+### T-1516 — Type chat gateway payloads from the chat contract
+
+> _2026-12-21 · realm/blong-chat · done · sha256:ab97f4904173_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
+
+Replace the three `type.Unknown()` sites in `realm/blong-chat/gateway/chat/chat.out.messageSend.ts`
+and `chat.prompt.find.ts` with schemas built from `IChatPrompt`, `IChatPromptOption` and
+`IChatAttachment` in `@feasibleone/blong`, and type the prompt list result from the stored prompt
+entry. Keep the result open where platform responses add keys, and test the route payloads.
+
+- verify: `node --run ci-test` in `realm/blong-chat`
+
+Typed chat.out.messageSend and chat.prompt.find from the chat prompt/attachment contract with open
+results where platforms add fields; 9 tap tests and lint pass.
 
 ## Retired
 

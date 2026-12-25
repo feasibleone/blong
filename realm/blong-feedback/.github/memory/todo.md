@@ -27,17 +27,6 @@ items and its picture behind, while the tap flow cleans up after itself. Add a d
 it in the spec's teardown. Until then a repeated UI run grows the database by one processed session
 per run.
 
-### T-1515 — Type feedback gateway validations from the feedback tables
-
-> _2026-12-21 · realm/blong-feedback · open · sha256:6b39e38cc839_
-
-Replace the eight `type.Unknown()` sites under `realm/blong-feedback/gateway/feedback/`. Derive rows
-from `schema.feedback.*`, use shared list/get params, type `session` in `session.add` from
-`IFeedbackSessionInput`, and type the `session.items` envelope fields (`session`, `items`) from the
-handler result. Add tap cases for each route's valid and invalid payloads.
-
-- verify: `node --run ci-test` in `realm/blong-feedback`
-
 ## Done
 
 ### T-454 — Scaffold the feedback realm and register the package
@@ -239,3 +228,17 @@ and `docs/blong/docs/patterns/feedback.md`.
 
 Moved feedback.session.add out of the shared access seed into
 blong-feedback/meta/db/loginCapability-accessAuthorizationMerge.yaml and updated docs.
+
+### T-1515 — Type feedback gateway validations from the feedback tables
+
+> _2026-12-21 · realm/blong-feedback · done · sha256:28505b83edb2_
+
+Replace the eight `type.Unknown()` sites under `realm/blong-feedback/gateway/feedback/`. Derive rows
+from `schema.feedback.*`, use shared list/get params, type `session` in `session.add` from
+`IFeedbackSessionInput`, and type the `session.items` envelope fields (`session`, `items`) from the
+handler result. Add tap cases for each route's valid and invalid payloads.
+
+- verify: `node --run ci-test` in `realm/blong-feedback`
+
+All eight feedback gateway validations are typed from the feedback tables and handler contracts; 36
+feedback gateway tap tests and package lint pass.

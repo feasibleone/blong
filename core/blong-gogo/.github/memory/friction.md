@@ -1109,6 +1109,19 @@ committed deployment. The lesson is that a tree written from the ledger is only 
 the ledger itself, and a discovery rule that reads the filesystem (`existsSync` on a folder) can
 hold on one machine and not in a checkout.
 
+### F-1052 — Real TypeBox schemas expose Fastify serializer limits
+
+> _2026-12-25 · core/blong-gogo · open · sha256:abf393b7e127_
+
+Running the framework and kukum E2E tests after typing handlers and CRUD results surfaced three
+Fastify JSON-schema failures that unit checks missed: Type.Undefined() from a return union is
+rejected as invalid schema type, table-derived bigint branches from type.increment() are rejected
+during response serialization, and a stream route's non-stream reply serializes the async iterable
+handle so a strict frame schema with required fields fails with 'n is required'. The fixes normalize
+undefined union branches to Type.Null, sanitize bigint branches to a string pattern in
+jsonSafeSchema before exposing table fields, and keep stream frame result fields optional; the
+lesson is to exercise route serialization after every schema shape change, not only Value.Check.
+
 ## Resolved
 
 ### F-094 — Knex `table.list` prefixed table names with the subject twice

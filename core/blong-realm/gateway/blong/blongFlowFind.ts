@@ -19,11 +19,42 @@ import {validation} from '@feasibleone/blong';
 export default validation(
     async ({lib: {type}}) =>
         function blongFlowFind() {
+            const open = () => type.Object({}, {additionalProperties: true});
             return {
                 params: type.Object({}),
-                // The service owns the shape of what it observed; declaring it here
-                // would be a second, drifting copy of an external contract.
-                result: type.Unknown(),
+                // The service owns the shape of what it observed; known fields are typed and the
+                // row stays open for forward-compatible fields (`@@D-1471`).
+                result: type.Object(
+                    {
+                        unions: type.Array(
+                            type.Object(
+                                {
+                                    kind: type.String(),
+                                    executions: type.Number(),
+                                    services: type.Array(type.String()),
+                                    legs: type.Array(open()),
+                                },
+                                {additionalProperties: true},
+                            ),
+                        ),
+                        executions: type.Array(
+                            type.Object(
+                                {
+                                    id: type.String(),
+                                    kind: type.Optional(type.String()),
+                                    services: type.Array(type.String()),
+                                    refs: type.Array(type.String()),
+                                    legs: type.Array(type.String()),
+                                    closed: type.Boolean(),
+                                },
+                                {additionalProperties: true},
+                            ),
+                        ),
+                        evictions: type.Optional(type.Number()),
+                        truncations: type.Optional(type.Number()),
+                    },
+                    {additionalProperties: true},
+                ),
             };
         },
 );

@@ -54,13 +54,14 @@ schemas therefore wrap the table properties with `additionalProperties: true`; r
 
 ### D-1468 — Shared schema helpers live in `@feasibleone/blong-fn/model`
 
-> _2026-12-21 · core/blong-fn · active · sha256:7d7d998aae1d_
+> _2026-12-21 · core/blong-fn · active · sha256:1cd5ad6abb25_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/587).
-
-Helpers (`openRow`, `keyParamsOf`, `listParamsOf`, `requestRowOf`, `envelopeOf`) are pure TypeBox
-builders built on the table `TObject`. Realms that need them from a manual gateway file add the
-dependency-free `@feasibleone/blong-fn` package (already used by `blong-realm` and others), so the
-pagination/order/filter and open-row rules are not rewritten in each gateway.
+Schema helpers (isTableSchema, jsonSafeSchema, tableOf, foreignTarget, requiredOf, nonNullBranch,
+keyFieldOf, objectOf, openRow, openRowOf, partialRowOf, keyParamsOf, pagingOf, listParamsOf,
+readParamsOf, requestRowOf, envelopeOf, detailTablesOf) are pure TypeBox builders implemented once
+in @feasibleone/blong-fn/model/schema and declared on ISchemaLib/ILib. The runtime injects them into
+every handler and validation through lib (re-exported by @feasibleone/blong-lib), so a realm's
+manual gateway validation uses lib.tableOf, lib.openRowOf and the rest without adding a package
+dependency; the validation generator imports the same functions internally.
 
 ## Superseded

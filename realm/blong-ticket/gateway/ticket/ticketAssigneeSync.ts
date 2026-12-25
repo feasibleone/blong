@@ -7,7 +7,7 @@ import {validation} from '@feasibleone/blong';
  * kept by the handler, so the caller sends only the mirror identities it knows about.
  */
 export default validation(
-    async ({lib: {type}}) =>
+    async ({lib: {type, openRowOf}, schema}) =>
         function ticketAssigneeSync() {
             const assignee = type.Array(
                 type.Object({
@@ -20,7 +20,9 @@ export default validation(
                     ticketId: type.String(),
                     assignee,
                 }),
-                result: type.Object({assignee: type.Array(type.Unknown())}),
+                result: type.Object({
+                    assignee: type.Array(openRowOf(schema, 'ticket', 'assignee')),
+                }),
             };
         },
 );
