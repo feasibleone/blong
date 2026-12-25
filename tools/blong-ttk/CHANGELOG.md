@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/feasibleone/blong/compare/blong-ttk-v1.6.0...blong-ttk-v1.7.0) (2026-12-25)
+
+
+### Features
+
+* real types in gateway validations and generated handler schemas ([a408481](https://github.com/feasibleone/blong/commit/a4084811441076a380c542ed5b4199da8c2054b6))
+
 ## [1.6.0](https://github.com/feasibleone/blong/compare/blong-ttk-v1.5.2...blong-ttk-v1.6.0) (2026-12-23)
 
 
