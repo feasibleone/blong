@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/feasibleone/blong/compare/blong-commander-v1.13.0...blong-commander-v1.14.0) (2026-12-25)
+
+
+### Features
+
+* real types in gateway validations and generated handler schemas ([a408481](https://github.com/feasibleone/blong/commit/a4084811441076a380c542ed5b4199da8c2054b6))
+
 ## [1.13.0](https://github.com/feasibleone/blong/compare/blong-commander-v1.12.0...blong-commander-v1.13.0) (2026-12-23)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.15.1...blong-chat-v0.16.0) (2026-12-25)
+
+
+### Features
+
+* real types in gateway validations and generated handler schemas ([a408481](https://github.com/feasibleone/blong/commit/a4084811441076a380c542ed5b4199da8c2054b6))
+
 ## [0.15.1](https://github.com/feasibleone/blong/compare/blong-chat-v0.15.0...blong-chat-v0.15.1) (2026-12-24)
 
 

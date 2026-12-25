@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.16.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.15.0...blong-mock-v1.16.0) (2026-12-25)
+
+
+### Features
+
+* real types in gateway validations and generated handler schemas ([a408481](https://github.com/feasibleone/blong/commit/a4084811441076a380c542ed5b4199da8c2054b6))
+
+
+### Bug Fixes
+
+* make table-schema validation decode-safe and serializable ([3c3b427](https://github.com/feasibleone/blong/commit/3c3b42737eeb168c9e274c25d11c92f4b61946bb))
+
 ## [1.15.0](https://github.com/feasibleone/blong/compare/blong-mock-v1.14.1...blong-mock-v1.15.0) (2026-12-23)
 
 
