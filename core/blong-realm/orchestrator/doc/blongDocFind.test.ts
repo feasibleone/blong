@@ -1,8 +1,8 @@
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {validationLib} from '@feasibleone/blong-gogo/validationKit.ts';
 import {test} from 'tap';
-import {Type} from 'typebox';
 
 import gatewayDocFind from '../../gateway/blong/blongDocFind.ts';
 import docFindFactory from './blongDocFind.ts';
@@ -107,9 +107,9 @@ test('a malformed inventory warns and falls back to the Local row', async t => {
 
 test('the gateway declaration carries the standard find result shape', async t => {
     const factory = gatewayDocFind as unknown as (api: {
-        lib: {type: typeof Type};
+        lib: typeof validationLib;
     }) => Promise<() => unknown>;
-    const build = (await factory({lib: {type: Type}})) as () => {
+    const build = (await factory({lib: validationLib})) as () => {
         params: unknown;
         result: {properties?: Record<string, unknown>};
     };

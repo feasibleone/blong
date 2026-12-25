@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import {test} from 'node:test';
+import {test} from 'tap';
 import validationDefinition, {withTableSchema} from './validation.ts';
 import {subjectModelAdd} from '../../subjectModels.ts';
 import type {IModelSpec} from '@feasibleone/blong';
@@ -13,7 +13,7 @@ function mergeWithSymbols<T, S1>(target: T, source: S1): T & S1 {
     return target as T & S1;
 }
 
-test('withTableSchema replaces the main object schema with the clean table clone', () => {
+test('withTableSchema replaces the main object schema with the clean table clone', t => {
     const table = {
         type: 'object',
         properties: {
@@ -51,9 +51,10 @@ test('withTableSchema replaces the main object schema with the clean table clone
     );
     assert.deepEqual(prepared.details, model.details, 'detail metadata is preserved');
     assert.notEqual(main, table, 'table schema is cloned');
+    t.end();
 });
 
-test('subject.validation receives models whose main schema is the collected table', async () => {
+test('subject.validation receives models whose main schema is the collected table', async t => {
     const table = {
         type: 'object',
         properties: {
@@ -102,4 +103,5 @@ test('subject.validation receives models whose main schema is the collected tabl
         (captured!.schemas as {sport?: unknown}).sport,
         (captured!.schemas as {sport?: unknown}).sport,
     );
+    t.end();
 });

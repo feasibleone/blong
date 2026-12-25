@@ -704,7 +704,7 @@ export interface IEnvelopeDetail {
  */
 export interface ISchemaLib {
     isTableSchema(value: unknown): value is ITableSchema;
-    jsonSafeSchema<T extends TSchema>(schema: T): T;
+    jsonSafeSchema<T extends TSchema>(schema: T, columnName?: string): T;
     tableOf(
         schemas: IObjectSchema | undefined,
         subject: string,

@@ -49,7 +49,7 @@ function relatedEnvelope({detail, table}: IVerifiedDetail): TObject {
     const properties = Object.fromEntries(
         Object.entries((table.properties ?? {}) as Record<string, TSchema>).map(([name, schema]) => [
             name,
-            jsonSafeSchema(schema),
+            jsonSafeSchema(schema, name),
         ]),
     );
     const required = requiredOf(table);
@@ -123,7 +123,7 @@ function dropdownResult(): TSchema {
         Type.String(),
         Type.Array(
             Type.Object(
-                {value: Type.String(), label: Type.String()},
+                {value: Type.Union([Type.String(), Type.Number()]), label: Type.String()},
                 {additionalProperties: true},
             ),
         ),

@@ -1329,6 +1329,17 @@ observations over 12 hours. Keep the cap above the number of expected themes, an
 theme that has no existing observation, raise the cap rather than relying on the mission to attach
 it elsewhere.
 
+### F-1056 — Generated table validation schemas leaked Decode defaults and rejected parsed JSON columns
+
+> _2026-12-25 · cross-cutting · open · sha256:989468877926_
+
+TypeBox Value.Decode applies schema defaults, so table-derived params schemas carrying
+type.uuid()/type.ulid()/increment() markers injected 'uuid'/'ulid' into filterBy and failed binary
+parsing; fast-json-stringify also rejected parsed *JSON columns because the table types them as
+string. jsonSafeSchema now deletes default markers and maps *JSON columns to Type.Any(); CRUD add
+also generates omitted marker keys, dropdown values keep numeric IDs, and new tap tests/rootDir were
+needed.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
