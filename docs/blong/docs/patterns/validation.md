@@ -136,6 +136,9 @@ export default validation(
 Where the route agrees with a table, reach for the shared helpers on `lib` (`tableOf`, `openRowOf`,
 `keyParamsOf`, `listParamsOf`, `requestRowOf`, `envelopeOf`) instead of duplicating column types.
 They are implemented once in `@feasibleone/blong-fn/model/schema` and injected by the runtime.
+The helpers strip SQL column `default` markers (`uuid`/`ulid`/`auto-increment`) so request
+decoding cannot inject them, keep `*JSON` columns open for the objects/arrays the knex adapter
+parses, and leave list/key params open for extra caller fields.
 
 ### Documented opaque and binary payloads
 

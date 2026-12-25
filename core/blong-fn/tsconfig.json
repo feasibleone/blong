@@ -8,6 +8,7 @@
         "sourceMap": true,
         "allowImportingTsExtensions": true,
         "noEmit": true,
+        "rootDir": ".",
         "outDir": "dist",
         "target": "ES2022",
         "resolveJsonModule": true,

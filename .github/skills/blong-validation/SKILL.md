@@ -126,7 +126,8 @@ A CRUD route with an extra filter, detail envelope or custom handler uses the he
 injects into `lib` (`tableOf`, `openRowOf`, `keyParamsOf`, `listParamsOf`,
 `requestRowOf`, `envelopeOf`) instead of repeating columns. They are implemented once in
 `@feasibleone/blong-fn/model/schema` and injected through `ILib`, so the realm needs no dependency on
-that package:
+that package. The helpers strip SQL column `default` markers so `Value.Decode` cannot inject them,
+keep `*JSON` columns open for the objects/arrays knex parses, and leave list/key params open:
 
 ```typescript
 import {type TSchema, validation} from '@feasibleone/blong';

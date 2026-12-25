@@ -1610,15 +1610,22 @@ export default adapter<IConfig>(({utError, schema: objectSchema}) => {
                                 .onConflict()
                                 .ignore();
                         };
-                        // 1) Literal 'uuid' / 'ulid' default markers on id columns.
-                        for (const colName of Object.keys(cols)) {
-                            if (cols[colName] !== 'uuid' && cols[colName] !== 'ulid') continue;
-                            const prop = properties?.[colName];
-                            const marker = cols[colName] as 'uuid' | 'ulid';
-                            if (!prop || propDefault(prop) !== marker) continue;
+                        // 1) 'uuid' / 'ulid' default markers on columns: generate the value
+                        //    when the caller omitted the column or submitted the literal marker
+                        //    placeholder. The generated CRUD add schema omits the key, so
+                        //    relying on the placeholder alone left key columns unset.
+                        for (const [colName, prop] of Object.entries(properties ?? {})) {
+                            const marker = propDefault(prop);
+                            if (marker !== 'uuid' && marker !== 'ulid') continue;
+                            const supplied = cols[colName];
+                            const missing =
+                                supplied === undefined ||
+                                supplied === marker ||
+                                (colName === keyName && supplied === null);
+                            if (!missing) continue;
                             const idStr = marker === 'ulid' ? ulid() : crypto.randomUUID();
                             cols[colName] = strToBinary(idStr);
-                            generatedKey = idStr;
+                            if (colName === keyName) generatedKey = idStr;
                             if (foreignKeys?.[colName] === 'core.resource.resourceId') {
                                 await ensureResourceRow(idStr, colName);
                             }

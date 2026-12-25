@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import {test} from 'node:test';
+import {test} from 'tap';
 import {Type, type TSchema} from 'typebox';
 import {Value} from 'typebox/value';
 import {
@@ -24,7 +24,7 @@ const athleteTable = Type.Object(
     {required: ['athleteId', 'athleteStatus', 'careerStartDate']},
 );
 
-test('openRow keeps nullable columns and leaves results open', () => {
+test('openRow keeps nullable columns and leaves results open', t => {
     const row = openRow(athleteTable);
     assert.equal((row as {additionalProperties?: boolean}).additionalProperties, true);
     assert.deepEqual(row.required, ['athleteId', 'athleteStatus', 'careerStartDate']);
@@ -42,9 +42,10 @@ test('openRow keeps nullable columns and leaves results open', () => {
         !check(row, {athleteId: 'a1', athleteStatus: 'active', careerStartDate: 7}),
         'typed column still rejects a wrong value',
     );
+    t.end();
 });
 
-test('keyFieldOf prefers the declared primary key over the model key fallback', () => {
+test('keyFieldOf prefers the declared primary key over the model key fallback', t => {
     const table = Type.Object(
         {memberCode: Type.String(), memberName: Type.String()},
         {constraints: {primaryKey: 'memberCode'}} as never,
@@ -52,9 +53,10 @@ test('keyFieldOf prefers the declared primary key over the model key fallback', 
     assert.equal(keyFieldOf(table as never, 'memberId', 'member'), 'memberCode');
     assert.equal(keyFieldOf(undefined, 'memberKey', 'member'), 'memberKey');
     assert.equal(keyFieldOf(undefined, undefined, 'member'), 'memberId');
+    t.end();
 });
 
-test('keyParamsOf uses a custom primary key and falls back when the property is absent', () => {
+test('keyParamsOf uses a custom primary key and falls back when the property is absent', t => {
     const table = Type.Object(
         {memberCode: Type.Union([Type.Null(), Type.String()])},
         {constraints: {primaryKey: 'memberCode'}} as never,
@@ -68,9 +70,10 @@ test('keyParamsOf uses a custom primary key and falls back when the property is 
     const missing = keyParamsOf(Type.Object({name: Type.String()}) as never, 'recordId');
     assert.ok(check(missing, {recordId: 'r1'}));
     assert.ok(!check(missing, {recordId: 1}), 'missing key property falls back to a string');
+    t.end();
 });
 
-test('listParamsOf carries paging, ordering, filtering, search, select and labels', () => {
+test('listParamsOf carries paging, ordering, filtering, search, select and labels', t => {
     const params = listParamsOf(athleteTable);
     assert.ok(
         check(params, {
@@ -95,9 +98,10 @@ test('listParamsOf carries paging, ordering, filtering, search, select and label
         !check(params, {filterBy: {careerStartDate: 7}}),
         'filterBy keeps the column type',
     );
+    t.end();
 });
 
-test('readParamsOf adds select and labels to the key params', () => {
+test('readParamsOf adds select and labels to the key params', t => {
     const params = readParamsOf(athleteTable, 'athleteId');
     assert.ok(
         check(params, {
@@ -107,9 +111,10 @@ test('readParamsOf adds select and labels to the key params', () => {
         }),
     );
     assert.ok(!check(params, {}), 'key is required');
+    t.end();
 });
 
-test('requestRowOf omits the key on add and requires it on edit without losing nullability', () => {
+test('requestRowOf omits the key on add and requires it on edit without losing nullability', t => {
     const add = requestRowOf(athleteTable, 'athleteId', 'add');
     const addProps = (add.properties ?? {}) as Record<string, unknown>;
     assert.ok(!('athleteId' in addProps), 'add omits the key');
@@ -145,9 +150,10 @@ test('requestRowOf omits the key on add and requires it on edit without losing n
         }),
         'edit key rejects null',
     );
+    t.end();
 });
 
-test('envelopeOf keeps the main row under the object key and opens the result', () => {
+test('envelopeOf keeps the main row under the object key and opens the result', t => {
     const detailTable = Type.Object({
         participationId: Type.String(),
         athleteId: Type.String(),
@@ -170,4 +176,30 @@ test('envelopeOf keeps the main row under the object key and opens the result', 
         }),
         'a required detail array is required',
     );
+    t.end();
+});
+
+test('table row schemas strip SQL default markers so Decode cannot inject them', t => {
+    const table = Type.Object({
+        id: Type.Optional(Type.Union([Type.Null(), Type.String({default: 'uuid'})])),
+        externalJSON: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+    });
+    const row = openRow(table);
+    const properties = row.properties as Record<
+        string,
+        {default?: unknown; anyOf?: Array<{default?: unknown}>}
+    >;
+    assert.equal(properties.id?.default, undefined);
+    assert.equal(properties.id?.anyOf?.[1]?.default, undefined);
+    assert.ok(
+        check(row, {id: '1', externalJSON: {stored: true}}),
+        '*JSON columns accept parsed objects',
+    );
+    const params = listParamsOf(table);
+    const filterBy = params.properties?.filterBy as {
+        properties?: Record<string, {default?: unknown; anyOf?: Array<{default?: unknown}>}>;
+    };
+    assert.equal(filterBy?.properties?.id?.default, undefined);
+    assert.equal(filterBy?.properties?.id?.anyOf?.[1]?.default, undefined);
+    t.end();
 });

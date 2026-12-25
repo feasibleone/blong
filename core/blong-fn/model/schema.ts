@@ -39,8 +39,16 @@ function cloneValue<T>(value: T): T {
     return out as T;
 }
 
-/** Make a table schema safe for Fastify's JSON-Schema serializer (bigint is not a JSON type). */
-export function jsonSafeSchema<T extends TSchema>(schema: T): T {
+const JSON_COLUMN = /JSON$/;
+
+/**
+ * Make a table schema safe for Fastify's JSON-Schema serializer and request decoding: bigint is
+ * not a JSON type, `*JSON` columns are decoded objects/arrays at runtime, and schema `default`
+ * values are SQL column markers rather than request defaults (TypeBox `Value.Decode` would
+ * otherwise inject `'uuid'` / `'ulid'` / `'auto-increment'` into matching payloads).
+ */
+export function jsonSafeSchema<T extends TSchema>(schema: T, columnName?: string): T {
+    if (columnName && JSON_COLUMN.test(columnName)) return Type.Any() as unknown as T;
     const cloned = cloneValue(schema) as Record<string, unknown>;
     const visit = (node: unknown): void => {
         if (Array.isArray(node)) {
@@ -49,6 +57,7 @@ export function jsonSafeSchema<T extends TSchema>(schema: T): T {
         }
         if (!node || typeof node !== 'object') return;
         const record = node as Record<string, unknown>;
+        delete record.default;
         if (record.type === 'bigint') {
             record.type = 'string';
             if (record.pattern === undefined) record.pattern = '^-?\\d+$';
@@ -132,7 +141,7 @@ export function openRow(table: TObject): TObject {
     const properties = Object.fromEntries(
         Object.entries((table.properties ?? {}) as Record<string, TSchema>).map(([key, schema]) => [
             key,
-            jsonSafeSchema(schema),
+            jsonSafeSchema(schema, key),
         ]),
     );
     return objectOf(properties, requiredOf(table), true);
@@ -152,7 +161,7 @@ export function partialRowOf(table: TObject): TObject {
     const properties = Object.fromEntries(
         Object.entries((table.properties ?? {}) as Record<string, TSchema>).map(([key, schema]) => [
             key,
-            Type.Optional(jsonSafeSchema(schema)),
+            Type.Optional(jsonSafeSchema(schema, key)),
         ]),
     );
     return Type.Object(properties, {additionalProperties: true});
@@ -166,8 +175,9 @@ export function keyParamsOf(
     const key = keyFieldOf(table, keyField);
     const keySchema = jsonSafeSchema(
         nonNullBranch(table ? ((table.properties ?? {}) as Record<string, TSchema>)[key] : undefined),
+        key,
     );
-    return Type.Object({[key]: keySchema, ...extra}, {required: [key]});
+    return Type.Object({[key]: keySchema, ...extra}, {required: [key], additionalProperties: true});
 }
 
 export function pagingOf(): TObject {
@@ -216,7 +226,7 @@ export function listParamsOf(table?: TObject): TObject {
         select: selectOf(),
         labels: labelsOf(),
     };
-    return Type.Object(properties);
+    return Type.Object(properties, {additionalProperties: true});
 }
 
 /** A single-row get/list projection extra shared by the keyed read route. */
@@ -239,7 +249,7 @@ export function requestRowOf(
     const properties = Object.fromEntries(
         Object.entries((table.properties ?? {}) as Record<string, TSchema>).map(([name, schema]) => [
             name,
-            jsonSafeSchema(schema),
+            jsonSafeSchema(schema, name),
         ]),
     );
     const required = requiredOf(table).filter(field => field !== key);

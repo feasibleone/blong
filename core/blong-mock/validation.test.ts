@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import {test} from 'node:test';
+import {test} from 'tap';
 import {Type, type TSchema} from 'typebox';
 import {Value} from 'typebox/value';
 import {validation} from './validation.ts';
@@ -60,7 +60,7 @@ const validParticipationRow = {
     participationStatus: 'planned',
 };
 
-test('generated add/edit/get validation uses table schemas for a verified related detail', () => {
+test('generated add/edit/get validation uses table schemas for a verified related detail', t => {
     const validations = validation([athleteModel()], schemas);
 
     const add = validations['sport.athlete.add']() as unknown as ISchemaPair;
@@ -150,9 +150,10 @@ test('generated add/edit/get validation uses table schemas for a verified relate
         check(get.params, {athleteId: 'athlete-id', extra: true}),
         'get accepts the main key and extra properties',
     );
+    t.end();
 });
 
-test('generated aggregate result keeps derived and projection keys open', () => {
+test('generated aggregate result keeps derived and projection keys open', t => {
     const validations = validation([athleteModel()], schemas);
     const add = validations['sport.athlete.add']() as unknown as ISchemaPair;
     const result = add.result as unknown as {
@@ -189,9 +190,10 @@ test('generated aggregate result keeps derived and projection keys open', () => 
         }),
         'aggregate result keeps derived and read-only projection keys',
     );
+    t.end();
 });
 
-test('legacy inline details keep their optional sibling arrays', () => {
+test('legacy inline details keep their optional sibling arrays', t => {
     const validations = validation(
         [
             {
@@ -226,9 +228,10 @@ test('legacy inline details keep their optional sibling arrays', () => {
         }),
         'legacy sibling array payload passes',
     );
+    t.end();
 });
 
-test('a related detail with a mismatched foreign key falls back to the existing validation', () => {
+test('a related detail with a mismatched foreign key falls back to the existing validation', t => {
     const badSchemas = {
         sport: {
             athlete: athleteTable,
@@ -251,9 +254,10 @@ test('a related detail with a mismatched foreign key falls back to the existing 
         'array',
         'mismatched FK keeps the fallback detail array validation',
     );
+    t.end();
 });
 
-test('find accepts list params and either result shape', () => {
+test('find accepts list params and either result shape', t => {
     const validations = validation(
         [{subject: 'sport', object: 'athlete', public: true}],
         schemas,
@@ -285,9 +289,10 @@ test('find accepts list params and either result shape', () => {
         'paged result passes',
     );
     assert.ok(!check(find.result, {items: [{bad: 1}], pagination: {recordsTotal: 'one'}}));
+    t.end();
 });
 
-test('get returns an open envelope with table fields and related detail arrays', () => {
+test('get returns an open envelope with table fields and related detail arrays', t => {
     const validations = validation([athleteModel()], schemas);
     const get = validations['sport.athlete.get']() as unknown as ISchemaPair;
     assert.ok(
@@ -308,9 +313,10 @@ test('get returns an open envelope with table fields and related detail arrays',
         }) === false,
         'detail rows still validate their table columns',
     );
+    t.end();
 });
 
-test('edit keeps nullable columns nullable while requiring the key', () => {
+test('edit keeps nullable columns nullable while requiring the key', t => {
     const nullableTable = Type.Object(
         {
             noteId: Type.String(),
@@ -336,9 +342,10 @@ test('edit keeps nullable columns nullable while requiring the key', () => {
         check(edit.result, {note: {noteId: 'n1', noteTitle: 'Title', computed: true}}),
         'single-table edit result is an open envelope',
     );
+    t.end();
 });
 
-test('remove, scan, report and dropdown carry typed params and results', () => {
+test('remove, scan, report and dropdown carry typed params and results', t => {
     const validations = validation(
         [{subject: 'sport', object: 'athlete', public: true}],
         schemas,
@@ -377,10 +384,15 @@ test('remove, scan, report and dropdown carry typed params and results', () => {
             'sport.athlete': [{value: 'a1', label: 'Multi'}],
         }),
     );
+    assert.ok(
+        check(dropdown.result, {'sport.athlete': [{value: 7, label: 'Multi'}]}),
+        'numeric dropdown values stay numbers',
+    );
     assert.ok(!check(dropdown.result, {'sport.athlete': [{value: 'a1', label: 3}]}));
+    t.end();
 });
 
-test('a model without a collected table schema keeps the permissive fallback', () => {
+test('a model without a collected table schema keeps the permissive fallback', t => {
     const validations = validation(
         [{subject: 'sport', object: 'orphan', public: true, keyField: 'orphanId'}],
         schemas,
@@ -396,4 +408,5 @@ test('a model without a collected table schema keeps the permissive fallback', (
         assert.ok(check(entry.params, params), `${method} params stay permissive`);
         assert.ok(check(entry.result, {anything: true}), `${method} result passes anything`);
     }
+    t.end();
 });
