@@ -1119,6 +1119,23 @@ and desired replicas plus the not-ready pod's own words, and the wait step print
 message changes. What the run could not answer without the cluster's kubeconfig is whether the pods
 were pending or crash-looping; a status that says which is the answer the next run gets.
 
+### F-1055 — A converged suite said Progressing until the wait timed out
+
+> _2026-12-25 · realm/blong-kustomize · open · sha256:61181a7fb39f_
+
+A release timed out on a suite that had converged: the wait polled the status route for fifteen
+minutes while it said `applied; waiting for assets 1/1, blong-sport 1/1`. Both numbers were right
+and both pods were Ready a minute later. Nothing ever ran another pass for that CR — the watch
+triggers on a change to the spec and the timer's pass reconciles only the first CR in scope — so the
+`Progressing` written while the new pods were starting was the last word, and the status route reads
+the CR status and nothing else. The same state was sitting in the local cluster: sport's pods 1/1
+Ready, its CR still waiting since twenty minutes earlier while the operator log showed every timer
+pass on blong-agent. A pass that ends mid-rollout now returns what it left waiting and the loop arms
+a follow-up for that CR, doubling up to the interval, until one finds nothing waiting. Two things
+made it hard to see: the pod lookup that would have explained a real stall was a 403 because the
+operator's namespace grant never named pods, and a running-but-not-ready container had no phrase in
+the reason at all.
+
 ## Resolved
 
 ### F-371 — The browser login fails while the same handler authenticates the token

@@ -352,6 +352,24 @@ export default handler(({lib: {group}}) => ({
                     'Pending — 0/2 nodes are available: 2 Insufficient memory.',
                     'a pod the scheduler never placed carries its condition message',
                 );
+                assert.equal(
+                    podNotReadyReason([
+                        pod({
+                            phase: 'Running',
+                            conditions: [
+                                {
+                                    type: 'Ready',
+                                    status: 'False',
+                                    reason: 'ContainersNotReady',
+                                    message: 'containers with unready status: [blong]',
+                                },
+                            ],
+                            containerStatuses: [{name: 'blong', ready: false, state: {}}],
+                        }),
+                    ]),
+                    'Running, not ready — containers with unready status: [blong]',
+                    'and a container that is up but never serviceable says so, which is the shape a passing count hides behind the old pod',
+                );
             },
         ]),
 }));

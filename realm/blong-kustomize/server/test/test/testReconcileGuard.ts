@@ -51,9 +51,16 @@ export default handler(
                         'every resource the grant carries is asked about, and nothing else',
                     );
                     assert.deepEqual(
-                        [...new Set(OPERATOR_GRANT_PROBES.map(probe => probe.verb))],
-                        ['create'],
-                        'every rule writes, so `create` is the verb each is asked about by',
+                        [...new Set(OPERATOR_GRANT_PROBES.map(probe => probe.verb))].sort(),
+                        ['create', 'list'],
+                        'a rule that writes is asked about with `create`, one that only reads with `list`',
+                    );
+                    assert.deepEqual(
+                        OPERATOR_GRANT_PROBES.filter(probe => probe.verb === 'list').map(
+                            probe => probe.resource,
+                        ),
+                        ['pods'],
+                        'and the pods are the one kind the operator reads and never writes',
                     );
                     assert.deepEqual(
                         granted.filter(resource =>

@@ -290,9 +290,11 @@ export const availableReplicas = (
  * that keeps exiting both leave `available` at the old pod's replica or at zero while the rollout
  * never finishes — which is all a status that says `waiting for access` told the release that
  * stalled on the suite (`@@F-1051`). The phrase is the pod's own: the container's waiting or
- * terminated reason when there is one (`CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`), and the
+ * terminated reason when there is one (`CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`), the
  * pod's condition message when the pod was never placed (`0/2 nodes are available: …, insufficient
- * memory`). Bounded, because a status message is read in a `kubectl get` table.
+ * memory`), and the `Ready` condition for a container that is running and still fails its probe —
+ * the case an available old pod and a started new one both hide in a count. Bounded, because a
+ * status message is read in a `kubectl get` table.
  *
  * Pure and exported for the reason the availability rule is: the shape of a container status is
  * Kubernetes' and needs no cluster to hold against.
@@ -303,6 +305,7 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
     const shorten = (value: string, limit = 160): string =>
         value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
     let pending: string | undefined;
+    let unready: string | undefined;
     for (const pod of pods) {
         const status = pod.status as
             | {
@@ -352,9 +355,25 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
             pending = shorten(
                 `Pending${condition ? ` — ${text(condition.message) || text(condition.reason)}` : ''}`,
             );
+            continue;
+        }
+        // Started and still not serviceable: the readiness probe is failing, or a container came up
+        // and has not reported ready. The condition is the pod's own answer and the last one left.
+        if (!unready) {
+            const condition = status?.conditions?.find(
+                entry =>
+                    entry.type === 'Ready' &&
+                    entry.status === 'False' &&
+                    (text(entry.message) || text(entry.reason)),
+            );
+            if (condition) {
+                unready = shorten(
+                    `${text(status?.phase) || 'Running'}, not ready — ${text(condition.message) || text(condition.reason)}`,
+                );
+            }
         }
     }
-    return pending;
+    return pending ?? unready;
 };
 
 /**
@@ -781,6 +800,8 @@ export default handler(({handler}) => {
         unchanged?: number;
         obsolete?: number;
         deleted?: number;
+        /** The Deployments left mid-rollout: a pass with none of these has converged. */
+        waiting?: string[];
         skipped?: string[];
         failures?: Array<{key: string; message: string}>;
         reason?: string;
@@ -1337,6 +1358,7 @@ export default handler(({handler}) => {
         // applied, and the counts behind both. Written only by a pass that could have changed the
         // cluster — a read-only pass reports in its log and claims nothing about the CR — and the
         // write never fails the pass it describes, because the work is already done.
+        const waiting: string[] = [];
         if (params.apply === true && origin === 'cr' && declaredName) {
             const wantedDeployments = managed.filter(entry => entry.kind === 'Deployment');
             const deployments = await deploymentAvailability(
@@ -1352,11 +1374,12 @@ export default handler(({handler}) => {
                 : deployments.every(entry => entry.ready)
                   ? 'Ready'
                   : 'Progressing';
-            const waiting = deployments.filter(entry => !entry.ready);
+            const unready = deployments.filter(entry => !entry.ready);
+            waiting.push(...unready.map(entry => entry.name));
             // A waiting list alone left the release that stalled on the suite with nothing to act
             // on: the count and the pod's own reason are what tell a rollout that is still starting
             // from one whose pods cannot be placed or keep exiting (`@@F-1051`).
-            const waitingMessage = waiting
+            const waitingMessage = unready
                 .map(
                     entry =>
                         `${entry.name} ${entry.available}/${entry.desired}${entry.reason ? ` (${entry.reason})` : ''}`,
@@ -1374,7 +1397,7 @@ export default handler(({handler}) => {
                         : {observedGeneration: declaredGeneration}),
                     message: failures.length
                         ? `${failures.length} step(s) failed, first: ${failures[0].key}`
-                        : waiting.length
+                        : unready.length
                           ? `applied; waiting for ${waitingMessage}`.slice(0, 640)
                           : `${created} created, ${updated} updated, ${unchanged} unchanged`,
                     deployments,
@@ -1406,6 +1429,10 @@ export default handler(({handler}) => {
             unchanged,
             obsolete,
             deleted,
+            // The Deployments this pass left mid-rollout, which is the loop's cue to look again: no
+            // other pass runs for a CR whose spec nobody changes, so a CR would say `Progressing`
+            // for ever after its pods were ready (`@@F-1055`).
+            ...(waiting.length ? {waiting} : {}),
             skipped: skipped.map(entry => `${entry.path}: ${entry.reason}`),
             ...(readOnly ? {readOnly: true} : {}),
             // Whether this pass had to make the keys, so a run that created a suite's first pair
