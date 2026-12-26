@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.23.0...blong-kustomize-v0.23.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* sport model ([9b69a70](https://github.com/feasibleone/blong/commit/9b69a704dc2615114b1a1a72538a34a2572e0070))
+
 ## [0.23.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.22.1...blong-kustomize-v0.23.0) (2026-12-26)
 
 

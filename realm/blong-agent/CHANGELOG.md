@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.1](https://github.com/feasibleone/blong/compare/blong-agent-v0.21.0...blong-agent-v0.21.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* sport model ([9b69a70](https://github.com/feasibleone/blong/commit/9b69a704dc2615114b1a1a72538a34a2572e0070))
+* worker ping ([75306f0](https://github.com/feasibleone/blong/commit/75306f0147fde3517d0b84499c2b2369742c33e6))
+
 ## [0.21.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.20.0...blong-agent-v0.21.0) (2026-12-24)
 
 
