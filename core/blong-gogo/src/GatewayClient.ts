@@ -86,12 +86,16 @@ export default class GatewayClientImpl extends Remote implements IGatewayClient 
                     },
                     headers: headers as NonNullable<Parameters<typeof ky>[1]>['headers'],
                 });
-                const body = await response.json<{
-                    jsonrpc?: string;
-                    error?: unknown;
-                    validation?: unknown;
-                    debug?: unknown;
-                }>();
+                const responseText = await response.text();
+                const body = (responseText ? JSON.parse(responseText) : undefined) as
+                    | {
+                          jsonrpc?: string;
+                          error?: unknown;
+                          validation?: unknown;
+                          debug?: unknown;
+                          result?: unknown;
+                      }
+                    | undefined;
                 if (body?.error !== undefined) {
                     const error: IError = body.jsonrpc
                         ? Object.assign(new Error(), body.error)

@@ -6,6 +6,9 @@ import ky from 'ky';
 const decode = (result: unknown, method: string, unpack: boolean) =>
     unpack ? result : [result, {method, mtid: 'response'}];
 
+/** Parse a JSON-RPC body, treating an empty/204 answer as no envelope rather than a SyntaxError. */
+const parseJson = (text: string): unknown => (text ? JSON.parse(text) : undefined);
+
 export default ({
     serverInfo,
     mleClient,
@@ -109,7 +112,7 @@ export default ({
     ) {
         const {sign, encrypt} = (localKeys && (cache.auth || cache.remoteKeys)) || {};
         if (sign && encrypt && localKeys) {
-            const {result, error} = await ky
+            const response = (await ky
                 .post<{result: unknown; error: unknown}>(`${url}/rpc/login/identity/exchange`, {
                     json: {
                         jsonrpc: '2.0',
@@ -121,8 +124,10 @@ export default ({
                             localKeys,
                         ),
                     },
+                    parseJson,
                 })
-                .json();
+                .json()) as {result?: unknown; error?: unknown} | undefined;
+            const {result, error} = response ?? {};
             if (error) throw Object.assign(new Error(), await mleClient.decryptVerify(error, sign));
             else if (result)
                 cache.auth = (await mleClient.decryptVerify(result, sign)) as {
@@ -135,7 +140,7 @@ export default ({
                 };
             else throw errors['bus.jsonRpcEmpty']();
         } else {
-            const {result, error} = await ky
+            const response = (await ky
                 .post<{result: unknown; error: unknown}>(`${url}/rpc/login/identity/check`, {
                     json: {
                         jsonrpc: '2.0',
@@ -143,8 +148,10 @@ export default ({
                         id: 1,
                         params: {username, password, channel},
                     },
+                    parseJson,
                 })
-                .json();
+                .json()) as {result?: unknown; error?: unknown} | undefined;
+            const {result, error} = response ?? {};
             if (error) throw Object.assign(new Error(), error);
             else if (result)
                 cache.auth = result as {
@@ -274,7 +281,7 @@ export default ({
             if (exp > cache.tokenInfo!.refreshTokenExpire) {
                 await login(cache, url, username, password, channel);
             } else {
-                const {body} = await ky
+                const response = (await ky
                     .post<{body: {expires_in: number; refresh_token_expires_in: number}}>(
                         `${url}/rpc/login/token`,
                         {
@@ -282,9 +289,14 @@ export default ({
                                 grant_type: 'refresh_token',
                                 refresh_token: cache.auth!.refresh_token,
                             },
+                            parseJson,
                         },
                     )
-                    .json();
+                    .json()) as
+                    | {body?: {expires_in: number; refresh_token_expires_in: number}}
+                    | undefined;
+                const body = response?.body;
+                if (!body) throw errors['bus.jsonRpcEmpty']();
                 Object.assign(cache.auth!, body);
                 cache.tokenInfo = tokenInfo(body);
             }

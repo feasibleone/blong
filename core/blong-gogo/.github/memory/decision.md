@@ -3782,6 +3782,16 @@ absent result as null and Fastify rejects JSON Schema type undefined. Table-deri
 through jsonSafeSchema so Type.BigInt branches become a string pattern branch; both choices keep
 concrete schemas without reverting to Type.Unknown().
 
+### D-1513 — Keep direct @types/node on 24.x and accept the transitive 26 from client-node 2
+
+> _2026-12-25 · core/blong-gogo · active · sha256:2db6f7b13c57_
+
+Every workspace manifest stays on @types/node ^24.19.5 per D-1431. @kubernetes/client-node 2.0.3
+declares @types/node ^26 as its own dependency, so the lockfile gains @types/node@26.6.12 and pnpm's
+peer resolution also adds duplicate snapshots for tap/jest/heft tooling. Keeping the direct range
+on 24.x while allowing the transitive package preserves client-node's contract without moving the
+runtime target.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

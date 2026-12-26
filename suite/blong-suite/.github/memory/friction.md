@@ -6,6 +6,15 @@ memory.
 
 ## Open
 
+### F-1054 — Browser compatibility check reports the suite's pre-existing favicon 404
+
+> _2026-12-25 · suite/blong-suite · open · sha256:e616f6f93a62_
+
+The browser-compat-check run against the live suite gateway reports only one error: GET
+/s/favicon.ico 404, because suite/blong-suite/index.html links /favicon.ico while public/ contains
+only manta.png. This predates the dependency upgrades; no ky or uuid runtime errors were observed.
+Left untouched as unrelated to the plan.
+
 ## Resolved
 
 ### F-792 — The cycle's own cleanup makes the next cycle red

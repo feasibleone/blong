@@ -71,8 +71,10 @@ export default adapter<IConfig>(({utError, manifest}) => {
                     },
                 });
                 kyInstance = ky.create({
-                    fetch: (url, options) =>
-                        fetch(url as string, {
+                    // ky 2 passes a `Request` as the first argument; passing it to fetch keeps the
+                    // method, headers and body ky built while the init carries the TLS agent.
+                    fetch: (request, options) =>
+                        fetch(request, {
                             ...(options as RequestInit),
                             // @ts-expect-error: undici dispatcher is not in the standard RequestInit type
                             dispatcher: agent,

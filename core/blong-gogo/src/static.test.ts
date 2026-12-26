@@ -34,6 +34,25 @@ test('a browser build in place is served under /s', async t => {
     t.end();
 });
 
+test('a dotfile under the static root is not served', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-static-dot-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>ui</title>');
+    writeFileSync(join(dir, '.env'), 'SECRET=1');
+    const server = Fastify();
+    try {
+        await server.register(staticPlugin, {root: dir});
+        await server.ready();
+        const dotfile = await server.inject({method: 'GET', url: '/s/.env'});
+        t.equal(dotfile.statusCode, 404, 'dotfile answers 404 under the new ignore default');
+        const index = await server.inject({method: 'GET', url: '/s/index.html'});
+        t.equal(index.statusCode, 200, 'while the bundle index still answers 200');
+    } finally {
+        await server.close();
+        rmSync(dir, {recursive: true, force: true});
+    }
+    t.end();
+});
+
 test('a suite with no browser build still starts', async t => {
     const parent = mkdtempSync(join(tmpdir(), 'blong-static-none-'));
     const missing = join(parent, 'browser', 'dist');

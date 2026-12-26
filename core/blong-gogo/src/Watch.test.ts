@@ -1,3 +1,7 @@
+import {watch} from 'chokidar';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'tap';
 
 import {sourceOf, withSource, type ConfigDiff} from '@feasibleone/blong/types';
@@ -257,5 +261,48 @@ test('withSource carries a loaded module source path without leaking into JSON',
     const inner = (await factory()) as unknown;
     withSource(inner, '/tmp/demo/meta/model/demoItemModel.ts');
     t.equal(sourceOf(inner), '/tmp/demo/meta/model/demoItemModel.ts');
+    t.end();
+});
+
+test('chokidar watches a directory with Watch option shape and closes cleanly', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'blong-watch-'));
+    const events: Array<[string, string]> = [];
+    const watcher = watch('.', {
+        cwd: dir,
+        ignoreInitial: true,
+        ignored: ['.git/**', 'node_modules/**', 'dist/**'],
+    });
+    let closed = false;
+    t.teardown(async () => {
+        if (!closed) await watcher.close();
+        rmSync(dir, {recursive: true, force: true});
+    });
+    watcher.on('all', (event, filename) => events.push([event, filename]));
+    await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('watcher not ready')), 5000);
+        watcher.once('error', reject);
+        watcher.once('ready', () => {
+            clearTimeout(timer);
+            resolve();
+        });
+    });
+    await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no watcher event')), 5000);
+        watcher.on('error', reject);
+        watcher.on('all', (event, filename) => {
+            if (event === 'add' && filename === 'created.ts') {
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+        writeFileSync(join(dir, 'created.ts'), 'export const created = true;\n');
+    });
+    t.same(events, [['add', 'created.ts']], 'the new file is announced relative to cwd');
+
+    await watcher.close();
+    closed = true;
+    writeFileSync(join(dir, 'after-close.ts'), 'export const after = true;\n');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    t.equal(events.length, 1, 'close() ends the watcher');
     t.end();
 });

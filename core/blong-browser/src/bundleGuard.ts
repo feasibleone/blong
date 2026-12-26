@@ -72,6 +72,12 @@ export const ALLOWED_BUILTINS: Record<string, {importers: RegExp[]; reason: stri
         importers: [/\/blong-chain\/index\.ts$/],
         reason: 'the EIP chain is an event emitter',
     },
+    'dns/promises': {
+        importers: [/\/@apidevtools\/json-schema-ref-parser\//],
+        reason:
+            'reached through ApiSchema; json-schema-ref-parser only calls the dynamic dns import ' +
+            'after its browser guard (no `window`), so a browser never evaluates it',
+    },
     path: {
         importers: [/\/@apidevtools\/json-schema-ref-parser\//],
         reason: 'reached through ApiSchema, which validates schemas in the browser',
