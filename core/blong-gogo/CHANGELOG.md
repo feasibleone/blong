@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.77.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.76.0...blong-gogo-v1.77.0) (2026-12-26)
+
+
+### Features
+
+* upgrade blong-gogo major dependencies with a no-regression verification gate ([#615](https://github.com/feasibleone/blong/issues/615)) ([56e8329](https://github.com/feasibleone/blong/commit/56e8329b37fee53fddeeb79a1a07407808af66c1))
+
 ## [1.76.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.75.0...blong-gogo-v1.76.0) (2026-12-25)
 
 
