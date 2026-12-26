@@ -53,6 +53,9 @@ export interface IObjectMeta {
     name?: string;
     namespace?: string;
     labels?: Record<string, string>;
+    /** When the object was created, and when it was asked to go — a status read names a pod by both. */
+    creationTimestamp?: string;
+    deletionTimestamp?: string;
 }
 
 /** As much of a Kubernetes object as the operator reasons about. */

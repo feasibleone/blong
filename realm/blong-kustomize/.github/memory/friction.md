@@ -326,6 +326,29 @@ nameless entry and an entry with no externalName, so the failure now names the f
 open is the migration: a CR whose shape changed needs a story, because kubectl apply will not tell
 anyone.
 
+### F-407 — The artifact's readiness marker was written before the artifact was whole
+
+> _2026-10-06 · realm/blong-kustomize · open · sha256:43a891e1533d_
+
+artifactReady looked for create-links.js in the cache directory, and the fetch command was curl,
+unzip, then run that script. The file is not a marker at all: it is a root entry of the archive, and
+unzip writes in archive order, so it appears early - measured, the directory held create-links.js
+and extractor-metadata.json while suite/ was still absent. A pass that arrived in that window
+treated a half-unpacked artifact as ready and handed its entry to the child, which answered 'No
+entry point found in /cache/blong-suite/1.13.0'. Two things were wrong at once: the marker was not
+written by the step it was standing for, and two passes could fetch into one directory concurrently,
+which is how the window opened (a watch pass and the interval behind it both saw an absent
+artifact). Fixed with a marker of our own that the fetch removes first and touches last, and an
+in-process map that makes a second caller wait for the first fetch instead of starting its own.
+
+Recurred in Kustomize E2E #324 (run 51054694520): the operator cache was filled directly into its
+target, so the old and new operator pods overlapping during the runbook's rollout restart could
+replace the tree around the marker, and the generator answered 'No entry point found in
+/cache/blong-suite/1.24.4' while the cluster and suite pods were healthy. The cache now fills into a
+per-process staging directory and renames the whole tree over the target, and a cache hit requires
+the entry point to exist so a marker without its tree is treated as a miss and refetched. The
+in-process map never covered a second pod, which is why the atomic swap is the part that holds.
+
 ### F-416 — The operator regenerated the tree and applied nothing
 
 > _2026-10-07 · realm/blong-kustomize · open · sha256:fb39abd7403c_
@@ -1045,29 +1068,6 @@ as the operator with impersonation, where the refusal lists the impossible pairs
 Reading a rule as a matrix rather than as a list of resources is what would have saved the
 patch-and-wait cycle.
 
-### F-407 — The artifact's readiness marker was written before the artifact was whole
-
-> _2026-10-06 · realm/blong-kustomize · open · sha256:43a891e1533d_
-
-artifactReady looked for create-links.js in the cache directory, and the fetch command was curl,
-unzip, then run that script. The file is not a marker at all: it is a root entry of the archive, and
-unzip writes in archive order, so it appears early - measured, the directory held create-links.js
-and extractor-metadata.json while suite/ was still absent. A pass that arrived in that window
-treated a half-unpacked artifact as ready and handed its entry to the child, which answered 'No
-entry point found in /cache/blong-suite/1.13.0'. Two things were wrong at once: the marker was not
-written by the step it was standing for, and two passes could fetch into one directory concurrently,
-which is how the window opened (a watch pass and the interval behind it both saw an absent
-artifact). Fixed with a marker of our own that the fetch removes first and touches last, and an
-in-process map that makes a second caller wait for the first fetch instead of starting its own.
-
-Recurred in Kustomize E2E #324 (run 51054694520): the operator cache was filled directly into its
-target, so the old and new operator pods overlapping during the runbook's rollout restart could
-replace the tree around the marker, and the generator answered 'No entry point found in
-/cache/blong-suite/1.24.4' while the cluster and suite pods were healthy. The cache now fills into a
-per-process staging directory and renames the whole tree over the target, and a cache hit requires
-the entry point to exist so a marker without its tree is treated as a miss and refetched. The
-in-process map never covered a second pod, which is why the atomic swap is the part that holds.
-
 ### F-1031 — Operator release failed on slow fill pull and weekday-sorted jobs
 
 > _2026-12-22 · realm/blong-kustomize · open · sha256:2e5a56903ca0_
@@ -1135,6 +1135,37 @@ a follow-up for that CR, doubling up to the interval, until one finds nothing wa
 made it hard to see: the pod lookup that would have explained a real stall was a 403 because the
 operator's namespace grant never named pods, and a running-but-not-ready container had no phrase in
 the reason at all.
+
+### F-1057 — A waiting reason named no pod, so it could not be checked
+
+> _2026-12-26 · realm/blong-kustomize · open · sha256:008b23de5bf6_
+
+The release of 25 December waited 900 seconds on `assets 1/1 (asset: ContainerCreating)` for sport
+and four more for the suite, and the person who looked at the cluster at the time through the
+editor's Kubernetes view saw no pod in that state. That view follows the active kubeconfig context —
+the local k3d cluster, where everything was Running — while the operator serves the deployment
+cluster behind `DEPLOY_ENDPOINT`, so the pods being reported were never on the screen. The phrase
+was read from a pod's own container status and was true of _a_ pod: a Deployment keeps the pods of
+the rollout in flight beside the old ones, and a reason that names neither the pod nor its age
+cannot be found in a view or told apart from an earlier attempt's leftover. The reason now opens
+with the pod's name and age (`assets-7b7f899984-x2k9d (12m): asset: ContainerCreating`), reads the
+newest pod first, and skips pods that are terminating or already terminal. A status line that is a
+claim about cluster state has to name the object the reader will look at, and a reader has to be
+sure which cluster they are looking at.
+
+### F-1058 — A fix committed as chore: never reached the operator
+
+> _2026-12-26 · realm/blong-kustomize · open · sha256:99f682a48086_
+
+The follow-up pass that looks again at a rollout was committed under `chore: operator permissions`,
+and release-please releases what a `fix:` or `feat:` commit touches and nothing else, so no
+`blong-kustomize` release was ever cut: the operator kept running artifact 0.22.1 for a day while
+main carried the fix. What that looks like from outside is the fix not working — a release waited
+fifteen minutes, the CR said `assets 1/1 (asset: ContainerCreating)` for a rollout whose pods were
+Running two minutes later, and the operator log showed one pass and no follow-up. The deployed
+artifact is the thing to check first when a behaviour main has does not appear: the operator
+Deployment's suite volume names its version, and `git tag --contains` on the commit says whether any
+tag carries the change. A fix committed as `chore:` ships in the next release somebody else earns.
 
 ## Resolved
 

@@ -317,8 +317,8 @@ export default handler(({lib: {group}}) => ({
                             ],
                         }),
                     ]),
-                    'blong: CrashLoopBackOff — back-off 5m0s restarting failed container=blong',
-                    'a container that keeps exiting names its waiting reason',
+                    'access-abc: blong: CrashLoopBackOff — back-off 5m0s restarting failed container=blong',
+                    'a container that keeps exiting names its waiting reason, on the pod that is not ready',
                 );
                 assert.equal(
                     podNotReadyReason([
@@ -332,7 +332,7 @@ export default handler(({lib: {group}}) => ({
                             ],
                         }),
                     ]),
-                    'blong: OOMKilled',
+                    'access-abc: blong: OOMKilled',
                     'and one that exited without waiting says how it ended',
                 );
                 assert.equal(
@@ -349,7 +349,7 @@ export default handler(({lib: {group}}) => ({
                             ],
                         }),
                     ]),
-                    'Pending — 0/2 nodes are available: 2 Insufficient memory.',
+                    'access-abc: Pending — 0/2 nodes are available: 2 Insufficient memory.',
                     'a pod the scheduler never placed carries its condition message',
                 );
                 assert.equal(
@@ -367,8 +367,64 @@ export default handler(({lib: {group}}) => ({
                             containerStatuses: [{name: 'blong', ready: false, state: {}}],
                         }),
                     ]),
-                    'Running, not ready — containers with unready status: [blong]',
+                    'access-abc: Running, not ready — containers with unready status: [blong]',
                     'and a container that is up but never serviceable says so, which is the shape a passing count hides behind the old pod',
+                );
+            },
+
+            async function thePodIsNamedSoTheClaimCanBeChecked(assert: IAssert) {
+                const now = Date.parse('2026-12-25T23:30:00Z');
+                const created = (minutes: number): string =>
+                    new Date(now - minutes * 60_000).toISOString();
+                const stuck = (name: string, minutes: number, reason: string): IClusterObject => ({
+                    kind: 'Pod',
+                    metadata: {name, creationTimestamp: created(minutes)},
+                    status: {
+                        phase: 'Pending',
+                        containerStatuses: [
+                            {name: 'asset', ready: false, state: {waiting: {reason}}},
+                        ],
+                    },
+                });
+                assert.equal(
+                    podNotReadyReason([stuck('assets-7b7f899984-x2k9d', 12, 'ContainerCreating')], now),
+                    'assets-7b7f899984-x2k9d (12m): asset: ContainerCreating',
+                    'the pod is named and aged, so a reader can look at the one that was blamed',
+                );
+                assert.equal(
+                    podNotReadyReason(
+                        [
+                            stuck('assets-old-1', 90, 'ImagePullBackOff'),
+                            stuck('assets-new-2', 3, 'ContainerCreating'),
+                        ],
+                        now,
+                    ),
+                    'assets-new-2 (3m): asset: ContainerCreating',
+                    'and the newest pod is read first: an earlier attempt does not speak for this one',
+                );
+                assert.equal(
+                    podNotReadyReason([
+                        {
+                            kind: 'Pod',
+                            metadata: {
+                                name: 'assets-old-1',
+                                creationTimestamp: created(90),
+                                deletionTimestamp: created(1),
+                            },
+                            status: {
+                                phase: 'Running',
+                                containerStatuses: [
+                                    {
+                                        name: 'asset',
+                                        ready: false,
+                                        state: {waiting: {reason: 'ContainerCreating'}},
+                                    },
+                                ],
+                            },
+                        },
+                    ], now),
+                    undefined,
+                    'while a pod that is already going says nothing about the rollout',
                 );
             },
         ]),

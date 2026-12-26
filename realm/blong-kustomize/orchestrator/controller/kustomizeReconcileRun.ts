@@ -296,17 +296,53 @@ export const availableReplicas = (
  * the case an available old pod and a started new one both hide in a count. Bounded, because a
  * status message is read in a `kubectl get` table.
  *
+ * The pod is named and aged because the phrase is a claim about a cluster the reader looks at: a
+ * release reported `ContainerCreating` for fifteen minutes and the reader's Kubernetes view showed
+ * every pod `Running` — a different context, the local cluster, with the reported pods on the
+ * deployment cluster (`@@F-1057`). A name is what a reader can search for in whichever view they
+ * have open, so the rollout in flight is named rather than described. A pod that is being deleted is
+ * skipped, and the newest pod is read first, so a leftover of an earlier rollout is not blamed for
+ * the one that is rolling now.
+ *
  * Pure and exported for the reason the availability rule is: the shape of a container status is
  * Kubernetes' and needs no cluster to hold against.
  */
-export const podNotReadyReason = (pods: IClusterObject[]): string | undefined => {
+export const podNotReadyReason = (
+    pods: IClusterObject[],
+    now: number = Date.now(),
+): string | undefined => {
     const text = (value: unknown): string =>
         typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
     const shorten = (value: string, limit = 160): string =>
         value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
+    const created = (pod: IClusterObject): number => {
+        const at = Date.parse(text(pod.metadata?.creationTimestamp));
+        return Number.isFinite(at) ? at : 0;
+    };
+    const ageOf = (pod: IClusterObject): string => {
+        const at = created(pod);
+        if (!at) return '';
+        const minutes = Math.max(0, Math.round((now - at) / 60_000));
+        if (minutes < 1) return '<1m';
+        return minutes < 120 ? `${minutes}m` : `${Math.round(minutes / 60)}h`;
+    };
+    const labelOf = (pod: IClusterObject): string => {
+        const name = text(pod.metadata?.name);
+        const age = ageOf(pod);
+        return [name, age ? `(${age})` : ''].filter(Boolean).join(' ');
+    };
+    // Newest first: the pod a rollout is waiting on is the one it created last, and an earlier
+    // attempt's stuck pod must not speak for it.
+    const live = pods
+        .filter(pod => !pod.metadata?.deletionTimestamp)
+        .filter(pod => {
+            const phase = (pod.status as {phase?: string} | undefined)?.phase;
+            return phase !== 'Succeeded' && phase !== 'Failed';
+        })
+        .sort((left, right) => created(right) - created(left));
     let pending: string | undefined;
     let unready: string | undefined;
-    for (const pod of pods) {
+    for (const pod of live) {
         const status = pod.status as
             | {
                   phase?: string;
@@ -327,12 +363,13 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
                   }>;
               }
             | undefined;
+        const label = labelOf(pod);
         for (const container of status?.containerStatuses ?? []) {
             const waiting = container.state?.waiting;
             if (waiting && (text(waiting.reason) || text(waiting.message))) {
                 const message = text(waiting.message);
                 return shorten(
-                    `${text(container.name) || 'container'}: ${text(waiting.reason)}${message ? ` — ${message}` : ''}`,
+                    `${label ? `${label}: ` : ''}${text(container.name) || 'container'}: ${text(waiting.reason)}${message ? ` — ${message}` : ''}`,
                 );
             }
             // A container that exited and is not coming back ready: an OOM kill leaves no waiting
@@ -344,7 +381,7 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
             if (terminated && text(terminated.reason)) {
                 const message = text(terminated.message);
                 return shorten(
-                    `${text(container.name) || 'container'}: ${text(terminated.reason)}${message ? ` — ${message}` : ''}`,
+                    `${label ? `${label}: ` : ''}${text(container.name) || 'container'}: ${text(terminated.reason)}${message ? ` — ${message}` : ''}`,
                 );
             }
         }
@@ -353,7 +390,7 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
                 entry => entry.status === 'False' && (text(entry.message) || text(entry.reason)),
             );
             pending = shorten(
-                `Pending${condition ? ` — ${text(condition.message) || text(condition.reason)}` : ''}`,
+                `${label ? `${label}: ` : ''}Pending${condition ? ` — ${text(condition.message) || text(condition.reason)}` : ''}`,
             );
             continue;
         }
@@ -368,7 +405,7 @@ export const podNotReadyReason = (pods: IClusterObject[]): string | undefined =>
             );
             if (condition) {
                 unready = shorten(
-                    `${text(status?.phase) || 'Running'}, not ready — ${text(condition.message) || text(condition.reason)}`,
+                    `${label ? `${label}: ` : ''}${text(status?.phase) || 'Running'}, not ready — ${text(condition.message) || text(condition.reason)}`,
                 );
             }
         }
@@ -1382,9 +1419,9 @@ export default handler(({handler}) => {
             const waitingMessage = unready
                 .map(
                     entry =>
-                        `${entry.name} ${entry.available}/${entry.desired}${entry.reason ? ` (${entry.reason})` : ''}`,
+                        `${entry.name} ${entry.available}/${entry.desired}${entry.reason ? ` — ${entry.reason}` : ''}`,
                 )
-                .join(', ');
+                .join('; ');
             const edit = call('kustomizeStatusEdit');
             await edit?.(
                 {
