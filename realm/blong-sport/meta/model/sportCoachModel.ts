@@ -22,7 +22,7 @@ export default model(
                                 personName: {
                                     title: 'Full Name',
                                     filter: true,
-                                    widget: {type: 'display', hideLabel: true, align: 'center'},
+                                    widget: {hideLabel: true, align: 'center'},
                                 },
                                 firstName: {title: 'First Name', required: true},
                                 middleName: {title: 'Middle Name'},
@@ -103,7 +103,14 @@ export default model(
                     person: {
                         label: '',
                         className: 'col-12 md:col-4 xl:col-3',
-                        widgets: ['coach.photoUrl', 'coach.personName'],
+                        widgets: [
+                            'coach.photoUrl',
+                            {
+                                name: 'athlete.personName',
+                                id: 'personName',
+                                widget: {type: 'display'},
+                            },
+                        ],
                     },
                     identity: {
                         label: 'Basic Identification',

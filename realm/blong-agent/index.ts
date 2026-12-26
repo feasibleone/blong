@@ -69,12 +69,12 @@ export default server(() => ({
                     // intent decides where a message comes from and which account answers it; the cast
                     // of characters is not a property of a platform (`@@D-726`).
                     personaPresets: {
-                        chat: {
-                            title: 'General assistant',
-                            description: 'Talks things through. No tools, no workspace.',
+                        agent: {
+                            title: 'Coding agent',
+                            description: 'Uses tools to plan and write code.',
                             workspaceMode: 'none',
                             tools: [],
-                            instructions: 'You are a concise assistant in a chat channel.',
+                            instructions: 'You write and analyze code in an existing workspace.',
                             sortOrder: 0,
                         },
                         reviewer: {

@@ -1,7 +1,7 @@
 {
     "name": "@feasibleone/blong-kustomize",
     "version": "0.23.0",
-    "description": "kustomize realm",
+    "description": "Blong operator and k8s resource management",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
     },
