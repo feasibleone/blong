@@ -3,6 +3,8 @@ language: en-GB
 ignoreRegExpList:
   - semlog://\S+
 words:
+  - aaguid
+  - AAGUID
   - Abyssal
   - accel
   - acked
@@ -75,6 +77,7 @@ words:
   - capath
   - capi
   - catatonit
+  - CBOR
   - centered
   - cervicornis
   - cfg
@@ -107,6 +110,7 @@ words:
   - cordis
   - coredns
   - Corin
+  - COSE
   - Coxless
   - cpuprofile
   - cpuset
@@ -114,6 +118,7 @@ words:
   - criticals
   - crockford
   - CSKA
+  - ctap
   - CTYPE
   - cutoff
   - daemonset
@@ -173,6 +178,8 @@ words:
   - ENOENT
   - ENOTEMPTY
   - ENOTFOUND
+  - enroll
+  - enrollment
   - errno
   - ERRORRELEASEJOBTRIGGER
   - errorreleasjobtrigger
@@ -392,6 +399,7 @@ words:
   - paperclip
   - Paracanthurus
   - parentspanid
+  - passwordless
   - pathed
   - PATHEXT
   - payeefsp
@@ -511,6 +519,7 @@ words:
   - SIGABRT
   - SIGALRM
   - SIGILL
+  - simplewebauthn
   - singularize
   - slackrc
   - slurpfile
@@ -626,6 +635,7 @@ words:
   - Voxer
   - wanples
   - wcmp
+  - webauthn
   - webcamera
   - WHATWG
   - WINDIR

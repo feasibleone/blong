@@ -704,6 +704,21 @@ temp-cwd and layered-realm patterns.
 - verify:
   `cd core/blong-gogo && blong-dev test src/ConfigRuntime.test.ts src/configValidation.load.test.ts`
 
+### T-1605 — Add the public passkey routes to the browser MLE codec
+
+> _2026-12-26 · core/blong-gogo · open · sha256:45076b371131_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+In `core/blong-gogo/src/codec/adapter/mle/ready.ts` add `loginPasskeyGetOptionsRequestSend` and
+`loginPasskeyVerifyRequestSend` using `encryptPublic`, and `loginPasskeyVerifyResponseReceive` that
+decrypts the result (and the error envelope, as `loginTokenCreateResponseReceive` does), feeds the
+token through `readToken`, and delegates to `receive`. Cover the two public routes in the MLE codec
+tests so a passkey call from the browser is encrypted and the resulting token reaches the in-memory
+session.
+
+- verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

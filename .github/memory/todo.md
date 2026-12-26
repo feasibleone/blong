@@ -3,58 +3,6 @@
 Work that is deferred, unfinished, or spotted and not done yet. Cross-cutting entries only: anything
 specific to one package belongs in that package's `.github/memory/todo.md`.
 
-## Manual
-
-- guard live databases against test intents
-- D-1058 preserve the scroll
-- redis events
-- F-1032
-- F-306
-- F-308
-- F-303
-- F-244
-- T-276
-- F-490
-- blong-ticket frictions
-- doc publishing
-- F-622
-- F-623
-- tunnel
-- qwen2.5-coder:14b,phi4-mini:latest
-- read the rc file for each intent
-- hindsight: store explore results
-- optimize blong boot in browser
-- sync modified memory during commit
-- avoid the method naming pitfall that fails to find local method when using the dot notation (try
-  to disable this notation)
-- move knex.connect to base class
-- load and report from registry intent
-- show test progress along a sequence diagram or graph
-- base image with the dependencies only
-- intents pivot table
-- check login.expire.deleteAfter, access.session.close
-- generate .http files
-- decisions as tests and code reference
-- set default checkpointMode in blong-gogo
-- editor features visual content
-- gate the console calls in the browser
-- agents struggle with coverage, create a tool/skill for tap
-- lib unit tests - allow easy testing of library() functions
-- skills as tools
-- component diagram for a suite
-- https://github.com/trailhq/Graft
-- time bound debug tokens
-- match and mask
-- transient form fields
-- table widget dual role / no singleton
-- remove axios
-- same queries are repeated in multiple places, they should be refactored into a single function
-- commander ui enhancements for admin tasks
-- cross-reference all docs and critical source code
-- tests are doing too many assertions instead of snapshotting
-- combined storybook
-- report hanging handlers after tests
-
 ## Open
 
 ### T-047 — `test/blong-ci-report` reserves Playwright ports nothing uses yet
@@ -1067,6 +1015,28 @@ blocked, not a pass. Finish with `blong-dev plan check f-1032`, `blong-dev plan 
 `blong-dev memory check --refs` and `blong-dev memory refs --dangling`.
 
 Verify: each listed command exits 0 and `blong-dev plan check f-1032` reports no problems.
+
+### T-1612 — Document the passkey pattern, configuration and deployment rules
+
+> _2026-12-26 · docs · open · sha256:53da0df2f6a2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `docs/blong/docs/patterns/passkey.md` covering: the storage model (credential + passkey rows and
+the challenge table), the four login wire methods and the self-service access methods, both
+configuration blocks with a production example, relying-party rules (HTTPS except localhost, `rpId`
+is a registrable-domain suffix of the page origin, exact origins, forwarded headers, changing `rpId`
+strands existing passkeys), the ceremony sequence and the security decisions
+(discoverable/residentKey required, `userVerification` policy, attestation `none`, single-use
+challenges, sign-counter handling for synced passkeys, enumeration-resistant errors, last-credential
+guard), how to enroll and manage a passkey, and how the tap and Playwright tests simulate an
+authenticator. Update `docs/blong/docs/concepts/sessions.md` to note that passkey login creates the
+same DB-backed session and restore cookie. Add glossary terms with `blong-dev glossary add` for
+`passkey`, `relying party` and `discoverable credential` after checking `blong-dev glossary list`.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/passkey.md`
+- verify: `blong-dev lint --files docs/blong/docs/concepts/sessions.md`
+- verify: `blong-dev glossary check`
 
 ## Done
 

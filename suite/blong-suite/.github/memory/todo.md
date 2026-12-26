@@ -15,6 +15,20 @@ nothing has created. A proper redeploy should let the migrate and fill jobs crea
 the release intent, after which the operator's own account (admin) has to be created there too,
 because the release seeds declare roles and capabilities but no users.
 
+### T-1611 — Enable passkey login in the reference suite configuration
+
+> _2026-12-26 · suite/blong-suite · open · sha256:65e6d4eb211e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+In `suite/blong-suite/browser.ts` set `login: {passkey: true}` in the default browser config and in
+`suite/blong-suite/server.ts` enable `login.passkey` in the default server config with the
+relying-party values derived from the request for local development; document in the passkey pattern
+that a deployed portal sets explicit `rpId`, `origins` and `rpName` for its public hostnames.
+Confirm the generated k8s tree still renders and no unrelated config key is added.
+
+- verify: `cd suite/blong-suite && blong-dev lint`
+
 ## Done
 
 ### T-600 — The blong namespace has no process or path in the suite

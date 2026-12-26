@@ -109,6 +109,127 @@ button on the user's own profile screen, wired to that method. Check first wheth
 core/blong-browser's profile page pattern already has a slot for it, and add a Playwright capture of
 the flow so the page is proven to reach the handler.
 
+### T-1598 — Add passkey and passkey-challenge schema to the access realm
+
+> _2026-12-26 · realm/blong-access · open · sha256:58eb2a643f1d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+In `realm/blong-access/meta/type/schema.ts` add a `passkey` object mapped to `access_passkey` with
+`passkeyId` (uid primary key), `accessCredentialId` (bigint not null, foreign to
+`access.credential.credentialId`, unique), `userId` (uid not null, foreign to `access.user.userId`),
+`credentialId` (string not null, unique — the WebAuthn base64url credential id), `publicKey` (string
+not null, base64url COSE), `signCount` (integer not null), `transportsJSON` (string null, JSON
+array), `aaguid` (string null), `name` (string null), `isBackedUp` (boolean not null), `isActive`
+(boolean not null), `createdAt` (dateTime not null) and `lastUsedAt` (dateTime null). Add a
+`passkeyChallenge` object mapped to `access_passkey_challenge` with `challengeId` (string primary
+key), `challenge` (string not null), `ceremony` (string not null), `userId` (uid null, foreign to
+`access.user.userId`), `rpId` (string not null), `expiresAt` (dateTime not null), `consumedAt`
+(dateTime null) and `createdAt` (dateTime not null). Update the `credential` schema comment to
+mention `passkey`, add `'passkey'` to the credential type options in
+`meta/model/accessUserModel.ts`, and make `adapter/db/accessUserRemove.ts` remove a user's passkey
+rows before its credential rows (the session foreign key still forbids deleting credentials while
+sessions exist, so keep the existing session-first order).
+
+- verify: `cd realm/blong-access && blong-dev test && blong-dev lint`
+
+### T-1599 — Add access handlers for passkey records and one-time challenges
+
+> _2026-12-26 · realm/blong-access · open · sha256:e33895951eb7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `adapter/db/accessPasskeyAdd.ts` (`access.passkey.add`): in one transaction insert an
+`access_credential` row (`credentialType: 'passkey'`, `credentialHash` a SHA-256 of the WebAuthn
+credential id so the registry never stores a secret, `credentialSalt: ''`,
+`credentialParamsJSON: {function: 'passkey'}`) and the `access_passkey` row; return
+`{passkeyId, accessCredentialId, credentialId}`. Add `accessPasskeyGet.ts` (`access.passkey.get`)
+reading by WebAuthn `credentialId` with joins to `access_credential`, `access_user` and
+`core_resource`, returning the passkey fields plus the numeric `accessCredentialId`, `userId` as
+UUID, `userKey` as base64 of the binary key, and `userIsActive`; return not found when the passkey
+or credential row is inactive. `accessPasskeyFind.ts` (`access.passkey.find`) lists a user's
+passkeys by `userId` (metadata plus WebAuthn credential id for `excludeCredentials`; never the
+public key). `accessPasskeyEdit.ts` (`access.passkey.edit`) updates `name`, `signCount`,
+`lastUsedAt` or `isActive` as supplied. `accessPasskeyRemove.ts` (`access.passkey.remove`)
+deactivates the passkey and its credential row and throws `passkey.lastCredential` when the user
+would be left with no active passkey and no active password. Add `accessPasskeyChallengeAdd.ts`
+(`access.passkey.challenge.add`, pruning expired rows best-effort before insert) and
+`accessPasskeyChallengeConsume.ts` (`access.passkey.challenge.consume`, performing the conditional
+`consumedAt IS NULL AND expiresAt > now` update and returning the row only when one row changed).
+Add `passkey.notFound`, `passkey.lastCredential` and `passkey.userNotFound` errors to
+`realm/blong-access/error/error.ts`.
+
+- verify: `cd realm/blong-access && blong-dev test && blong-dev lint`
+
+### T-1600 — Expose self-service passkey management on the access gateway
+
+> _2026-12-26 · realm/blong-access · open · sha256:902b4c9c8ade_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add gateway validation files `accessPasskeyFind.ts`, `accessPasskeyEdit.ts` and
+`accessPasskeyRemove.ts` with `skipAuthorize: true` (the actor comes from `$meta.auth.actorId`, like
+`access.profile.password.change`). `find` takes no account id and returns the caller's own passkeys;
+`edit` accepts only `passkeyId` and `name`; `remove` accepts only `passkeyId` and relies on the
+adapter guard. Do not add gateway validation for `access.passkey.add`, `access.passkey.get` or the
+challenge methods: those are internal calls made by `blong-login` through the handler proxy and must
+not become public HTTP methods.
+
+- verify: `cd realm/blong-access && blong-dev test && blong-dev lint`
+
+### T-1608 — Add passkey enrollment and management to the access profile page
+
+> _2026-12-26 · realm/blong-access · open · sha256:a4c5965c680a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Extend `src/pages/accessUserProfilePage.tsx` with a Passkeys card: list the caller's passkeys
+through `handler.accessPasskeyFind`, add one through `handler.authPasskeyRegister` (hidden when
+`isPasskeySupported()` is false or the server refuses the feature), rename through
+`handler.accessPasskeyEdit`, and remove through `handler.accessPasskeyRemove` with a confirmation
+step; show the last-credential refusal message from the server. Use the page's `tr` helper for
+labels, add styles to `accessUserProfilePage.css`, and update any page test fixture that enumerates
+the handler calls it makes.
+
+- verify: `cd realm/blong-access && blong-dev lint`
+
+### T-1609 — Add a software authenticator and passkey tap flow to the access integration suite
+
+> _2026-12-26 · realm/blong-access · open · sha256:017966c337ce_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `realm/blong-access/server/test/test/passkeyAuthenticator.ts`, a test-only WebAuthn
+authenticator: generate an EC P-256 key pair, build registration attestation with `fmt: 'none'` and
+the COSE public key in authenticator data, and sign assertions over
+`authenticatorData || SHA-256(clientDataJSON)` with `node:crypto`; support overriding origin, rpId,
+counter, userHandle and flags to drive negative cases. Add `server/test/test/testPasskeyFlow.ts`
+covering registration through the login endpoints, discoverable login producing a session that
+verifies and restores, audit entries with `credentialType: 'passkey'`, permission-driven login
+refusal, duplicate registration, replayed and expired challenges, ceremony/user binding mismatch,
+wrong origin/rpId, counter regression refusal, list/rename/remove and the last-credential guard.
+Enable `login.passkey` in the integration config of `realm/blong-access/index.ts` with a
+deterministic rpId and origin (`passkey.test`, `https://passkey.test`) and register the
+`test.passkey.flow` group in its `integration.watch.test` list.
+
+- verify: `cd realm/blong-access && blong-dev test`
+
+### T-1610 — Exercise passkey login, enrollment and removal in Playwright with a virtual authenticator
+
+> _2026-12-26 · realm/blong-access · open · sha256:ebb0619aef93_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `realm/blong-access/test/passkey.play.ts`: attach a CDP virtual authenticator
+(`WebAuthn.enable`, `WebAuthn.addVirtualAuthenticator` with `protocol: 'ctap2'`,
+`transport: 'internal'`, `hasResidentKey: true`, `isUserVerified: true`), seed/sign in a user with a
+password, enroll a passkey from the profile page, sign out, sign in with the passkey button and
+assert the authenticated shell, then remove the passkey and assert the list updates. Enable the
+browser config `login.passkey` for the access test suite and clear the virtual authenticator at the
+end of the spec.
+
+- verify: `cd realm/blong-access && blong-dev playwright test/passkey.play.ts`
+
 ## Done
 
 ### T-370 — Make the authorization flow runnable from the Test runs page

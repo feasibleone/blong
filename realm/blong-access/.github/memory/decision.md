@@ -491,6 +491,47 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/584).
 created user sees the same credential/role placement during creation and later editing. If only the
 opening/edit form should change, the follow-up is a separate `layouts.new` key.
 
+### D-1519 — A passkey is an access credential row plus a WebAuthn detail row
+
+> _2026-12-26 · realm/blong-access · active · sha256:7b2dd45c79d5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+`access_session.credentialId` has a foreign key to `access_credential.credentialId`, and the audit
+and user-removal paths already treat `access_credential` as the credential registry. Each passkey
+therefore inserts one `access_credential` row (`credentialType: 'passkey'`, no secret hash to
+verify) and one `access_passkey` row keyed by `accessCredentialId` that holds the WebAuthn
+credential id, public key (base64url COSE), signature counter, transports, AAGUID, backup state and
+label. The passkey add handler writes the pair in one transaction and does not use
+`accessCredentialAdd`, whose rotate-by-type behaviour would deactivate the user's other passkeys.
+The numeric `access_credential.credentialId` is what sessions and audit reference, so no session
+schema change is needed.
+
+### D-1522 — Passkey challenges are single-use database rows consumed atomically
+
+> _2026-12-26 · realm/blong-access · active · sha256:62aa14fe710f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+`access_passkey_challenge` stores a random `challengeId`, the WebAuthn challenge bytes, the ceremony
+(`authentication` or `registration`), the optional bound user id, the relying-party id, an expiry
+(default 300 seconds) and `consumedAt`. Consumption is a conditional update
+(`consumedAt IS NULL AND expiresAt > now`) and succeeds only when one row changed, so a replayed
+assertion is refused even across login replicas. Expired challenges are pruned best-effort when a
+new one is issued.
+
+### D-1525 — Removing a user's last passkey is refused unless an active password remains
+
+> _2026-12-26 · realm/blong-access · active · sha256:8ec153c19e88_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Self-service removal deactivates the passkey row and its credential row (rows are deactivated, not
+deleted, because existing `access_session` rows reference the credential id) and refuses the change
+when it would leave the user with no active password credential and no other active passkey. This
+prevents a passwordless user from locking themselves out with one click; existing sessions issued
+from the removed passkey expire by the normal session rules.
+
 ## Superseded
 
 ### D-064 — A role that collided on roleBit silently overwrote Admin

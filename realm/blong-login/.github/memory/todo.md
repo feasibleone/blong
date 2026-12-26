@@ -39,6 +39,93 @@ access integration file: the login token create and authorization flow groups pa
 access.session.cleanup wired through login.methods.sessionCleanup, which would assert the params
 without changing the shipped path.
 
+### T-1601 — Add passkey policy, errors and method bindings to the login realm
+
+> _2026-12-26 · realm/blong-login · open · sha256:7c706d9c7c07_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+In `realm/blong-login/server.ts` extend the `login` validation with a `passkey` object (`enabled`
+boolean, optional `rpId`, `rpName`, `origins` array, numeric `timeout` and `challengeTtl`,
+`userVerification` union) and add defaults with `enabled: false`. Add `passkeyGet`, `passkeyFind`,
+`passkeyAdd`, `passkeyEdit`, `passkeyChallengeAdd` and `passkeyChallengeConsume` to
+`LoginMethodKey`, `LOGIN_METHOD_DEFAULTS` (`access.passkey.get`, `access.passkey.find`,
+`access.passkey.add`, `access.passkey.edit`, `access.passkey.challenge.add`,
+`access.passkey.challenge.consume`) and `ResolvedLoginMethods` in
+`orchestrator/login/sessionLib.ts`. Add typed errors `login.passkeyDisabled` (400),
+`login.passkeyChallengeInvalid` (401), `login.passkeyVerificationFailed` (401),
+`login.passkeyCounterInvalid` (401) and `login.passkeyAlreadyRegistered` (409) to `error/error.ts`.
+Add `@simplewebauthn/server` to `realm/blong-login/package.json` and update the lockfile with
+`node common/scripts/install-run-rush.js update`.
+
+- verify: `cd realm/blong-login && blong-dev lint && npm run build`
+
+### T-1602 — Factor shared session issuance out of password login
+
+> _2026-12-26 · realm/blong-login · open · sha256:19b96e409a35_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Create `realm/blong-login/orchestrator/login/sessionIssue.ts` as an injected `library` exposing
+`issueSession(identity, $meta)` and move the post-credential block of `loginTokenCreate.ts` into it:
+the `accessLogin` gate, best-effort `profileGet` language resolution, JWT minting via `token`,
+`sessionCreate`, `sessionCleanup`, `auditRecord` and the restore cookie set through
+`$meta.httpResponse`. `loginTokenCreate` keeps its two credential checks and calls `issueSession` on
+success; the resulting token, session, cookie and audit behaviour must be unchanged. Passkey
+verification will call the same helper with `credentialType: 'passkey'`.
+
+- verify: `cd realm/blong-access && blong-dev test` (the `test.login.flow`, `test.session.flow` and
+  `test.profile.flow` groups)
+
+### T-1603 — Implement the passkey authentication ceremony endpoints
+
+> _2026-12-26 · realm/blong-login · open · sha256:fe99a39a6f78_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add an injected library `orchestrator/login/passkeyLib.ts` that checks `login.passkey.enabled`,
+resolves `rpId` and `origin` from configuration or from `$meta.httpRequest` (using the
+`x-forwarded-host` / `x-forwarded-proto` logic in `loginOidcGetConfiguration.ts`), creates and
+consumes challenges through the bound methods, and wraps `generateAuthenticationOptions` and
+`verifyAuthenticationResponse` from `@simplewebauthn/server`. Add
+`orchestrator/login/loginPasskeyGetOptions.ts` with gateway validation
+`gateway/login/login.passkey.getOptions.ts` (`auth: 'login'`): issue discoverable options
+(`allowCredentials` empty), store a challenge of ceremony `authentication` with the challenge TTL,
+and return `{challengeId, options}`. Add `orchestrator/login/loginPasskeyVerify.ts` with
+`gateway/login/login.passkey.verify.ts` (`auth: 'login'`), taking `{challengeId, response}`: consume
+the authentication challenge, look up the passkey with `methods.passkeyGet`, verify the assertion
+against the expected challenge, origin and rpId, require the returned `userHandle` to equal the
+base64url user key, refuse a positive sign counter that does not advance (counter 0 is allowed for
+synced passkeys), record the new counter and `lastUsedAt` through `methods.passkeyEdit`, resolve
+permissions with `methods.permissionList`, and call `issueSession` so the audit records
+`credentialType: 'passkey'`. Verification failures throw the generic
+`login.passkeyVerificationFailed` error without distinguishing unknown credential from bad
+signature.
+
+- verify: `cd realm/blong-login && blong-dev lint`
+
+### T-1604 — Implement the passkey registration ceremony endpoints
+
+> _2026-12-26 · realm/blong-login · open · sha256:c5c137b1530d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `orchestrator/login/loginPasskeyGetRegistrationOptions.ts` with gateway validation
+`gateway/login/login.passkey.getRegistrationOptions.ts` (bearer): resolve the actor's profile with
+`methods.profileGet`, create a registration challenge bound to the actor's user id, load
+`excludeCredentials` from `methods.passkeyFind`, and return options whose `user.id` is the base64url
+binary user key, `user.name` is the email or username and `user.displayName` comes from the profile
+person when present, with `authenticatorSelection` requesting `residentKey: 'required'` and
+`userVerification: 'required'`. Add `orchestrator/login/loginPasskeyAdd.ts` with gateway validation
+`gateway/login/login.passkey.add.ts` (bearer), taking `{challengeId, response, name?}`: consume the
+registration challenge and require it to belong to the actor, verify with
+`verifyRegistrationResponse` requiring user verification, refuse a credential id that already exists
+with `login.passkeyAlreadyRegistered`, store the public key, counter, transports, AAGUID and backup
+flag through `methods.passkeyAdd`, record an audit entry, and return the created passkey summary.
+Default the label to a readable name when `name` is absent.
+
+- verify: `cd realm/blong-login && blong-dev lint`
+
 ## Done
 
 ### T-1481 — Use injected secret and blong apiDocs helpers in login, kustomize, and doc realm

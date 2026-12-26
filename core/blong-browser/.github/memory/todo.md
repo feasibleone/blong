@@ -359,6 +359,46 @@ the database layer as last. Until then `browser.config` is the rc file alone.
 - verify: a suite that names the method answers the served document's database half in
   `browser.config.get`, and one that does not names nothing and makes no call
 
+### T-1606 — Add WebAuthn browser helpers and passkey auth orchestrators
+
+> _2026-12-26 · core/blong-browser · open · sha256:ba0300a749eb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+Add `src/lib/webauthn.ts` with `isPasskeySupported()`, base64url ↔ `ArrayBuffer` conversion,
+`getPasskeyAssertion(options)` and `createPasskeyCredential(options)` wrapping
+`navigator.credentials.get` / `create`, and serialization of `PublicKeyCredential` to the JSON shape
+`@simplewebauthn/server` expects (`id`, `rawId`, `type`, `authenticatorAttachment`,
+`clientExtensionResults`, and the response's `clientDataJSON`, `authenticatorData`, `signature`,
+`userHandle`, `attestationObject`, `transports`). Add unit tests with a mocked
+`navigator.credentials`. Extract the post-login application of token, permissions, profile, language
+and app-store state from `orchestrator/auth/authLogin.ts` into a shared helper, then add
+`orchestrator/auth/authPasskeyLogin.ts` (options → assertion → verify → apply session) and
+`orchestrator/auth/authPasskeyRegister.ts` (registration options → credential → add), returning the
+same `{step, token?, error?}` result shape `authLogin` uses.
+
+- verify: `cd core/blong-browser && npm run test -- src/lib/webauthn.test.ts && blong-dev lint`
+
+### T-1607 — Add the passkey sign-in button to the Login screen and App wiring
+
+> _2026-12-26 · core/blong-browser · open · sha256:604096993d6d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/622).
+
+In `src/components/Login/Login.tsx` add a
+`passkeyLogin?: {onPasskey: () => Promise<void>; label?: string}` prop: when supplied, render a
+secondary "Sign in with a passkey" button below the password form (keeping the existing form, OTP
+and new-password steps), show its loading state and surface errors in the existing error area; add
+the matching styles in `Login.css`. Extend `Login.test.tsx` and the Storybook story for the passkey
+variant, and add the new strings to `src/i18n/bundled.ts` with the i18n test updated. In
+`src/components/App/App.tsx` and the config type in `src/context/BlongContext.tsx` add
+`login.passkey?: boolean`; when it is true and `isPasskeySupported()`, pass `passkeyLogin` calling
+`handler.authPasskeyLogin({}, {})` and surface a failed result as an error.
+
+- verify: `cd core/blong-browser && npm run test -- src/components/Login/Login.test.tsx`
+- verify: `cd core/blong-browser && npm run test -- src/i18n/i18n.test.ts`
+- verify: `cd core/blong-browser && blong-dev lint`
+
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
