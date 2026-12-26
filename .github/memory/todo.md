@@ -1159,6 +1159,25 @@ recorded in the baseline task is reported separately; nothing new may fail.
 - verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
 - verify: `cd test/framework && blong-dev test --jobs=1`
 
+### T-1630 — Document probe routes, thresholds and generated Deployment probes
+
+> _2026-12-26 · docs · open · sha256:9b980da3c8f0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Add `docs/blong/docs/patterns/probes.md` covering `/healthz` and `/readyz` on the rpc port, their
+status codes and JSON bodies, the `rpcServer.probe` configuration with the
+`request_in_flight <= 100` default and the replace-not-merge rule, unknown-metric failure,
+metrics-disabled skipping, the lifecycle gate, the exclusion from request metrics, and the generated
+Deployment probe contract (suite and operator; asset server unchanged). Link it from
+`docs/blong/docs/concepts/metrics.md`, add the `probe` keys to the `rpcServer` block in
+`docs/blong/docs/patterns/configuration.md`, and point `docs/blong/docs/patterns/deployment.md` at
+the generated probes. Add any new glossary term with `blong-dev glossary add`.
+
+- verify: `blong-dev lint --files` passes on the touched docs (`docs/blong/docs/patterns/probes.md`,
+  `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
+  `docs/blong/docs/patterns/deployment.md`)
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

@@ -28,4 +28,28 @@ serving `/metrics` and `/metrics/history`.
 
 Planned in [#503](https://github.com/feasibleone/blong/issues/503).
 
+### R-041 — Liveness and readiness probes — HTTP health endpoints with metric thresholds
+
+> _2026-12-26 · core/lukaot · planned · sha256:9337db78e6b1_
+
+**The problem.** A `tcpSocket` probe answers whether the port accepts a connection, which proves
+almost nothing: it passes before the process has finished starting, while the gateway is not yet
+listening, and it keeps passing while the process is saturated or every dependency is slow. Blong
+already records `request_in_flight`, `requests`, `request_latency` and the node process gauges on
+the private API server, but nothing exposes a readiness answer derived from them, so Kubernetes
+cannot take an overloaded pod out of Service endpoints and operators have no liveness route to point
+a probe at.
+
+**What we are building.** Two unauthenticated routes on `RpcServer` (the private API server on the
+`rpc` port): `/healthz`, which answers 200 whenever the event loop can answer and reads no metric or
+dependency, and `/readyz`, which evaluates a configured map of metric thresholds against the lukaot
+registry and answers 200 or 503 with each check's name, value and threshold. Readiness is also 503
+until the platform has finished starting and is marked not-ready when it starts stopping. Probe
+requests are excluded from the request metrics they are evaluated against. In
+`realm/blong-kustomize`, the generator replaces the `tcpSocket` probes on suite process and operator
+Deployments with `httpGet` calls to `/healthz` and `/readyz` on port `rpc`, matching the asset
+server's existing probe timings, and the committed trees and snapshots are regenerated.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
 ## Implemented

@@ -755,6 +755,55 @@ reverting to a vulnerable tar 7.x.
 - verify: `cd core/blong-gogo && blong-dev test`
 - verify: `cd test/framework && blong-dev test --jobs=1`
 
+### T-1625 — Add `/healthz` and `/readyz` probe routes with threshold checks to RpcServer
+
+> _2026-12-26 · core/blong-gogo · open · sha256:9e1aec70d7ed_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Add `core/blong-gogo/src/probe.ts` with the probe configuration types, default resolution (`enabled`
+true; `readiness.metrics` defaulting to `{request_in_flight: {max: 100}}` only when absent), the
+check evaluator (using `metricKind`/`read`, unknown metric failing with `reason: 'unknown-metric'`,
+metrics disabled reporting checks skipped) and route registration. Extend `RpcServer`'s `IConfig`
+with `probe` and register the routes in `start()` beside `#registerMetricsRoutes()`, with
+`config: {auth: false}`, `cache-control: no-store`, and 200/503 status codes and the JSON body shape
+in the plan. Add a `setReady(ready: boolean)` method and a ready flag that starts false, so
+`/readyz` answers 503 `{status: 'starting'}` until set. Add `src/probe.test.ts` covering liveness
+while thresholds fail, the default check, a breached max, a min bound, explicit map replacement and
+`{}` disabling checks, unknown metric, metrics disabled, and the starting gate, using
+`new RpcServer({port: 0, host: '127.0.0.1'}, {log, metrics})` like `RpcServer.metrics.test.ts`.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+
+### T-1626 — Skip probe requests in the request metrics hooks
+
+> _2026-12-26 · core/blong-gogo · open · sha256:7a274c939071_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Extend `registerRequestMetrics` in `core/blong-gogo/src/requestMetrics.ts` with an optional `ignore`
+path set; when a request's route url is in the set, `onRequest` and `onResponse` must not touch the
+started map, `request_in_flight`, `request_latency` or `requests`. Pass the probe paths from
+`RpcServer.start()` when probes are enabled. Keep the `Gateway` call unchanged. Add assertions in
+`src/probe.test.ts` that calling `/healthz` and `/readyz` leaves `request_in_flight` at 0 and does
+not add `requests` series for the probe routes.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+
+### T-1627 — Gate readiness on platform start and stop
+
+> _2026-12-26 · core/blong-gogo · open · sha256:76785ef8c776_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Add `setReady?: (ready: boolean) => void` to `IRpcServer` in `core/blong/types.ts`. In
+`core/blong-gogo/src/Registry.ts`, call `this.#rpcServer?.setReady?.(true)` at the end of `start()`
+after the gateway and watcher have started, and `this.#rpcServer?.setReady?.(false)` at the start of
+`stop()` before the gateway stops. Cover the gate in `src/probe.test.ts` by asserting `/readyz` is
+503 before `setReady(true)` and 200 after, and 503 again after `setReady(false)`.
+
+- verify: `cd core/blong-gogo && blong-dev test && cd ../blong && blong-dev test`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

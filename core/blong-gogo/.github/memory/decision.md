@@ -3854,6 +3854,81 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
 are replaced too. All parents accept 1.23.0 (`^1.20.0`, `^1.6.1`, `^1.18.1`), so one override clears
 every copy; replacing `node-vault` is separate cleanup.
 
+### D-1533 — Probes are served only by `RpcServer` on the `rpc` port
+
+> _2026-12-26 · core/blong-gogo · active · sha256:da4c43572e25_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Every serving process owns the private API server, while the gateway can be switched off or absent;
+`/metrics` and the generated Deployment probes already address port 8091. Serving probes there keeps
+one surface, outside JWT verification and gateway hooks.
+
+### D-1534 — Liveness checks only that the event loop answers; readiness carries the thresholds
+
+> _2026-12-26 · core/blong-gogo · active · sha256:faaee6246ca7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+A failed liveness probe restarts the process, so overload or a slow dependency must not fail it; it
+fails readiness instead, which removes the pod from Service endpoints without a restart loop. The
+kubelet's HTTP probe timeout catches a blocked event loop.
+
+### D-1535 — The probe paths are `/healthz` and `/readyz`, matching the asset server
+
+> _2026-12-26 · core/blong-gogo · active · sha256:13aec5af07f5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+`core/blong-asset` already answers `/healthz` (process alive) and `/readyz` (bundle present), and
+its generated Deployment already probes those paths. Reusing the names keeps one probe vocabulary
+across the Blong process and the asset server.
+
+### D-1536 — Readiness thresholds are a metric-name-keyed map that replaces the default when set
+
+> _2026-12-26 · core/blong-gogo · active · sha256:1c7dd6aad295_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+`rpcServer.probe.readiness.metrics` maps a metric name to `{max?, min?}`, a map rather than a list
+so an override names one metric and config merging works by key. When the key is absent the default
+is `{request_in_flight: {max: 100}}`; when it is present it is used exactly as written, so `{}`
+turns metric checks off. The default is applied in code after config merge rather than placed in the
+merged defaults, because `ut-function.merge` would otherwise keep the default entry beside any
+operator-supplied map.
+
+### D-1538 — Readiness skips metric checks when metrics are disabled
+
+> _2026-12-26 · core/blong-gogo · active · sha256:d3274efe00d2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Turning metrics off is an operator choice and must not leave every pod permanently not ready. With
+no registry there is nothing to read, so `/readyz` reports the checks as skipped and answers 200;
+liveness is unaffected either way.
+
+### D-1539 — Readiness is gated on the platform lifecycle
+
+> _2026-12-26 · core/blong-gogo · active · sha256:c721781b3094_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+`Registry.start()` starts `RpcServer` before `Gateway`, so `/readyz` can answer before the process
+serves its public surface. The server starts not-ready and `/readyz` answers 503 with
+`{status: 'starting'}` until `Registry` marks it ready after every component, gateway and watcher
+have started, and marks it not-ready again at the start of `stop()`. The gate is an optional
+`setReady(ready: boolean)` on `IRpcServer` so existing fakes and mocks need no change.
+
+### D-1540 — Probe requests are excluded from request metrics
+
+> _2026-12-26 · core/blong-gogo · active · sha256:1bb00ccbc84f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Readiness reads `request_in_flight`; if the probe's own request were counted, a value at the
+threshold would include itself and flap the answer. Probe traffic is not business traffic, the same
+reason the gateway keeps its own plumbing paths out of request flows.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

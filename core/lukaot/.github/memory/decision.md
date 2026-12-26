@@ -585,4 +585,17 @@ its own `createRegistry` and `render`, while `index.ts` exports them as `createM
 `renderMetrics` and also exports the module as the `metrics` namespace. Consumers import the
 aliases; the internal module and the plan wording stay unchanged.
 
+### D-1537 — A metric check reads the family aggregate, and an unknown metric fails readiness
+
+> _2026-12-26 · core/lukaot · active · sha256:9f95c271f92d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+Reading a metric family without tags sums every label series, so `request_in_flight` is the
+process-wide count across routes and no label configuration is required for a ceiling. The probe
+reads through the registry's kind lookup and `read(kind, name)` rather than calling a gauge
+accessor, so it never creates a family as a side effect and works for counters and latencies too. A
+metric the registry does not know fails the check with the name in the body: a typo that silently
+passes because it reads 0 is worse than a pod that is visibly not ready.
+
 ## Superseded

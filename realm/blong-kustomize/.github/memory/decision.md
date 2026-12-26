@@ -2963,6 +2963,17 @@ alternative — the timer reconciling every CR — was refused for now: it would
 one pass per CR per minute for suites nobody changed, which is the storm the watch was fixed to
 stop, and the loop has no way to name the CRs without an adapter call the pass already makes.
 
+### D-1541 — Generated Deployments probe `/healthz` and `/readyz` over HTTP on the `rpc` port
+
+> _2026-12-26 · realm/blong-kustomize · active · sha256:a116e1779d71_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+A `tcpSocket` probe passes as soon as the port listens; the HTTP probes assert the process answers
+and has passed its readiness checks. Suite process Deployments and the operator take `httpGet`
+probes with the asset server's timings (liveness `initialDelaySeconds: 3`, `periodSeconds: 10`;
+readiness `initialDelaySeconds: 2`, `periodSeconds: 5`, `failureThreshold: 3`).
+
 ## Superseded
 
 ### D-374 — Whether the kustomize stacks gain blong-login and blong-access-mock

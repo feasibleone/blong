@@ -5,6 +5,21 @@ anything cross-cutting belongs in the repository-root memory.
 
 ## Open
 
+### T-1624 — Expose metric family lookup and aggregate read on IMetricsRegistry
+
+> _2026-12-26 · core/lukaot · open · sha256:dc937161365f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+In `core/lukaot/src/metrics.ts`, declare `metricKind(name: string): MetricKind | undefined` and
+`read(kind: MetricKind, name: string, tags?: IMetricTags): IMetricReading` on `IMetricsRegistry`.
+`MetricRegistry.read` already implements the aggregate (no tags sums every series of the family);
+add `MetricRegistry.metricKind` reading the private family map. Do not change the existing `read`
+semantics. Add tests in `src/metrics.test.ts` for an aggregate across labelled series, a single
+tagged read, the kind of each family, and `undefined` for an unregistered name.
+
+- verify: `cd core/lukaot && blong-dev test`
+
 ## Done
 
 ### T-697 — Scaffold the lukaot package and register it with Rush
