@@ -452,6 +452,24 @@ flags `--headless`, `--no-auto-update`, `--port <n>`, `--host 127.0.0.1`, `--no-
 without a `stream` field, tool results arrive as `role: 'tool'` with `tool_call_id`, and
 `/v1/models` is not probed. The harness and simulator fixtures follow the measured shape.
 
+### F-1059 — dev cluster: kube-proxy netlink Message too large froze ClusterIP DNAT
+
+> _2026-12-26 · realm/blong-agent · open · sha256:7a8ce17ecabe_
+
+After a rollout every ClusterIP call from a pod on the agent node failed with EHOSTUNREACH
+(`could not reach http://login.blong-agent.svc.cluster.local:8080/...`), while DNS and direct pod
+IPs worked, and restarting the k3d cluster cleared it until the next deploy. Cause: kube-proxy in
+iptables mode could not apply its rules — `Failed to execute iptables-restore ... Message too large`
+— because the node's iptables tables had grown past what one netlink message carries, so its
+KUBE-SVC chains stayed frozen on a deleted pod IP. Feeding the node's own `iptables-save -t nat`
+back into iptables-restore reproduced it at line 990, and `nft` failed at the same size: the cap is
+`net.core.wmem_max` (208 KB by default), not the rule count. Fixes: k3d-create.sh now starts
+kube-proxy with `--kube-proxy-arg=proxy-mode=nftables` for server and agent, and blong-host.sh's
+root phase raises net.core.wmem_max to 2097152 in `/etc/sysctl.d/99-blong-netlink.conf`. The sysctl
+only takes effect for nodes created afterwards, so the cluster has to be recreated once. Friction:
+the failure looks like an application networking bug and only one node's dataplane is broken, so a
+restart looks like a fix.
+
 ## Resolved
 
 ### F-651 — A base adapter that skips super.connect leaves start pending

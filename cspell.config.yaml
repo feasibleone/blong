@@ -158,6 +158,7 @@ words:
   - dirents
   - dismissable
   - DMMT
+  - DNAT
   - Dockerfiles
   - docstrings
   - domcontentloaded
@@ -172,6 +173,7 @@ words:
   - EEST
   - EEXIST
   - efate
+  - EHOSTUNREACH
   - elkhorn
   - emptymessage
   - emscripten
@@ -363,8 +365,10 @@ words:
   - nematocysts
   - Nerida
   - netavark
+  - netlink
   - netns
   - networkpolicies
+  - nftables
   - node-rdkafka
   - nodedir
   - NODERAWFS
@@ -651,6 +655,7 @@ words:
   - webcamera
   - WHATWG
   - WINDIR
+  - wmem
   - wordmark
   - wordprocessingml
   - workstream

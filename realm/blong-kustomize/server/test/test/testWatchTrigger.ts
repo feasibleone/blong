@@ -1,6 +1,9 @@
 import {type IAssert, handler} from '@feasibleone/blong';
 
-import {listedNeedsPass} from '../../../orchestrator/controller/kustomizeWatchRun.ts';
+import {
+    listedNeedsPass,
+    watchFollowUp,
+} from '../../../orchestrator/controller/kustomizeWatchRun.ts';
 
 /**
  * server/test/test/testWatchTrigger.ts — what a watch listing is allowed to trigger.
@@ -57,6 +60,34 @@ export default handler(({lib: {group}}) => ({
                     listedNeedsPass(92, 92, false),
                     false,
                     'while one that succeeded waits for the next change',
+                );
+            },
+
+            async function anUnfinishedRolloutArmsTheWatchFollowUp(assert: IAssert) {
+                assert.equal(
+                    watchFollowUp(['blong-sport'], 0, 60_000),
+                    10_000,
+                    'a pass the watch ran that left a rollout unfinished looks again in ten seconds',
+                );
+                assert.equal(
+                    watchFollowUp(['blong-sport'], 10_000, 60_000),
+                    20_000,
+                    'and its next wait doubles, up to the loop interval',
+                );
+                assert.equal(
+                    watchFollowUp(['blong-sport'], 40_000, 60_000),
+                    60_000,
+                    'so a suite that cannot converge costs one pass a minute at most',
+                );
+                assert.equal(
+                    watchFollowUp([], 10_000, 60_000),
+                    undefined,
+                    'a pass that reports nothing waiting arms nothing',
+                );
+                assert.equal(
+                    watchFollowUp(undefined, 10_000, 60_000),
+                    undefined,
+                    'and one with no waiting list at all is read as settled',
                 );
             },
         ]),

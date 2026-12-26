@@ -1167,6 +1167,24 @@ artifact is the thing to check first when a behaviour main has does not appear: 
 Deployment's suite volume names its version, and `git tag --contains` on the commit says whether any
 tag carries the change. A fix committed as `chore:` ships in the next release somebody else earns.
 
+### F-1060 — A watch-triggered pass armed no follow-up, so a converged release timed out
+
+> _2026-12-26 · realm/blong-kustomize · open · sha256:938a71aacad8_
+
+A release of blong-sport and blong-suite left both CRs at phase Progressing carrying the
+ContainerCreating reason the pass that applied them had written, and the workflow's wait step polled
+that stale status until DEPLOY_TIMEOUT while every pod was Running. The follow-up that looks at an
+unfinished rollout again lived only in operatorLoop's timer pass, which reads the first CR in scope
+(blong-agent on a cluster declaring three), while the pass that actually applies a release is the
+watch-triggered one in kustomizeWatchRun and armed nothing; the watch listing only triggers on a
+generation change, so nothing looked at those CRs again. Restarting the operator cleared it, because
+a fresh watch lists every CR with an empty generation map. Fixed by arming the same follow-up from
+the watch-triggered pass: watchFollowUp (followUpDelay with a ceiling taken from the loop interval,
+which operatorLoop now passes as intervalSeconds) arms a per-CR look while the pass reports a
+waiting list. Related gap: the operator's Role in blong-agent was provisioned before the pods read
+was added to OPERATOR_NAMESPACED_RULES, so pod reasons there 403 until that namespace is
+re-provisioned.
+
 ## Resolved
 
 ### F-371 — The browser login fails while the same handler authenticates the token

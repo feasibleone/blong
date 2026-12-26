@@ -137,7 +137,7 @@ export const startController = (self: {
         // renews its watch every thirty seconds and re-lists on each renewal, so it is also the
         // resync for every CR it sees. It reconciles with the settings this loop runs under —
         // `watch: true` changes when a pass happens, never what a pass is allowed to do.
-        void call('kustomize.watch.run', {apply, prune, from})
+        void call('kustomize.watch.run', {apply, prune, from, intervalSeconds: interval})
             .then(([status]) =>
                 self.signal?.kustomizeControllerWatch?.({status: JSON.stringify(status)}),
             )
