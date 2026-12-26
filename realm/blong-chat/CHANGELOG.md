@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.16.0...blong-chat-v0.17.0) (2026-12-26)
+
+
+### Features
+
+* upgrade blong-gogo major dependencies with a no-regression verification gate ([#615](https://github.com/feasibleone/blong/issues/615)) ([56e8329](https://github.com/feasibleone/blong/commit/56e8329b37fee53fddeeb79a1a07407808af66c1))
+
 ## [0.16.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.15.1...blong-chat-v0.16.0) (2026-12-25)
 
 
