@@ -3792,6 +3792,56 @@ peer resolution also adds duplicate snapshots for tap/jest/heft tooling. Keeping
 on 24.x while allowing the transitive package preserves client-node's contract without moving the
 runtime target.
 
+### D-1515 — Refresh child realm config from the root runtime on version change
+
+> _2026-12-26 · core/blong-gogo · active · sha256:ad5e418566dd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+Wrap the child realm's merged config in `loadRealm` with `ConfigRuntime.liveLayerConfig`, whose
+refresh merges the realm's static sources with the live block returned by the threaded `blockOf`
+getter over `configRuntime.rawSnapshot`. Doing it at the realm boundary serves handler slices, port
+configs and validation from one live view; re-running the realm on reload would rebuild ports and
+lose their state, and patching `layerProxy` alone would leave every other realm-config reader stale.
+Nested realms compose because `api.configRuntime` and `blockOf` are already threaded (`@@D-548`);
+the root realm keeps its runtime proxy.
+
+### D-1517 — Refresh from configRuntime.rawSnapshot, not the armed runtime proxy
+
+> _2026-12-26 · core/blong-gogo · active · sha256:6993fedb7540_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+A refresh can run while `configRuntime.enterConfig()` arms the runtime proxy's factory-phase guard
+during layer assembly. Reading leaves through that proxy would trip the anti-pattern error
+(`@@F-771`); `blockOf(configRuntime.rawSnapshot)` reads the installed plain snapshot, which the
+runtime replaces before it bumps `version`, so the refresh is plain data. The child live view keeps
+the unarmed guard `liveLayerConfig` already has, so destructuring a node at factory time stays
+allowed as decided for the root (`@@D-301`).
+
+### D-1518 — Pass the attached ConfigRuntime into Watch's reloaded layerProxy calls
+
+> _2026-12-26 · core/blong-gogo · active · sha256:3a74f9807c12_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+`Watch._reloadUnit` calls `layerProxy` without the runtime it already holds in `#configRuntime`, so
+a handler group re-assembled from a changed file gets a `liveLayerConfig` with version `0` and loses
+the live hook. Pass `this.#configRuntime ?? undefined` at the three call sites; this is what keeps
+the guarantee across the handler-reload path as well as the config-reload path.
+
+### D-1516 — Recompute handler-group config.ts defaults from the live namespace override
+
+> _2026-12-26 · core/blong-gogo · active · sha256:8e9d58b03b51_
+
+`LayerLoader._loadHandlers` currently bakes `merge(folderConfig, mutableConfig.namespace?.[folder])`
+into the realm config once. Register the folder default against the realm config through a WeakMap
+registrar (no extra config key, so diffs and validation stay clean) and recompute the slice on each
+refresh from `folderConfig` and the live `namespace.<group>` override; for a root realm register the
+defaults on `ConfigRuntime` and reapply them to the reload candidate before diff and validation.
+Without that step a reload drops `config.ts` defaults or keeps a stale namespace override, which is
+exactly the path `configReload.config.reload.marker` takes.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

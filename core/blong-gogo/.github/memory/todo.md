@@ -616,6 +616,94 @@ watcher probe). Fix by expanding each glob to concrete paths or watching the par
 filtering, then cover it with a watch reload test. Deferred from the major-dependency plan because
 it changes pattern-watching behaviour.
 
+### T-1589 — Build child realm config as a refreshable live view in loadRealm
+
+> _2026-12-26 · core/blong-gogo · open · sha256:db71296da179_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+In `core/blong-gogo/src/load.ts` hoist the `baseConfig` literal passed to `platformApi.loadConfig`
+and, for a realm whose `loadConfig` returned no `configRuntime` while `api?.configRuntime` is
+present, replace the plain `mergedConfig` with a `ConfigRuntime.liveLayerConfig` proxy whose
+recompute merges `baseConfig` + `loadedConfigs` + `base` + the root snapshot's platform block +
+`blockOf(runtime.rawSnapshot)`, then re-applies the discovered-layer activations without overriding
+keys the live block now provides. Keep the root realm's runtime proxy and the browser path
+unchanged. Cover the nested-child and optional-key cases through the threaded `blockOf` getter. Add
+a unit test in `src/ConfigRuntime.test.ts` (or a small `liveRealmConfig.test.ts`) that builds the
+child view over a real `ConfigRuntime`, reloads, and asserts both the handler slice and a
+destructured node read the new value, and that a refresh with `enterConfig()` armed does not throw.
+
+- verify: `cd core/blong-gogo && blong-dev test src/ConfigRuntime.test.ts`
+
+### T-1590 — Recompute handler-group config.ts defaults from the live namespace
+
+> _2026-12-26 · core/blong-gogo · open · sha256:93bfe3127d29_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+In `core/blong-gogo/src/LayerLoader.ts` `_loadHandlers`, before writing
+`mutableConfig[folderName] = merge({}, folderConfig, mutableConfig.namespace?.[folderName] ?? {})`,
+register the folder default through the realm config's WeakMap registrar. In the live realm view
+keep the registered defaults in a `Map` and reapply
+`live[folder] = merge({}, defaults, block?.namespace?.[folder] ?? {})` on every refresh; the
+registrar remains a no-op for a plain (browser) config. The `config.ts` default must survive a
+config reload and the slice must move when the `namespace.<group>` override changes; keep the
+existing precedence. No property is added to the config object, so diff keys and validation
+allow-lists are unchanged.
+
+- verify: add a child-realm folder-config case to `src/ConfigRuntime.test.ts` or
+  `src/configValidation.load.test.ts`, then run
+  `cd core/blong-gogo && blong-dev test src/ConfigRuntime.test.ts src/configValidation.load.test.ts`
+
+### T-1591 — Reapply root realm folder config.ts defaults in ConfigRuntime.reload
+
+> _2026-12-26 · core/blong-gogo · open · sha256:a45b0837608b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+Store handler-group `config.ts` defaults registered against the root realm on the `ConfigRuntime`
+(one list per runtime) and merge `merge({}, defaults, next.namespace?.[folder] ?? {})` into the
+reload candidate after `mergeConfigs` and before `diff` and the validator run, so the installed
+snapshot keeps the folder slice the initial load had and a changed `namespace.<group>` moves it.
+This closes the same one-time-bake for the root realm that the child realm avoids with its live
+view; do not change the initial load path, where `_loadHandlers` still writes the slice into the
+proxy.
+
+- verify: extend `src/ConfigRuntime.test.ts` with a runtime that registers a folder default, reloads
+  a changed `namespace` override and asserts the default survives and the override moves; run
+  `cd core/blong-gogo && blong-dev test src/ConfigRuntime.test.ts`
+
+### T-1592 — Pass the attached ConfigRuntime into Watch's reloaded layerProxy calls
+
+> _2026-12-26 · core/blong-gogo · open · sha256:ece42dbf5a0b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+In `core/blong-gogo/src/Watch.ts` `_reloadUnit`, the layer-file, single-handler and handler-folder
+`layerProxy(...)` calls pass no `configRuntime`, leaving `liveLayerConfig` at version `0`; pass
+`this.#configRuntime ?? undefined` at each call so a handler group re-assembled from a changed file
+keeps the live hook. Extend `src/Watch.test.ts` with a reloaded handler group whose config moves
+after a runtime version bump, or assert the runtime argument reaches `layerProxy` through the
+existing fake-port harness.
+
+- verify: `cd core/blong-gogo && blong-dev test src/Watch.test.ts`
+
+### T-1595 — Add live child config refresh tests in blong-gogo
+
+> _2026-12-26 · core/blong-gogo · open · sha256:60571922d4c8_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
+Add focused regression tests in `core/blong-gogo` for the loader-level wiring: a child realm with a
+handler group whose `config.ts` default is overridden through `namespace.<group>`, and a nested
+child, must read the reloaded value after a runtime version bump; assert a refresh under
+`enterConfig()` does not raise `@@F-771`; assert the root folder-default survives `reload()`. Keep
+the fixtures in `src/ConfigRuntime.test.ts` / `src/configValidation.load.test.ts` using the existing
+temp-cwd and layered-realm patterns.
+
+- verify:
+  `cd core/blong-gogo && blong-dev test src/ConfigRuntime.test.ts src/configValidation.load.test.ts`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

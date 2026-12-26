@@ -1036,6 +1036,38 @@ decision rather than `@@D-1118`.
 - verify: `blong-dev lint --files docs/blong/docs/patterns/ticket.md` and
   `blong-dev memory refs --dangling`
 
+### T-1596 — Update reload docs to describe live handler and child realm config
+
+> _2026-12-26 · docs · open · sha256:1b7403e99a12_
+
+In `docs/blong/docs/concepts/configuration.md` (`## Reloading`) remove the limit that reload reaches
+the runtime and components with a hook but not handler code; state that a handler's `config`
+argument is a live view over the reloaded snapshot, including child realms, while the intent list
+and `--key=value` overrides still stay fixed. In `docs/blong/docs/rationale/config-hot-reload.md`
+update `What the code does today` (live handler config via `ConfigRuntime.liveLayerConfig`,
+refreshed from `rawSnapshot` for child realms), the `Impact on existing code` row for handler code,
+developer rules 2 and 3, the note under `Config Access Patterns in Depth`, and the `PoC Suite`
+section that still says no test asserts a handler observes a reload. Mention that a reloaded handler
+group keeps the hook through `Watch._reloadUnit` and that folder `config.ts` defaults follow the
+live `namespace` override.
+
+Verify: run `blong-dev lint --files` on the two docs paths, and `blong-dev memory refs --dangling`.
+
+### T-1597 — Run lint and tests across the touched packages
+
+> _2026-12-26 · cross-cutting · open · sha256:dba1ef8c0610_
+
+Run the package gates from each owning package: `cd core/blong-gogo && blong-dev lint` and
+`cd core/blong-gogo && blong-dev test`, including the focused
+`blong-dev test src/ConfigRuntime.test.ts`, `src/configValidation.load.test.ts` and
+`src/Watch.test.ts` runs; `cd core/config-hot-reload && blong-dev lint && blong-dev test`; and
+`cd test/framework && blong-dev test nscfg/index.test.ts` (the child realm folder-config
+regression). Report the exit codes from each command; a missing local service is reported as
+blocked, not a pass. Finish with `blong-dev plan check f-1032`, `blong-dev plan status f-1032`,
+`blong-dev memory check --refs` and `blong-dev memory refs --dangling`.
+
+Verify: each listed command exits 0 and `blong-dev plan check f-1032` reports no problems.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

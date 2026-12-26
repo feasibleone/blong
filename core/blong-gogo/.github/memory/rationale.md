@@ -223,6 +223,36 @@ and are untouched.
 
 Planned in [#490](https://github.com/feasibleone/blong/issues/490).
 
+### R-038 — Child realm handler config reads through the live runtime after reload
+
+> _2026-12-26 · core/blong-gogo · planned · sha256:809e3e7a357c_
+
+**The problem.** A child realm's `loadConfig` branch (`core/blong-gogo/src/loadServer.ts`) returns
+`merge({}, baseConfig, ...loadedConfigs, parentConfig)` because the parent block is an object rather
+than the suite string that makes the root branch create a `ConfigRuntime`. The child realm's
+`mergedConfig` is therefore a snapshot; `layerProxy` hands each handler group `resolveOptionalEntry`
+of that snapshot, and `ConfigRuntime.liveLayerConfig` re-merges the same stale slice when the
+runtime version bumps. `Watch._reloadConfig` updates the root snapshot and emits
+`watch.config.reload`, but a handler in a child realm (the `configReload` realm in
+`core/config-hot-reload` is one) still reads the load-time value. The handler-group `config.ts`
+defaults merged by `LayerLoader._loadHandlers` are also baked into the realm config once: a child
+copy never updates its `namespace.<group>` override, and a root realm's snapshot loses the folder
+defaults on reload because the fresh snapshot is built without them.
+
+**What we are building.** Every realm below the root gets its merged config as a
+`ConfigRuntime.liveLayerConfig` proxy whose refresh recomputes the child's config from the realm's
+static sources (`baseConfig`, the realm's declared config blocks, its platform block,
+discovered-layer activations, `base`) plus the live block from `blockOf(configRuntime.rawSnapshot)`,
+and reapplies registered handler-group `config.ts` defaults with the live `namespace.<group>`
+override. Root realms keep the runtime proxy and gain folder-default reapplication inside
+`ConfigRuntime.reload`. `LayerLoader._loadHandlers` registers each folder's defaults through a
+WeakMap registrar keyed by the realm config so no registrar key appears in the config keys, diffs or
+validation. `Watch._reloadUnit` passes the attached runtime into its `layerProxy` calls so a
+reloaded handler group keeps the same live hook. Browser loads have no `ConfigRuntime` and stay
+unchanged.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
+
 ## Implemented
 
 ### R-010 — Upgrade blong-gogo's major dependencies with a no-regression verification gate
