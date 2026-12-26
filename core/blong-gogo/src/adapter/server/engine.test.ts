@@ -2,7 +2,11 @@ import t from 'tap';
 
 import type {IAgentStepRequest} from '@feasibleone/blong/types';
 
-import {engineDispatchResult, nativeStepRequest} from './engine.ts';
+import engineAdapter, {
+    copilotKindLoaded,
+    engineDispatchResult,
+    nativeStepRequest,
+} from './engine.ts';
 
 /**
  * What a kind reads off a dispatch (`@@T-823`).
@@ -90,5 +94,31 @@ t.test('a step with no engine session starts the conversation', async t => {
     t.equal(request.sessionKey, undefined, 'nothing is resumed');
     t.equal(request.toolDispatch, undefined, 'and no dispatch is invented');
     t.equal(request.prompt, 'Carry on with the plan', 'the words are still the turn');
+    t.end();
+});
+
+/**
+ * The cleanup a short-lived run owes the account check it made.
+ *
+ * The worker tick asks `engine.account.check` before a claim, and for a copilot account that check
+ * starts a runtime client whose TCP connection holds the event loop. The flag `stop` is guarded by
+ * was set only when a session was dispatched, so a run that checked and never ran a session — the
+ * `upgrade` Job — stopped its adapters and then sat Running for ever.
+ */
+t.test('an account check arms the copilot cleanup that stop runs', async t => {
+    t.equal(copilotKindLoaded(), false, 'nothing is armed before the kind is loaded');
+    const definition = engineAdapter({} as never) as unknown as {
+        engineCheck: (this: unknown, params: {account: string}) => Promise<{reachable?: boolean}>;
+        stop: (this: unknown) => Promise<unknown>;
+    };
+    // `stop` calls `super.stop()`, which the runtime supplies through the definition's prototype.
+    Object.setPrototypeOf(definition, {stop: async () => undefined});
+    const host = {config: {accounts: {checked: {kind: 'copilot'}}}};
+    const checked = (await definition.engineCheck.call(host, {account: 'checked'})) as {
+        reachable?: boolean;
+    };
+    t.equal(checked.reachable, false, 'an account with no runtimeUrl is not reachable');
+    t.equal(copilotKindLoaded(), true, 'the check loaded the kind, so a client may exist');
+    await t.resolves(definition.stop.call(host), 'stop closes the clients the check started');
     t.end();
 });

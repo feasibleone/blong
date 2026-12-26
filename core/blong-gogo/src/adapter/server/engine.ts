@@ -41,12 +41,19 @@ const accountOf = (self: Adapter<IConfig>, alias: string): IAgentEngineAccount |
     (self.config as IConfig | undefined)?.accounts?.[alias];
 
 /**
- * Whether a copilot session was opened in this process.
+ * Whether the copilot kind was loaded in this process, which is what can start a runtime client.
  *
- * Set when the kind is dispatched, not when an account is configured: a deployment whose copilot
+ * Set when the kind is loaded, not when an account is configured: a deployment whose copilot
  * accounts were never used has no client to stop and must not load the module to find that out.
+ * The load is the line that matters, not a session: `copilotCheck` — the account ping the worker
+ * asks before a claim — starts a client too, and the TCP connection that client holds keeps the
+ * event loop alive. A run that pinged and never ran a session (`upgrade`, the migrate Job) stopped
+ * its adapters and then hung for ever, because the flag was only set when a session was dispatched.
  */
 let copilotStarted = false;
+
+/** Whether the copilot kind was loaded, so a test can see the cleanup armed (`stop` reads this). */
+export const copilotKindLoaded = (): boolean => copilotStarted;
 
 /** The kind's default mode, when the account does not name one. */
 const modeOf = (account: IAgentEngineAccount): 'step' | 'native' =>
@@ -69,8 +76,12 @@ const unavailable = (account: IAgentEngineAccount): never => {
  * import is the call, so a process with no `deepseek` account never touches the harness client
  * (`@@T-593`: each kind's own header says where it loads from).
  */
-const loadKind = async (name: string): Promise<Record<string, unknown>> =>
-    (await import(`../../agent/agent${name}.ts`)) as Record<string, unknown>;
+const loadKind = async (name: string): Promise<Record<string, unknown>> => {
+    // Loading the copilot kind is what can open a runtime connection — a ping as much as a session
+    // — so the flag is set here rather than at the one call site that dispatches a session.
+    if (name === 'Copilot') copilotStarted = true;
+    return (await import(`../../agent/agent${name}.ts`)) as Record<string, unknown>;
+};
 
 /**
  * The native request a step asks for: one prompt, and everything the harness needs to answer it.
@@ -304,9 +315,10 @@ export default adapter<IConfig>(api => {
          * Stop the runtime clients this process started.
          *
          * A started client holds a TCP connection and the connection holds the event loop, so a run that
-         * opened a copilot session does not exit without this: the suite finished its work and then hung
-         * until it was killed. The client is shared by every session that named its endpoint, which is why
-         * the close belongs to the platform rather than to a session's own close (`@@D-971`).
+         * loaded the copilot kind — a session as much as an account check — does not exit without this:
+         * the process finished its work and then hung until it was killed. The client is shared by every
+         * session that named its endpoint, which is why the close belongs to the platform rather than to a
+         * session's own close (`@@D-971`).
          */
         async stop(this: Adapter<IConfig>) {
             if (copilotStarted) {

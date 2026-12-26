@@ -340,7 +340,28 @@ root_phase() {
         ok "cpuset already delegated to the user manager"
     fi
 
-    # 5. The socket k3d and DOCKER_HOST reach podman through.
+    # 5. The netlink send buffer. kube-proxy hands the kernel one table per sync, and the dev
+    #    cluster's Services (every suite's, two ports each) grew that table past the default
+    #    208 KB cap: the write fails with `sendmsg() failed: Message too large`, kube-proxy
+    #    retries every 30 s for ever and its rules stay frozen at the last snapshot that fit.
+    #    A rollout then leaves every Service DNATting to the pod it replaced — calls between
+    #    realms answer `EHOSTUNREACH` (`could not reach http://login…` in blong-agent) — until
+    #    something recreates the node's tables. The cap is per network namespace, and a
+    #    container's namespace takes the host's value when it is created, so running node
+    #    containers pick it up on restart.
+    local wmem_conf="/etc/sysctl.d/99-blong-netlink.conf"
+    if ! grep -qs '^net.core.wmem_max' "${wmem_conf}"; then
+        say "📨 Raising net.core.wmem_max to 2097152 (kube-proxy's table needs the room)"
+        printf 'net.core.wmem_max = 2097152\n' > "${wmem_conf}"
+    fi
+    sysctl -qw net.core.wmem_max=2097152 || warn "net.core.wmem_max did not change"
+    if [[ "$(cat /proc/sys/net/core/wmem_max 2>/dev/null || echo 0)" -ge 2097152 ]]; then
+        ok "net.core.wmem_max is $(cat /proc/sys/net/core/wmem_max)"
+    else
+        warn "net.core.wmem_max is $(cat /proc/sys/net/core/wmem_max); kube-proxy's table may not fit"
+    fi
+
+    # 6. The socket k3d and DOCKER_HOST reach podman through.
     #
     #    loginctl launches user@<uid>.service, and that manager is what creates /run/user/<uid>
     #    and its private bus. It is asynchronous: asking systemctl --user before the bus exists
@@ -392,7 +413,7 @@ root_phase() {
         warn "'failed to find cpuset cgroup (v2)'; check ${delegate} and user@${TARGET_UID}"
     fi
 
-    # 5. Playwright's system libraries. Only the browser suites need them, and installing them
+    # 7. Playwright's system libraries. Only the browser suites need them, and installing them
     #    is a package list that Playwright maintains, so it is asked rather than copied here.
     if [[ ${WITH_PLAYWRIGHT} -eq 1 ]]; then
         if [[ -z "${BLONG_CLONE}" || ! -d "${BLONG_CLONE}" ]]; then
@@ -428,7 +449,7 @@ root_phase() {
         fi
     fi
 
-    # 6. Egress to the shared Hindsight server. copilot-runtime.sh's lockdown denies outbound
+    # 8. Egress to the shared Hindsight server. copilot-runtime.sh's lockdown denies outbound
     #    traffic to the LAN ranges, and a worker wants that everywhere except here: the memory
     #    index is an HTTP service on the same LAN. A deny is matched in rule order, so the
     #    allowance has to sit at the top rather than be appended below it.
@@ -454,7 +475,7 @@ root_phase() {
         fi
     fi
 
-    # 7. Hand over. The user phase is re-executed as the dev user because everything it touches
+    # 9. Hand over. The user phase is re-executed as the dev user because everything it touches
     #    lives under $HOME, and doing it as root would leave the files unreadable to them.
     if [[ "${TARGET_USER}" != "$(id -un)" ]]; then
         say ""

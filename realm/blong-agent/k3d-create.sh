@@ -21,6 +21,16 @@ set -euo pipefail
 # test/integration/ are applied, and the wait gate is entered, so a suite that starts straight
 # after this script does not race the back ends it needs.
 #
+# kube-proxy runs in nftables mode rather than the iptables default. A dev cluster carries every
+# suite's Services (dozens of them, two ports each), and the iptables proxier rewrites the whole
+# `nat` table on every sync: past about a thousand rules the single netlink message that
+# `iptables-restore` sends exceeds the socket buffer and fails with `sendmsg() failed: Message too
+# large`, after which kube-proxy keeps retrying and the rules stay frozen at the last good snapshot.
+# A rollout then leaves every Service DNATting to the pod that was replaced, so calls between
+# realms answer `EHOSTUNREACH` — the `could not reach http://login…` records in blong-agent. The
+# nftables proxier renders the same Services as maps and sets, and the host's `net.core.wmem_max`
+# is raised by blong-host.sh to give the netlink message room as well.
+#
 # Re-running is safe. An existing cluster is started instead of recreated — pass --recreate
 # when its shape has to change.
 # ==============================================================================
@@ -117,6 +127,8 @@ for port in "${SERVICE_PORTS[@]}" "${EXTRA_PORTS[@]}"; do
 done
 
 say "🚀 Creating cluster '${CLUSTER}' with ${AGENTS} agent(s)"
+# `proxy-mode=nftables` is the reason the header gives: the iptables proxier's whole-table restore
+# stops fitting the netlink message once the dev cluster carries every suite's Services.
 k3d cluster create "${CLUSTER}" \
     --network "${NETWORK}" \
     --agents "${AGENTS}" \
@@ -130,6 +142,8 @@ k3d cluster create "${CLUSTER}" \
     --k3s-arg '--kubelet-arg=feature-gates=KubeletInUserNamespace=true@agent:*' \
     --k3s-arg '--kube-proxy-arg=conntrack-max-per-core=0@server:*' \
     --k3s-arg '--kube-proxy-arg=conntrack-max-per-core=0@agent:*' \
+    --k3s-arg '--kube-proxy-arg=proxy-mode=nftables@server:*' \
+    --k3s-arg '--kube-proxy-arg=proxy-mode=nftables@agent:*' \
     --k3s-arg '--disable=metrics-server@server:*'
 
 say "Waiting for nodes to be ready..."
