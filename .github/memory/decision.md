@@ -2255,6 +2255,17 @@ existing output on normal fixtures, and add long-repetition regression tests. Di
 rejected: they run on markdown, memory files, URLs and command lines in hot paths, and each linear
 edit is cheaper and proves the behavior.
 
+### D-1292 — CodeQL hook false positives are fixed by helper extraction
+
+> _2026-12-17 · cross-cutting · active · sha256:b35fc5fee1cb_
+
+CodeQL flags fastify addHook callbacks as route handlers that authorize or touch the filesystem
+without rate limiting, although these are framework hooks, not routes. Inline codeql[] comments
+tried in commit 3df00de05 were not honored by code scanning. The hook bodies now live in named
+helper functions (decodeMleParams, jwtPreValidation, restoreSnapshot) called by the thin hook or
+plugin callback, so the query no longer attributes the work to a route handler. Do not add a no-op
+limiter to a hook; the lukaot restore is registered as a plugin awaiting the same ready state.
+
 ### D-1295 — Recursive mergers reject `__proto__`, `constructor` and `prototype` keys
 
 > _2026-12-17 · cross-cutting · active · sha256:d5e3bd66262a_
@@ -2434,17 +2445,6 @@ The current `blong-dev test` already prints incomplete-coverage errors for parti
 thresholds would fail test workers for unrelated packages. First make the measurement complete, then
 gate it.
 
-### D-1292 — CodeQL hook false positives are fixed by helper extraction
-
-> _2026-12-17 · cross-cutting · active · sha256:b35fc5fee1cb_
-
-CodeQL flags fastify addHook callbacks as route handlers that authorize or touch the filesystem
-without rate limiting, although these are framework hooks, not routes. Inline codeql[] comments
-tried in commit 3df00de05 were not honored by code scanning. The hook bodies now live in named
-helper functions (decodeMleParams, jwtPreValidation, restoreSnapshot) called by the thin hook or
-plugin callback, so the query no longer attributes the work to a route handler. Do not add a no-op
-limiter to a hook; the lukaot restore is registered as a plugin awaiting the same ready state.
-
 ### D-1488 — AGER, FUMIGRADE and data integrity aggregate name the vocabulary
 
 > _2026-12-22 · cross-cutting · active · sha256:fc2f393f210c_
@@ -2515,6 +2515,52 @@ observations and then re-asks every fact with adds:no, which is the 50-hour loop
 bank. Docs and skill chunks of a single page cannot be identified in the prompt (they carry no
 path), so consolidation is triggered for the `memory/work:open` and `memory/work:closed` scopes only
 and background auto-consolidation stays off by default.
+
+### D-1527 — Rank by distinct GHSA advisories and take the five largest transitive clusters
+
+> _2026-12-26 · cross-cutting · active · sha256:39845c112b13_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Dependabot raises alerts per GitHub advisory, not per vulnerable range. `pnpm audit` repeats an
+advisory for every matched range (`fast-uri` 15 GHSAs → 22 entries; `brace-expansion` 7 → 19 across
+three versions), so it is a cross-check only. The five chosen packages cover 101 of 252 pairs; the
+first excluded packages are `adm-zip` (7) and `brace-expansion` (7). If review prefers
+range-expanded counting, `brace-expansion` replaces `websocket-driver`.
+
+### D-1530 — Accept cross-major overrides for `tar` 8.2.1 and `websocket-driver` 0.8.3
+
+> _2026-12-26 · cross-cutting · active · sha256:f8d940abbc34_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+No fixed tar 7.x exists (`7.5.24` still matches 22 advisories; the clean line starts at 8.0.2), and
+`pacote` 22.0.2 (latest) still declares `tar ^7.4.3`. No fixed websocket-driver 0.7.x exists
+(`0.7.5` still matches 8 advisories); `sockjs` 0.3.24 (latest) declares `^0.7.4` but runtime calls
+go through `faye-websocket`, whose `>=0.5.1` accepts 0.8.3. Both overrides therefore need the
+consuming-path tests in group 3 rather than an upstream upgrade.
+
+### D-1531 — Pin transitives in Rush `globalOverrides` with one plain `rush update`
+
+> _2026-12-26 · cross-cutting · active · sha256:66537820691f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+`tap` is a devDependency of 51 packages and `fastify`/`mermaid` are declared in several; editing
+manifests to add direct copies would not control transitive resolution and would churn dozens of
+files. Rush's existing `globalOverrides` (Playwright, mermaid, tap) is copied into pnpm's workspace
+overrides; plain `rush update` (not `--full`) is the only lockfile writer.
+
+### D-1532 — Verify closure from the lockfile with `pnpm audit` plus consuming-path tests
+
+> _2026-12-26 · ci · active · sha256:0eaf3335e890_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+The checkout's token cannot read the Dependabot alerts API, so completion is proven from
+`common/config/rush/pnpm-lock.yaml` using `pnpm audit --json` from `common/temp`, filtered to the
+five modules, cross-checked against OSV, plus the package tests that exercise each parent API.
+`.grype.yaml` is not edited: it suppresses container-image CVEs, not lockfile alerts.
 
 ## Superseded
 

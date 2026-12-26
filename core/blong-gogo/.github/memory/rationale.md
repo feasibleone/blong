@@ -253,6 +253,30 @@ unchanged.
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/623).
 
+### R-040 — Clear the top five transitive Dependabot alerts
+
+> _2026-12-26 · core/blong-gogo · planned · sha256:293981831c28_
+
+**The problem.** The Rush lockfile resolves 2,847 packages. An OSV audit against the GitHub Advisory
+Database finds 67 packages carrying 252 unique package-GHSA pairs; `pnpm audit` prints the same 252
+pairs as 286 range-expanded entries (11 critical, 133 high, 117 moderate, 25 low). The five largest
+transitive clusters contribute 101 pairs (40%): axios 36, tar 25, dompurify 15, fast-uri 15 and
+websocket-driver 10. None of the five is declared by any package manifest. They enter through
+`node-vault`, `allure` and `wait-on`; `tap` → `@tapjs/run` → `pacote`/`node-gyp`; `mermaid` and
+`allure`; `fastify`/`ajv`/`fast-json-stringify`; and `@docusaurus/core` → `webpack-dev-server` →
+`sockjs`. The Dependabot REST API returns 403 with this checkout's token, so the audit is rebuilt
+from the lockfile with OSV and cross-checked with `pnpm audit`.
+
+**What we are building.** One change to `common/config/rush/pnpm-config.json` (`globalOverrides`)
+plus the three manifests that declare `allure`, one plain `rush update` writing
+`common/config/rush/pnpm-lock.yaml`, a short policy paragraph in the dependencies concept page, and
+a compatibility pass over the five consuming paths. Where we own and can upgrade the parent
+(`allure`) we replace the stale dependency; where no direct manifest owns the resolution (`axios`,
+`tar`, `fast-uri`, `websocket-driver`) we pin the clean version. `dompurify` needs no pin once
+`allure` moves to 3.34.1.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
 ## Implemented
 
 ### R-010 — Upgrade blong-gogo's major dependencies with a no-regression verification gate

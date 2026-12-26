@@ -3806,6 +3806,18 @@ lose their state, and patching `layerProxy` alone would leave every other realm-
 Nested realms compose because `api.configRuntime` and `blockOf` are already threaded (`@@D-548`);
 the root realm keeps its runtime proxy.
 
+### D-1516 — Recompute handler-group config.ts defaults from the live namespace override
+
+> _2026-12-26 · core/blong-gogo · active · sha256:8e9d58b03b51_
+
+`LayerLoader._loadHandlers` currently bakes `merge(folderConfig, mutableConfig.namespace?.[folder])`
+into the realm config once. Register the folder default against the realm config through a WeakMap
+registrar (no extra config key, so diffs and validation stay clean) and recompute the slice on each
+refresh from `folderConfig` and the live `namespace.<group>` override; for a root realm register the
+defaults on `ConfigRuntime` and reapply them to the reload candidate before diff and validation.
+Without that step a reload drops `config.ts` defaults or keeps a stale namespace override, which is
+exactly the path `configReload.config.reload.marker` takes.
+
 ### D-1517 — Refresh from configRuntime.rawSnapshot, not the armed runtime proxy
 
 > _2026-12-26 · core/blong-gogo · active · sha256:6993fedb7540_
@@ -3830,17 +3842,17 @@ a handler group re-assembled from a changed file gets a `liveLayerConfig` with v
 the live hook. Pass `this.#configRuntime ?? undefined` at the three call sites; this is what keeps
 the guarantee across the handler-reload path as well as the config-reload path.
 
-### D-1516 — Recompute handler-group config.ts defaults from the live namespace override
+### D-1529 — Pin `axios` to 1.23.0 rather than replace `node-vault`
 
-> _2026-12-26 · core/blong-gogo · active · sha256:8e9d58b03b51_
+> _2026-12-26 · core/blong-gogo · active · sha256:1126f50a463b_
 
-`LayerLoader._loadHandlers` currently bakes `merge(folderConfig, mutableConfig.namespace?.[folder])`
-into the realm config once. Register the folder default against the realm config through a WeakMap
-registrar (no extra config key, so diffs and validation stay clean) and recompute the slice on each
-refresh from `folderConfig` and the live `namespace.<group>` override; for a root realm register the
-defaults on `ConfigRuntime` and reapply them to the reload candidate before diff and validation.
-Without that step a reload drops `config.ts` defaults or keeps a stale namespace override, which is
-exactly the path `configReload.config.reload.marker` takes.
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+`node-vault` is consumed only by `core/blong-gogo/src/adapter/server/vault.ts`, so replacing it with
+`got` would remove the production path; however axios also reaches the lockfile through `wait-on`
+(Storybook test runner) and `@allurereport/*` (Allure), so the alerts would remain until those tools
+are replaced too. All parents accept 1.23.0 (`^1.20.0`, `^1.6.1`, `^1.18.1`), so one override clears
+every copy; replacing `node-vault` is separate cleanup.
 
 ## Superseded
 

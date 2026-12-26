@@ -15,6 +15,7 @@ words:
   - adaptername
   - Alcyonacea
   - allurerc
+  - allurereport
   - Ambrym
   - amodio
   - Amphiprion
@@ -189,6 +190,7 @@ words:
   - fallbacks
   - fastify
   - Faviidae
+  - faye
   - feasibleone
   - Fiber
   - Flate
@@ -209,6 +211,8 @@ words:
   - Georgi
   - Georgieva
   - getaddrinfo
+  - GHSA
+  - GHSAs
   - Ginglymostoma
   - gitops
   - GitOps
@@ -524,6 +528,7 @@ words:
   - slackrc
   - slurpfile
   - SMPP
+  - sockjs
   - softwaregroup
   - spanid
   - speechend
@@ -581,6 +586,7 @@ words:
   - totp
   - touchstart
   - traceid
+  - transitives
   - treenode
   - treeselect
   - treetable

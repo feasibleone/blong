@@ -719,6 +719,42 @@ session.
 
 - verify: `cd core/blong-gogo && blong-dev test && blong-dev lint`
 
+### T-1617 — Verify Vault, Allure and Storybook wait paths on axios 1.23.0
+
+> _2026-12-26 · core/blong-gogo · open · sha256:33a4f49f752d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Exercise the three axios consumers now that one override supplies 1.23.0 everywhere:
+`core/blong-gogo`'s Vault adapter (`src/adapter/server/vault.ts`, via `node-vault`), Allure report
+generation (`core/blong-allure`, `tools/blong-dev`, via `@allurereport/*`) and
+`@storybook/test-runner`'s `wait-on` path (`core/blong-browser`, `demo/blong-marine`,
+`suite/blong-suite`, `tools/blong-log`). The local Vault backend is exposed on `:8200`; run
+`test/blong-int-adapter/vault.test.ts` against it and keep the `vault.notFound`/`vault.generic`
+error mapping intact. If the Vault backend is unavailable, report blocked verification rather than a
+pass. Also run `cd core/blong-gogo && blong-dev test` for the adapter unit surface and confirm a
+Storybook test-runner `wait-on` smoke still waits on an HTTP port when Storybook is started.
+
+- verify: `cd test/blong-int-adapter && blong-dev test vault.test.ts`
+
+### T-1620 — Verify pacote and node-gyp tar extraction on tar 8.2.1
+
+> _2026-12-26 · core/blong-gogo · open · sha256:4f0fd03927e2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+The only tar consumer is tap's chain: `tap` 21.8.2 → `@tapjs/run` 4.5.12 → `pacote` 21.5.0 →
+`tar` 7.5.13, plus `pacote` → `@npmcli/run-script` 10.0.4 → `node-gyp` 12.2.0 → `tar`. pacote calls
+`tar.c()` in `lib/dir.js` and `tar.x()` in `lib/fetcher.js`; node-gyp calls `tar.extract()`.
+tar 8.2.1 still exports `create`/`c` and `extract`/`x`, but verify the stream API and tap itself:
+run the tap suites in `core/blong-gogo` and `test/framework`, and run a one-off
+`pacote.extract`/tarball create smoke against a temporary directory if tap does not exercise
+extraction. If pacote or node-gyp breaks on tar 8, stop and record a friction/decision rather than
+reverting to a vulnerable tar 7.x.
+
+- verify: `cd core/blong-gogo && blong-dev test`
+- verify: `cd test/framework && blong-dev test --jobs=1`
+
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders

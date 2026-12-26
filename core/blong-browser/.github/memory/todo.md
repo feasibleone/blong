@@ -399,6 +399,22 @@ variant, and add the new strings to `src/i18n/bundled.ts` with the i18n test upd
 - verify: `cd core/blong-browser && npm run test -- src/i18n/i18n.test.ts`
 - verify: `cd core/blong-browser && blong-dev lint`
 
+### T-1619 — Verify mermaid rendering and Allure reports on dompurify 3.5.2
+
+> _2026-12-26 · core/blong-browser · open · sha256:0e1460ae1593_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+After the `allure` upgrade the only dompurify resolutions are on the clean 3.5.x line:
+`mermaid` 12.3.0 (`^3.4.17`) and `@allurereport/web-commons` 3.34.1 (`^3.5.0`) both take 3.5.2, with
+no 3.4.1 copy left. Run the Markdown/mermaid tests and `src/browserBundle.test.ts`, and generate a
+small Allure report through `core/blong-allure` (or `tools/blong-dev` report) to confirm the HTML
+report is produced and sanitized rendering still works. Keep the existing `mermaid: 12.3.0`
+override; do not move to mermaid 13 in this plan.
+
+- verify: `cd core/blong-browser && node --run test -- src/browserBundle.test.ts`
+- verify: `cd core/blong-browser && node --run test -- src/components/Markdown/Markdown.test.tsx`
+
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright
@@ -1396,6 +1412,83 @@ failing without a download. Update the widget type tests/build if needed.
 download flag on IToolbarButton and ActionButton Blob download with tests; browser tsc and vitest
 pass
 
+### T-1194 — Make blong-browser markdown parsing linear for fences and inline spans
+
+> _2026-12-17 · core/blong-browser · done · sha256:0a35a68d7b3d_
+
+Fix the 8 `js/polynomial-redos` findings in `core/blong-browser/src/components/Markdown/`: `FENCE`
+in `markdownBlocks.ts` (lines 43, 55, reused 2 hits) and `HEADING`, `BULLET`, `NUMBERED` and the
+inline alternation in `markdownProse.ts` (lines 49, 100, 140, 141, 149, 150). Trim leading
+indentation once and match against `[  ]*` disjointly; replace the overlapping inline alternation
+with a single-pass tokenizer or disjoint scan. Preserve rendered block and inline spans. Add
+pathological tab/`$`/bracket/asterisk inputs to `markdownBlocks.test.ts` and
+`markdownProse.test.ts`.
+
+- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownBlocks.test.ts`
+- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownProse.test.ts`
+
+Replaced markdown fence/heading/list/inline regexes with linear scanners; markdown tests pass.
+
+### T-1195 — Make blong-browser asset, explorer, feedback and latency regexes linear
+
+> _2026-12-17 · core/blong-browser · done · sha256:231070e770e7_
+
+Fix the 4 `js/polynomial-redos` findings in `src/blob/assetReference.ts` (line 45, trailing
+slashes), `src/components/Explorer/Explorer.tsx` (line 183, template placeholder match),
+`src/feedback/ids.ts` (lines 64-69, slug hyphen handling) and `src/playwright/latency.ts` (line 212,
+trailing `#\d+`). Use suffix loops for slashes and hyphens and bounded scans for placeholders/leg
+labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.tsx`,
+`feedback.test.tsx` and `latency.test.ts`.
+
+- verify: `cd core/blong-browser && npm test -- src/blob/assetReference.test.ts`
+- verify: `cd core/blong-browser && npm test -- src/components/Explorer/Explorer.test.tsx`
+- verify: `cd core/blong-browser && npm test -- src/feedback/feedback.test.tsx`
+- verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
+
+Replaced asset/explorer/feedback/latency regexes with linear loops; browser tests pass.
+
+### T-1278 — Render link widgets in browse table cells
+
+> _2026-12-17 · core/blong-browser · done · sha256:a7e5469bf8b1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add a `link` case to the table body renderer so a `widget.type: 'link'` column draws an anchor with
+the widget's label, `target="_blank"` and `rel="noopener noreferrer"`. Accept the absolute URLs
+`LinkWidget` already accepts and root-relative same-origin paths such as `/documentation/core`;
+reject protocol-relative `//` and non-URL text as plain text. Extract a shared URL classifier from
+`LinkWidget` if that avoids two rules. The same `renderBody` path is used by the card grid view, so
+the link renders in both table cells and cards. Test an absolute URL, a root-relative path, a
+rejected value and an empty cell.
+
+- verify: `cd core/blong-browser && blong-dev test`
+
+Added shared linkHref classifier, LinkWidget uses it, and table cells render link/widget anchors
+with target _blank and rel noopener noreferrer; covered by LinkWidget.test.tsx and widgets.test.tsx.
+
+### T-1282 — Add a card grid view to TableWidget
+
+> _2026-12-17 · core/blong-browser · done · sha256:7ad96e577208_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
+
+Add `view?: 'table' | 'grid'` to `IWidgetConfig` in `core/blong/widget.ts`. In
+`core/blong-browser/src/widgets/TableWidget.tsx`, when `view === 'grid'` on a read-only or list
+table, render the visible rows through PrimeReact `DataView` as a responsive grid of cards instead
+of `DataTable`; each card shows the declared columns as label/value pairs using `renderBody` and the
+same field schemas, so link, date, select and formatted cells look the same. Keep the existing
+toolbar, search, pagination and selection; clicking a card selects its row and the card grid reuses
+the selection state. Editing tables stay in table view because a card has no row editor; document
+that rule beside `view`. Add `.blong-table-grid` and `.blong-table-card` styles similar to
+Explorer's grid cards, a Storybook story with model-like columns including a link, and tests for
+card rendering, selection and search/pagination. The API docs model is the first consumer.
+
+- verify: `cd core/blong-browser && blong-dev test`
+
+Added IWidgetConfig.view, TableWidget grid cards via PrimeReact DataView with
+selection/search/pagination preserved, TableWidget.css, a Storybook story and widget tests; editable
+tables remain table view.
+
 ### T-1285 — Resolve a related model's schema, cards and layouts into the host model
 
 > _2026-12-18 · core/blong-browser · done · sha256:8b8f567886b6_
@@ -1574,83 +1667,6 @@ Existing `accessUser`, `accessRole` and `ticketTicket` details must keep their c
   `cd core/blong-browser && npx vitest run src/model/compose.test.ts src/model/multi.test.ts`
 
 Implemented and verified in group 1.
-
-### T-1278 — Render link widgets in browse table cells
-
-> _2026-12-17 · core/blong-browser · done · sha256:a7e5469bf8b1_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Add a `link` case to the table body renderer so a `widget.type: 'link'` column draws an anchor with
-the widget's label, `target="_blank"` and `rel="noopener noreferrer"`. Accept the absolute URLs
-`LinkWidget` already accepts and root-relative same-origin paths such as `/documentation/core`;
-reject protocol-relative `//` and non-URL text as plain text. Extract a shared URL classifier from
-`LinkWidget` if that avoids two rules. The same `renderBody` path is used by the card grid view, so
-the link renders in both table cells and cards. Test an absolute URL, a root-relative path, a
-rejected value and an empty cell.
-
-- verify: `cd core/blong-browser && blong-dev test`
-
-Added shared linkHref classifier, LinkWidget uses it, and table cells render link/widget anchors
-with target _blank and rel noopener noreferrer; covered by LinkWidget.test.tsx and widgets.test.tsx.
-
-### T-1282 — Add a card grid view to TableWidget
-
-> _2026-12-17 · core/blong-browser · done · sha256:7ad96e577208_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/542).
-
-Add `view?: 'table' | 'grid'` to `IWidgetConfig` in `core/blong/widget.ts`. In
-`core/blong-browser/src/widgets/TableWidget.tsx`, when `view === 'grid'` on a read-only or list
-table, render the visible rows through PrimeReact `DataView` as a responsive grid of cards instead
-of `DataTable`; each card shows the declared columns as label/value pairs using `renderBody` and the
-same field schemas, so link, date, select and formatted cells look the same. Keep the existing
-toolbar, search, pagination and selection; clicking a card selects its row and the card grid reuses
-the selection state. Editing tables stay in table view because a card has no row editor; document
-that rule beside `view`. Add `.blong-table-grid` and `.blong-table-card` styles similar to
-Explorer's grid cards, a Storybook story with model-like columns including a link, and tests for
-card rendering, selection and search/pagination. The API docs model is the first consumer.
-
-- verify: `cd core/blong-browser && blong-dev test`
-
-Added IWidgetConfig.view, TableWidget grid cards via PrimeReact DataView with
-selection/search/pagination preserved, TableWidget.css, a Storybook story and widget tests; editable
-tables remain table view.
-
-### T-1194 — Make blong-browser markdown parsing linear for fences and inline spans
-
-> _2026-12-17 · core/blong-browser · done · sha256:0a35a68d7b3d_
-
-Fix the 8 `js/polynomial-redos` findings in `core/blong-browser/src/components/Markdown/`: `FENCE`
-in `markdownBlocks.ts` (lines 43, 55, reused 2 hits) and `HEADING`, `BULLET`, `NUMBERED` and the
-inline alternation in `markdownProse.ts` (lines 49, 100, 140, 141, 149, 150). Trim leading
-indentation once and match against `[  ]*` disjointly; replace the overlapping inline alternation
-with a single-pass tokenizer or disjoint scan. Preserve rendered block and inline spans. Add
-pathological tab/`$`/bracket/asterisk inputs to `markdownBlocks.test.ts` and
-`markdownProse.test.ts`.
-
-- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownBlocks.test.ts`
-- verify: `cd core/blong-browser && npm test -- src/components/Markdown/markdownProse.test.ts`
-
-Replaced markdown fence/heading/list/inline regexes with linear scanners; markdown tests pass.
-
-### T-1195 — Make blong-browser asset, explorer, feedback and latency regexes linear
-
-> _2026-12-17 · core/blong-browser · done · sha256:231070e770e7_
-
-Fix the 4 `js/polynomial-redos` findings in `src/blob/assetReference.ts` (line 45, trailing
-slashes), `src/components/Explorer/Explorer.tsx` (line 183, template placeholder match),
-`src/feedback/ids.ts` (lines 64-69, slug hyphen handling) and `src/playwright/latency.ts` (line 212,
-trailing `#\d+`). Use suffix loops for slashes and hyphens and bounded scans for placeholders/leg
-labels. Add long-input assertions to `assetReference.test.ts`, `Explorer.test.tsx`,
-`feedback.test.tsx` and `latency.test.ts`.
-
-- verify: `cd core/blong-browser && npm test -- src/blob/assetReference.test.ts`
-- verify: `cd core/blong-browser && npm test -- src/components/Explorer/Explorer.test.tsx`
-- verify: `cd core/blong-browser && npm test -- src/feedback/feedback.test.tsx`
-- verify: `cd core/blong-browser && npm test -- src/playwright/latency.test.ts`
-
-Replaced asset/explorer/feedback/latency regexes with linear loops; browser tests pass.
 
 ### T-1409 — Fail portal Vite builds that pull server-only or test modules
 

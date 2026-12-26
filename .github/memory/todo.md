@@ -1038,6 +1038,127 @@ same DB-backed session and restore cookie. Add glossary terms with `blong-dev gl
 - verify: `blong-dev lint --files docs/blong/docs/concepts/sessions.md`
 - verify: `blong-dev glossary check`
 
+### T-1613 — Capture the pre-change baseline for the five remediation consumers
+
+> _2026-12-26 · cross-cutting · open · sha256:43b40c83d302_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Before changing any manifest or override, record the current result of the consumer checks the pins
+must not regress: `cd core/blong-gogo && blong-dev lint && blong-dev test`,
+`cd core/blong-asset && blong-dev lint && blong-dev test`, `cd core/blong-allure && blong-dev test`,
+`cd core/blong-lib && blong-dev test`,
+`cd core/blong-browser && node --run test -- src/browserBundle.test.ts`,
+`cd tools/blong-dev && blong-dev test`, `cd test/framework && blong-dev test --jobs=1` and
+`cd docs/blong && npm run ci-docs`. Confirm the inventory counts against the lockfile at
+`cfed57fea3a5` (67 packages, 252 distinct package-GHSA pairs, top five 101). Record any pre-existing
+failure in the task note so the remediation is not blamed for it; do not edit code or manifests
+here.
+
+- verify: `cd test/framework && blong-dev test --jobs=1`
+
+### T-1621 — Verify the Docusaurus dev server socket on websocket-driver 0.8.3
+
+> _2026-12-26 · docs · open · sha256:71bfc030a00d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+`docs/blong` is the only consumer: `@docusaurus/core` 3.10.0 → `webpack-dev-server` 5.2.3 →
+`sockjs` 0.3.24 → `faye-websocket` 0.11.4 → `websocket-driver` 0.7.4. sockjs requires
+`faye-websocket` (not `websocket-driver`) in `lib/trans-websocket.js`, and faye-websocket accepts
+`>=0.5.1`, so 0.8.3 satisfies its runtime call; 0.7.5 still carries 8 advisories. Run
+`npm run ci-docs` and start the dev server (`npm run start -- --port 3011`), confirm the client
+websocket handshake and a hot-reload rebuild still work, then stop the server with its PID
+(`kill <pid>`). Do not move Docusaurus to webpack-dev-server 6; Docusaurus 3.10.2 requires `^5.2.2`.
+
+- verify: `cd docs/blong && npm run ci-docs`
+
+### T-1622 — Document the globalOverrides policy and lockfile audit command
+
+> _2026-12-26 · docs · open · sha256:bf1c800431de_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Add a short "Security pins and dependency audit" section to
+`docs/blong/docs/concepts/dependencies.md`: why exact `globalOverrides` entries exist for transitive
+packages, the preference to upgrade our direct parent first (`allure` 3.34.1 for `dompurify`), why
+cross-major pins (`tar`, `websocket-driver`) require consuming-path tests, and the audit command
+(`cd common/temp && node pnpm-local/node_modules/pnpm/bin/pnpm.cjs audit --json`). Note that the
+Dependabot alerts endpoint needs a token with security-events read and that the OSV querybatch is
+the unauthenticated cross-check. Keep the page in house markdown style (100 columns, em dashes) and
+do not link to the gitignored plan folder.
+
+- verify: `cd docs/blong && blong-dev lint --files docs/concepts/dependencies.md`
+
+### T-1615 — Add five global overrides and refresh the Rush lockfile
+
+> _2026-12-26 · cross-cutting · open · sha256:0e8bb56ee7e5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Add the pins to `globalOverrides` in `common/config/rush/pnpm-config.json`:
+
+- `"axios": "1.23.0"` — `node-vault` `^1.20.0`, `wait-on` `^1.6.1` and `@allurereport/*`
+  `^1.18.1`/`^1.20.0` accept it; removes 1.14.0 and 1.20.0 (36 GHSAs).
+- `"tar": "8.2.1"` — deliberately cross-major: `pacote` 21.5.0 requires `^7.4.3` and
+  `node-gyp` 12.2.0 requires `^7.5.4`, but 7.5.24 still matches 22 advisories and the clean line
+  starts at 8.0.2; tar 8 keeps the `create`/`c` and `extract`/`x` exports used by both.
+- `"fast-uri@3": "3.1.9"` and `"fast-uri@4": "4.2.4"` — `ajv` 8.18/8.20,
+  `@fastify/ajv-compiler` 4.0.5, `fast-json-stringify` 6.3.0 and `json-schema-resolver` 3.0.0
+  require `^3.0.x`; `fast-json-stringify` 7.0.1 requires `^4.0.0`; the pnpm major-selector keys are
+  supported by pnpm 11.28.5 (tested with `fast-uri@3: 3.1.9`).
+- `"websocket-driver": "0.8.3"` — deliberately cross-major: `docs/blong` → `@docusaurus/core` 3.10.0
+  → `webpack-dev-server` 5.2.3 → `sockjs` 0.3.24 declares `^0.7.4`, but sockjs's
+  `lib/trans-websocket.js` uses `faye-websocket` whose `>=0.5.1` accepts 0.8.3, while 0.7.5 still
+  matches 8 advisories.
+- Do not add a `dompurify` override unless the allure upgrade takes its fallback.
+
+Run plain `node common/scripts/install-run-rush.js update` (not `--full`) and
+`node common/scripts/install-run-rush.js check`; never hand-edit
+`common/config/rush/pnpm-lock.yaml`. Record any unrelated re-resolution in the inventory instead of
+hiding it.
+
+- verify: `node common/scripts/install-run-rush.js update`
+- verify: `node common/scripts/install-run-rush.js check`
+- verify: `grep -E '^  (axios|tar|websocket-driver)@' common/config/rush/pnpm-lock.yaml`
+- verify: `grep -E '^  (dompurify|fast-uri)@' common/config/rush/pnpm-lock.yaml`
+
+### T-1616 — Audit the refreshed lockfile and confirm the top five are clean
+
+> _2026-12-26 · cross-cutting · open · sha256:8e984bb9c15a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Run the workspace audit from `common/temp`, because the lockfile is Rush's pnpm lockfile and a root
+`npm audit` does not see it. The filtered check must report no advisory whose `module_name` is
+`axios`, `tar`, `dompurify`, `fast-uri` or `websocket-driver`; the remaining 62 vulnerable packages
+are out of scope and expected to keep reporting. Confirm the active versions match
+`alert-inventory.md` and that no new advisory appeared for any package the lockfile update touched
+(compare the module list before and after if unrelated packages moved). Record the result in the
+completion note.
+
+- verify: `cd common/temp && node pnpm-local/node_modules/pnpm/bin/pnpm.cjs audit --json`
+- verify: the JSON lists no advisory whose module_name is one of the five
+
+### T-1623 — Run the final lint, boot and browser bundle gate across touched packages
+
+> _2026-12-26 · cross-cutting · open · sha256:3610f4c06894_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+After all pins and the allure upgrade are in the lockfile, rerun the combined gate:
+`core/blong-gogo`, `core/blong-asset`, `core/blong-allure`, `core/blong-lib`, `core/blong-browser`,
+`tools/blong-dev`, `test/framework` and `docs/blong`. Include
+`cd core/blong-gogo && blong-dev lint && blong-dev test`,
+`cd core/blong-asset && blong-dev lint && blong-dev test`,
+`cd core/blong-browser && node --run test -- src/browserBundle.test.ts`,
+`cd test/framework && blong-dev test --jobs=1` and `cd docs/blong && npm run ci-docs`; run the
+optional `cd core/blong-gogo && node --run browser-check` when Chromium is available. A failure
+recorded in the baseline task is reported separately; nothing new may fail.
+
+- verify: `cd core/blong-gogo && blong-dev lint && blong-dev test`
+- verify: `cd test/framework && blong-dev test --jobs=1`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
