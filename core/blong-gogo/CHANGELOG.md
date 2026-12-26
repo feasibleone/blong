@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.77.1](https://github.com/feasibleone/blong/compare/blong-gogo-v1.77.0...blong-gogo-v1.77.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* worker ping ([75306f0](https://github.com/feasibleone/blong/commit/75306f0147fde3517d0b84499c2b2369742c33e6))
+
 ## [1.77.0](https://github.com/feasibleone/blong/compare/blong-gogo-v1.76.0...blong-gogo-v1.77.0) (2026-12-26)
 
 

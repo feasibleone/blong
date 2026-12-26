@@ -1,6 +1,6 @@
 {
     "name": "@feasibleone/blong-kustomize",
-    "version": "0.23.0",
+    "version": "0.23.1",
     "description": "Blong operator and k8s resource management",
     "repository": {
         "url": "git+https://github.com/feasibleone/blong.git"
