@@ -20,6 +20,24 @@ tests use rather than chosen, and the assertions stop at the HTTP status and one
 The bundle itself is a build artefact, so skip `/app.js` when `public/app.js` is absent rather than
 failing a checkout that never ran `node build-client.js`.
 
+### T-1662 — LogViewerSource frames may carry entries and LogViewer merges them
+
+> _2026-12-26 · tools/blong-log · open · sha256:6f190b355b79_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+Define an exported `LogViewerFrame` type (`entries?: LogEntry[]`, `last?: string`, `size?: number`,
+`reset?: boolean`) beside `LogViewerSource` in `tools/blong-log/src/client/LogViewer.tsx` and let
+`subscribe` yield `LogViewerFrame | unknown`. Add a shared merge helper used by both `loadOnce` and
+the subscription loop (dedupe by id, sort by id, apply the existing 10000/5000 rolling cap, advance
+`lastIdRef`). In `watch()`, a frame with `entries` merges them without calling `loadOnce`; a frame
+with `reset` replaces entries and updates the cursor; a frame without entries keeps the current
+nudge behaviour of one `loadOnce()`. Reconnect and initial `load` stay as they are.
+
+- verify: `blong-dev test` in `tools/blong-log` with unit tests for the merge helper and a
+  component/source test asserting a record-carrying frame renders rows without calling `load`, a
+  nudge frame calls `load` once, and `reset` replaces rather than appends.
+
 ## Done
 
 ### T-354 — The FilteredServer snapshot depends on stream timing

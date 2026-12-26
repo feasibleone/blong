@@ -49,4 +49,48 @@ once for every package it runs, and a tree with no rush.json, which is a contain
 what the Service targets. The gate on the rc is what keeps a local CI=1 run working, since the
 listener would otherwise move to a derived port the developer's own destination never sends to.
 
+### D-1557 — The watch stream is the record transport; find is the initial window and gap recovery
+
+> _2026-12-26 · realm/blong-viewer · active · sha256:a0adb38ec5cb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+`@@D-986` gives frames records by default and leaves the cursor-only mode as an opt-in for routes
+that can afford a second call. The page is not such a caller: each find pays its own MLE envelope,
+which is the cost this route exists to remove. The page therefore asks for the default and consumes
+frame entries; a find remains only for the page's first load and when the server reports a buffer
+gap.
+
+### D-1559 — A frame advances its cursor only over records it actually carries
+
+> _2026-12-26 · realm/blong-viewer · active · sha256:fb684565d7bf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+`recent({after})` defaults to 200 records; advancing `seen` to `last` while sending only that window
+creates a permanent hole. The handler caps a frame by count and serialized byte budget below
+`MAX_FRAME_BYTES`, sends the chunks over successive frames immediately while a backlog remains, and
+sets `seen` to the last id it actually sent.
+
+### D-1560 — A buffer gap is reported in the frame, not inferred by the reader
+
+> _2026-12-26 · realm/blong-viewer · active · sha256:07d92ed9e7f9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+Only the store knows whether `after` is still in its rolling buffer. The frame schema gains an
+optional `reset` flag; when `after` is behind the oldest retained record or unknown, the frame
+carries `reset: true` with the current recent window and the component replaces its page instead of
+merging. Without this a reader that paused past the buffer's capacity silently loses the difference.
+
+### D-1561 — `details: false` stays an opt-in cursor-only mode
+
+> _2026-12-26 · realm/blong-viewer · active · sha256:bdc0551242a7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+`@@D-986` and the flow tests describe this mode, and another caller may still want a wake without
+record bytes. Removing it is not needed to fix the page, so it stays, documented as the exception
+and exercised by a test.
+
 ## Superseded

@@ -72,4 +72,16 @@ local run; they are `.ts`/`.tsx` now, which is the repository's convention anywa
 reached through a forwarded port or an ingress must be told where _it_ can reach the API. That is
 the first piece a deployment needs, and it costs nothing when the viewer is visited directly.
 
+### D-1558 — `LogViewerSource.subscribe` yields frames that may carry records, and LogViewer merges them
+
+> _2026-12-26 · tools/blong-log · active · sha256:2e9e057dbcaa_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
+
+The shared component cannot know a host's transport, so the contract has to express both shapes: a
+frame with `entries` is merged directly (dedupe by id, sort, keep the rolling cap, advance the
+cursor), and a frame without `entries` remains a nudge that costs one `load()`. This keeps existing
+hosts (tap source, Storybook mocks) working and gives the viewer page a record path with no find per
+frame.
+
 ## Superseded
