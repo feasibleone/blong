@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.23.1...blong-kustomize-v0.23.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* reconcile ([58b948e](https://github.com/feasibleone/blong/commit/58b948edcb8e547b40974c50792a974e31a0672d))
+
 ## [0.23.1](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.23.0...blong-kustomize-v0.23.1) (2026-12-26)
 
 
