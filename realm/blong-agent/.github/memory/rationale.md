@@ -85,4 +85,22 @@ Agent sessions model selects a row and downloads the returned Markdown. `blong-d
 
 Planned in [#516](https://github.com/feasibleone/blong/issues/516).
 
+### R-043 — Session page liveness and transcript scroll follow
+
+> _2026-12-26 · realm/blong-agent · planned · sha256:74ea8f445abf_
+
+**The problem.** Two defects share the session page.
+
+**What we are building.** Two changes confined to the session page's browser code and stylesheet in
+`realm/blong-agent`, with no new server route or event contract. One live-row hook read by
+`AgentTranscript` keeps the whole session row current while the page is visible (poll on
+`agent.session.get`, immediate on focus/visibility, stopped while hidden), and one pure status
+derivation over the fresh row and the feed drives the status bar and the composer; when the row
+turns active after a settle the watch reopens from the cursor it already holds. The transcript's
+follow-the-bottom becomes a pure state machine plus a DOM hook: user gestures (wheel, touch,
+keyboard, scrollbar drag) decide stick, a `ResizeObserver` over the transcript's rows triggers the
+pin on content-size changes, and nested detail scrollers contain their own scroll and gestures.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
 ## Implemented

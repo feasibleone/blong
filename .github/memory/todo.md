@@ -1219,6 +1219,21 @@ review. Replace the old generic next-step example.
 
 - verify: `blong-dev lint --files .github/skills/blong-plan/SKILL.md`
 
+### T-1647 — Document the question-driven plan lifecycle and channel state titles
+
+> _2026-12-26 · docs · open · sha256:e5e7bf21ea33_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Update `docs/blong/docs/patterns/planning.md`: add `plan approve` to the commands table; in the
+lifecycle describe the draft confirmation card, the `plan:` approval commit, the completion delivery
+question (`commit`/`pr`/`review`, `feat:`/`fix:` prefixes, switch back to `main` before
+`plan release`), the follow-up ticket/plan activation, the `#blong-ask` fallback exception in the
+last-sender routing paragraph, and the channel title indicator with `chat.channel.purpose`. Update
+the skill cross-references that mention the old closing example.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/planning.md`
+
 ### T-1648 — Verify the whole plan workflow across the touched packages
 
 > _2026-12-26 · cross-cutting · open · sha256:322ea872c05f_
@@ -1234,20 +1249,23 @@ failure and read the log rather than re-running blindly.
 - verify: `blong-dev test` passes in each touched package, and the three skills and
   `docs/blong/docs/patterns/planning.md` lint clean
 
-### T-1647 — Document the question-driven plan lifecycle and channel state titles
+### T-1659 — Document the live session row and the transcript scroll-follow rule
 
-> _2026-12-26 · docs · open · sha256:e5e7bf21ea33_
+> _2026-12-26 · docs · open · sha256:7653f451b8b9_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+In `docs/blong/docs/patterns/agent-session.md` add a short "While the page stays open" section: the
+row is read every 10 seconds while visible, paused when hidden and refreshed on visibility/focus;
+the fresh row is the authority on active versus settled and supplies the linked ticket/plan, host,
+model, metrics and activity; feed status events are the authority on transitions within a run; a
+settled page reopens the watch from its cursor when the row turns active and merges the tail by
+event identity. Add the follow rule: stick follows user gestures, content-size observation re-pins
+while stuck, layout collapse/expansion and anchoring never change stick, and nested code and diff
+boxes contain their own scroll. Cite the new decision ids once the plan creates them. Adjust the
+"never reconstructs a session from the database" sentence in
+`docs/blong/docs/concepts/agent-session.md` only if it now overstates the row's role for status.
 
-Update `docs/blong/docs/patterns/planning.md`: add `plan approve` to the commands table; in the
-lifecycle describe the draft confirmation card, the `plan:` approval commit, the completion delivery
-question (`commit`/`pr`/`review`, `feat:`/`fix:` prefixes, switch back to `main` before
-`plan release`), the follow-up ticket/plan activation, the `#blong-ask` fallback exception in the
-last-sender routing paragraph, and the channel title indicator with `chat.channel.purpose`. Update
-the skill cross-references that mention the old closing example.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/planning.md`
+- verify: `blong-dev lint --files docs/blong/docs/patterns/agent-session.md`
+- verify: `blong-dev lint --files docs/blong/docs/concepts/agent-session.md`
 
 ## Done
 

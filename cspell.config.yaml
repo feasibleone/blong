@@ -398,6 +398,7 @@ words:
   - openxmlformats
   - oper
   - overlaypanel
+  - overscroll
   - panelmenu
   - PANTONE
   - paperclip
@@ -426,7 +427,9 @@ words:
   - placeholdered
   - placeholderize
   - pnpmfile
+  - pointercancel
   - pointerdown
+  - pointerup
   - Poppins
   - Porpoise
   - Pred
@@ -584,6 +587,8 @@ words:
   - toolless
   - topo
   - totp
+  - touchend
+  - touchmove
   - touchstart
   - traceid
   - transitives
@@ -634,6 +639,7 @@ words:
   - VARCHAR
   - vars
   - vendored
+  - visibilitychange
   - vitest
   - Vixie
   - vLLM

@@ -1576,6 +1576,99 @@ and assigns the account's `githubLogin`. The plan's local claim is restored by
 `blong-dev plan claim <slug>` from the skill, which also rewrites the ticket's tag and assignee; the
 realm cannot read the gitignored plan file.
 
+### D-1550 — Session liveness rides the existing read and watch routes, not a new push surface
+
+> _2026-12-26 · realm/blong-agent · active · sha256:78d6e53aebf0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+The page needs the whole session row (linked ticket and plan, host, model, metrics, last activity),
+which `agent.session.watch` does not carry; the watch is per-session telemetry, and the row is one
+indexed read. A 10-second `agent.session.get` while visible, paused when hidden and re-read on
+visibility/focus, plus a watch reopen when the row turns active, covers both directions with no new
+gateway route or broker contract. The cost is up to 10 seconds to notice another tab resuming a
+settled session, narrowed for a returning reader by the focus/visibility read.
+
+### D-1551 — The session row is read for as long as the page is open, not only while it looks active
+
+> _2026-12-26 · realm/blong-agent · active · sha256:18ed07d3e486_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+`AgentTranscript` today polls only while the status is active and stops on settle, which makes the
+inactive-to-active direction impossible to see. The poll moves into one `useSessionRow` hook that
+reads immediately on `sessionId` change, then every 10 seconds while
+`document.visibilityState === 'visible'`, and each answer replaces the whole row, so fields that
+appear, change or clear on the server follow without a reload. The composer's one-shot fetch and the
+transcript's active-only poll are removed. The 4-minute `auth.session.get` keepalive stays.
+
+### D-1552 — One derived status, taken from server-confirmed answers, feeds the bar and the composer
+
+> _2026-12-26 · realm/blong-agent · active · sha256:09d6c9ee17a6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+Two status copies (the transcript's `liveStatus` and the composer's `status` state) plus optimistic
+`running` writes let a late poll answer override a transition the server has not confirmed. The
+derivation becomes one pure function over the fresh row and the feed's latest status; the composer
+keeps no copy and performs no optimistic write — `send` and `retry` await their route (both answer
+after the row is marked running, because the run is detached) and apply the returned or refreshed
+status, `stop` keeps the status its route answers, and a rejection leaves the last confirmed status
+with the error shown.
+
+### D-1553 — A settled page keeps its cursor and reopens its watch when the session turns active again
+
+> _2026-12-26 · realm/blong-agent · active · sha256:8dad5f772eba_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+The watch loop's stop-on-settle rule stays (`@@D-1056`), because a settled session should make no
+watch request, but it must be restartable: when the fresh row moves from settled to active the page
+reopens `agent.session.watch` with `{sessionId, tail: 500, after: cursorRef.current}`.
+`sessionEventsMerge` already de-duplicates by the frame token, so the resumed tail adds only unseen
+events. No watch is opened while the session is settled.
+
+### D-1554 — Follow-the-bottom is decided by user gestures, not by a scroll-position delta
+
+> _2026-12-26 · realm/blong-agent · active · sha256:314e1e03b99f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+A scroll event cannot tell a reader from a collapsing card or a browser clamping `scrollTop`;
+treating every decrease of `top` as "the reader moved up" is what loses the stick when the active
+turn collapses on settle or a card toggles. The follow state becomes a pure reducer
+(`transcriptScroll.ts`) whose inputs say whether a scroll sample is user-driven — an active wheel,
+touch or keyboard gesture on the transcript, or a drag whose pointerdown landed on the transcript's
+own scrollbar — or layout/programmatic. Only user-driven samples change stick: an upward move past
+2px turns it off, landing within 48px of the end turns it on. Layout changes and our own `scrollTop`
+writes never change stick; content that fits the viewport is stuck, because there is no off-end
+position. This refines the follow rule of `@@D-1058` while its layout rules stay in force.
+
+### D-1555 — Content-size observation re-pins the transcript, not section counts or timers
+
+> _2026-12-26 · realm/blong-agent · active · sha256:d438e0498e00_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+The current pin runs only on section-count changes and fixed retries, so growth within one section
+never reaches it. Every direct row of `.agent-transcript` is observed with a `ResizeObserver`
+(re-synced from a child-list `MutationObserver`) and any size change pins to the bottom in a
+`requestAnimationFrame` while stuck. This covers streaming deltas inside an existing section, late
+markdown/mermaid/highlighting and card toggles, and replaces the 120/450/1500 ms retries with one
+immediate pin on open.
+
+### D-1556 — Nested detail scrollers contain their overscroll and gestures
+
+> _2026-12-26 · realm/blong-agent · active · sha256:7dbb202ed222_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+`.agent-code` and `.agent-diff` scroll vertically inside the transcript, and `.agent-table` and
+`.agent-diagram` scroll sideways. Reaching the edge of one chains the scroll into
+`.agent-transcript`. They get `overscroll-behavior: contain`, and the transcript's gesture listeners
+ignore wheel/touch/key events whose target is inside one of them, so reading a long output never
+moves the transcript or turns sticking off.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run
