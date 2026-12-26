@@ -1456,6 +1456,20 @@ config system. The workspace `.blong_callrc` routes `core.counter.next`, `ticket
 and clears GitHub tokens. Nothing reaches production Slack, GitHub, Hindsight or the production
 counter.
 
+### D-1372 — The lifecycle test is its own tap entry that fails in CI without a runtime binary
+
+> _2026-12-19 · realm/blong-agent · active · sha256:9537384a5078_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+
+`byok.test.ts` runs in its own process, loads the suite with the `byok` intent, and uses the shared
+flow rather than adding to `index.test.ts` (whose integration watch list is driven by other groups
+and whose port/config assumptions differ). It resolves the runtime binary from
+`COPILOT_RUNTIME_BINARY`, then the installed location, then the SDK platform package. Outside CI a
+missing binary marks the test skipped with an explicit TAP skip, so a developer's machine needs no
+runtime; in CI the group does not skip and fails, so a runner that lost the binary cannot pass
+silently.
+
 ### D-1373 — Questions are answered in-run; suspension stays covered by focused tests
 
 > _2026-12-19 · realm/blong-agent · active · sha256:500eee79f15c_
@@ -1535,19 +1549,32 @@ to continue with a prompt. Any other renewal failure is still left for the next 
 database that could not answer once is not a lost lease. Observed on 2026-12-23 in `blong-agent` on
 a session parked since 2026-12-21 on a ticket that had been moved to review on 2026-12-21 20:31.
 
-### D-1372 — The lifecycle test is its own tap entry that fails in CI without a runtime binary
+### D-1546 — The fallback channel is never a session's channel target
 
-> _2026-12-19 · realm/blong-agent · active · sha256:9537384a5078_
+> _2026-12-26 · realm/blong-agent · active · sha256:64b34a8e1a1e_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/559).
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
 
-`byok.test.ts` runs in its own process, loads the suite with the `byok` intent, and uses the shared
-flow rather than adding to `index.test.ts` (whose integration watch list is driven by other groups
-and whose port/config assumptions differ). It resolves the runtime binary from
-`COPILOT_RUNTIME_BINARY`, then the installed location, then the SDK platform package. Outside CI a
-missing binary marks the test skipped with an explicit TAP skip, so a developer's machine needs no
-runtime; in CI the group does not skip and fails, so a runner that lost the binary cannot pass
-silently.
+The last-speaker routing from `@@D-1376` is right for work channels and wrong for
+`questionFallback`: a ticket session that asks or announces in `#blong-ask` would make that room its
+target, so the next ad-hoc message there would continue the ticket rather than the channel's chat.
+`recordChannelSender` skips the fallback address, and inbound routing for the fallback key considers
+only `source: 'chat'` rows so legacy ticket rows cannot capture it either. The fallback stays the
+room for questions from any session, associated with none of them.
+
+### D-1547 — Continuing ticket-backed work re-activates the ticket and plan claim
+
+> _2026-12-26 · realm/blong-agent · active · sha256:98a23a52dd3c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+A finished plan is released: the lease is gone, the ticket is in `review`, the `plan-host:` tag and
+account assignee are cleared (`@@D-1113`, `@@D-1356`). A follow-up is active work again, so one
+activation helper shared by `agentSessionPrompt`, `agentChatReceive` and `agentChatQueuedRun`
+re-leases the ticket, moves it to `inProgress`, keeps its tags while adding `plan-host:<worker>`,
+and assigns the account's `githubLogin`. The plan's local claim is restored by
+`blong-dev plan claim <slug>` from the skill, which also rewrites the ticket's tag and assignee; the
+realm cannot read the gitignored plan file.
 
 ## Superseded
 

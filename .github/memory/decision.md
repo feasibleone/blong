@@ -2562,6 +2562,32 @@ The checkout's token cannot read the Dependabot alerts API, so completion is pro
 five modules, cross-checked against OSV, plus the package tests that exercise each parent API.
 `.grype.yaml` is not edited: it suppresses container-image CVEs, not lockfile alerts.
 
+### D-1542 — Ask-tool questions are a skill rule, with chat.prompt.ask as the fallback
+
+> _2026-12-26 · skills · active · sha256:58e83f812b78_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Native plan sessions are offered `askHuman`; editor sessions are offered the question tool. The
+skills make that tool the first choice for every decision, and `blong-dev call chat.prompt.ask` only
+the path when no tool exists. A question written as prose in the reply ends the turn and asks for a
+new message, which is the behaviour the sessions currently show; a card keeps the answer's value and
+the supersede path that already turns a typed review into a continuation (`@@T-1095`). The BYOK
+scenario asserts prompt cards rather than only posted text.
+
+### D-1544 — A completed plan asks commit-to-main, PR or leave-for-review before releasing
+
+> _2026-12-26 · skills · active · sha256:d967ac7f4715_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Review feedback, a push and a pull request are decisions the session does not take (`@@D-1141`), and
+the current closing text asks a generic "what happens next" instead. One card with the values
+`commit`, `pr` and `review` (plus a placeholder for anything typed) ends the turn with the choice
+visible where the person already is. The commit prefix is `feat:` or `fix:` chosen from the change;
+the PR path switches the checkout back to `main` so the next plan starts from the guardrail's
+branch. Direct review text supersedes the card and proceeds as the review.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

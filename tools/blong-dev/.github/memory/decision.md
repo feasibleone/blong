@@ -358,11 +358,11 @@ mandatory reason, and a refusal while any file still cites the id.
 
 ### D-563 — Allure's application bundle is externalized by blong-dev
 
-> _2026-10-17 · tools/blong-dev · active · sha256:95444ffeeb86_
+> _2026-10-17 · tools/blong-dev · active · sha256:fe40c7a19984_
 
-Allure inlines its whole web application into every single-file report as a base64 data URL, about
-3.5 MB of a 4.8 MB page, while the bundle is byte-for-byte identical across reports built by one
-Allure version. The upstream change that would write it as a separate file was declined
+Allure inlines its whole web application into every single-file report as a base64 data URL,
+about 3.5 MB of a 4.8 MB page, while the bundle is byte-for-byte identical across reports built by
+one Allure version. The upstream change that would write it as a separate file was declined
 (allure-framework/allure3#353), so blong-dev patches the generated page: every base64 JavaScript
 data URL is decoded into `allure-main-<sha256-16>.js` and the tag is pointed at it. Content
 addressing makes the file shared rather than merely external. The CI workflow sets
@@ -897,14 +897,14 @@ one round trip instead of nine deletions nobody reviewed.
 
 ### D-1012 — A paraphrase is folded on the bank's ranking, and shown with its answer when it is not
 
-> _2026-11-25 · tools/blong-dev · active · sha256:6b1347a4bd4a_
+> _2026-11-25 · tools/blong-dev · active · sha256:e8b280d010e7_
 
 A search records the question it asked, so a question asked twice used to be recorded twice unless
 the two spellings shared a word key. Three signals were measured on this repository's bank before a
-rule was chosen. The title comparison is deterministic but blind: Jaccard over stemmed words gives
-0.20 for "what highlighter library do we use for code blocks" against the entry that answers it, and
-0.50 for "code colouring dependency" against the same title, because a terse title and a wordy
-question share little vocabulary even when they mean one thing. The bank does understand the
+rule was chosen. The title comparison is deterministic but blind: Jaccard over stemmed words
+gives 0.20 for "what highlighter library do we use for code blocks" against the entry that answers
+it, and 0.50 for "code colouring dependency" against the same title, because a terse title and a
+wordy question share little vocabulary even when they mean one thing. The bank does understand the
 paraphrase, but its similarity measures shared words: with the tree's entries alone, three
 paraphrases scored 0.73, 0.75 and 0.76 against the answered question while four unrelated questions
 peaked at 0.55–0.64; a fresh, unanswered duplicate of the same words scores 0.83, higher than the
@@ -1080,7 +1080,7 @@ hold but whose assignee was taken off is assigned again without the labels being
 
 ### D-1163 — A plan is reviewed as a draft issue, reused between plans
 
-> _2026-12-11 · tools/blong-dev · active · sha256:d5f04875cf5b_
+> _2026-12-11 · tools/blong-dev · active · sha256:de06a67ecb3a_
 
 A plan written in a chat channel is reviewed before it is approved, and the reviewer has no access
 to the host that wrote it, so `blong-dev plan draft` copies the plan into a GitHub issue and the
@@ -1088,13 +1088,13 @@ review happens in its comments. The body is the whole plan — every section and
 task — because `plan init` is what later moves that detail into memory entries and leaves titles
 behind; a reviewer shown the trimmed form would be approving a list of headings.
 
-The draft is an issue rather than a ticket: it carries the `draft` label and **no status label at
-all**, because a draft is a document and not work — the `status:backlog` it used to carry put it in
-the same column as planned work, and a reviewer of the deployed run asked why a plan under review
-wore a backlog badge. It is claimed with the same labels a plan is — `plan-claimed` and
-`plan-host:<host>`, plus the body marker — so the claim is the one mechanism both readers already
-understand. The plan keeps `draft` and `draftUrl` in its front matter, which is the handle used to
-release it.
+The draft is an issue rather than a ticket: it carries the `draft` label
+and **no status label at all**, because a draft is a document and not work — the `status:backlog` it
+used to carry put it in the same column as planned work, and a reviewer of the deployed run asked
+why a plan under review wore a backlog badge. It is claimed with the same labels a plan is —
+`plan-claimed` and `plan-host:<host>`, plus the body marker — so the claim is the one mechanism both
+readers already understand. The plan keeps `draft` and `draftUrl` in its front matter, which is the
+handle used to release it.
 
 Drafts are reused rather than accumulated: the command rewrites the draft the plan already records,
 else takes over the newest released `draft` issue nobody holds, else creates one. `plan init`
@@ -1543,6 +1543,26 @@ meaningful lever is explicit `entities` on the retain item, derived from the ent
 and the memory ids it cites; the pilot compares grouping with and without them and with graph
 retrieval on and off, and the path stays disabled unless it earns its latency.
 
+### D-1408 — One artifact policy generates every deploy scenario's filters
+
+> _2026-12-20 · tools/blong-dev · active · sha256:5b27738b272d_
+
+The dev path globs, browser-only dependency names, dist rule and platform closure live in one policy
+module in `tools/blong-dev`; a `sync` verb recomputes the `projectSettings` of `deploy.json`,
+`deploy-suite.json`, `deploy-sport.json`, `deploy-agent.json`, `deploy-chat.json` and
+`deploy-operator.json`, and a `check` verb fails when a scenario drifts or when a project in a
+closure has no filters. Rush's deploy schema has no inheritance or include, so each scenario file is
+still self-contained; the generator keeps them in step and `artifactPolicy.test.ts` fails when one
+drifts. `artifact sync --check` runs in the pre-commit hook (`lint-staged`), in the `blong-dev` test
+suite (so the Build's pull-request test run gates it) and is an explicit step in deploy.yaml (both
+the tenant and operator artifact jobs) and kustomize.yaml before an artifact is deployed. A
+project's `dependenciesToExclude` names only entries its own manifest declares, because Rush filters
+declared direct dependencies only and listing the rest was dead repetition. This mirrors the
+generated Dockerfile manifest block (`manifests.mjs --write/--check`). Rejected: hand-editing lists
+in six scenarios (stale as soon as a realm or platform package is added), generating files only at
+deploy time (raw `rush deploy` would silently run unfiltered), and pruning a completed deploy tree
+(has to rewrite Rush's `create-links.js` and metadata).
+
 ### D-1410 — Deployed manifests carry runtime dependencies only
 
 > _2026-12-20 · tools/blong-dev · active · sha256:964005206078_
@@ -1582,26 +1602,6 @@ packages a suite artifact deploys (`core/blong-browser`, `core/blong-server`, `c
 `blong-browser` stay exempt because they are Vite client inputs bundled at build time, not modules
 resolved from the artifact. Rejected: relying on review alone; the missing module only shows in a
 deployed pod.
-
-### D-1408 — One artifact policy generates every deploy scenario's filters
-
-> _2026-12-20 · tools/blong-dev · active · sha256:5b27738b272d_
-
-The dev path globs, browser-only dependency names, dist rule and platform closure live in one policy
-module in `tools/blong-dev`; a `sync` verb recomputes the `projectSettings` of `deploy.json`,
-`deploy-suite.json`, `deploy-sport.json`, `deploy-agent.json`, `deploy-chat.json` and
-`deploy-operator.json`, and a `check` verb fails when a scenario drifts or when a project in a
-closure has no filters. Rush's deploy schema has no inheritance or include, so each scenario file is
-still self-contained; the generator keeps them in step and `artifactPolicy.test.ts` fails when one
-drifts. `artifact sync --check` runs in the pre-commit hook (`lint-staged`), in the `blong-dev` test
-suite (so the Build's pull-request test run gates it) and is an explicit step in deploy.yaml (both
-the tenant and operator artifact jobs) and kustomize.yaml before an artifact is deployed. A
-project's `dependenciesToExclude` names only entries its own manifest declares, because Rush filters
-declared direct dependencies only and listing the rest was dead repetition. This mirrors the
-generated Dockerfile manifest block (`manifests.mjs --write/--check`). Rejected: hand-editing lists
-in six scenarios (stale as soon as a realm or platform package is added), generating files only at
-deploy time (raw `rush deploy` would silently run unfiltered), and pruning a completed deploy tree
-(has to rewrite Rush's `create-links.js` and metadata).
 
 ### D-1494 — A trimmed plan is re-parsed after spacing inserts guard comments
 
@@ -1653,6 +1653,31 @@ re-ingesting the documents. On the pilot, a clean page-entity ingest followed by
 produced observation entities like `concepts/glossary`, and the tree moved those observations out of
 `misc.md` into an entity-named topic file; the full folder split still needs more than 120
 entity-bearing observations.
+
+### D-1543 — Draft confirmation is one `plan approve` verb that also commits memory
+
+> _2026-12-26 · tools/blong-dev · active · sha256:b8430329afe1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+`plan init` does the domain work, but staging and committing were left to the model and have
+produced mixed commits and uncommitted entries. `plan approve` snapshots memory files around the
+init flow, stages only what the plan wrote (and `cspell.config.yaml` when words were added), and
+commits `plan: <slug> #<ticket or issue>`. A channel plan still publishes with `--no-claim` because
+the channel is the reviewer; a plan with no channel publishes as claimed. `--dry-run` and
+`--no-commit` remain for a person who wants to inspect first.
+
+### D-1549 — `plan check` reports an uncreated draft entry as a note, not a problem
+
+> _2026-12-26 · tools/blong-dev · active · sha256:89b7ddb14241_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+A draft's tasks and decisions are plain lines by design because `plan init` creates them on
+confirmation; calling them problems made the documented pre-approval gate fail on every draft (seen
+in the dependabot and f-1032 planning sessions). For `status: draft`, uncreated tasks and decisions
+become notes; approved plans keep requiring ids and links, and missing areas, tracker errors and
+drifted or unlinked entries remain problems in both states.
 
 ## Superseded
 

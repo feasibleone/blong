@@ -125,4 +125,28 @@ half, not the first.
 
 Planned in [#497](https://github.com/feasibleone/blong/issues/497).
 
+### R-042 — Plan agent workflow — question-driven turns, reliable claims and failure diagnostics
+
+> _2026-12-26 · tools/blong-dev · planned · sha256:c001918c3c58_
+
+**The problem.** Every item below is a hand-off between a person and an agent, and each currently
+loses either the person's answer or the record of what the work was: plan questions never reach the
+card UI, so a question ends the turn as text and an answer is a new manual prompt; draft approval
+has no single operation that publishes and commits, so memory files are assembled by hand; a
+finished plan does not ask commit / PR / review, so the repo is left in whatever state the model
+chose; the channel's purpose (Slack's readable title) carries no state; `recordChannelSender` stamps
+`#blong-ask` on ticket sessions, so the fallback channel can continue a ticket rather than the
+ad-hoc chat; chat and page follow-ups on a released ticket do not re-lease, re-tag or re-assign it;
+and a reasoning-lost failure records only the provider's sentence, not the synthetic tool turn and
+background-shell notification that preceded it.
+
+**What we are building.** A question-driven plan lifecycle across three surfaces: the plan skills
+carry the card rules; `blong-dev` gains `plan approve` and a draft-aware `plan check`; and the
+agent/chat realms gain the channel-purpose state indicator, the fallback-channel exclusion, a shared
+ticket-activation path for follow-ups, and a reasoning-lost diagnostic event captured from the
+runtime's own event tail. An end-to-end BYOK scenario and the planning pattern page pin the
+behaviour.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
 ## Implemented

@@ -3929,6 +3929,23 @@ Readiness reads `request_in_flight`; if the probe's own request were counted, a 
 threshold would include itself and flap the answer. Probe traffic is not business traffic, the same
 reason the gateway keeps its own plumbing paths out of request flows.
 
+### D-1548 — Reasoning-lost failures capture the runtime turn, not only the provider error
+
+> _2026-12-26 · core/blong-gogo · active · sha256:7132997a0f6c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+The ten `reasoning_content` 400s in session `267aa9f9` (plan
+`upgrade-blong-gogo-s-major-dependencies`) all occur immediately after a `system.notification` of
+kind `shell_completed` and a runtime-synthesised `assistant.message` carrying a `read_bash` tool
+call with no `model` and no `reasoningText`; the matching model messages all carry those fields. The
+provider's rule refuses a tool turn whose assistant message does not replay `reasoning_content`, and
+the realm cannot edit the outbound body (`@@D-1234`, `@@T-854`). On `REASONING_LOST` the copilot
+kind therefore captures the runtime event tail (via `getEvents()` where available, and tracked
+assistant-message metadata otherwise) and emits a `diagnostic` event and a feed note naming the
+synthetic turn, the shell notification, the provider request and whether the continuation recovered
+the run. A test replays that shape so the next occurrence is evidence, not a guess.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

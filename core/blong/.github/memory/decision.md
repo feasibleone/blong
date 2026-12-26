@@ -342,6 +342,19 @@ conditions, so its new relative runtime re-exports use `.ts` extensions and
 carries `.js` specifiers. Rejected: inlining the model helpers into `types.ts` or adding runtime
 files under a build-only condition.
 
+### D-1545 — Channel title carries the state indicator, composed in one shared helper
+
+> _2026-12-26 · core/blong · active · sha256:1dfa2d912099_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Slack keeps a channel's readable title in its purpose, and the topic already leads with the issue
+link (`@@D-805`, `@@D-812`). One pure helper in `core/blong/chat.ts` maps ticket and session state
+to an emoticon prefix (`📝` draft, `🗂️` planned, `⏳` todo, `⚙️` in progress, `⏸️` awaiting answer,
+`👀` review, `✅` done, `❌` failed, `⏹️` stopped) and truncates to Slack's 250 characters, so plan
+tooling, the chat realm and the agent realm cannot drift apart. Every update is best-effort; a
+channel that refuses the purpose never blocks work.
+
 ## Superseded
 
 ### D-1006 — A perf run reports a distribution and attaches it through five separable pieces

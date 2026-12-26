@@ -297,6 +297,116 @@ and plan release counts it before it hands the ticket to review. Close it with b
 close once the file is written; a run that closes the ticket without closing this leaves the plan
 saying the work is unfinished.
 
+### T-1644 — Persist the reasoning-lost diagnostic on the agent session event log
+
+> _2026-12-26 · realm/blong-agent · open · sha256:1fd1622ae21f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+`agentSessionRun` already logs each engine `events` entry through `logEvent`; assert that a native
+engine result carrying a `diagnostic` event reaches `agent_event` and the session feed, and that a
+failed run still writes its `failed` event with the diagnostic retained. Add the coverage in
+`server/test/test/testAgentNative.ts` (or `testAgentSession.ts`); adjust the session feed projection
+only if the new event kind needs a readable summary.
+
+- verify: `cd realm/blong-agent && blong-dev test "server/test/test/testAgentNative.ts"`
+
+### T-1636 — Re-activate the ticket and assignee when a session continues
+
+> _2026-12-26 · realm/blong-agent · open · sha256:7e3097cebb28_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add `orchestrator/ticket/agentTicketActivate.ts` (and a gateway validation if called from a session
+route) extracted from `agentTicketClaim`'s activation steps: take
+`{ticketId, sessionId?, workerId, githubLogin?}`, claim/renew the lease with `taskTicketClaim`, keep
+the ticket's existing tags and add `plan-host:<workerId>`, move the ticket to `inProgress` only when
+its state is `todo`/`backlog`/`review` (avoid a same-state edit), and call `taskTicketAssign` with
+the account's `githubLogin` (best-effort with a warning). Call it before `agentSessionRun` from
+`orchestrator/session/agentSessionPrompt.ts` (replacing its partial claim/edit and adding the
+assignee and host tag), from `orchestrator/chat/agentChatReceive.ts` when the resolved `existing`
+session has `source: 'ticket'` and a ticketId, and from `orchestrator/chat/agentChatQueuedRun.ts`
+when a queued turn continues an existing ticket session. Leave chat sessions (`source: 'chat'`)
+untouched. Update the execution section of `.github/skills/blong-plan/SKILL.md` so a follow-up on a
+released plan re-runs `blong-dev plan claim <slug>` before changing anything, restoring the local
+front matter, active pointer, ticket tag and assignee.
+
+- verify: `blong-dev test server/test/test/testAgentTicket.ts`
+- verify: `blong-dev test orchestrator/chat/agentChatReceive.test.ts`
+
+### T-1637 — Keep the blong-ask fallback channel off session channel binding
+
+> _2026-12-26 · realm/blong-agent · open · sha256:710ffc566c2d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Change `realm/blong-agent/source/channelSender.ts` so `recordChannelSender` accepts the deployment's
+`questionFallback` and skips an address matching its platform, account (when the fallback names one)
+and conversationId. Pass `settings` from `agentQuestionAsk`, `agentSessionAnnounce` and the chat
+`reply` helper. In `findOpenChatSession` (`orchestrator/chat/agentChatReceive.ts`), when the queried
+channel key is the fallback's, only `source: 'chat'` candidates are eligible so a legacy ticket row
+cannot capture the channel. Add tests: a ticket session asking or announcing in fallback leaves its
+`channelKey` unchanged; an inbound message in fallback continues the ad-hoc chat session and never a
+ticket/plan session; a work channel still routes to the ticket session that last spoke there. Update
+the fallback wording in `.github/skills/blong-ask/SKILL.md` and the planning page.
+
+- verify: `blong-dev test orchestrator/chat/agentChatReceive.test.ts`
+- verify: `blong-dev test server/test/test/testAgentSession.ts`
+
+### T-1638 — Verify execution claims and question rules hold on a follow-up
+
+> _2026-12-26 · realm/blong-agent · open · sha256:625ee32a5cae_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add server-level coverage in `server/test/test/testAgentChat.ts` and
+`server/test/test/testAgentSession.ts` for a ticket session released to `review` with its assignee
+cleared: a channel message, a page prompt and a queued run each leave the ticket `inProgress` with a
+lease, the worker's `plan-host:` tag and the account login as external assignee; the fallback path
+leaves the ticket alone. Run the touched tests and lint the skill.
+
+- verify: `blong-dev test server/test/test/testAgentChat.ts`
+- verify: `blong-dev test server/test/test/testAgentSession.ts`
+- verify: `blong-dev test orchestrator/chat/agentChatReceive.test.ts`
+- verify: `cd ../.. && blong-dev lint --files .github/skills/blong-{plan,ask}/SKILL.md`
+
+### T-1642 — Set the channel title from the agent session state
+
+> _2026-12-26 · realm/blong-agent · open · sha256:f241604f2fa7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add `channelTitleMethod` to `IAgentDispatchSettings` (default `chat.channel.purpose`) and a
+best-effort helper in the agent realm that dispatches `chat.channel.purpose` with
+`chatChannelTitle({title: ticketTitle, ticketState, sessionStatus})`. Resolve the channel from the
+ticket row (`platformName`/`accountAlias`/`conversationId`) or the session's parsed `channelKey`;
+skip the fallback address and skip chat-only sessions with no ticket. Call it when a ticket session
+becomes active (`agentTicketClaim`, `agentSessionResume`, `agentSessionPrompt` activation), suspends
+(`agentSessionSuspend` → ⏸️), and finishes/fails (`agentTicketRelease` / `agentSessionAnnounce` →
+review/done/failed). Log a warning and continue if the chat realm refuses. Test the payload and
+fallback skip in `testAgentSession.ts` and `testAgentTicket.ts`.
+
+- verify: `blong-dev test server/test/test/testAgentSession.ts`
+- verify: `blong-dev test server/test/test/testAgentTicket.ts`
+
+### T-1646 — Extend the BYOK lifecycle for the ask-tool approval and delivery flow
+
+> _2026-12-26 · realm/blong-agent · open · sha256:b6c54b7089ee_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Update `realm/blong-agent/source/byok/byokScenario.ts` and `server/test/test/testAgentByok.ts`:
+scope and draft-review questions arrive as Slack prompt cards (using `slackPromptCards`), clicking
+the confirm card runs `blong-dev plan approve` and the test asserts one commit whose subject starts
+`plan: greeting #` and whose files are only memory files; on completion the delivery card is asked
+and answered (choose `pr` or `commit`) and the test asserts the message prefix (`feat:`/`fix:`),
+that the PR path creates a branch and leaves the checkout on `main`, and that the ticket ends in
+`review`; answer a row directly with typed text once to assert the card is dismissed and the review
+continues. Extend the simulator only if the new interaction needs it, and keep the run isolated (no
+real Slack, GitHub or Hindsight).
+
+- verify: `cd realm/blong-agent && blong-dev test "byok.test.ts"`
+
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2108,6 +2218,24 @@ against `system/kustomize`. The expected change is the same pair of files.
 
 agent config sets node watch and base/example trees regenerated with --watch command and spec.node.
 
+### T-1145 — Grant the four unseeded agent gateway methods
+
+> _2026-12-14 · realm/blong-agent · done · sha256:3e92636254bd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `agent.session.resume`, `agent.session.suspend`, `agent.worker.tick` and `engine.account.check`
+to the appropriate capabilities in `realm/blong-agent/meta/db/accessAuthorizationMerge.yaml` (at
+least `agentManage`; include the write methods in `agentMaintain` where that ladder is kept). Keep
+the existing role ladder and test accounts unchanged.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-agent` (no
+  findings)
+- verify: `cd realm/blong-agent && node --run ci-test`
+
+Granted agent.session.resume, agent.session.suspend, agent.worker.tick and engine.account.check in
+agentManage/agentMaintain/agentView while keeping the role ladder.
+
 ### T-1159 — Serve agent.session.export from the agent realm
 
 > _2026-12-14 · realm/blong-agent · done · sha256:9f6e7a9c641d_
@@ -2570,21 +2698,3 @@ Prometheus; keep port 9090 in the readiness check and summary.
 Moved the independent Prometheus manifests to test/integration/prometheus-deployment.yaml with its
 kustomization entry; k3d scripts now rely on the normal integration apply/wait, keep port 9090
 checks and print http://localhost:9090.
-
-### T-1145 — Grant the four unseeded agent gateway methods
-
-> _2026-12-14 · realm/blong-agent · done · sha256:3e92636254bd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `agent.session.resume`, `agent.session.suspend`, `agent.worker.tick` and `engine.account.check`
-to the appropriate capabilities in `realm/blong-agent/meta/db/accessAuthorizationMerge.yaml` (at
-least `agentManage`; include the write methods in `agentMaintain` where that ladder is kept). Keep
-the existing role ladder and test accounts unchanged.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-agent` (no
-  findings)
-- verify: `cd realm/blong-agent && node --run ci-test`
-
-Granted agent.session.resume, agent.session.suspend, agent.worker.tick and engine.account.check in
-agentManage/agentMaintain/agentView while keeping the role ladder.

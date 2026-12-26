@@ -1057,39 +1057,6 @@ here.
 
 - verify: `cd test/framework && blong-dev test --jobs=1`
 
-### T-1621 — Verify the Docusaurus dev server socket on websocket-driver 0.8.3
-
-> _2026-12-26 · docs · open · sha256:71bfc030a00d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
-
-`docs/blong` is the only consumer: `@docusaurus/core` 3.10.0 → `webpack-dev-server` 5.2.3 →
-`sockjs` 0.3.24 → `faye-websocket` 0.11.4 → `websocket-driver` 0.7.4. sockjs requires
-`faye-websocket` (not `websocket-driver`) in `lib/trans-websocket.js`, and faye-websocket accepts
-`>=0.5.1`, so 0.8.3 satisfies its runtime call; 0.7.5 still carries 8 advisories. Run
-`npm run ci-docs` and start the dev server (`npm run start -- --port 3011`), confirm the client
-websocket handshake and a hot-reload rebuild still work, then stop the server with its PID
-(`kill <pid>`). Do not move Docusaurus to webpack-dev-server 6; Docusaurus 3.10.2 requires `^5.2.2`.
-
-- verify: `cd docs/blong && npm run ci-docs`
-
-### T-1622 — Document the globalOverrides policy and lockfile audit command
-
-> _2026-12-26 · docs · open · sha256:bf1c800431de_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
-
-Add a short "Security pins and dependency audit" section to
-`docs/blong/docs/concepts/dependencies.md`: why exact `globalOverrides` entries exist for transitive
-packages, the preference to upgrade our direct parent first (`allure` 3.34.1 for `dompurify`), why
-cross-major pins (`tar`, `websocket-driver`) require consuming-path tests, and the audit command
-(`cd common/temp && node pnpm-local/node_modules/pnpm/bin/pnpm.cjs audit --json`). Note that the
-Dependabot alerts endpoint needs a token with security-events read and that the OSV querybatch is
-the unauthenticated cross-check. Keep the page in house markdown style (100 columns, em dashes) and
-do not link to the gitignored plan folder.
-
-- verify: `cd docs/blong && blong-dev lint --files docs/concepts/dependencies.md`
-
 ### T-1615 — Add five global overrides and refresh the Rush lockfile
 
 > _2026-12-26 · cross-cutting · open · sha256:0e8bb56ee7e5_
@@ -1140,6 +1107,39 @@ completion note.
 - verify: `cd common/temp && node pnpm-local/node_modules/pnpm/bin/pnpm.cjs audit --json`
 - verify: the JSON lists no advisory whose module_name is one of the five
 
+### T-1621 — Verify the Docusaurus dev server socket on websocket-driver 0.8.3
+
+> _2026-12-26 · docs · open · sha256:71bfc030a00d_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+`docs/blong` is the only consumer: `@docusaurus/core` 3.10.0 → `webpack-dev-server` 5.2.3 →
+`sockjs` 0.3.24 → `faye-websocket` 0.11.4 → `websocket-driver` 0.7.4. sockjs requires
+`faye-websocket` (not `websocket-driver`) in `lib/trans-websocket.js`, and faye-websocket accepts
+`>=0.5.1`, so 0.8.3 satisfies its runtime call; 0.7.5 still carries 8 advisories. Run
+`npm run ci-docs` and start the dev server (`npm run start -- --port 3011`), confirm the client
+websocket handshake and a hot-reload rebuild still work, then stop the server with its PID
+(`kill <pid>`). Do not move Docusaurus to webpack-dev-server 6; Docusaurus 3.10.2 requires `^5.2.2`.
+
+- verify: `cd docs/blong && npm run ci-docs`
+
+### T-1622 — Document the globalOverrides policy and lockfile audit command
+
+> _2026-12-26 · docs · open · sha256:bf1c800431de_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/625).
+
+Add a short "Security pins and dependency audit" section to
+`docs/blong/docs/concepts/dependencies.md`: why exact `globalOverrides` entries exist for transitive
+packages, the preference to upgrade our direct parent first (`allure` 3.34.1 for `dompurify`), why
+cross-major pins (`tar`, `websocket-driver`) require consuming-path tests, and the audit command
+(`cd common/temp && node pnpm-local/node_modules/pnpm/bin/pnpm.cjs audit --json`). Note that the
+Dependabot alerts endpoint needs a token with security-events read and that the OSV querybatch is
+the unauthenticated cross-check. Keep the page in house markdown style (100 columns, em dashes) and
+do not link to the gitignored plan folder.
+
+- verify: `cd docs/blong && blong-dev lint --files docs/concepts/dependencies.md`
+
 ### T-1623 — Run the final lint, boot and browser bundle gate across touched packages
 
 > _2026-12-26 · cross-cutting · open · sha256:3610f4c06894_
@@ -1177,6 +1177,77 @@ the generated probes. Add any new glossary term with `blong-dev glossary add`.
 - verify: `blong-dev lint --files` passes on the touched docs (`docs/blong/docs/patterns/probes.md`,
   `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
   `docs/blong/docs/patterns/deployment.md`)
+
+### T-1631 — Route plan questions through the ask tool
+
+> _2026-12-26 · skills · open · sha256:485e77451776_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Update `.github/skills/blong-planner/SKILL.md`, `.github/skills/blong-plan/SKILL.md` and
+`.github/skills/blong-ask/SKILL.md`. Both planning and execution must ask decisions and end turns
+with the question tool (`askHuman` in a native agent session, the editor's question tool in an
+editor session), using `blong-dev call chat.prompt.ask` only when no question tool is available.
+Planner asks scope questions as cards and, after `blong-dev plan draft`, ends the turn with one
+card: text "Confirm the draft or leave it for review?", options
+`{value: confirm, label: "Confirm and publish"}` and
+`{value: review, label: "Leave it for review"}`, placeholder "Type your review comments". A typed
+reply in the channel supersedes the card and proceeds as a review (`@@T-1095`). Execution uses the
+same tool for any question it needs and for its closing choice. Remove the wording that implies a
+question can be left in the reply.
+
+- verify: `blong-dev lint --files .github/skills/blong-{plan,planner,ask}/SKILL.md`
+
+### T-1635 — End a completed plan with a commit, PR or review question
+
+> _2026-12-26 · skills · open · sha256:ba3da9631048_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Rewrite "Closing it out" in `.github/skills/blong-plan/SKILL.md`. After all tasks are closed,
+`plan sync` and the verification commands pass, post the summary with `chat.out.messageSend` (or the
+reply channel when the session is not in a plan channel) and ask through the question tool: text
+"How should the finished work be delivered?", options `{value: commit, label: "Commit to main"}`,
+`{value: pr, label: "Create a pull request"}`,
+`{value: review, label: "Leave the repo for review"}`, placeholder "Something else". On `commit`,
+stage the work and commit with a `feat:` or `fix:` prefix chosen from the change, push to `main`,
+then `blong-dev plan release <slug>`. On `pr`, create a branch, commit with the same prefix rule,
+push it, run `gh pr create`, switch the checkout back to `main` (`git switch main`), then
+`blong-dev plan release <slug>`. On `review` or typed text, stop and act on the review; never switch
+branches or commit before the answer. A typed channel message supersedes the card and continues the
+review. Replace the old generic next-step example.
+
+- verify: `blong-dev lint --files .github/skills/blong-plan/SKILL.md`
+
+### T-1648 — Verify the whole plan workflow across the touched packages
+
+> _2026-12-26 · cross-cutting · open · sha256:322ea872c05f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Run the aggregate gate: `blong-dev test` in `tools/blong-dev`, `core/blong`, `realm/blong-chat`,
+`realm/blong-agent` and `core/blong-gogo` (the agent suite includes the BYOK lifecycle when the
+runtime binary is present; it skips explicitly elsewhere and fails in CI if the binary is missing),
+plus markdown lint of the three skills and the planning page. Treat a failed or timed-out run as a
+failure and read the log rather than re-running blindly.
+
+- verify: `blong-dev test` passes in each touched package, and the three skills and
+  `docs/blong/docs/patterns/planning.md` lint clean
+
+### T-1647 — Document the question-driven plan lifecycle and channel state titles
+
+> _2026-12-26 · docs · open · sha256:e5e7bf21ea33_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Update `docs/blong/docs/patterns/planning.md`: add `plan approve` to the commands table; in the
+lifecycle describe the draft confirmation card, the `plan:` approval commit, the completion delivery
+question (`commit`/`pr`/`review`, `feat:`/`fix:` prefixes, switch back to `main` before
+`plan release`), the follow-up ticket/plan activation, the `#blong-ask` fallback exception in the
+last-sender routing paragraph, and the channel title indicator with `chat.channel.purpose`. Update
+the skill cross-references that mention the old closing example.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/planning.md`
 
 ## Done
 

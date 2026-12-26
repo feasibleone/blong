@@ -17,6 +17,22 @@ contract.
 
 - verify: model defaults and kukum/kopi template tests cover both forms.
 
+### T-1639 — Compose channel titles with ticket and session state indicators
+
+> _2026-12-26 · core/blong · open · sha256:4dbb7953de1f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add a pure exported `chatChannelTitle` to `core/blong/chat.ts`: input
+`{title, ticketState?, sessionStatus?}`, result `<indicator> <title>` truncated to 250 characters.
+Indicators: `draft` `📝`, `backlog` `🗂️`, `todo` `⏳`, `inProgress`/`running` `⚙️`,
+`awaiting`/`suspended` `⏸️`, `review` `👀`, `done` `✅`, `failed` `❌`, `stopped` `⏹️`; an
+active/failed session state wins over a ticket state, an unknown state returns the title unchanged.
+Export it from the `./chat` subpath and cover the mapping, precedence and truncation in a new unit
+test beside `core/blong/chatLink.test.ts`.
+
+- verify: `cd core/blong && blong-dev test`
+
 ## Done
 
 ### T-460 — Define the feedback payload types
@@ -116,83 +132,6 @@ parallelism, catch-up, enabled), `IScheduleSettings`, `IScheduleState` (the four
 
 schedule types, ./schedule export, build and declaration bundle verified
 
-### T-1067 — Hand the metric registry to adapters through the runtime api
-
-> _2026-12-12 · core/blong · done · sha256:1089e742eb22_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/503).
-
-`core/blong/types.ts` gains `IApi.metrics?: IMetrics` and `Adapter.metrics?: IAdapterMetrics`, both
-optional and minimal (`forAdapter`, `counter`, `gauge`, `latency`, the predefined members, `scrape`,
-`history`). Optional is what keeps the browser platform, a test double and an older consumer
-compiling, and `?.` at every call site is the cost of that. `AdapterBase` stores it in its
-constructor from the api subset, beside `_createLog`, for the reason the class already documents:
-realms never import the base.
-
-- verify: `cd core/blong && blong-dev lint && cd ../blong-gogo && blong-dev lint` — the two type
-  graphs that consume the interface compile.
-
-Added IApi.metrics and Adapter.metrics contracts in core/blong/types.ts plus metric type exports;
-tsc and lint pass in core/blong and core/blong-gogo.
-
-### T-1284 — Extend IModelDetail with related model references and payload types
-
-> _2026-12-18 · core/blong · done · sha256:b394da1ea612_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
-
-In `core/blong/model.ts`, extend `IModelDetail` with the related-model reference shape (keeping
-`object` as the table/object name or qualified `realm.table`, adding optional `keyField`,
-`foreignKey`, `presentation` (`'page' | 'card'`, default `'page'`) with optional tab/card placement,
-and `schema`, `cards` and `layouts` overrides), define the resolved detail type and shared
-aggregate/change-envelope types (`added`, `edited`, `deleted` per related object, and
-`{[object]: Row}`/`{[object]: Row[]}` aggregate types), and update the doc comments on
-`IModelSpec.details`. Keep existing inline detail declarations source-compatible and do not change
-the runtime behaviour of unrelated model fields. Update `core/blong-mock/defaults.ts` so
-`withDefaults` fills detail defaults (`keyField` from the related model or `<object>Id`,
-`foreignKey` as `<hostObject>Id`, `presentation` defaulting to `'page'`, overrides preserved)
-without requiring the related model to be loaded at default time. Add tests to
-`core/blong-mock/master-detail.test.ts` (or a new test) for defaults (including the card
-presentation), for auto-generated page/tab placement, and for the existing
-sibling-array/optional-validation behaviour (`@@D-056`).
-
-- verify: `cd core/blong-mock && blong-dev test` and `cd core/blong && blong-dev test`
-
-Extended IModelDetail with related-model reference/presentation/override fields, added resolved
-detail and aggregate/change-envelope types, and filled detail defaults in withDefaults with tests.
-
-### T-1198 — Make blong chat workspace URL parsing linear
-
-> _2026-12-17 · core/blong · done · sha256:fad8faed9d5f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
-
-Fix `js/polynomial-redos` at `core/blong/chat.ts` lines 409-412 by parsing the workspace URL without
-the `\/.*$` expression (strip scheme then take up to the first slash with `indexOf` or `new URL`).
-Keep the output for `https://host/...`, bare hosts and empty input; add a long slash input to
-`core/blong/chatLink.test.ts`.
-
-- verify: `cd core/blong && blong-dev test`
-
-Replaced workspace URL slash regex with indexOf slice; blong tests pass after building package dist.
-
-### T-1326 — Add the stored-procedure opt-in to the model spec
-
-> _2026-12-18 · core/blong · done · sha256:57ae31f6dac5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
-
-Add `storedProcedure?: boolean` to `IModelSpec` in `core/blong/model.ts` with a comment naming the
-multi-crud procedure and its migration `.sql` artifact; fill the resolved default `false` in
-`core/blong-mock/defaults.ts` without changing browser behavior. Add a defaults unit test that an
-unspecified model resolves false and an opted-in model resolves true, and verify the field survives
-the existing model merge path.
-
-- verify: `cd core/blong-mock && blong-dev test "src/defaults.test.ts"`
-
-Added storedProcedure?: boolean to IModelSpec, defaulted false in blong-mock/defaults.ts and covered
-default/opt-in/merge in defaults.test.ts (67 pass).
-
 ### T-964 — Expose the prefixed audit column set as type.audit(object)
 
 > _2026-12-10 · core/blong · done · sha256:90bda5d26b38_
@@ -224,6 +163,98 @@ exact id; everything else about stamping stays in the runtime, which a realm can
 - verify: `cd core/blong && node --run ci-test`
 
 Added MIGRATION_ACTOR_ID to core/blong/types.ts and rebuilt the dist entry used by runtime tests.
+
+### T-1008 — Type-check `model()` and `schema()` definitions with `@ts-expect-error` tests
+
+> _2026-12-11 · core/blong · done · sha256:8f42def16ddd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
+
+Add `core/blong/model.type.test.ts` following the `@ts-expect-error` pattern in
+`core/lukaot/src/declare.test.ts`: a `model()` whose result misses `subject` or `object` is a
+compile error; a `model()` with a valid spec is accepted; a `schema()` returning a string is
+rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
+
+- verify: `cd core/blong && node --run ci-lint`
+
+Added core/blong/model.type.test.ts with @ts-expect-error checks for model() and schema().
+
+### T-1067 — Hand the metric registry to adapters through the runtime api
+
+> _2026-12-12 · core/blong · done · sha256:1089e742eb22_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/503).
+
+`core/blong/types.ts` gains `IApi.metrics?: IMetrics` and `Adapter.metrics?: IAdapterMetrics`, both
+optional and minimal (`forAdapter`, `counter`, `gauge`, `latency`, the predefined members, `scrape`,
+`history`). Optional is what keeps the browser platform, a test double and an older consumer
+compiling, and `?.` at every call site is the cost of that. `AdapterBase` stores it in its
+constructor from the api subset, beside `_createLog`, for the reason the class already documents:
+realms never import the base.
+
+- verify: `cd core/blong && blong-dev lint && cd ../blong-gogo && blong-dev lint` — the two type
+  graphs that consume the interface compile.
+
+Added IApi.metrics and Adapter.metrics contracts in core/blong/types.ts plus metric type exports;
+tsc and lint pass in core/blong and core/blong-gogo.
+
+### T-1198 — Make blong chat workspace URL parsing linear
+
+> _2026-12-17 · core/blong · done · sha256:fad8faed9d5f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/536).
+
+Fix `js/polynomial-redos` at `core/blong/chat.ts` lines 409-412 by parsing the workspace URL without
+the `\/.*$` expression (strip scheme then take up to the first slash with `indexOf` or `new URL`).
+Keep the output for `https://host/...`, bare hosts and empty input; add a long slash input to
+`core/blong/chatLink.test.ts`.
+
+- verify: `cd core/blong && blong-dev test`
+
+Replaced workspace URL slash regex with indexOf slice; blong tests pass after building package dist.
+
+### T-1284 — Extend IModelDetail with related model references and payload types
+
+> _2026-12-18 · core/blong · done · sha256:b394da1ea612_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/553).
+
+In `core/blong/model.ts`, extend `IModelDetail` with the related-model reference shape (keeping
+`object` as the table/object name or qualified `realm.table`, adding optional `keyField`,
+`foreignKey`, `presentation` (`'page' | 'card'`, default `'page'`) with optional tab/card placement,
+and `schema`, `cards` and `layouts` overrides), define the resolved detail type and shared
+aggregate/change-envelope types (`added`, `edited`, `deleted` per related object, and
+`{[object]: Row}`/`{[object]: Row[]}` aggregate types), and update the doc comments on
+`IModelSpec.details`. Keep existing inline detail declarations source-compatible and do not change
+the runtime behaviour of unrelated model fields. Update `core/blong-mock/defaults.ts` so
+`withDefaults` fills detail defaults (`keyField` from the related model or `<object>Id`,
+`foreignKey` as `<hostObject>Id`, `presentation` defaulting to `'page'`, overrides preserved)
+without requiring the related model to be loaded at default time. Add tests to
+`core/blong-mock/master-detail.test.ts` (or a new test) for defaults (including the card
+presentation), for auto-generated page/tab placement, and for the existing
+sibling-array/optional-validation behaviour (`@@D-056`).
+
+- verify: `cd core/blong-mock && blong-dev test` and `cd core/blong && blong-dev test`
+
+Extended IModelDetail with related-model reference/presentation/override fields, added resolved
+detail and aggregate/change-envelope types, and filled detail defaults in withDefaults with tests.
+
+### T-1326 — Add the stored-procedure opt-in to the model spec
+
+> _2026-12-18 · core/blong · done · sha256:57ae31f6dac5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/555).
+
+Add `storedProcedure?: boolean` to `IModelSpec` in `core/blong/model.ts` with a comment naming the
+multi-crud procedure and its migration `.sql` artifact; fill the resolved default `false` in
+`core/blong-mock/defaults.ts` without changing browser behavior. Add a defaults unit test that an
+unspecified model resolves false and an opted-in model resolves true, and verify the field survives
+the existing model merge path.
+
+- verify: `cd core/blong-mock && blong-dev test "src/defaults.test.ts"`
+
+Added storedProcedure?: boolean to IModelSpec, defaulted false in blong-mock/defaults.ts and covered
+default/opt-in/merge in defaults.test.ts (67 pass).
 
 ### T-1475 — Expose vocabulary and server log helpers from `@feasibleone/blong`
 
@@ -262,18 +293,3 @@ coverage once moved.
 
 Moved apiDocs/copilotSession implementations and tests into core/blong under ./apiDocs and
 ./copilotSession; blong-lib keeps package re-exports; core/blong tests and publish guard pass.
-
-### T-1008 — Type-check `model()` and `schema()` definitions with `@ts-expect-error` tests
-
-> _2026-12-11 · core/blong · done · sha256:8f42def16ddd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/485).
-
-Add `core/blong/model.type.test.ts` following the `@ts-expect-error` pattern in
-`core/lukaot/src/declare.test.ts`: a `model()` whose result misses `subject` or `object` is a
-compile error; a `model()` with a valid spec is accepted; a `schema()` returning a string is
-rejected where the type permits it. `blong-dev lint`/`tsc` is the gate.
-
-- verify: `cd core/blong && node --run ci-lint`
-
-Added core/blong/model.type.test.ts with @ts-expect-error checks for model() and schema().

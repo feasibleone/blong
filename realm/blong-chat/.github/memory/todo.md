@@ -80,6 +80,24 @@ seven persona channels at the time of writing, all with `bindingKind: persona`. 
 a conversation then patches the title and renames its session; `blong-dev log` shows nothing under
 `chatChannelNameUnavailable` once the scope is right.
 
+### T-1640 — Add chat.channel.purpose to set a channel's Slack title
+
+> _2026-12-26 · realm/blong-chat · open · sha256:448f8babc9e9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Mirror `chat.channel.topic`: add `realm/blong-chat/orchestrator/channel/chatChannelPurpose.ts`
+calling the existing `slackChannelPurpose` port method, refusing non-Slack with
+`chat.platformUnsupported` and `ok: false` with a new `chat.channelPurposeFailed` error in
+`realm/blong-chat/error/error.ts`; add the validated authenticated gateway file
+`gateway/chat/chat.channel.purpose.ts` (params `platform`, optional `account`, `conversationId`,
+`purpose` at most 250 chars; result echoes `conversationId` and `purpose`); add
+`chat.channel.purpose` to `chatManage` in `realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`.
+Extend `server/test/test/testChatChannel.ts` to assert the simulator records
+`conversations.setPurpose` with the title and that Viber is refused.
+
+- verify: `cd realm/blong-chat && blong-dev test "server/test/test/testChatChannel.ts"`
+
 ## Done
 
 ### T-494 — Register the blong-chat package in rush.json
@@ -452,21 +470,6 @@ already require.
 groups:history granted on the app and the port now subscribes message.groups; a reply in a private
 plan channel answered an inline question live.
 
-### T-1034 — Renumber the chat tables into the bands
-
-> _2026-12-12 · realm/blong-chat · done · sha256:3c59a20e541c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
-
-`meta/db/db.ts`: `workspace` 350, `account` 350 and `channel` 350 — no table carries a foreign key
-(the workspace and account columns are aliases, not references), so the number repeats three times.
-Replace the paragraph about being above the framework's numbers.
-
-- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-chat/meta/db/db.ts` shows 350 three times;
-  `blong-dev lint --files meta/db/db.ts` from realm/blong-chat
-
-All three chat tables 350, no foreign keys declared.
-
 ### T-980 — Give the chat and feedback tables the prefixed pair beside their legacy timestamps
 
 > _2026-12-10 · realm/blong-chat · done · sha256:c64a2b94edcb_
@@ -482,6 +485,39 @@ to the shared stamp helper, which keeps the legacy columns filled until they are
 
 Chat and feedback tables declare type.audit and their custom handlers stamp audit values through the
 context helper.
+
+### T-1034 — Renumber the chat tables into the bands
+
+> _2026-12-12 · realm/blong-chat · done · sha256:3c59a20e541c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/490).
+
+`meta/db/db.ts`: `workspace` 350, `account` 350 and `channel` 350 — no table carries a foreign key
+(the workspace and account columns are aliases, not references), so the number repeats three times.
+Replace the paragraph about being above the framework's numbers.
+
+- verify: `grep -nE "': [0-9]+|order: [0-9]+" realm/blong-chat/meta/db/db.ts` shows 350 three times;
+  `blong-dev lint --files meta/db/db.ts` from realm/blong-chat
+
+All three chat tables 350, no foreign keys declared.
+
+### T-1150 — Add report and dropdown actions to the chat capability seed
+
+> _2026-12-14 · realm/blong-chat · done · sha256:26852d403461_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
+
+Add `${subject}.${object}.report` for `chat.account` and `chat.workspace` beside their `find` grants
+and add `chat.dropdown.list` to `chatView`/`chatManage` in
+`realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`. Replace the chat-local `gateway/chat/*.ts`
+loop in `realm/blong-chat/orchestrator/authorizationSeed.test.ts` with a pointer to the shared gate,
+keeping the viewer-specific `chat.account.identity` assertion.
+
+- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-chat`
+- verify: `cd realm/blong-chat && node --run ci-test`
+
+Added report actions and chat.dropdown.list to chatView/chatManage, and replaced the chat-local
+gateway loop with the shared coverage gate pointer.
 
 ### T-1349 — Extend the Slack simulator with a scripted person for plan channels
 
@@ -503,24 +539,6 @@ slackSim assigns a distinct deterministic channel id per name and remembers it f
 conversations.info, auth.test answers a stable team id/url, and testSupport exposes signed
 person-message and block_actions helpers, prompt-card extraction and outbound/topic readers; chat
 suite green.
-
-### T-1150 — Add report and dropdown actions to the chat capability seed
-
-> _2026-12-14 · realm/blong-chat · done · sha256:26852d403461_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/515).
-
-Add `${subject}.${object}.report` for `chat.account` and `chat.workspace` beside their `find` grants
-and add `chat.dropdown.list` to `chatView`/`chatManage` in
-`realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`. Replace the chat-local `gateway/chat/*.ts`
-loop in `realm/blong-chat/orchestrator/authorizationSeed.test.ts` with a pointer to the shared gate,
-keeping the viewer-specific `chat.account.identity` assertion.
-
-- verify: `node core/blong-kukum/bin/kukum.ts gateway check --target=realm/blong-chat`
-- verify: `cd realm/blong-chat && node --run ci-test`
-
-Added report actions and chat.dropdown.list to chatView/chatManage, and replaced the chat-local
-gateway loop with the shared coverage gate pointer.
 
 ### T-1516 — Type chat gateway payloads from the chat contract
 

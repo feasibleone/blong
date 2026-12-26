@@ -136,12 +136,12 @@ nothing to read. The party suite's browser leg is the reference case: 163 s with
 
 ### T-314 — blong-dev sql should time a statement and show its plan
 
-> _2026-10-10 · tools/blong-dev · open · sha256:7917ee8f50ae_
+> _2026-10-10 · tools/blong-dev · open · sha256:a8545f193209_
 
 The ACL investigation needed one question answered before any other: is the database the bottleneck?
 A throwaway probe connected with `mysql2`, ran a statement N times and printed milliseconds per
-call, then `EXPLAIN`ed it — and its answer (the whole per-request guard at 0.63 ms, a round trip at
-0.08 ms, an unindexed scan of the largest graph table at 0.07 ms, a plan already using
+call, then `EXPLAIN`ed it — and its answer (the whole per-request guard at 0.63 ms, a round trip
+at 0.08 ms, an unindexed scan of the largest graph table at 0.07 ms, a plan already using
 `access_acl_idx_target` with `Using index`) redirected the work away from indexes, which were never
 the cost. `blong-dev sql` should offer that directly instead of leaving the next person to write the
 probe: `--time N` runs the statement N times after a warm-up and reports milliseconds per call,
@@ -342,6 +342,72 @@ in memory files after creating them, which invalidates each entry's sha256 diges
 for each edited entry or recompute the digest as part of the rewrite so a freshly published plan
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
+
+### T-1633 — Treat uncreated draft entries as notes in plan check
+
+> _2026-12-26 · tools/blong-dev · open · sha256:2264d37fd158_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+In `tools/blong-dev/src/commands/plan.ts` `check`, read `plan.meta.status`. For `status: draft`, an
+uncreated task or decision (no id) becomes a note such as
+`line N: "Title" will be created by plan init` instead of a problem. Keep every other check
+unchanged: missing/invalid area, bad tracker, missing rationale link, drift, missing entry, unlinked
+task/decision, duplicate title and positional title. For approved plans, preserve today's problems.
+Add tests covering both statuses in `src/commands/plan.test.ts`.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+### T-1641 — Update plan channels' title as the plan state changes
+
+> _2026-12-26 · tools/blong-dev · open · sha256:7822c6349bea_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+In `tools/blong-dev/src/plan/planSlack.ts`, compose the title with `chatChannelTitle` and add
+`updatePlanChannelTitle` (a topic-style runner seam for tests, best-effort warning on failure,
+`--dry-run` support). Call it after the existing topic update in `draft` (draft → 📝), `init`
+(backlog/todo), `claim` (inProgress → ⚙️), `release` (review → 👀, `--force` → ⚙️) and when `sync`
+observes a changed ticket state. Add payload/runner tests in `src/plan/planSlack.test.ts` and a
+command assertion in `src/commands/plan.test.ts`. Keep the topic untouched (it still leads with the
+issue link, `@@D-812`).
+
+- verify:
+  `cd tools/blong-dev && blong-dev test "src/plan/planSlack.test.ts" "src/commands/plan.test.ts"`
+
+### T-1632 — Add a plan approve verb that publishes and commits memory
+
+> _2026-12-26 · tools/blong-dev · open · sha256:875f7f647f4f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add `approve` to `tools/blong-dev/src/commands/plan.ts` and its usage list. It runs the existing
+init flow (with `--no-claim` when the run has an ambient channel, otherwise claiming; forward
+`--server`, `--target`, `--plain`, `--no-issue`, `--no-slack`, `--tracker` and the other options the
+init path already accepts), releases the draft, publishes the ticket/issue and writes
+`status: approved`. Snapshot the memory files (`**/.github/memory/*.md`) before and after the init
+writes (`createPlanTasks`, `createPlanDecisions`, `createPlanRationale`, `rewriteProvenance`) and
+select the files whose content changed, plus `cspell.config.yaml` when changed. Stage only those
+paths with `git`, commit with subject `plan: <slug> #<issue-or-ticket>` plus the repository's
+Co-authored-by trailer, and print the commit hash and file count. `--dry-run` prints the would-be
+commit without running the init; `--no-commit` runs init without committing. A second run with
+nothing changed reports that and exits successfully. Use the `executeCall`/dispatch seams already
+present rather than shelling out for the gateway calls; only git itself runs as a command.
+
+- verify: `blong-dev test src/commands/plan.test.ts src/plan/planRationaleFlow.test.ts`
+
+### T-1634 — Verify plan creation questions, approval and draft checks
+
+> _2026-12-26 · tools/blong-dev · open · sha256:4d7b3e3706fd_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Run the touched package's full suite and lint the skill files; the tests assert the approval commit
+message, staged path set, idempotent second run, `--no-commit`/`--dry-run`, and the
+draft-vs-approved check behaviour. Check that `blong-dev plan --help` lists `approve`.
+
+- verify: `blong-dev test && blong-dev plan --help | grep -q approve`
+- verify: `cd ../.. && blong-dev lint --files .github/skills/blong-{plan,planner,ask}/SKILL.md`
 
 ## Done
 
@@ -821,7 +887,7 @@ stacks, and an orientation tail in that order with capped provenance excerpts.
 
 ### T-1052 — Add the ci e2e verb with the artifact before the step log
 
-> _2026-12-12 · tools/blong-dev · done · sha256:2b65ed75bade_
+> _2026-12-12 · tools/blong-dev · done · sha256:a0fd581e2e92_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/497).
 
@@ -834,8 +900,8 @@ signals.
 - verify: `blong-dev ci e2e --help` lists the verb; a red run's output has the artifact signal
   before the step tail (asserted by index in a fixture test).
 
-Added ci e2e in commands/ci.ts reading the artifact before the failed job log, parsing
---no-artifact, and updating the usage/help and unknown-verb message.
+Added ci e2e in commands/ci.ts reading the artifact before the failed job log,
+parsing --no-artifact, and updating the usage/help and unknown-verb message.
 
 ### T-1053 — Render the e2e diagnosis for the console, JSON and --write
 
@@ -1073,12 +1139,12 @@ real commit pair CLI reports release.
 
 ### T-1192 — Make blong-dev memory regexes linear and fix HTML comment end tags
 
-> _2026-12-17 · tools/blong-dev · done · sha256:722cd0ce00a2_
+> _2026-12-17 · tools/blong-dev · done · sha256:2790322d07ef_
 
 Fix the 11 `js/polynomial-redos` and 2 `js/bad-tag-filter` findings in
 `tools/blong-dev/src/memory/`. Replace trailing-quantifier expressions in `memoryFormat.ts` (lines
-150, 173), `memoryFaq.ts` (`questionTitle`, line 530), `memoryIndex.ts` (`isSectionHeading`, line
-118), `memoryMarkdown.ts` (lines 88, 92, 115), `memoryParse.ts` (`META`, `SECTION_HEADING`,
+150, 173), `memoryFaq.ts` (`questionTitle`, line 530), `memoryIndex.ts` (`isSectionHeading`,
+line 118), `memoryMarkdown.ts` (lines 88, 92, 115), `memoryParse.ts` (`META`, `SECTION_HEADING`,
 `ENTRY_HEADING`, lines 29, 102, 107) and `memoryResolve.ts` (line 82) with `endsWith`/`trimEnd`
 loops, one-pass indent parsing and disjoint character classes. Accept both `-->` and `--!>` in
 `opensComment` (line 168) and the closer test (line 267). Keep formatted output identical on
