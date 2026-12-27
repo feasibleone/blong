@@ -2691,6 +2691,22 @@ array-form `engines`. pnpm 12 warns that `peerDependencyRules` in the generated
 `globalAllowBuilds` entries matched no dependency (two browser/native packages and one database
 driver). No dependency version or specifier drift.
 
+### D-1582 — Remove private from blong-config and blong-mock for pnpm 12
+
+> _2026-12-27 · cross-cutting · active · sha256:c8fde52a18ae_
+
+pnpm 12 refuses to pack a package whose dependencies name a private workspace package
+(ERR_PNPM_PRIVATE_WORKSPACE_DEPENDENCY), so the release publish of `@feasibleone/blong-gogo` failed
+over `@feasibleone/blong-config` and `@feasibleone/blong-mock`. The two private flags were removed
+rather than moving those packages to devDependencies, which would declare runtime imports as
+development-only, or listing them in bundleDependencies: pnpm resolves a bundled workspace package
+to its real directory and refuses anything outside the workspace boundary, which under Rush is
+`common/temp` while the packages live in `core/`, so the bundle is skipped and the private check
+still fails. Publishing is decided by the `ci-publish` script the release workflow reads, not by the
+private flag — sibling unpublished packages (`blong-fn`, `blong-lib`, `blong-mle`) are already
+non-private — and the npm package is not a working install path in any case, since the framework is
+consumed from the container image or a git clone.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci

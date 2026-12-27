@@ -1390,6 +1390,20 @@ commit 26c10aa6 and are untouched by the upgrade. Everything else passed: setup,
 files check. Lesson: compare a red PR gate with the base commit before attributing it to the change;
 the sport memory fix was already staged in another session working plan #641.
 
+### F-1071 — pnpm 12 publish error only shows at release time
+
+> _2026-12-27 · ci · open · sha256:743eaa73432d_
+
+The Rush upgrade to pnpm 12.31.0 left a release publish failure that surfaces only when a package is
+published: pnpm 12 rejects any package whose `dependencies` list a private workspace package.
+Reproducing it with
+`node ../../common/scripts/install-run-rush-pnpm.js pack --pack-destination /tmp/...` in the package
+directory gives the same `ERR_PNPM_PRIVATE_WORKSPACE_DEPENDENCY` as CI in seconds. The pnpm help
+text suggests `bundleDependencies`, which does not work under Rush: the packed file list resolves
+each bundled package to its real path and refuses it as outside the package tree because the pnpm
+workspace root is `common/temp` and the workspace packages sit in `core/`. Check `rush-pnpm pack` in
+the package before trusting any manifest change made for publishing.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
