@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.55.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.54.0...blong-browser-v1.55.0) (2026-12-27)
+
+
+### Features
+
+* configuration UI public store read, portal and analytics config models [#641](https://github.com/feasibleone/blong/issues/641) ([26c10aa](https://github.com/feasibleone/blong/commit/26c10aa6e57bc353dc140b12b8dbd40e0dcfb10e))
+
 ## [1.54.0](https://github.com/feasibleone/blong/compare/blong-browser-v1.53.0...blong-browser-v1.54.0) (2026-12-26)
 
 

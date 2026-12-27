@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/feasibleone/blong/compare/blong-analytics-v0.4.0...blong-analytics-v0.5.0) (2026-12-27)
+
+
+### Features
+
+* configuration UI public store read, portal and analytics config models [#641](https://github.com/feasibleone/blong/issues/641) ([26c10aa](https://github.com/feasibleone/blong/commit/26c10aa6e57bc353dc140b12b8dbd40e0dcfb10e))
+
+
+### Bug Fixes
+
+* load blong-dev source in the memory CI job and move the analytics model test out of the bundle [#641](https://github.com/feasibleone/blong/issues/641) ([a2ab218](https://github.com/feasibleone/blong/commit/a2ab218c1a022f46476982c133d3e8c0a5378717))
+
 ## [0.4.0](https://github.com/feasibleone/blong/compare/blong-analytics-v0.3.0...blong-analytics-v0.4.0) (2026-12-23)
 
 

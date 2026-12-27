@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.17.0...blong-chat-v0.18.0) (2026-12-27)
+
+
+### Features
+
+* question-driven plan workflow, ticket activation, channel state titles and failure diagnostics ([0abd0e1](https://github.com/feasibleone/blong/commit/0abd0e156d0814080095e50c8411adafcad77a27))
+
 ## [0.17.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.16.0...blong-chat-v0.17.0) (2026-12-26)
 
 

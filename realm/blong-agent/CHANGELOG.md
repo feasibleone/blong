@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.22.0...blong-agent-v0.23.0) (2026-12-27)
+
+
+### Features
+
+* question-driven plan workflow, ticket activation, channel state titles and failure diagnostics ([0abd0e1](https://github.com/feasibleone/blong/commit/0abd0e156d0814080095e50c8411adafcad77a27))
+
+
+### Bug Fixes
+
+* resumed session channel ([6b3bc89](https://github.com/feasibleone/blong/commit/6b3bc89e3fea06bac4cb3d6029dfa6eae65c265d))
+
 ## [0.22.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.21.2...blong-agent-v0.22.0) (2026-12-27)
 
 
