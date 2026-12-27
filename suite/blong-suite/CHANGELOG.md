@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.26.0...blong-suite-v1.27.0) (2026-12-27)
+
+
+### Features
+
+* upgrade Rush to 5.183.0 and pnpm to 12.31.0 [#643](https://github.com/feasibleone/blong/issues/643) ([#644](https://github.com/feasibleone/blong/issues/644)) ([4838d58](https://github.com/feasibleone/blong/commit/4838d587d592009ecd34095192c196f33090315f))
+
 ## [1.26.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.25.1...blong-suite-v1.26.0) (2026-12-26)
 
 
