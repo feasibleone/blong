@@ -33,7 +33,7 @@
         "@feasibleone/blong": "workspace:^1.0.0",
         "@feasibleone/blong-access": "workspace:^1.0.0",
         "@feasibleone/blong-browser": "workspace:^1.0.0",
-        "@feasibleone/blong-chat": "workspace:^1.0.0",
+        "@feasibleone/blong-chat": "workspace:^",
         "@feasibleone/blong-core": "workspace:^1.0.0",
         "@feasibleone/blong-fn": "workspace:^",
         "@feasibleone/blong-gateway": "workspace:^1.0.0",

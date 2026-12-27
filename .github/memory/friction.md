@@ -1352,6 +1352,44 @@ dev shell hides this because it sets `NODE_OPTIONS=--conditions=blong-dev`. The 
 `--conditions=blong-dev` on that step, and the check passes without `core/blong/dist`. Verified by
 moving `core/blong/dist` aside and running the CI command with `NODE_OPTIONS` unset.
 
+### F-1066 — pnpm 12 enforces workspace: range matching that pnpm 11 ignored
+
+> _2026-12-27 · cross-cutting · open · sha256:cda95f2e0c0e_
+
+The pnpm 12 audit checked workspace settings and .npmrc keys but missed that pnpm 12 enforces the
+version range in `workspace:` dependency specifiers, while pnpm 11 linked the workspace package
+regardless of version. Plain `rush update` failed with
+`ERR_PNPM_NO_MATCHING_VERSION_INSIDE_WORKSPACE` on `realm/blong-agent` (`blong-chat` 0.17.0 vs
+`workspace:^1.0.0`) and would also fail on `suite/blong-suite` (`blong-fs` 0.1.0). Lesson: when
+auditing a package manager major, check every `workspace:` specifier against the target package's
+version, not only configuration keys.
+
+### F-1067 — Local rush ci-test parallel Playwright suites collide on default ports
+
+> _2026-12-27 · cross-cutting · open · sha256:6de239304b18_
+
+Running `rush ci-test` locally is not comparable to CI. With `CI` unset, every Playwright suite
+binds the default 8080/5173 ports while Rush runs up to 12 projects in parallel, so parallel suites
+hit each other's dev servers (`ERR_CONNECTION_REFUSED`, wrong app served, `remote.bindingFailed`);
+only in CI does `defineBlongConfig` derive unique per-project ports. The shared dev MySQL also
+carries a stale schema, so `blong-kopi`'s seed failed with `Unknown column 'createdAt'`. Each failed
+package's unit suite passed when run standalone (`tools/blong-dev`, `core/blong-gogo`,
+`realm/blong-fs`, `realm/blong-viewer`, `core/blong-realm`, `realm/blong-ticket`, `tools/blong-log`,
+`test/framework`, `test/blong-ci-report`), and `rush rebuild --verbose` and `rush ci-lint` exited 0.
+Treat the full `rush ci-test` result as the CI PR gate, not a local parallel run.
+
+### F-1068 — Upgrade PR gate red on pre-existing blong-sport memory markdown lint
+
+> _2026-12-27 · ci · open · sha256:167d5d385261_
+
+The upgrade PR #644 gate was red solely on `build / lint`, failing on two pre-existing
+`markdown/no-missing-label-refs` errors in `realm/blong-sport/.github/memory/todo.md` lines 1324 and
+1345 (un-backticked `[ui, analytics]` and `script[data-blong-analytics]`) that exist on main from
+commit 26c10aa6 and are untouched by the upgrade. Everything else passed: setup, the full tests job
+(33m58s), audit, deprecation, chromatic, report, the framework image build and scan, and the memory
+files check. Lesson: compare a red PR gate with the base commit before attributing it to the change;
+the sport memory fix was already staged in another session working plan #641.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
@@ -1950,6 +1988,20 @@ No change: the OOM is local-only (CI runs a fresh cluster) and the limit stays. 
 — describe the pod for OOMKilled, wait for the rollout, then read offsets — is the part worth
 keeping.
 
+### F-622 — The Kustomize E2E workflow has no verb in blong-dev ci
+
+> _2026-10-28 · ci · resolved · sha256:8e5913667cec_
+
+The Kustomize E2E workflow is a second workflow beside Build and `blong-dev ci` reads only the
+latter, so a red e2e run has no verb: the diagnosis was `gh run view --job --log` for the step that
+failed, then `gh run download kustomize-diagnostics` for the reason. The reason itself is nowhere
+the job log reaches: a reconcile pass that throws before it writes the CR status says so only in the
+operator's own log, which the runbook's "Collect the cluster state when a step failed" step tails
+into `cluster-state.txt`, inside the artifact. So the order that works is the artifact first and the
+step log second, and a workflow of its own in the tool is what would remove both calls.
+
+ci e2e answers a red Kustomize E2E run, reading kustomize-diagnostics before the failed step log.
+
 ### F-627 — A namespace rewrite moved cert-manager leader election
 
 > _2026-10-28 · ci · resolved · sha256:de8ed7633950_
@@ -2346,20 +2398,6 @@ seven namespace labels where the shipped base listed eight.
 The realm is a runtime dependency of every package whose browser half attaches it, and a k8s pass
 now refuses a tree when a declared framework realm does not resolve; verified by generating the
 agent tree from a rebuilt deploy artifact, whose Ingress carries /rpc/blong.
-
-### F-622 — The Kustomize E2E workflow has no verb in blong-dev ci
-
-> _2026-10-28 · ci · resolved · sha256:8e5913667cec_
-
-The Kustomize E2E workflow is a second workflow beside Build and `blong-dev ci` reads only the
-latter, so a red e2e run has no verb: the diagnosis was `gh run view --job --log` for the step that
-failed, then `gh run download kustomize-diagnostics` for the reason. The reason itself is nowhere
-the job log reaches: a reconcile pass that throws before it writes the CR status says so only in the
-operator's own log, which the runbook's "Collect the cluster state when a step failed" step tails
-into `cluster-state.txt`, inside the artifact. So the order that works is the artifact first and the
-step log second, and a workflow of its own in the tool is what would remove both calls.
-
-ci e2e answers a red Kustomize E2E run, reading kustomize-diagnostics before the failed step log.
 
 ### F-1009 — A release-please 0.x bump broke the framework image build through a workspace range
 
