@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.72.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.71.0...blong-docs-v1.72.0) (2026-12-27)
+
+
+### Features
+
+* configuration UI public store read, portal and analytics config models [#641](https://github.com/feasibleone/blong/issues/641) ([26c10aa](https://github.com/feasibleone/blong/commit/26c10aa6e57bc353dc140b12b8dbd40e0dcfb10e))
+* question-driven plan workflow, ticket activation, channel state titles and failure diagnostics ([0abd0e1](https://github.com/feasibleone/blong/commit/0abd0e156d0814080095e50c8411adafcad77a27))
+
 ## [1.71.0](https://github.com/feasibleone/blong/compare/blong-docs-v1.70.0...blong-docs-v1.71.0) (2026-12-27)
 
 

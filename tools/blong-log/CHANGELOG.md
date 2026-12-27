@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/feasibleone/blong/compare/blong-log-v1.13.0...blong-log-v1.14.0) (2026-12-27)
+
+
+### Features
+
+* viewer.entry.watch carries records by default ([91a27f5](https://github.com/feasibleone/blong/commit/91a27f59988177865905b3d0bf28dcde0c118994))
+
 ## [1.13.0](https://github.com/feasibleone/blong/compare/blong-log-v1.12.0...blong-log-v1.13.0) (2026-12-23)
 
 
