@@ -313,3 +313,167 @@ test('the portal carries the tickets this deployment works', async ({portal}) =>
     // menu names it, and the group it sits in is the evidence that the block reached the bar.
     await expect(portal.page.locator('.blong-portal-menubar')).toContainText('Ticket');
 });
+
+/**
+ * Open a seeded row by its title, the way a reader does from the browse list.
+ */
+const openSession = async (
+    portal: import('@feasibleone/blong-browser/playwright').Portal,
+    title: string,
+) => {
+    await portal.menuClick('agent.session.browse');
+    const browse = portal.page.locator('.blong-subject-object-browse').last();
+    const row = browse.locator('tbody tr', {hasText: title}).first();
+    await expect(row).toBeVisible({timeout: 30_000});
+    await row.getByText(title).first().click();
+    const chat = portal.page.locator('.agent-session-chat').last();
+    await expect(chat).toBeVisible({timeout: 15_000});
+    const view = chat.locator('.agent-session-view');
+    await expect(view).toBeVisible();
+    return {
+        chat,
+        view,
+        sessionId: await chat.getAttribute('data-session-id'),
+    };
+};
+
+test('the open session keeps its row current and links a plan without reload', async ({
+    portal,
+}) => {
+    const {chat, view, sessionId} = await openSession(portal, 'Live session');
+    expect(sessionId).toBeTruthy();
+    const statusPill = view.locator('.agent-statusbar .agent-pill[data-status]');
+    await expect(statusPill).toHaveText('running');
+    await expect(chat.getByRole('button', {name: 'Stop'})).toBeVisible();
+    await expect(chat.getByRole('button', {name: 'Steer'})).toBeVisible();
+    await expect(chat.getByRole('button', {name: 'Retry'})).toHaveCount(0);
+    const activity = view.locator('.agent-statusbar .agent-pill').last();
+    const before = (await activity.textContent()) ?? '';
+
+    await portal.call('agent.session.stop', {sessionId});
+    await portal.call('agent.session.link', {
+        sessionId,
+        planSlug: 'session-state',
+        planUrl: 'https://example.test/plan/session-state',
+    });
+
+    // The row is read again within one ten-second poll, so the status, controls and activity time
+    // move without a reload.
+    await expect(statusPill).toHaveText('stopped', {timeout: 20_000});
+    await expect(chat.getByRole('button', {name: 'Stop'})).toHaveCount(0);
+    await expect(chat.getByRole('button', {name: 'Steer'})).toHaveCount(0);
+    await expect(chat.getByRole('button', {name: 'Send'})).toBeVisible();
+    await expect(activity).not.toHaveText(before, {timeout: 20_000});
+    await expect(view.locator('.agent-session-plan')).toContainText('Plan: session-state', {
+        timeout: 20_000,
+    });
+});
+
+test('a settled session prompted again reopens its watch without duplicates', async ({
+    portal,
+}) => {
+    const {chat, view, sessionId} = await openSession(portal, 'Resumable session');
+    const statusPill = view.locator('.agent-statusbar .agent-pill[data-status]');
+    const prompts = view.locator('.agent-section-prompt');
+    await expect(view).toHaveAttribute('data-stream', 'open', {timeout: 30_000});
+    await expect(statusPill).toHaveText('done');
+    await expect(prompts).toHaveCount(1);
+    await expect(prompts.first()).toContainText('First prompt');
+    await expect(view.locator('.agent-section-message')).toHaveCount(1);
+
+    await portal.call('agent.session.prompt', {sessionId, prompt: 'Second prompt'});
+    // The focus read is part of the liveness contract, and it makes the transition immediate
+    // rather than waiting for the next ten-second tick.
+    await portal.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await expect(statusPill).toHaveText('running', {timeout: 20_000});
+    await expect(chat.getByRole('button', {name: 'Stop'})).toBeVisible();
+    await expect(chat.getByRole('button', {name: 'Steer'})).toBeVisible();
+    // The reopened watch answers only unseen events, so the new prompt is appended and the first
+    // run's prompt and answer are not drawn twice.
+    await expect(prompts).toHaveCount(2, {timeout: 20_000});
+    await expect(prompts.nth(1)).toContainText('Second prompt');
+    await expect(view.locator('.agent-section-message').first()).toContainText('First answer.');
+    await expect(statusPill).toHaveText('done', {timeout: 25_000});
+});
+
+test('the transcript sticks through growth, collapse and manual scrolls', async ({portal}) => {
+    await portal.page.setViewportSize({width: 1280, height: 760});
+    const {view, sessionId} = await openSession(portal, 'Scroll session');
+    const transcript = view.locator('.agent-transcript');
+    const metrics = (): Promise<{top: number; height: number; clientHeight: number}> =>
+        transcript.evaluate(element => ({
+            top: element.scrollTop,
+            height: element.scrollHeight,
+            clientHeight: element.clientHeight,
+        }));
+    const atBottom = async (): Promise<boolean> => {
+        const now = await metrics();
+        return now.height > now.clientHeight + 40 && now.height - now.top - now.clientHeight <= 2;
+    };
+    await expect(view).toHaveAttribute('data-stick', 'yes');
+    const tallLatest = view.locator('.agent-section-reasoning').last();
+    await expect(tallLatest).toContainText('The long answer', {timeout: 20_000});
+    await expect.poll(atBottom, {timeout: 20_000}).toBe(true);
+
+    // Content growing inside an existing section re-pins while sticking.
+    const shellCard = view.locator('.agent-section-tool').first();
+    await expect(shellCard.locator('.agent-tools-row-head')).toContainText('seq 1 120');
+    await shellCard.locator('.agent-tools-row-head').click();
+    await expect(shellCard.locator('pre.agent-code').last()).toBeVisible();
+    await expect.poll(atBottom, {timeout: 10_000}).toBe(true);
+    await expect(view).toHaveAttribute('data-stick', 'yes');
+
+    // The active turn's latest section auto-collapses on settle; the shrink must not unstick.
+    await expect(tallLatest).toHaveAttribute('data-open', 'yes');
+    await portal.call('agent.session.stop', {sessionId});
+    await expect(view.locator('.agent-statusbar .agent-pill[data-status]')).toHaveText('stopped', {
+        timeout: 20_000,
+    });
+    await expect(tallLatest).toHaveAttribute('data-open', 'no');
+    await expect(view).toHaveAttribute('data-stick', 'yes');
+    await expect.poll(atBottom, {timeout: 10_000}).toBe(true);
+
+    // A manual wheel up unsticks at once; growing content then leaves the reader where they are.
+    const box = await transcript.boundingBox();
+    if (!box) throw new Error('the transcript has no box');
+    const wheelOver = {
+        x: box.x + 4,
+        y: box.y + box.height - 4,
+    };
+    await portal.page.mouse.move(wheelOver.x, wheelOver.y);
+    await portal.page.mouse.wheel(0, -600);
+    await expect(view).toHaveAttribute('data-stick', 'no');
+    const beforeExpand = await metrics();
+    const editCard = view.locator('.agent-section-tool').nth(1);
+    await expect(editCard.locator('.agent-tools-row-head')).toContainText('src/long.ts');
+    await editCard.locator('.agent-tools-row-head').evaluate(element => {
+        (element as HTMLElement).click();
+    });
+    await expect(editCard.locator('.agent-diff')).toBeVisible();
+    const afterExpand = await metrics();
+    expect(Math.abs(afterExpand.top - beforeExpand.top)).toBeLessThanOrEqual(1);
+    await expect(view).toHaveAttribute('data-stick', 'no');
+
+    // Scrolling back to the end subscribes to the bottom again.
+    await portal.page.mouse.move(wheelOver.x, wheelOver.y);
+    for (let index = 0; index < 4; index += 1) await portal.page.mouse.wheel(0, 3_000);
+    await expect(view).toHaveAttribute('data-stick', 'yes');
+    await expect.poll(atBottom, {timeout: 10_000}).toBe(true);
+
+    // A detail's own scroller reaching its end — and going past it — neither moves the transcript
+    // nor turns sticking off.
+    const diff = editCard.locator('.agent-diff');
+    const diffBox = await diff.boundingBox();
+    const transcriptBox = await transcript.boundingBox();
+    if (!diffBox || !transcriptBox) throw new Error('the detail scroller has no box');
+    const visibleTop = Math.max(diffBox.y, transcriptBox.y);
+    const visibleBottom = Math.min(diffBox.y + diffBox.height, transcriptBox.y + transcriptBox.height);
+    expect(visibleBottom - visibleTop).toBeGreaterThan(10);
+    await portal.page.mouse.move(diffBox.x + diffBox.width / 2, (visibleTop + visibleBottom) / 2);
+    const beforeNested = await metrics();
+    for (let index = 0; index < 4; index += 1) await portal.page.mouse.wheel(0, 2_000);
+    const afterNested = await metrics();
+    expect(Math.abs(afterNested.top - beforeNested.top)).toBeLessThanOrEqual(1);
+    await expect(view).toHaveAttribute('data-stick', 'yes');
+});

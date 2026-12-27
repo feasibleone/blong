@@ -85,9 +85,13 @@ Agent sessions model selects a row and downloads the returned Markdown. `blong-d
 
 Planned in [#516](https://github.com/feasibleone/blong/issues/516).
 
+## Implemented
+
 ### R-043 — Session page liveness and transcript scroll follow
 
-> _2026-12-26 · realm/blong-agent · planned · sha256:74ea8f445abf_
+> _2026-12-26 · realm/blong-agent · implemented · sha256:59d571163255_
+
+Implemented: 2026-12-27
 
 **The problem.** Two defects share the session page.
 
@@ -102,5 +106,3 @@ keyboard, scrollbar drag) decide stick, a `ResizeObserver` over the transcript's
 pin on content-size changes, and nested detail scrollers contain their own scroll and gestures.
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-## Implemented

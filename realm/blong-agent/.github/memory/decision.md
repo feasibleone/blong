@@ -1669,6 +1669,18 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
 ignore wheel/touch/key events whose target is inside one of them, so reading a long output never
 moves the transcript or turns sticking off.
 
+### D-1562 — The memory telemetry ring numbers records by its own monotonic offset
+
+> _2026-12-27 · realm/blong-agent · active · sha256:7ee65630886d_
+
+The feed reconnect cursor names a record's partition and offset. In the memory source a record's
+offset was the event's engine-local `seq`, which restarts at zero on every call and on the prompt
+event, so a reopened watch after a cursor could drop a new turn and merge could treat it as a
+repeat. The ring now assigns each appended record a monotonic per-session offset while leaving `seq`
+on the event untouched, and `agentSessionWatch` builds ring frames from that offset. This keeps one
+cursor contract across the Kafka and memory sources and makes the settled-to-active watch reopen
+answer only unseen events.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

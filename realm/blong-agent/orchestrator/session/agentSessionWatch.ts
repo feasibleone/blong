@@ -1,4 +1,4 @@
-import type {IAgentTelemetryEvent, IMeta} from '@feasibleone/blong';
+import type {IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {
@@ -13,9 +13,10 @@ import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 // The ring is this group's own library: it stands in for the broker when the deployment has none,
 // and the choice between the two is made here, one layer above both (`@@D-1013`).
 import {
-    telemetryRingRead,
+    telemetryRingRecordRead,
+    telemetryRingRecordWatch,
     telemetryRingSize,
-    telemetryRingWatch,
+    type ITelemetryRingRecord,
 } from './telemetryRing.ts';
 
 /** What a watch reads: records in the shape `sessionFeedFrame` turns into frames. */
@@ -25,11 +26,11 @@ interface IFeedRecord {
     value?: string;
 }
 
-/** One ring event as the record a frame is built from. */
-const recordOf = (event: IAgentTelemetryEvent): IFeedRecord => ({
+/** One ring entry as the record a frame is built from. */
+const recordOf = (record: ITelemetryRingRecord): IFeedRecord => ({
     partition: 0,
-    offset: event.seq,
-    value: JSON.stringify(event),
+    offset: record.offset,
+    value: JSON.stringify(record.event),
 });
 
 /**
@@ -100,18 +101,18 @@ export default handler(
         const tail = Math.max(1, Number(params.tail) || FEED_TAIL);
         const size = telemetryRingSize(params.sessionId);
         const after = feedTokenParse(params.after);
-        const tailEvents = telemetryRingRead(params.sessionId, {
+        const tailRecords = telemetryRingRecordRead(params.sessionId, {
             tail,
             ...(after && {after: after.offset}),
         });
-        const lastSeq = tailEvents[tailEvents.length - 1]?.seq ?? after?.offset;
+        const lastOffset = tailRecords[tailRecords.length - 1]?.offset ?? after?.offset;
         const source = (async function* ring() {
-            for (const event of tailEvents) yield recordOf(event);
-            const live = telemetryRingWatch(params.sessionId, {
-                ...(lastSeq === undefined ? {} : {after: lastSeq}),
+            for (const record of tailRecords) yield recordOf(record);
+            const live = telemetryRingRecordWatch(params.sessionId, {
+                ...(lastOffset === undefined ? {} : {after: lastOffset}),
                 ...($meta.abort ? {signal: $meta.abort} : {}),
             });
-            for await (const event of live) yield recordOf(event);
+            for await (const record of live) yield recordOf(record);
         })();
         // The ring's own start is what the flag is about here: a tail that read the whole ring
         // reached it, and one that read the last 500 of 5,000 did not.

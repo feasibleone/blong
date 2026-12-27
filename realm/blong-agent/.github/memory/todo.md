@@ -407,188 +407,6 @@ real Slack, GitHub or Hindsight).
 
 - verify: `cd realm/blong-agent && blong-dev test "byok.test.ts"`
 
-### T-1649 — Read the session row continuously while the page is open
-
-> _2026-12-26 · realm/blong-agent · open · sha256:20ffadb72b70_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-Add `src/pages/agentSession/sessionRow.ts` exporting `useSessionRow(sessionId, initialRow)` and use
-it in `AgentSessionChat`, which passes the current row to `AgentTranscript` (whose `StatusBar`
-renders it). The hook reads `agent.session.get` on `sessionId` change, then every 10 seconds while
-`document.visibilityState === 'visible'`, stops its interval while hidden, reads immediately on
-`visibilitychange` and window `focus`, and exposes a `refresh()` the composer calls after a
-transition. Each answer replaces the whole row so fields that appear, change or clear (`planSlug`,
-`planTicketId`, `planUrl`, `ticketId`, `ticketTitle`, `workerId`, `modelName`, `lastActivityAt`,
-`updatedAt`, `metric`) follow the server. A failed read keeps the last row and retries on the next
-tick. Remove the one-shot `agent.session.get` effect in `AgentSessionChat` and the active-only poll
-effect in `AgentTranscript` (its `polledStalled` folds into the fresh row); keep the row from
-`agent.session.start` as the initial value and keep the 4-minute `auth.session.get` keepalive.
-
-- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/*.test.ts"` plus the
-  Playwright task below
-
-### T-1650 — Derive the session status once from the fresh row and the feed
-
-> _2026-12-26 · realm/blong-agent · open · sha256:3e48334bdd56_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-Add `src/pages/agentSession/sessionStatus.ts` and `sessionStatus.test.ts`. The exported derivation
-takes the fresh row status, the feed's latest mapped status and the row's
-`lastActivityAt`/`updatedAt` (for `staleRunOf`), and returns the current status plus whether a new
-active epoch began. Pin the rules from "The status and watch shape": feed `finished` + row `running`
-→ `done`; row `failed` + feed `running` → `failed`; row moving `done` → `running` while the feed's
-last status is `finished` → `running` and a new epoch; row `running` → `done` → `done`; a repeated
-unchanged row status changes nothing; active row stale by `staleRunOf` → `stalled`; settled row with
-an old timestamp is not `stalled`; no row and no feed status → `undefined`. `AgentTranscript` calls
-it and reports the one value through `onStatus`; `StatusBar` gets the same value, and the composer
-keeps no second status.
-
-- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/sessionStatus.test.ts"`
-
-### T-1651 — The composer takes transitions from server answers, not optimistic state
-
-> _2026-12-26 · realm/blong-agent · open · sha256:5ef9a0128f1e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In `AgentSessionChat`, remove `setStatus('running')` from `send` and `retry`. Await
-`agent.session.prompt` (its answer carries no status, so call the row hook's `refresh()` once it
-resolves) and `agent.session.retry` (apply the `status` its answer carries, falling back to
-`refresh()`); leave the last confirmed status and show the error when the call rejects. `stop` keeps
-applying `answered.status`. Derive `running`, `active`, `failed` and `stalled` from the one reported
-status so Stop shows for active or stalled, Steer only while active, Retry only while failed and
-Send otherwise.
-
-- verify: covered by the Playwright liveness task; `cd realm/blong-agent && blong-dev test` stays
-  green
-
-### T-1652 — Reopen a settled session's watch from its cursor when it turns active
-
-> _2026-12-26 · realm/blong-agent · open · sha256:0f39cf5a85bb_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In `AgentTranscript`, keep the watch reconnect loop and its stop-while-settled rule (`@@D-1056`),
-but key the watch on the active epoch from the status derivation so a transition from settled to
-active reopens `agent.session.watch` with `{sessionId, tail: 500, after: cursorRef.current}`. The
-merge by event identity makes the resumed tail safe, so the reopened stream adds only unseen events.
-Do not open a watch while the session is settled, and keep the recorded-trace fallback and
-`data-stream` states as they are.
-
-- verify: covered by the Playwright liveness task; a session that finishes and is prompted again in
-  the same page renders no duplicate sections
-
-### T-1653 — Extract the transcript scroll-follow rules into a tested state machine
-
-> _2026-12-26 · realm/blong-agent · open · sha256:64bfcd1d1356_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-Add `src/pages/agentSession/transcriptScroll.ts` (pure, no DOM) and `transcriptScroll.test.ts`. The
-reducer takes gesture direction, scroll samples `{top, height, clientHeight, user}`, layout height
-changes and programmatic writes `{top}`, and returns `{stick, pin}`. Rules: a user-driven sample
-whose `top` moved up by more than 2px turns stick off; a user-driven sample within 48px of the end
-turns stick on; a layout change or programmatic write never changes stick and pins only while stick
-is on; content that fits (`scrollHeight <= clientHeight + 1`) has an on stick. Pin the same cases in
-tests: growth while stuck pins and stays stuck; shrink/collapse while stuck pins and stays stuck; a
-user up-scroll unsticks and later layout growth does not pin; a user scroll back to the end
-re-sticks; programmatic and layout samples leave stick unchanged; content that fits is stuck.
-
-- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/transcriptScroll.test.ts"`
-
-### T-1654 — Wire the transcript to user gestures and observe its content size
-
-> _2026-12-26 · realm/blong-agent · open · sha256:19cf90c612d9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In `AgentTranscript`, replace `stickRef`, `lastTopRef`, the hand-written `onScroll` heuristic and
-the `[rows.length, sections.length, stream.open]` effect with the reducer from the previous task and
-one immediate pin on open. Observe every direct child of `.agent-transcript` with a
-`ResizeObserver`, re-synced from a `MutationObserver` on child list changes, and pin to
-`scrollHeight` in a `requestAnimationFrame` when the reducer says so. Mark the hook's own
-`scrollTop` writes with the expected top so the resulting scroll event is classified as
-programmatic. Attach passive `wheel`, `touchstart`/`touchmove`/`touchend`, `keydown` and
-`pointerdown` listeners: a gesture opens a user-engagement window that each following scroll event
-extends until scrolling goes quiet, and a pointerdown on the transcript's own scrollbar gutter arms
-the same window until pointerup/pointercancel. Ignore gestures whose target is inside `.agent-code`,
-`.agent-diff`, `.agent-table` or `.agent-diagram`. Expose `data-stick="yes|no"` on
-`.agent-session-view`. The newest section's open-while-running rule (`@@D-1056`) and every card
-header's click handler stay unchanged; their expansion and collapse now pass through the layout
-path.
-
-- verify: covered by the Playwright scroll task; `cd realm/blong-agent && blong-dev test`
-
-### T-1655 — Contain the detail scrollers so they cannot move or unstick the transcript
-
-> _2026-12-26 · realm/blong-agent · open · sha256:95c5a48a66bc_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In `src/pages/agentSession/agentSession.css`, add `overscroll-behavior: contain` to `.agent-code`,
-`.agent-diff`, `.agent-table` and `.agent-diagram`; keep their `max-height: 24rem` and horizontal
-scrolling. Ensure the gesture guard in `AgentTranscript` skips wheel/touch/key events whose target
-is inside those boxes, so scrolling a detail's own box to its edge and past it neither scrolls the
-transcript nor changes stick.
-
-- verify: the Playwright scroll task's nested-scroller case shows the transcript `scrollTop` and
-  `data-stick` unchanged
-
-### T-1656 — Prove the live session row and watch reopen against the portal
-
-> _2026-12-26 · realm/blong-agent · open · sha256:02e767d7c541_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In `realm/blong-agent/test/agentSession.play.ts` (or a new spec beside it), drive server-side
-transitions through `portal.call` rather than adding gateway routes for the test. Give the
-`playwright` intent in `realm/blong-agent/index.ts` a scripted `sim` engine account (the shape
-`integration` uses) so a run can be started and prompted without a model key, or seed a running
-session in `test.agent.ui` if `agent.session.stop` alone suffices. Cases: open a running session,
-end it server-side (`agent.session.stop` or let the scripted run finish), and assert the status
-pill, composer controls and activity time update without reload within 20 seconds; in the same page
-call `agent.session.prompt` on the settled session and assert the pill turns `running`, Stop/Steer
-appear, and the new prompt and events render below without duplicates; with a page open call
-`agent.session.link` with `planSlug` and `planUrl` and assert the Plan link appears in the bar
-without reload. Use `expect(...).toHaveText`/`toBeVisible` with timeouts, no fixed waits.
-
-- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
-
-### T-1657 — Prove the transcript stick through growth, collapse and manual scrolls
-
-> _2026-12-26 · realm/blong-agent · open · sha256:910018aeb09c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
-
-In the Playwright spec, open a session whose transcript overflows its box (a smaller viewport or a
-longer seed). Assert growth within an existing section keeps the transcript at its last row
-(`scrollTop + clientHeight` within a few px of `scrollHeight`) with `data-stick="yes"`, for example
-by expanding a tall card or letting a long message and diagram render. Assert the active turn's
-auto-expand and collapse on settle leaves `data-stick="yes"` and the transcript pinned. Wheel up
-over the transcript and assert `data-stick="no"` with a moved `scrollTop`; expand content and assert
-`scrollTop` did not move; wheel back to the end and assert `data-stick="yes"`. Expand a tall
-`.agent-code` or `.agent-diff`, wheel inside it past its end, and assert the transcript `scrollTop`
-and `data-stick` did not change.
-
-- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
-
-### T-1658 — Verify the session page's unit tests, Playwright spec and lint
-
-> _2026-12-26 · realm/blong-agent · open · sha256:d7cdf69e7746_
-
-Run the realm's gates on the changed files from `realm/blong-agent`: `node --run typecheck`,
-`node --run ci-lint --` with the changed files under `src/pages`, `blong-dev test` and
-`blong-dev playwright test/agentSession.play.ts`. Fix every finding; do not rewrite the existing
-transcript snapshots for an intended-invisible change (the additions are attributes and CSS
-containment, and a visible diff needs a reason).
-
-- verify: `cd realm/blong-agent && node --run typecheck`
-- verify: `cd realm/blong-agent && node --run ci-lint -- src/pages`
-- verify: `cd realm/blong-agent && blong-dev test`
-- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
-
 ## Done
 
 ### T-530 — Approve the blong-agent plan before its tasks are created
@@ -2880,3 +2698,216 @@ Prometheus; keep port 9090 in the readiness check and summary.
 Moved the independent Prometheus manifests to test/integration/prometheus-deployment.yaml with its
 kustomization entry; k3d scripts now rely on the normal integration apply/wait, keep port 9090
 checks and print http://localhost:9090.
+
+### T-1649 — Read the session row continuously while the page is open
+
+> _2026-12-26 · realm/blong-agent · done · sha256:01b164bcc90f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+Add `src/pages/agentSession/sessionRow.ts` exporting `useSessionRow(sessionId, initialRow)` and use
+it in `AgentSessionChat`, which passes the current row to `AgentTranscript` (whose `StatusBar`
+renders it). The hook reads `agent.session.get` on `sessionId` change, then every 10 seconds while
+`document.visibilityState === 'visible'`, stops its interval while hidden, reads immediately on
+`visibilitychange` and window `focus`, and exposes a `refresh()` the composer calls after a
+transition. Each answer replaces the whole row so fields that appear, change or clear (`planSlug`,
+`planTicketId`, `planUrl`, `ticketId`, `ticketTitle`, `workerId`, `modelName`, `lastActivityAt`,
+`updatedAt`, `metric`) follow the server. A failed read keeps the last row and retries on the next
+tick. Remove the one-shot `agent.session.get` effect in `AgentSessionChat` and the active-only poll
+effect in `AgentTranscript` (its `polledStalled` folds into the fresh row); keep the row from
+`agent.session.start` as the initial value and keep the 4-minute `auth.session.get` keepalive.
+
+- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/*.test.ts"` plus the
+  Playwright task below
+
+Added useSessionRow in src/pages/agentSession/sessionRow.ts; AgentSessionChat passes the live row to
+AgentTranscript and the one-shot read and active-only poll are removed.
+
+### T-1650 — Derive the session status once from the fresh row and the feed
+
+> _2026-12-26 · realm/blong-agent · done · sha256:083f475bcffc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+Add `src/pages/agentSession/sessionStatus.ts` and `sessionStatus.test.ts`. The exported derivation
+takes the fresh row status, the feed's latest mapped status and the row's
+`lastActivityAt`/`updatedAt` (for `staleRunOf`), and returns the current status plus whether a new
+active epoch began. Pin the rules from "The status and watch shape": feed `finished` + row `running`
+→ `done`; row `failed` + feed `running` → `failed`; row moving `done` → `running` while the feed's
+last status is `finished` → `running` and a new epoch; row `running` → `done` → `done`; a repeated
+unchanged row status changes nothing; active row stale by `staleRunOf` → `stalled`; settled row with
+an old timestamp is not `stalled`; no row and no feed status → `undefined`. `AgentTranscript` calls
+it and reports the one value through `onStatus`; `StatusBar` gets the same value, and the composer
+keeps no second status.
+
+- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/sessionStatus.test.ts"`
+
+Added sessionStatus.ts and its tap tests; AgentTranscript derives one status from the fresh row and
+feed, reports it through onStatus, and the status bar renders it.
+
+### T-1651 — The composer takes transitions from server answers, not optimistic state
+
+> _2026-12-26 · realm/blong-agent · done · sha256:15f2c612cf2a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In `AgentSessionChat`, remove `setStatus('running')` from `send` and `retry`. Await
+`agent.session.prompt` (its answer carries no status, so call the row hook's `refresh()` once it
+resolves) and `agent.session.retry` (apply the `status` its answer carries, falling back to
+`refresh()`); leave the last confirmed status and show the error when the call rejects. `stop` keeps
+applying `answered.status`. Derive `running`, `active`, `failed` and `stalled` from the one reported
+status so Stop shows for active or stalled, Steer only while active, Retry only while failed and
+Send otherwise.
+
+- verify: covered by the Playwright liveness task; `cd realm/blong-agent && blong-dev test` stays
+  green
+
+Removed optimistic running writes from send and retry; prompt refreshes the row, retry applies its
+answer status and refreshes, stop keeps its answer, and controls derive from the reported status.
+
+### T-1652 — Reopen a settled session's watch from its cursor when it turns active
+
+> _2026-12-26 · realm/blong-agent · done · sha256:152239b7c625_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In `AgentTranscript`, keep the watch reconnect loop and its stop-while-settled rule (`@@D-1056`),
+but key the watch on the active epoch from the status derivation so a transition from settled to
+active reopens `agent.session.watch` with `{sessionId, tail: 500, after: cursorRef.current}`. The
+merge by event identity makes the resumed tail safe, so the reopened stream adds only unseen events.
+Do not open a watch while the session is settled, and keep the recorded-trace fallback and
+`data-stream` states as they are.
+
+- verify: covered by the Playwright liveness task; a session that finishes and is prompted again in
+  the same page renders no duplicate sections
+
+Watch effect keys on the settled-to-active epoch and reopens from cursorRef.current; the memory
+telemetry ring now numbers records with a monotonic offset so the resumed cursor delivers unseen
+events.
+
+### T-1653 — Extract the transcript scroll-follow rules into a tested state machine
+
+> _2026-12-26 · realm/blong-agent · done · sha256:5e92712439ff_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+Add `src/pages/agentSession/transcriptScroll.ts` (pure, no DOM) and `transcriptScroll.test.ts`. The
+reducer takes gesture direction, scroll samples `{top, height, clientHeight, user}`, layout height
+changes and programmatic writes `{top}`, and returns `{stick, pin}`. Rules: a user-driven sample
+whose `top` moved up by more than 2px turns stick off; a user-driven sample within 48px of the end
+turns stick on; a layout change or programmatic write never changes stick and pins only while stick
+is on; content that fits (`scrollHeight <= clientHeight + 1`) has an on stick. Pin the same cases in
+tests: growth while stuck pins and stays stuck; shrink/collapse while stuck pins and stays stuck; a
+user up-scroll unsticks and later layout growth does not pin; a user scroll back to the end
+re-sticks; programmatic and layout samples leave stick unchanged; content that fits is stuck.
+
+- verify: `cd realm/blong-agent && blong-dev test "src/pages/agentSession/transcriptScroll.test.ts"`
+
+Added the pure transcriptScroll reducer and tests covering growth, collapse, user gestures,
+programmatic writes and fitting content.
+
+### T-1654 — Wire the transcript to user gestures and observe its content size
+
+> _2026-12-26 · realm/blong-agent · done · sha256:5759068a3c61_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In `AgentTranscript`, replace `stickRef`, `lastTopRef`, the hand-written `onScroll` heuristic and
+the `[rows.length, sections.length, stream.open]` effect with the reducer from the previous task and
+one immediate pin on open. Observe every direct child of `.agent-transcript` with a
+`ResizeObserver`, re-synced from a `MutationObserver` on child list changes, and pin to
+`scrollHeight` in a `requestAnimationFrame` when the reducer says so. Mark the hook's own
+`scrollTop` writes with the expected top so the resulting scroll event is classified as
+programmatic. Attach passive `wheel`, `touchstart`/`touchmove`/`touchend`, `keydown` and
+`pointerdown` listeners: a gesture opens a user-engagement window that each following scroll event
+extends until scrolling goes quiet, and a pointerdown on the transcript's own scrollbar gutter arms
+the same window until pointerup/pointercancel. Ignore gestures whose target is inside `.agent-code`,
+`.agent-diff`, `.agent-table` or `.agent-diagram`. Expose `data-stick="yes|no"` on
+`.agent-session-view`. The newest section's open-while-running rule (`@@D-1056`) and every card
+header's click handler stay unchanged; their expansion and collapse now pass through the layout
+path.
+
+- verify: covered by the Playwright scroll task; `cd realm/blong-agent && blong-dev test`
+
+Replaced the scroll heuristic and timers with the reducer, ResizeObserver on transcript children,
+MutationObserver resync, gesture listeners, programmatic write marking and data-stick on the view.
+
+### T-1655 — Contain the detail scrollers so they cannot move or unstick the transcript
+
+> _2026-12-26 · realm/blong-agent · done · sha256:9b63830bff36_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In `src/pages/agentSession/agentSession.css`, add `overscroll-behavior: contain` to `.agent-code`,
+`.agent-diff`, `.agent-table` and `.agent-diagram`; keep their `max-height: 24rem` and horizontal
+scrolling. Ensure the gesture guard in `AgentTranscript` skips wheel/touch/key events whose target
+is inside those boxes, so scrolling a detail's own box to its edge and past it neither scrolls the
+transcript nor changes stick.
+
+- verify: the Playwright scroll task's nested-scroller case shows the transcript `scrollTop` and
+  `data-stick` unchanged
+
+Added overscroll-behavior: contain to code, diff, table and diagram boxes and ignored gestures
+targeting inside them.
+
+### T-1656 — Prove the live session row and watch reopen against the portal
+
+> _2026-12-26 · realm/blong-agent · done · sha256:ce727fbdb144_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In `realm/blong-agent/test/agentSession.play.ts` (or a new spec beside it), drive server-side
+transitions through `portal.call` rather than adding gateway routes for the test. Give the
+`playwright` intent in `realm/blong-agent/index.ts` a scripted `sim` engine account (the shape
+`integration` uses) so a run can be started and prompted without a model key, or seed a running
+session in `test.agent.ui` if `agent.session.stop` alone suffices. Cases: open a running session,
+end it server-side (`agent.session.stop` or let the scripted run finish), and assert the status
+pill, composer controls and activity time update without reload within 20 seconds; in the same page
+call `agent.session.prompt` on the settled session and assert the pill turns `running`, Stop/Steer
+appear, and the new prompt and events render below without duplicates; with a page open call
+`agent.session.link` with `planSlug` and `planUrl` and assert the Plan link appears in the bar
+without reload. Use `expect(...).toHaveText`/`toBeVisible` with timeouts, no fixed waits.
+
+- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
+
+Added the live-row/plan-link and settled-prompt watch-reopen Playwright cases with a scripted sim
+engine account and seeded sessions; both pass.
+
+### T-1657 — Prove the transcript stick through growth, collapse and manual scrolls
+
+> _2026-12-26 · realm/blong-agent · done · sha256:341bd43fc116_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/632).
+
+In the Playwright spec, open a session whose transcript overflows its box (a smaller viewport or a
+longer seed). Assert growth within an existing section keeps the transcript at its last row
+(`scrollTop + clientHeight` within a few px of `scrollHeight`) with `data-stick="yes"`, for example
+by expanding a tall card or letting a long message and diagram render. Assert the active turn's
+auto-expand and collapse on settle leaves `data-stick="yes"` and the transcript pinned. Wheel up
+over the transcript and assert `data-stick="no"` with a moved `scrollTop`; expand content and assert
+`scrollTop` did not move; wheel back to the end and assert `data-stick="yes"`. Expand a tall
+`.agent-code` or `.agent-diff`, wheel inside it past its end, and assert the transcript `scrollTop`
+and `data-stick` did not change.
+
+- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
+
+Added the Playwright transcript scroll case covering growth, settle collapse, wheel up/down and
+nested diff scrolling; it passes.
+
+### T-1658 — Verify the session page's unit tests, Playwright spec and lint
+
+> _2026-12-26 · realm/blong-agent · done · sha256:bf8f84121ff8_
+
+Run the realm's gates on the changed files from `realm/blong-agent`: `node --run typecheck`,
+`node --run ci-lint --` with the changed files under `src/pages`, `blong-dev test` and
+`blong-dev playwright test/agentSession.play.ts`. Fix every finding; do not rewrite the existing
+transcript snapshots for an intended-invisible change (the additions are attributes and CSS
+containment, and a visible diff needs a reason).
+
+- verify: `cd realm/blong-agent && node --run typecheck`
+- verify: `cd realm/blong-agent && node --run ci-lint -- src/pages`
+- verify: `cd realm/blong-agent && blong-dev test`
+- verify: `cd realm/blong-agent && blong-dev playwright test/agentSession.play.ts`
+
+typecheck, changed-file lint, the realm unit suite and the full agentSession Playwright spec pass
+with existing screenshots unchanged.

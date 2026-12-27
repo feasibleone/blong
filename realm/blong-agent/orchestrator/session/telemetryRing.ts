@@ -15,47 +15,63 @@ import {library} from '@feasibleone/blong';
  */
 const RING_SIZE = 5000;
 
-const rings = new Map<string, IAgentTelemetryEvent[]>();
-const watchers = new Map<string, Set<(event: IAgentTelemetryEvent) => void>>();
+export interface ITelemetryRingRecord {
+    offset: number;
+    event: IAgentTelemetryEvent;
+}
 
-/** Keep a batch, dropping the oldest past the cap. */
+const rings = new Map<string, ITelemetryRingRecord[]>();
+const offsets = new Map<string, number>();
+const watchers = new Map<string, Set<(record: ITelemetryRingRecord) => void>>();
+
+/** Keep a batch, dropping the oldest past the cap. Offsets are the ring's own, never `seq`. */
 export const telemetryRingAppend = (sessionId: string, events: IAgentTelemetryEvent[]): void => {
     const ring = rings.get(sessionId) ?? [];
-    ring.push(...events);
+    let next = offsets.get(sessionId) ?? 0;
+    const appended = events.map(event => ({offset: next++, event}));
+    ring.push(...appended);
     if (ring.length > RING_SIZE) ring.splice(0, ring.length - RING_SIZE);
     rings.set(sessionId, ring);
-    for (const event of events) {
-        for (const watcher of watchers.get(sessionId) ?? []) watcher(event);
+    offsets.set(sessionId, next);
+    for (const record of appended) {
+        for (const watcher of watchers.get(sessionId) ?? []) watcher(record);
     }
+};
+
+/** The ring's records, with the monotonic offset each was appended under. */
+export const telemetryRingRecordRead = (
+    sessionId: string,
+    options: {tail?: number; after?: number} = {},
+): ITelemetryRingRecord[] => {
+    const ring = rings.get(sessionId) ?? [];
+    if (options.after !== undefined)
+        return ring.filter(record => record.offset > options.after!);
+    const from = Math.max(0, ring.length - (options.tail ?? 500));
+    return ring.slice(from);
 };
 
 /**
  * What a reader is owed when it opens: the tail of the ring.
  *
- * `after` is the sequence number the reader last rendered, mirroring the offset a Kafka reader
- * resumes from — a page that reconnects asks for what it has not seen rather than for everything.
+ * `after` is the offset the reader last rendered, mirroring the offset a Kafka reader resumes from —
+ * a page that reconnects asks for what it has not seen rather than for everything.
  */
 export const telemetryRingRead = (
     sessionId: string,
     options: {tail?: number; after?: number} = {},
-): IAgentTelemetryEvent[] => {
-    const ring = rings.get(sessionId) ?? [];
-    const from = options.after === undefined ? Math.max(0, ring.length - (options.tail ?? 500)) : 0;
-    return ring
-        .slice(from)
-        .filter(event => options.after === undefined || event.seq > options.after);
-};
+): IAgentTelemetryEvent[] =>
+    telemetryRingRecordRead(sessionId, options).map(record => record.event);
 
-/** Live events, after the tail the caller already read. Ends when the reader's signal says so. */
-export async function* telemetryRingWatch(
+/** Live records, after the tail the caller already read. Ends when the reader's signal says so. */
+export async function* telemetryRingRecordWatch(
     sessionId: string,
     options: {after?: number; signal?: AbortSignal} = {},
-): AsyncIterable<IAgentTelemetryEvent> {
-    const queue: IAgentTelemetryEvent[] = [];
+): AsyncIterable<ITelemetryRingRecord> {
+    const queue: ITelemetryRingRecord[] = [];
     let wake: (() => void) | null = null;
-    const push = (event: IAgentTelemetryEvent): void => {
-        if (options.after !== undefined && event.seq <= options.after) return;
-        queue.push(event);
+    const push = (record: ITelemetryRingRecord): void => {
+        if (options.after !== undefined && record.offset <= options.after) return;
+        queue.push(record);
         const waiting = wake;
         wake = null;
         waiting?.();
@@ -87,6 +103,14 @@ export async function* telemetryRingWatch(
     }
 }
 
+/** Live events, after the tail the caller already read. Ends when the reader's signal says so. */
+export async function* telemetryRingWatch(
+    sessionId: string,
+    options: {after?: number; signal?: AbortSignal} = {},
+): AsyncIterable<IAgentTelemetryEvent> {
+    for await (const record of telemetryRingRecordWatch(sessionId, options)) yield record.event;
+}
+
 /**
  * How many events the ring holds.
  *
@@ -97,15 +121,22 @@ export const telemetryRingSize = (sessionId: string): number => (rings.get(sessi
 
 /** Forget a session's ring, for a test that starts the same conversation twice. */
 export const telemetryRingReset = (sessionId?: string): void => {
-    if (sessionId === undefined) rings.clear();
-    else rings.delete(sessionId);
-    if (sessionId === undefined) watchers.clear();
-    else watchers.delete(sessionId);
+    if (sessionId === undefined) {
+        rings.clear();
+        offsets.clear();
+        watchers.clear();
+    } else {
+        rings.delete(sessionId);
+        offsets.delete(sessionId);
+        watchers.delete(sessionId);
+    }
 };
 
 export default library(() => ({
     telemetryRingAppend,
     telemetryRingRead,
+    telemetryRingRecordRead,
+    telemetryRingRecordWatch,
     telemetryRingSize,
     telemetryRingWatch,
     telemetryRingReset,

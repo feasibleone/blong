@@ -559,6 +559,29 @@ export default server(() => ({
                     questionTimeoutMs: 5_000,
                     telemetry: {source: 'memory'},
                 },
+                engine: {
+                    // The scripted account the liveness spec prompts a settled session with: it
+                    // pauses long enough for the running controls to be asserted, then finishes
+                    // without a model key (`@@D-1550`).
+                    accounts: {
+                        sim: {
+                            kind: 'sim',
+                            mode: 'step',
+                            script: [
+                                {
+                                    toolCall: {
+                                        toolName: 'runCommand',
+                                        args: {
+                                            command: process.execPath,
+                                            args: ['-e', 'setTimeout(() => {}, 2500)'],
+                                        },
+                                    },
+                                },
+                                {text: 'Finished the scripted turn.'},
+                            ],
+                        },
+                    },
+                },
             },
             testRealm: {testRun: {serverGroups: ['test.agent.ui']}},
             // The conversation the page is opened on. It is written at boot, through the same two

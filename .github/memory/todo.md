@@ -1249,24 +1249,6 @@ failure and read the log rather than re-running blindly.
 - verify: `blong-dev test` passes in each touched package, and the three skills and
   `docs/blong/docs/patterns/planning.md` lint clean
 
-### T-1659 — Document the live session row and the transcript scroll-follow rule
-
-> _2026-12-26 · docs · open · sha256:7653f451b8b9_
-
-In `docs/blong/docs/patterns/agent-session.md` add a short "While the page stays open" section: the
-row is read every 10 seconds while visible, paused when hidden and refreshed on visibility/focus;
-the fresh row is the authority on active versus settled and supplies the linked ticket/plan, host,
-model, metrics and activity; feed status events are the authority on transitions within a run; a
-settled page reopens the watch from its cursor when the row turns active and merges the tail by
-event identity. Add the follow rule: stick follows user gestures, content-size observation re-pins
-while stuck, layout collapse/expansion and anchoring never change stick, and nested code and diff
-boxes contain their own scroll. Cite the new decision ids once the plan creates them. Adjust the
-"never reconstructs a session from the database" sentence in
-`docs/blong/docs/concepts/agent-session.md` only if it now overstates the row's role for status.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/agent-session.md`
-- verify: `blong-dev lint --files docs/blong/docs/concepts/agent-session.md`
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -4613,6 +4595,27 @@ Follow the docs tier split and keep the rationale out of the pattern page.
 
 Documented literal-safe formatting, normalizeSQL stability and compile-only pretty compiler in
 multi-crud pattern page and adapter/schema skills.
+
+### T-1659 — Document the live session row and the transcript scroll-follow rule
+
+> _2026-12-26 · docs · done · sha256:30efe6d8e8ed_
+
+In `docs/blong/docs/patterns/agent-session.md` add a short "While the page stays open" section: the
+row is read every 10 seconds while visible, paused when hidden and refreshed on visibility/focus;
+the fresh row is the authority on active versus settled and supplies the linked ticket/plan, host,
+model, metrics and activity; feed status events are the authority on transitions within a run; a
+settled page reopens the watch from its cursor when the row turns active and merges the tail by
+event identity. Add the follow rule: stick follows user gestures, content-size observation re-pins
+while stuck, layout collapse/expansion and anchoring never change stick, and nested code and diff
+boxes contain their own scroll. Cite the new decision ids once the plan creates them. Adjust the
+"never reconstructs a session from the database" sentence in
+`docs/blong/docs/concepts/agent-session.md` only if it now overstates the row's role for status.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/agent-session.md`
+- verify: `blong-dev lint --files docs/blong/docs/concepts/agent-session.md`
+
+Documented the live row, derived status, watch reopen, gesture-driven stick, size observation and
+nested scroller containment in the agent-session docs.
 
 ## Retired
 

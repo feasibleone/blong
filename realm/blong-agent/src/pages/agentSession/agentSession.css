@@ -573,6 +573,7 @@ than the answer it belongs to. */
     max-width: 100%;
     /* A wide table is the one thing that earns a sideways scroll of its own (`@@D-1056`). */
     overflow-x: auto;
+    overscroll-behavior: contain;
     margin: 0.5rem 0;
     border-collapse: collapse;
     font-size: 0.88rem;
@@ -600,6 +601,7 @@ than the answer it belongs to. */
        grew to their full height buried everything said after it. The block scrolls instead. */
     max-height: 24rem;
     overflow: auto;
+    overscroll-behavior: contain;
     margin: 0.45rem 0;
     padding: 0.55rem 0.7rem;
     border: 1px solid var(--agent-line);
@@ -680,6 +682,7 @@ than the answer it belongs to. */
     border-radius: 6px;
     background: var(--agent-surface);
     overflow-x: auto;
+    overscroll-behavior: contain;
 }
 
 .agent-diagram svg {
@@ -840,6 +843,7 @@ the section it opened is open, which is the only time the direction means someth
     padding: 0.4rem 0.6rem;
     max-height: 24rem;
     overflow: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--agent-line);
     border-radius: 6px;
     background: var(--agent-sunken);

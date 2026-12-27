@@ -842,3 +842,17 @@ system names) and sets only `COPILOT_HOME`, `HOME`, `COPILOT_CONNECTION_TOKEN` a
 
 copilotRuntime now sandboxes the runtime environment to OS shell variables and sets only its own
 COPILOT_* values; isolation test names CI variables as absent.
+
+### F-1061 — Playwright hover and ring seq gaps cost the scroll-follow verification
+
+> _2026-12-27 · realm/blong-agent · resolved · sha256:2c5669503987_
+
+Two things cost iterations in the scroll-follow work. Playwright hover auto-scrolled the transcript
+while the wheel engagement window was still open, so a programmatic scroll was classified as user
+and turned sticking off; the spec now moves the pointer to the transcript padding instead of
+hovering content. Separately the memory telemetry ring used the engine's restarting `seq` as its
+cursor offset, which made the liveness spec's reopened watch unable to deliver the new prompt; the
+ring now numbers each record with its own monotonic offset.
+
+Fixed the ring offset and moved the scroll spec pointer off hover auto-scroll; full agentSession
+Playwright spec passes.

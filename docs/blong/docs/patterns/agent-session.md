@@ -87,6 +87,45 @@ and `done` are the status bar's business and are not rows; a state a person must
 The engine reports its last assistant message as a `message` and not a second time on the `finished`
 state — one answer is one message. A kind that reports no message keeps its text on the state.
 
+## While the page stays open
+
+The page keeps its session current for as long as it is open rather than reading the row once.
+
+- **The row is polled, not pushed.** One `agent.session.get` runs immediately on opening a session
+  and then every ten seconds while the page is visible; the interval stops while the tab is hidden,
+  and `visibilitychange` and window focus read immediately again (`@@D-1550` `@@D-1551`). Each
+  answer replaces the whole row, so linked ticket and plan buttons, host, model, metrics and
+  activity time follow changes made elsewhere (`agent.session.link`, a title or worker edit) without
+  a reload.
+- **The row and the feed are folded into one status.** A fresh row is the authority on whether a
+  session is active or settled and supplies the bar's fields; the feed's `status` events are the
+  authority on transitions inside a run. The derivation in `sessionStatus.ts` settles the orderings
+  the two produce — a feed `finished` before the poll sees the settled row shows `done`, a settled
+  row outranks a feed still saying `running` (a run that died before reporting its end), and a stale
+  active row becomes `stalled` (`@@D-1552`, `@@D-1056`). The composer holds no second status and
+  makes no optimistic `running` write: `agent.session.prompt` is followed by a row read, `retry`
+  applies the status its answer carries, and `stop` keeps the status it answers.
+- **A settled session's watch is restarted, not abandoned.** A watch stops while the session is
+  settled, as before (`@@D-1056`), but a row moving from settled to active starts a new epoch and
+  reopens `agent.session.watch` with `{sessionId, tail: 500, after: cursor}` (`@@D-1553`). The merge
+  de-duplicates by the frame token, so the resumed tail adds only unseen events — a prompt from
+  another tab, a retry, a resume or a revive renders below the previous run with no duplicate
+  sections.
+- **Stick follows the reader's gestures, not a scroll delta.** A collapse, expansion or browser
+  anchoring moves `scrollTop` without the reader asking, so only user-driven scroll samples change
+  sticking: an upward move past 2px turns it off, landing within 48px of the end turns it on, and
+  content that fits is always stuck (`@@D-1554`). The reducer is `transcriptScroll.ts`; the page
+  exposes `data-stick="yes|no"` on `.agent-session-view` for assertions and inspection.
+- **Content size is observed and re-pins.** Every direct row of `.agent-transcript` is watched with
+  a `ResizeObserver` (re-synced from a child-list `MutationObserver`), so growth inside an existing
+  section — streaming deltas, late markdown, syntax colour, diagrams, an expanded card — re-pins to
+  the bottom in a `requestAnimationFrame` while sticking is on (`@@D-1555`). Layout and the page's
+  own `scrollTop` writes never change sticking.
+- **Detail scrollers contain their own scroll.** `.agent-code`, `.agent-diff`, `.agent-table` and
+  `.agent-diagram` carry `overscroll-behavior: contain`, and the transcript's wheel, touch, key and
+  pointer listeners ignore gestures targeting inside them (`@@D-1556`). Reading a long output to its
+  end and past it neither moves the transcript nor turns sticking off.
+
 ## What a call carries
 
 A tool section keeps `detail`, read from the payloads rather than printed as JSON, because the two

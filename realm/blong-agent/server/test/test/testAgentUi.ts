@@ -25,6 +25,7 @@ export default handler(context => {
         agentSessionEdit,
         agentTelemetryInsert,
         agentEventAdd,
+        agentToolRun,
     } = context.handler;
 
     /** The markdown a message carries: a table, a diagram and two fences. */
@@ -342,7 +343,245 @@ export default handler(context => {
                         result: {content: 'nothing to commit, working tree clean'},
                     });
                     await trace(3, 'text', {text: 'The working tree is clean.'});
-                    return {sessionId, recordedId};
+
+                    const batch = (
+                        id: string,
+                        base: number,
+                        entries: Array<{kind: IAgentTelemetryEvent['kind']; payload?: unknown}>,
+                    ): IAgentTelemetryEvent[] =>
+                        entries.map((entry, index) => ({
+                            sessionId: id,
+                            seq: index,
+                            kind: entry.kind,
+                            ...(entry.payload === undefined ? {} : {payload: entry.payload}),
+                            at: base + index * 100,
+                        }));
+
+                    // A running session the liveness spec ends server-side and links a plan to.
+                    const liveId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: liveId,
+                            ticketId: liveId,
+                            ticketTitle: 'Live session',
+                            source: 'prompt',
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sim',
+                            engineMode: 'step',
+                            modelName: 'sim',
+                            workerId: 'ui-test',
+                            workspacePath: '/var/lib/blong/workspaces',
+                        },
+                        $meta,
+                    );
+                    await agentTelemetryInsert(
+                        {
+                            sessionId: liveId,
+                            events: batch(liveId, at, [
+                                {kind: 'prompt', payload: {text: 'Watch this run.'}},
+                                {kind: 'status', payload: {state: 'running'}},
+                                {kind: 'message', payload: {text: 'Working on it.'}},
+                            ]),
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: liveId,
+                            patch: {
+                                kafkaPartition: null,
+                                // A minute ago: active enough not to be stalled, old enough that
+                                // the update the stop makes is visible in the status bar.
+                                lastActivityAt: new Date(Date.now() - 60_000).toISOString(),
+                            },
+                        },
+                        $meta,
+                    );
+
+                    // A settled session the liveness spec prompts again, proving the watch reopens
+                    // from its cursor without duplicate sections.
+                    const resumableId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: resumableId,
+                            ticketId: resumableId,
+                            ticketTitle: 'Resumable session',
+                            source: 'prompt',
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sim',
+                            engineMode: 'step',
+                            modelName: 'sim',
+                            workerId: 'ui-test',
+                            workspacePath: '/var/lib/blong/workspaces',
+                        },
+                        $meta,
+                    );
+                    await agentTelemetryInsert(
+                        {
+                            sessionId: resumableId,
+                            events: batch(resumableId, at, [
+                                {kind: 'prompt', payload: {text: 'First prompt'}},
+                                {kind: 'status', payload: {state: 'running'}},
+                                {kind: 'message', payload: {text: 'First answer.'}},
+                                {kind: 'status', payload: {state: 'finished'}},
+                            ]),
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: resumableId,
+                            patch: {
+                                kafkaPartition: null,
+                                lastActivityAt: new Date(at - 3_600_000).toISOString(),
+                            },
+                        },
+                        $meta,
+                    );
+                    // Prepare its workspace through the product path so the scripted run's tool call
+                    // can spawn there when the liveness spec prompts the session.
+                    await agentToolRun(
+                        {
+                            ticketId: resumableId,
+                            sessionId: resumableId,
+                            call: {
+                                toolName: 'writeFile',
+                                args: {path: 'notes.txt', content: 'ready'},
+                            },
+                        },
+                        $meta,
+                    );
+
+                    // A running transcript long enough to overflow its box, with a tall shell output
+                    // to scroll inside and a latest message that opens while running and collapses
+                    // when the run settles.
+                    const scrollId = randomUUID();
+                    await agentSessionAdd(
+                        {
+                            sessionId: scrollId,
+                            ticketId: scrollId,
+                            ticketTitle: 'Scroll session',
+                            source: 'prompt',
+                            status: 'running',
+                            engineAdapter: 'engine',
+                            engineAccount: 'sim',
+                            engineMode: 'step',
+                            modelName: 'sim',
+                            workerId: 'ui-test',
+                            workspacePath: '/var/lib/blong/workspaces',
+                        },
+                        $meta,
+                    );
+                    const longOutput = Array.from(
+                        {length: 120},
+                        (_, index) =>
+                            `line ${String(index + 1).padStart(3, '0')} — the scripted command printed this line`,
+                    ).join('\n');
+                    const longDiff = [
+                        'diff --git a/src/long.ts b/src/long.ts',
+                        '--- a/src/long.ts',
+                        '+++ b/src/long.ts',
+                        '@@ -0,0 +1,40 @@',
+                        ...Array.from(
+                            {length: 40},
+                            (_, index) => `+const line${index + 1} = ${index + 1};`,
+                        ),
+                    ].join('\n');
+                    const tallMarkdown = [
+                        '## The long answer',
+                        '',
+                        ...Array.from(
+                            {length: 24},
+                            (_, index) =>
+                                `Paragraph ${index + 1}: the transcript keeps the reader at its last line while this grows.`,
+                        ),
+                        '',
+                        '```ts',
+                        ...Array.from(
+                            {length: 40},
+                            (_, index) => `export const value${index + 1} = ${index + 1};`,
+                        ),
+                        '```',
+                    ].join('\n');
+                    await agentTelemetryInsert(
+                        {
+                            sessionId: scrollId,
+                            events: batch(scrollId, at, [
+                                {kind: 'status', payload: {state: 'running'}},
+                                {kind: 'prompt', payload: {text: 'Show me the long output.'}},
+                                {
+                                    kind: 'tool',
+                                    payload: {
+                                        toolName: 'bash',
+                                        toolCallId: 'scroll-shell',
+                                        arguments: {
+                                            command: 'seq 1 120',
+                                            description: 'Print many lines',
+                                        },
+                                    },
+                                },
+                                {
+                                    kind: 'tool-result',
+                                    payload: {
+                                        toolName: 'bash',
+                                        toolCallId: 'scroll-shell',
+                                        durationMs: 40,
+                                        success: true,
+                                        shellExecution: {exitCode: 0},
+                                        result: {content: longOutput},
+                                    },
+                                },
+                                {
+                                    kind: 'message',
+                                    payload: {text: 'The long output is above.'},
+                                },
+                                {
+                                    kind: 'tool',
+                                    payload: {
+                                        toolName: 'edit',
+                                        toolCallId: 'scroll-diff',
+                                        arguments: {
+                                            path: '/var/lib/blong/workspaces/src/long.ts',
+                                            old_str: '',
+                                            new_str: 'const line1 = 1;',
+                                        },
+                                    },
+                                },
+                                {
+                                    kind: 'tool-result',
+                                    payload: {
+                                        toolName: 'edit',
+                                        toolCallId: 'scroll-diff',
+                                        durationMs: 30,
+                                        success: true,
+                                        fileEdits: [
+                                            {
+                                                path: '/var/lib/blong/workspaces/src/long.ts',
+                                                kind: 'edit',
+                                            },
+                                        ],
+                                        result: {
+                                            content: 'File updated.',
+                                            detailedContent: `\n${longDiff}`,
+                                        },
+                                    },
+                                },
+                                {kind: 'reasoning', payload: {text: tallMarkdown}},
+                            ]),
+                        },
+                        $meta,
+                    );
+                    await agentSessionEdit(
+                        {
+                            sessionId: scrollId,
+                            patch: {kafkaPartition: null},
+                        },
+                        $meta,
+                    );
+
+                    return {sessionId, recordedId, liveId, resumableId, scrollId};
                 },
             ]),
     };

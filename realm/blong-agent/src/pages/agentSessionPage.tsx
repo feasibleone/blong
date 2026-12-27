@@ -48,6 +48,13 @@ import {
     type ISessionSection,
     type ISessionToolDetail,
 } from './agentSession/sessionSections.js';
+import {type ISessionRow, useSessionRow} from './agentSession/sessionRow.js';
+import {
+    feedStatusOf,
+    initialSessionStatus,
+    sessionStatusOf,
+    type ISessionStatusState,
+} from './agentSession/sessionStatus.js';
 import {
     elapsedOf,
     isSlow,
@@ -57,6 +64,12 @@ import {
     toolStatsOf,
     type SessionRow,
 } from './agentSession/toolGrouping.js';
+import {
+    initialTranscriptScrollState,
+    transcriptScrollOf,
+    type ITranscriptScrollEvent,
+    type ITranscriptScrollState,
+} from './agentSession/transcriptScroll.js';
 
 /**
  * How long a call or a run took (`@@T-827`).
@@ -80,60 +93,6 @@ function Elapsed({ms}: {ms: number | undefined}): React.ReactElement | null {
 
 /** The handler proxy, typed for a two-argument call. */
 type ICall = (params: object, meta: object) => Promise<unknown>;
-
-/** One row of `agent.session.find`. */
-interface ISessionRow {
-    sessionId: string;
-    ticketTitle?: string;
-    ticketId?: string;
-    /** The conversation a chat session answers in: `platform:account:conversationId`. */
-    channelKey?: string;
-    /** How the session was opened: a ticket, a chat channel, a person's prompt, an issue. */
-    source?: string;
-    status?: string;
-    workerId?: string;
-    personaId?: string;
-    modelName?: string;
-    /** The directory the session works in, so a tool's absolute path can be shown relative to it. */
-    workspacePath?: string;
-    /** The plan this session published, recorded by `agent.session.link`. */
-    planSlug?: string;
-    /** The ticket the plan became, when the ticket realm tracks it. */
-    planTicketId?: string;
-    /** Where the plan is read: its issue, or the ticket's page. */
-    planUrl?: string;
-    turnCount?: number;
-    lastActivityAt?: string;
-    updatedAt?: string;
-    metric?: {
-        turnCount?: number;
-        messageTokens?: number;
-        toolCount?: number;
-        /** The per-tool fold, as the column carries it: an object or the JSON it was stored as. */
-        tools?: unknown;
-        lastEventAt?: number | string | null;
-    };
-}
-
-/**
- * How long a running session may go without moving before the page calls it stalled.
- *
- * The worker's busy window defaults to five minutes and a live run touches the row every heartbeat, so
- * a row untouched for this long belongs to a process that is gone. The prompt route uses the same
- * window to take a stale run over, which is what makes sending a prompt here work.
- */
-const STALE_RUN_MS = 5 * 60_000;
-
-const isActiveStatus = (status: string | undefined): boolean =>
-    status === 'running' || status === 'claimed' || status === 'awaiting';
-
-const staleRunOf = (
-    row: {status?: string; updatedAt?: string; lastActivityAt?: string} | undefined,
-): boolean => {
-    if (!row || !isActiveStatus(row.status)) return false;
-    const at = Date.parse(String(row.lastActivityAt ?? row.updatedAt ?? ''));
-    return Number.isFinite(at) && Date.now() - at >= STALE_RUN_MS;
-};
 
 /** One frame of `agent.session.watch`. */
 interface IFeedFrame {
@@ -1016,18 +975,6 @@ export function AgentTranscript({
      */
     const [source, setSource] = useState<'telemetry' | 'recorded'>('telemetry');
     const [error, setError] = useState<string | undefined>(undefined);
-    /**
-     * A status the session's own row reported, which the feed could not.
-     *
-     * An engine that fails before it reports anything — a provider answering 400, a runtime that
-     * drops the socket — leaves the row `failed` and the feed with no event to say so, so a page
-     * that trusted the feed alone showed a dead run as a running one forever (`@@D-1056`).
-     */
-    const [settled, setSettled] = useState<string | undefined>(undefined);
-    /** The poll's answer about staleness; undefined falls back to the row the page opened with. */
-    const [polledStalled, setPolledStalled] = useState<boolean | undefined>(undefined);
-    /** Whether an active row stopped moving long enough to be a run that died with its process. */
-    const stalled = polledStalled ?? staleRunOf(row);
     /** The clock a running call is measured against, so its elapsed time moves while it runs. */
     const [now, setNow] = useState(() => Date.now());
     // The latest count, read by the fallback timer without making the effect depend on it.
@@ -1040,58 +987,46 @@ export function AgentTranscript({
     // The cursor the stream resumes from: a reconnect asks for what it has not rendered, and the
     // server's own tail arithmetic decides what "the start" means (`@@T-793`).
     const cursorRef = useRef<string | undefined>(undefined);
-    // The state the events imply, read by the reconnect loop without making it restart on every
-    // status change.
-    const liveStatusRef = useRef<string | undefined>(row?.status);
+    // The one derived status and its observation state (`@@D-1552`). `statusRef` is what the watch
+    // loop's settle check reads without restarting the stream on every status change.
+    const statusStateRef = useRef<ISessionStatusState>(initialSessionStatus);
+    const feedStartRef = useRef(0);
+    const [sessionStatus, setSessionStatus] = useState<string | undefined>(() => {
+        const first = sessionStatusOf(statusStateRef.current, {row});
+        statusStateRef.current = first.state;
+        return first.status;
+    });
+    const statusRef = useRef<string | undefined>(sessionStatus);
+    statusRef.current = sessionStatus;
+    const [activeEpoch, setActiveEpoch] = useState(0);
     // The scroll anchor: a transcript that keeps its reader at the bottom while they were at the
-    // bottom, and leaves them where they scrolled to when they were not.
+    // bottom, and leaves them where they scrolled to when they were not (`@@D-1554`).
     const scrollRef = useRef<HTMLDivElement | null>(null);
-    const stickRef = useRef(true);
-    /** The last scroll position seen, so a scroll that moved up can be told from one that followed. */
-    const lastTopRef = useRef(0);
+    const scrollStateRef = useRef<ITranscriptScrollState>(initialTranscriptScrollState);
+    const [stick, setStick] = useState(true);
     const sections = useMemo(() => sessionSectionsOf(events), [events]);
     // Grouped for display only: the sections stay the list the reducer produced, so what the page
     // shows and what a test reduces are the same thing seen two ways (`@@T-798`).
     const rows = useMemo(() => sessionRowsOf(sections), [sections]);
 
     /**
-     * The state the transcript implies, when the engine reported one.
-     *
-     * A session a person started has no ticket to release, so the row is not moved by a release:
-     * the engine's own `status` events are what say a turn began or ended (`@@D-1054`). The row's
-     * value is the fallback, for a session whose feed has not reported anything yet.
+     * Fold each observation of the fresh row and the new feed statuses into the one status
+     * (`@@D-1552`). A settled row turning active starts a new epoch: the previous run's feed status
+     * is ignored, and the watch effect reopens from its cursor (`@@D-1553`).
      */
-    const liveStatus = useMemo(() => {
-        // The record outranks the feed: a run that died before reporting anything is a failure the
-        // row knows about and the events do not (`@@D-1057`).
-        let base: string | undefined;
-        if (settled !== undefined) base = settled;
-        else {
-            let fromEvents: string | undefined;
-            for (let index = events.length - 1; index >= 0; index -= 1) {
-                const event = events[index]!;
-                if (event.kind !== 'status') continue;
-                const state = (event.payload as {state?: string} | undefined)?.state;
-                if (state === 'running') fromEvents = 'running';
-                else if (state === 'finished') fromEvents = 'done';
-                else if (state === 'failed') fromEvents = 'failed';
-                else if (state === 'awaiting') fromEvents = 'awaiting';
-                else if (state === 'stopped') fromEvents = 'stopped';
-                if (fromEvents !== undefined) break;
-            }
-            // A feed whose last word is `running` describes a run that may have died before it could
-            // say otherwise, and only the row knows that; so the row wins over that one word.
-            if (
-                fromEvents === 'running' &&
-                (row?.status === 'done' || row?.status === 'failed' || row?.status === 'stopped')
-            )
-                base = row.status;
-            else base = fromEvents ?? row?.status;
+    useEffect(() => {
+        const feedStatus = feedStatusOf(events.slice(feedStartRef.current));
+        const result = sessionStatusOf(statusStateRef.current, {row, feedStatus});
+        if (result.newEpoch) {
+            feedStartRef.current = events.length;
+            // eslint-disable-next-line @eslint-react/set-state-in-effect -- a settled->active row starts the watch epoch
+            setActiveEpoch(epoch => epoch + 1);
         }
-        // A row that stopped moving is not work happening now: the page says so, and the composer
-        // lets a person send a prompt to resume it.
-        return isActiveStatus(base) && stalled ? 'stalled' : base;
-    }, [events, row?.status, settled, stalled]);
+        statusStateRef.current = result.state;
+        statusRef.current = result.status;
+        // eslint-disable-next-line @eslint-react/set-state-in-effect -- the status is folded from server answers as they arrive
+        setSessionStatus(result.status);
+    }, [events, row]);
 
     /**
      * The reason a run failed, read from its trace.
@@ -1102,7 +1037,7 @@ export function AgentTranscript({
      * stream.
      */
     useEffect(() => {
-        if (liveStatus !== 'failed') return undefined;
+        if (sessionStatus !== 'failed') return undefined;
         let cancelled = false;
         void (async () => {
             try {
@@ -1124,107 +1059,201 @@ export function AgentTranscript({
         return () => {
             cancelled = true;
         };
-    }, [call, sessionId, liveStatus]);
-
-    /**
-     * Ask the row whether the run is still alive, once every ten seconds.
-     *
-     * Cheaper than a websocket for the one question the feed cannot answer, and the only thing that
-     * distinguishes a slow step from a dead engine when neither reports (`@@D-1056`).
-     */
-    useEffect(() => {
-        // `undefined` is a page whose row has not arrived yet: one read settles it, and without it
-        // the bar sat on whatever the feed's last word was — which for a run that died before
-        // reporting anything is `running`, the one status nobody can act on (`@@F-938`).
-        if (
-            liveStatus !== undefined &&
-            liveStatus !== 'running' &&
-            liveStatus !== 'claimed' &&
-            liveStatus !== 'awaiting' &&
-            liveStatus !== 'stalled'
-        )
-            return undefined;
-        const timer = setInterval(() => {
-            void (async () => {
-                try {
-                    const found = (await call['agent.session.get']?.({sessionId}, {})) as
-                        | {
-                              session?: {
-                                  status?: string;
-                                  updatedAt?: string;
-                                  lastActivityAt?: string;
-                              };
-                          }
-                        | undefined;
-                    const session = found?.session;
-                    const status = session?.status;
-                    if (status === undefined) return;
-                    setPolledStalled(
-                        staleRunOf({
-                            status,
-                            ...(session?.updatedAt && {updatedAt: session.updatedAt}),
-                            ...(session?.lastActivityAt && {
-                                lastActivityAt: session.lastActivityAt,
-                            }),
-                        }),
-                    );
-                    if (status === 'running') {
-                        // A revived run is fresh again, and a retry moves the row back to `running`,
-                        // so the page follows it out of the failure it was showing (`@@D-1057`).
-                        setSettled(undefined);
-                    } else if (status !== liveStatus) {
-                        setSettled(status);
-                    }
-                } catch {
-                    // A read that failed says nothing about the run; the next tick asks again.
-                }
-            })();
-        }, 10_000);
-        return () => clearInterval(timer);
-    }, [call, sessionId, liveStatus, row]);
+    }, [call, sessionId, sessionStatus]);
 
     // The clock behind a running call's elapsed time: five seconds is fine for a number a reader
     // watches while it works, and a settled session does not tick at all.
     useEffect(() => {
-        if (liveStatus !== 'running') return undefined;
+        if (sessionStatus !== 'running') return undefined;
         const timer = setInterval(() => setNow(Date.now()), 5_000);
         return () => clearInterval(timer);
-    }, [liveStatus]);
+    }, [sessionStatus]);
     useEffect(() => {
-        onStatus?.(liveStatus);
-    }, [liveStatus, onStatus]);
-    liveStatusRef.current = liveStatus;
+        onStatus?.(sessionStatus);
+    }, [sessionStatus, onStatus]);
 
     /**
-     * Keep the newest line in sight.
+     * Follow the bottom as a gesture-and-content-size state machine (`@@D-1554` `@@D-1555`).
      *
-     * A reader who is at the bottom is watching the answer arrive and has to stay there; one who
-     * scrolled up is reading something and must not be dragged back. The test is whether the reader
-     * moved *up*, not how far from the end they are: a transcript that grows under a reader who
-     * never touched it is momentarily "not at the bottom", and scrolling on that distance is how the
-     * page gave up on following after the first batch.
-     *
-     * A page that opens a session lands at its newest line — the end of the conversation the reader
-     * came to see — so the stick starts on and the scroll is repeated over the next second and a
-     * half: a row grows when its markdown, its diagram or its syntax colouring lands.
+     * A scroll event cannot tell a reader moving up from a collapsing card or browser scroll
+     * anchoring; only a scroll driven by the reader's own gesture changes sticking. Content growth —
+     * streaming deltas, late markdown, syntax colour, a card toggle — is observed on every direct
+     * row and re-pins while sticking is on. The hook marks its own `scrollTop` writes with the
+     * expected value so the resulting scroll event is not mistaken for the reader's.
      */
     useEffect(() => {
         const element = scrollRef.current;
         if (!element) return undefined;
-        const toBottom = (): void => {
-            if (stickRef.current) element.scrollTop = element.scrollHeight;
+        let disposed = false;
+        let quietTimer: ReturnType<typeof setTimeout> | undefined;
+        let pinFrame: number | undefined;
+        let dragging = false;
+        let programmaticTop: number | undefined;
+
+        const commit = (result: {stick: boolean; lastTop: number}): void => {
+            const changed = scrollStateRef.current.stick !== result.stick;
+            scrollStateRef.current = {stick: result.stick, lastTop: result.lastTop};
+            if (changed && !disposed) setStick(result.stick);
         };
-        const frame = requestAnimationFrame(toBottom);
-        const soon = setTimeout(toBottom, 120);
-        const later = setTimeout(toBottom, 450);
-        const last = setTimeout(toBottom, 1_500);
+        const schedulePin = (): void => {
+            if (pinFrame !== undefined || disposed) return;
+            pinFrame = requestAnimationFrame(() => {
+                pinFrame = undefined;
+                if (disposed || !scrollStateRef.current.stick) return;
+                const target = Math.max(0, element.scrollHeight - element.clientHeight);
+                if (Math.abs(element.scrollTop - target) <= 1) return;
+                programmaticTop = target;
+                element.scrollTop = element.scrollHeight;
+            });
+        };
+        const apply = (event: ITranscriptScrollEvent): void => {
+            const result = transcriptScrollOf(scrollStateRef.current, event);
+            commit(result);
+            if (result.pin) schedulePin();
+        };
+        const nested = (target: EventTarget | null): boolean =>
+            target instanceof Element &&
+            target.closest('.agent-code, .agent-diff, .agent-table, .agent-diagram') !== null;
+        const openWindow = (): void => {
+            if (quietTimer !== undefined) clearTimeout(quietTimer);
+            quietTimer = setTimeout(() => {
+                quietTimer = undefined;
+            }, 150);
+        };
+        const userActive = (): boolean => dragging || quietTimer !== undefined;
+
+        const onScroll = (): void => {
+            const top = element.scrollTop;
+            let user = userActive();
+            if (programmaticTop !== undefined) {
+                if (Math.abs(top - programmaticTop) <= 1) user = false;
+                programmaticTop = undefined;
+            }
+            const result = transcriptScrollOf(scrollStateRef.current, {
+                type: 'scroll',
+                top,
+                height: element.scrollHeight,
+                clientHeight: element.clientHeight,
+                user,
+            });
+            commit(result);
+            if (result.pin) schedulePin();
+            if (user) openWindow();
+        };
+
+        const gesture = (direction: 'up' | 'down'): void => {
+            openWindow();
+            const result = transcriptScrollOf(scrollStateRef.current, {
+                type: 'gesture',
+                direction,
+            });
+            commit(result);
+            if (result.pin) schedulePin();
+        };
+
+        const onWheel = (event: WheelEvent): void => {
+            if (nested(event.target)) return;
+            gesture(event.deltaY < 0 ? 'up' : 'down');
+        };
+        const onTouch = (event: TouchEvent): void => {
+            if (nested(event.target)) return;
+            openWindow();
+            // A touch has no direction until its scroll samples move; the engagement window is what
+            // keeps a fling's scroll events user-driven.
+            if (event.type === 'touchend') openWindow();
+        };
+        const onKeyDown = (event: KeyboardEvent): void => {
+            if (nested(event.target)) return;
+            if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home')
+                gesture('up');
+            else if (
+                event.key === 'ArrowDown' ||
+                event.key === 'PageDown' ||
+                event.key === 'End' ||
+                event.key === ' '
+            )
+                gesture('down');
+        };
+        const onPointerDown = (event: PointerEvent): void => {
+            if (nested(event.target)) return;
+            const rect = element.getBoundingClientRect();
+            const gutter = event.clientX >= rect.left + element.clientWidth;
+            if (event.target !== element || !gutter) return;
+            dragging = true;
+            openWindow();
+        };
+        const endDrag = (): void => {
+            if (!dragging) return;
+            dragging = false;
+            openWindow();
+        };
+
+        const notifyLayout = (): void => {
+            apply({
+                type: 'layout',
+                height: element.scrollHeight,
+                clientHeight: element.clientHeight,
+            });
+        };
+        const observer =
+            typeof ResizeObserver === 'undefined'
+                ? undefined
+                : new ResizeObserver(() => notifyLayout());
+        const observed = new Set<Element>();
+        const syncObserved = (): void => {
+            if (!observer) return;
+            for (const child of Array.from(element.children)) {
+                if (observed.has(child)) continue;
+                observer.observe(child);
+                observed.add(child);
+            }
+            for (const child of Array.from(observed)) {
+                if (child.parentElement === element) continue;
+                observer.unobserve(child);
+                observed.delete(child);
+            }
+        };
+        let mutation: MutationObserver | undefined;
+        if (typeof MutationObserver !== 'undefined') {
+            mutation = new MutationObserver(() => {
+                syncObserved();
+                notifyLayout();
+            });
+            mutation.observe(element, {childList: true});
+        }
+        syncObserved();
+        if (observer) observer.observe(element);
+
+        element.addEventListener('scroll', onScroll, {passive: true});
+        element.addEventListener('wheel', onWheel, {passive: true});
+        element.addEventListener('touchstart', onTouch, {passive: true});
+        element.addEventListener('touchmove', onTouch, {passive: true});
+        element.addEventListener('touchend', onTouch, {passive: true});
+        element.addEventListener('keydown', onKeyDown, {passive: true});
+        element.addEventListener('pointerdown', onPointerDown, {passive: true});
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+
+        // Opening a session lands at its newest line (`@@D-1058`).
+        schedulePin();
+
         return () => {
-            cancelAnimationFrame(frame);
-            clearTimeout(soon);
-            clearTimeout(later);
-            clearTimeout(last);
+            disposed = true;
+            observer?.disconnect();
+            mutation?.disconnect();
+            element.removeEventListener('scroll', onScroll);
+            element.removeEventListener('wheel', onWheel);
+            element.removeEventListener('touchstart', onTouch);
+            element.removeEventListener('touchmove', onTouch);
+            element.removeEventListener('touchend', onTouch);
+            element.removeEventListener('keydown', onKeyDown);
+            element.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('pointerup', endDrag);
+            window.removeEventListener('pointercancel', endDrag);
+            if (quietTimer !== undefined) clearTimeout(quietTimer);
+            if (pinFrame !== undefined) cancelAnimationFrame(pinFrame);
         };
-    }, [rows.length, sections.length, stream.open]);
+    }, [sessionId]);
 
     /**
      * Keep the portal session alive while this page watches (`@@D-1058`).
@@ -1310,7 +1339,7 @@ export function AgentTranscript({
                 // read. Everything else — running, awaiting, or a status the feed never reported —
                 // is a reason to look again.
                 const settled = ['done', 'failed', 'stopped'].includes(
-                    String(liveStatusRef.current ?? ''),
+                    String(statusRef.current ?? ''),
                 );
                 if (settled) return;
                 attempt += 1;
@@ -1328,7 +1357,7 @@ export function AgentTranscript({
             }
             resume?.();
         };
-    }, [call, sessionId]);
+    }, [call, sessionId, activeEpoch]);
 
     /**
      * The fallback, when the feed produced nothing (`@@D-1054`).
@@ -1385,27 +1414,15 @@ export function AgentTranscript({
             data-events={events.length}
             data-sections={sections.length}
             data-source={source}
+            data-stick={stick ? 'yes' : 'no'}
             data-stream={stream.open ? 'open' : (stream.end ?? 'closed')}
         >
             <StatusBar
                 events={events}
-                row={row ? {...row, status: liveStatus} : undefined}
+                row={row ? {...row, status: sessionStatus} : undefined}
             />
             <div
                 className="agent-transcript"
-                onScroll={() => {
-                    const element = scrollRef.current;
-                    if (!element) return;
-                    const top = element.scrollTop;
-                    const previous = lastTopRef.current;
-                    lastTopRef.current = top;
-                    const atEnd = element.scrollHeight - top - element.clientHeight < 48;
-                    // Following is about intent, not distance: the reader moved up (a real gesture,
-                    // and never something our own scroll can look like), so they are reading; they
-                    // came back to the end, so they are watching again.
-                    if (top < previous - 2) stickRef.current = false;
-                    else if (atEnd) stickRef.current = true;
-                }}
                 ref={scrollRef}
             >
                 {openingPrompt !== undefined && !hasPrompt && (
@@ -1436,7 +1453,7 @@ export function AgentTranscript({
                                 key={displayRow.key}
                             >
                                 <ToolCallRow
-                                    active={liveStatus === 'running'}
+                                    active={sessionStatus === 'running'}
                                     call={displayRow.section}
                                     icon
                                     latest={latest}
@@ -1455,12 +1472,12 @@ export function AgentTranscript({
                                         ...current,
                                         [displayRow.key]: !(
                                             current[displayRow.key] ??
-                                            (latest && liveStatus === 'running')
+                                            (latest && sessionStatus === 'running')
                                         ),
                                     }))
                                 }
                                 open={
-                                    toggled[displayRow.key] ?? (latest && liveStatus === 'running')
+                                    toggled[displayRow.key] ?? (latest && sessionStatus === 'running')
                                 }
                                 now={now}
                                 run={displayRow}
@@ -1478,13 +1495,13 @@ export function AgentTranscript({
                                         current[displayRow.key] ??
                                         (latest &&
                                             displayRow.section.open &&
-                                            liveStatus === 'running')
+                                            sessionStatus === 'running')
                                     ),
                                 }))
                             }
                             open={
                                 toggled[displayRow.key] ??
-                                (latest && displayRow.section.open && liveStatus === 'running')
+                                (latest && displayRow.section.open && sessionStatus === 'running')
                             }
                             section={displayRow.section}
                             workspace={row?.workspacePath}
@@ -1498,7 +1515,7 @@ export function AgentTranscript({
                  * the rule CopilotKit's message view uses, and the reason it exists.
                  */}
                 {source === 'telemetry' &&
-                    liveStatus === 'running' &&
+                    sessionStatus === 'running' &&
                     sections[sections.length - 1]?.kind !== 'reasoning' && (
                         <span
                             aria-label="working"
@@ -1561,35 +1578,17 @@ export function AgentSessionChat({
     // because writing the form (or dirtying it) is not what a prompt should do. The field wins when
     // both exist: an Open page is about the record it loaded.
     const fieldId = typeof value === 'string' && value.length > 0 ? value : undefined;
-    const [startedId, setStartedId] = useState<string | undefined>(undefined);
-    const activeId = fieldId ?? startedId;
-    const [row, setRow] = useState<ISessionRow | undefined>(undefined);
+    const [started, setStarted] = useState<{sessionId: string; row?: ISessionRow} | undefined>(
+        undefined,
+    );
+    const activeId = fieldId ?? started?.sessionId;
+    const {row, refresh} = useSessionRow(activeId, fieldId ? undefined : started?.row);
     const [status, setStatus] = useState<string | undefined>(undefined);
     const [prompt, setPrompt] = useState('');
     const [account, setAccount] = useState('');
     const [error, setError] = useState<string | undefined>(undefined);
     const [starting, setStarting] = useState(false);
     const [stopping, setStopping] = useState(false);
-
-    // The bar draws the row before the first event arrives; a model page has only the id, so the
-    // record is read once here rather than making the transcript discover its own title.
-    useEffect(() => {
-        if (!activeId) return undefined;
-        let cancelled = false;
-        void (async () => {
-            try {
-                const found = (await call['agent.session.get']?.({sessionId: activeId}, {})) as
-                    | {session?: ISessionRow}
-                    | undefined;
-                if (!cancelled && found?.session) setRow(found.session);
-            } catch {
-                // The id is still watchable; a header without a title is not a reason to fail.
-            }
-        })();
-        return () => {
-            cancelled = true;
-        };
-    }, [activeId, call]);
 
     const running = status === 'running';
     const stalled = status === 'stalled';
@@ -1600,16 +1599,20 @@ export function AgentSessionChat({
      * Try the failed session's last turn again (`@@T-854`).
      *
      * The prompt is not sent: the run repeats the one its trace already holds, and the engine resumes
-     * the conversation it kept, so a retry is one turn again rather than a second session.
+     * the conversation it kept, so a retry is one turn again rather than a second session. The
+     * composer takes the status its route answers (or the freshly read row) rather than assuming a
+     * turn started before the server confirmed it (`@@D-1552`).
      */
     const retry = async () => {
         if (!activeId || !failed) return;
         setError(undefined);
-        setStatus('running');
         try {
-            await call['agent.session.retry']?.({sessionId: activeId}, {});
+            const answered = (await call['agent.session.retry']?.({sessionId: activeId}, {})) as
+                | {status?: string}
+                | undefined;
+            if (answered?.status) setStatus(answered.status);
+            await refresh();
         } catch (problem) {
-            setStatus('failed');
             setError(String((problem as Error)?.message ?? problem).slice(0, 300));
         }
     };
@@ -1617,7 +1620,8 @@ export function AgentSessionChat({
      * Stop the turn that is working, or the question that is waiting.
      *
      * The run's own live control is what the server talks to, so the row moves to `stopped` when the
-     * engine lets go rather than when this click lands; the feed and the poll both carry that end.
+     * engine lets go rather than when this click lands; the feed and the row read both carry that
+     * end.
      */
     const stop = async () => {
         if (!activeId || stopping) return;
@@ -1627,7 +1631,10 @@ export function AgentSessionChat({
             const answered = (await call['agent.session.stop']?.({sessionId: activeId}, {})) as
                 | {stopped?: boolean; status?: string}
                 | undefined;
-            if (answered?.status) setStatus(answered.status);
+            if (answered?.status) {
+                setStatus(answered.status);
+                void refresh();
+            }
         } catch (problem) {
             setError(String((problem as Error)?.message ?? problem).slice(0, 300));
         } finally {
@@ -1662,15 +1669,17 @@ export function AgentSessionChat({
                     );
                 return;
             }
-            setStatus('running');
             // The turn itself arrives on the watch stream, so a real task never holds an HTTP
             // connection open for its minutes; the run reports the prompt into that same feed, which
-            // is why the page no longer keeps a copy of what it sent (`@@D-1054`).
-            void Promise.resolve(
-                call['agent.session.prompt']?.({sessionId: activeId, prompt: text}, {}),
-            ).catch((problem: unknown) =>
-                setError(String((problem as Error)?.message ?? problem).slice(0, 300)),
-            );
+            // is why the page no longer keeps a copy of what it sent (`@@D-1054`). The row read
+            // after the route answers is what confirms the transition, not an optimistic value
+            // (`@@D-1552`).
+            try {
+                await call['agent.session.prompt']?.({sessionId: activeId, prompt: text}, {});
+                await refresh();
+            } catch (problem) {
+                setError(String((problem as Error)?.message ?? problem).slice(0, 300));
+            }
             return;
         }
         setStarting(true);
@@ -1686,8 +1695,7 @@ export function AgentSessionChat({
             )) as {session?: ISessionRow} | undefined;
             const created = started?.session;
             if (created?.sessionId) {
-                setRow(created);
-                setStartedId(created.sessionId);
+                setStarted({sessionId: created.sessionId, row: created});
                 setStatus(created.status ?? 'running');
                 setPrompt('');
             }

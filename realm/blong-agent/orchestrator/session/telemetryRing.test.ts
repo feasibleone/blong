@@ -3,6 +3,7 @@ import {test} from 'tap';
 import {
     telemetryRingAppend,
     telemetryRingRead,
+    telemetryRingRecordRead,
     telemetryRingReset,
     telemetryRingWatch,
 } from './telemetryRing.ts';
@@ -71,5 +72,24 @@ test('the ring is capped rather than unbounded', t => {
     const tail = telemetryRingRead('s-1', {tail: 5_000});
     t.equal(tail.length, 5_000, 'the oldest events are dropped once the ring is full');
     t.equal(tail[tail.length - 1].seq, 5_099, 'and the newest are kept');
+    t.end();
+});
+
+test('a batch whose sequence restarts gets the next ring offset', t => {
+    telemetryRingReset('s-1');
+    telemetryRingAppend('s-1', [event(0), event(1)]);
+    // A later turn's telemetry starts its engine-local sequence at zero again.
+    telemetryRingAppend('s-1', [event(0)]);
+    const after = telemetryRingRecordRead('s-1', {after: 1});
+    t.same(
+        after.map(record => record.event.seq),
+        [0],
+        'the reopened cursor sees the new turn rather than dropping its zero sequence',
+    );
+    t.same(
+        after.map(record => record.offset),
+        [2],
+        'its ring offset is monotonic across batches',
+    );
     t.end();
 });
