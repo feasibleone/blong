@@ -1178,26 +1178,6 @@ the generated probes. Add any new glossary term with `blong-dev glossary add`.
   `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
   `docs/blong/docs/patterns/deployment.md`)
 
-### T-1689 — Open the upgrade PR and pass the full CI, image and deploy checks
-
-> _2026-12-27 · ci · open · sha256:51c8d9f6a71e_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Commit the upgrade on a branch and open a PR. Because `rush.json` and `common/config/rush/**` match
-the framework image path filter in `tools/blong-dev/src/ci/releaseTargets.ts`, the Build workflow
-runs the full `rush.yaml` gate (setup build, tests, reports, lint, Chromatic, audit, deprecation),
-the memory check and the framework image build/scan. Confirm every check is green and compare any
-failure with the baseline run; `kustomize.yaml` does not trigger on these paths, so its deploy
-checks are covered by the local deploy task above (dispatch the workflow on the branch if a cluster
-run is needed). Confirm `git diff --stat` contains only `rush.json`, the four
-`common/scripts/install-run*.js` files, `common/config/rush/pnpm-lock.yaml` and any documented
-config exception, and that the pre-existing dirty `realm/blong-viewer/.github/memory/rationale.md`
-is unchanged and unstaged.
-
-- verify: `gh pr checks <pr>` shows all checks green, the Build framework image job succeeds, and
-  `git diff --stat` matches the expected file set.
-
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -4853,6 +4833,33 @@ Playwright port collisions with CI unset, stale dev MySQL schema); standalone to
 core/blong-gogo, realm/blong-fs, realm/blong-viewer, core/blong-realm, realm/blong-ticket,
 tools/blong-log and the required test/framework and test/blong-ci-report suites all exit 0; full
 gate deferred to CI in T-1689 (F-1067).
+
+### T-1689 — Open the upgrade PR and pass the full CI, image and deploy checks
+
+> _2026-12-27 · ci · done · sha256:3918acb7c336_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Commit the upgrade on a branch and open a PR. Because `rush.json` and `common/config/rush/**` match
+the framework image path filter in `tools/blong-dev/src/ci/releaseTargets.ts`, the Build workflow
+runs the full `rush.yaml` gate (setup build, tests, reports, lint, Chromatic, audit, deprecation),
+the memory check and the framework image build/scan. Confirm every check is green and compare any
+failure with the baseline run; `kustomize.yaml` does not trigger on these paths, so its deploy
+checks are covered by the local deploy task above (dispatch the workflow on the branch if a cluster
+run is needed). Confirm `git diff --stat` contains only `rush.json`, the four
+`common/scripts/install-run*.js` files, `common/config/rush/pnpm-lock.yaml` and any documented
+config exception, and that the pre-existing dirty `realm/blong-viewer/.github/memory/rationale.md`
+is unchanged and unstaged.
+
+- verify: `gh pr checks <pr>` shows all checks green, the Build framework image job succeeds, and
+  `git diff --stat` matches the expected file set.
+
+Opened PR #644 (branch rush-upgrade-643, commit cb0fd947) from a separate worktree so concurrent
+work on main stayed untouched. Build workflow 52112435333: setup, tests (33m58s), audit,
+deprecation, chromatic, report, publish-report, the framework image build and scan, memory files and
+Kustomize E2E all passed; build/lint failed only on the pre-existing blong-sport memory markdown
+errors on main (F-1068), unrelated to the diff. Chromatic UI Tests remain pending on the Chromatic
+plan. Manifest change is the two workspace:^ range fixes approved in D-1580.
 
 ## Retired
 

@@ -1378,6 +1378,18 @@ package's unit suite passed when run standalone (`tools/blong-dev`, `core/blong-
 `test/framework`, `test/blong-ci-report`), and `rush rebuild --verbose` and `rush ci-lint` exited 0.
 Treat the full `rush ci-test` result as the CI PR gate, not a local parallel run.
 
+### F-1068 — Upgrade PR gate red on pre-existing blong-sport memory markdown lint
+
+> _2026-12-27 · ci · open · sha256:167d5d385261_
+
+The upgrade PR #644 gate was red solely on `build / lint`, failing on two pre-existing
+`markdown/no-missing-label-refs` errors in `realm/blong-sport/.github/memory/todo.md` lines 1324 and
+1345 (un-backticked `[ui, analytics]` and `script[data-blong-analytics]`) that exist on main from
+commit 26c10aa6 and are untouched by the upgrade. Everything else passed: setup, the full tests job
+(33m58s), audit, deprecation, chromatic, report, the framework image build and scan, and the memory
+files check. Lesson: compare a red PR gate with the base commit before attributing it to the change;
+the sport memory fix was already staged in another session working plan #641.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms
