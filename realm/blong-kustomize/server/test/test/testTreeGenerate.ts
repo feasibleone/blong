@@ -3719,8 +3719,8 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
 
             async function theOperatorDeploymentIsProbedAndUsesTheRenamedToken(assert: IAssert) {
                 // The operator runs under node --watch, so a process that failed to start used to
-                // stay Ready and serve nothing; the TCP probes make that a failed rollout. The
-                // release token env var avoids the BLONG_<intent>_ prefix rc reads as config.
+                // stay Ready and serve nothing; the HTTP probes catch that. The release token env
+                // var avoids the BLONG_<intent>_ prefix rc reads as config.
                 const tree = buildKustomizeTree(lib.installPlan());
                 const deployment = tree.get('deployments/blong-operator.yaml') as {
                     spec?: {
@@ -3741,12 +3741,21 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                 );
                 assert.deepEqual(
                     container?.readinessProbe,
-                    {tcpSocket: {port: 'rpc'}},
-                    'the operator is Ready only while its process listens, so a failed start is not a rollout',
+                    {
+                        httpGet: {path: '/readyz', port: 'rpc'},
+                        initialDelaySeconds: 2,
+                        periodSeconds: 5,
+                        failureThreshold: 3,
+                    },
+                    'the operator is Ready only while its process answers and passes its checks',
                 );
                 assert.deepEqual(
                     container?.livenessProbe,
-                    {tcpSocket: {port: 'rpc'}},
+                    {
+                        httpGet: {path: '/healthz', port: 'rpc'},
+                        initialDelaySeconds: 3,
+                        periodSeconds: 10,
+                    },
                     'and a dead process is restarted rather than left under node --watch',
                 );
                 assert.ok(
@@ -3757,6 +3766,50 @@ export default handler(({lib, handler: {kustomizeTreeGenerate, kustomizePlanFind
                     container?.env?.some(entry => entry.name === 'BLONG_RELEASE_TOKEN'),
                     false,
                     'and the colliding name is not written into a new tree',
+                );
+            },
+
+            async function theProcessDeploymentIsProbedOverHttp(assert: IAssert) {
+                const plan = lib.suitePlan({
+                    deployments: [
+                        {name: 'shop', realms: ['shop'], layers: [], namespaces: [], replicas: 1},
+                    ],
+                }) as IDeploymentPlan;
+                const tree = buildKustomizeTree(plan);
+                const deployment = tree.get('deployments/shop.yaml') as {
+                    spec?: {
+                        template?: {
+                            spec?: {
+                                containers?: Array<{
+                                    name?: string;
+                                    readinessProbe?: unknown;
+                                    livenessProbe?: unknown;
+                                }>;
+                            };
+                        };
+                    };
+                };
+                const container = deployment.spec?.template?.spec?.containers?.find(
+                    entry => entry.name === 'blong',
+                );
+                assert.deepEqual(
+                    container?.livenessProbe,
+                    {
+                        httpGet: {path: '/healthz', port: 'rpc'},
+                        initialDelaySeconds: 3,
+                        periodSeconds: 10,
+                    },
+                    'a suite process probes /healthz over HTTP on the rpc port',
+                );
+                assert.deepEqual(
+                    container?.readinessProbe,
+                    {
+                        httpGet: {path: '/readyz', port: 'rpc'},
+                        initialDelaySeconds: 2,
+                        periodSeconds: 5,
+                        failureThreshold: 3,
+                    },
+                    'and /readyz for readiness',
                 );
             },
 

@@ -9,6 +9,12 @@ import {
 } from '@feasibleone/blong/types';
 import fastify, {type FastifyReply, type FastifyRequest, type RouteOptions} from 'fastify';
 
+import {
+    PROBE_PATHS,
+    probeEnabled,
+    registerProbeRoutes,
+    type IProbeConfig,
+} from './probe.ts';
 import {registerRequestMetrics} from './requestMetrics.ts';
 import type {IResolution} from './Resolution.ts';
 import {adoptInbound} from './responseContext.ts';
@@ -18,6 +24,7 @@ interface IConfig {
     host: string;
     logLevel: Parameters<ILog['logger']>[0];
     metrics: {enabled: boolean; routePrefix: string};
+    probe: IProbeConfig;
 }
 export default class RpcServer extends Internal implements IRpcServer {
     #config: IConfig = {
@@ -25,6 +32,7 @@ export default class RpcServer extends Internal implements IRpcServer {
         host: '0.0.0.0',
         logLevel: 'info',
         metrics: {enabled: true, routePrefix: '/metrics'},
+        probe: {},
     };
 
     // #dapr: DaprServer;
@@ -35,6 +43,7 @@ export default class RpcServer extends Internal implements IRpcServer {
     #attachCheckpoint?: (meta: IMeta) => void;
     #manifest: IManifest | undefined;
     #metrics?: IMetrics;
+    #ready = false;
 
     public constructor(
         config: Partial<IConfig>,
@@ -155,6 +164,10 @@ export default class RpcServer extends Internal implements IRpcServer {
         this.#attachCheckpoint = fn;
     }
 
+    public setReady(ready: boolean): void {
+        this.#ready = ready;
+    }
+
     private _unregister(namespace: string, name: string): void {
         const url = `/rpc/${namespace}/${name.split('.').join('/')}`;
         const prevHandler = this.#handlers.get(url);
@@ -197,8 +210,17 @@ export default class RpcServer extends Internal implements IRpcServer {
     }
 
     public async start(): Promise<IRpcServer> {
-        registerRequestMetrics(this.#server, this.#metrics);
+        const probes = probeEnabled(this.#config.probe);
+        registerRequestMetrics(this.#server, this.#metrics, {
+            ignore: probes ? PROBE_PATHS : undefined,
+        });
         this.#registerMetricsRoutes();
+        registerProbeRoutes(this.#server, {
+            probe: this.#config.probe,
+            metrics: this.#metrics,
+            metricsEnabled: this.#config.metrics.enabled !== false,
+            isReady: () => this.#ready,
+        });
         this.#routes.forEach(route => this.#server.route(route));
         await this.#server.listen({
             port: this.#config.port,

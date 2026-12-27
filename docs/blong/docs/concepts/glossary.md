@@ -132,6 +132,9 @@ operation: one data integrity aggregate read, one change payload and one databas
 place business logic lives. See [orchestrator](./orchestrator.md) and the
 [pattern](../patterns/orchestrator.md).
 
+**probe** — An HTTP check Kubernetes runs against a pod to decide whether to restart it (liveness)
+or route traffic to it (readiness); see the [probes pattern](../patterns/probes.md).
+
 **prose cross reference** — A source comment or doc sentence that carries a title and a reference to
 the entry holding the reasoning, so the prose stays short and the details are maintained once. See
 [memory](./memory.md) and the [memory pattern](../patterns/memory.md).

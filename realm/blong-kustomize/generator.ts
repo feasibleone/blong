@@ -585,11 +585,19 @@ const deploymentResource = (
                                 ...suiteSecrets(plan).mounts,
                                 {name: 'api-docs', mountPath: API_DOCS_MOUNT_DIR, readOnly: true},
                             ],
-                            // TCP, not HTTP: the RPC port is open as soon as the
-                            // server listens, while an HTTP probe would depend on a
-                            // health route this deployment does not own.
-                            livenessProbe: {tcpSocket: {port: 'rpc'}},
-                            readinessProbe: {tcpSocket: {port: 'rpc'}},
+                            // HTTP probes on the rpc port assert the process answers and has
+                            // passed its readiness checks (@@D-1541).
+                            livenessProbe: {
+                                httpGet: {path: '/healthz', port: 'rpc'},
+                                initialDelaySeconds: 3,
+                                periodSeconds: 10,
+                            },
+                            readinessProbe: {
+                                httpGet: {path: '/readyz', port: 'rpc'},
+                                initialDelaySeconds: 2,
+                                periodSeconds: 5,
+                                failureThreshold: 3,
+                            },
                         },
                     ],
                     volumes: [
@@ -1416,8 +1424,17 @@ const operatorDeploymentResource = (plan: IDeploymentPlan): Record<string, unkno
                                 {name: 'rpc', containerPort: 8091, protocol: 'TCP'},
                                 {name: 'http', containerPort: 8080, protocol: 'TCP'},
                             ],
-                            livenessProbe: {tcpSocket: {port: 'rpc'}},
-                            readinessProbe: {tcpSocket: {port: 'rpc'}},
+                            livenessProbe: {
+                                httpGet: {path: '/healthz', port: 'rpc'},
+                                initialDelaySeconds: 3,
+                                periodSeconds: 10,
+                            },
+                            readinessProbe: {
+                                httpGet: {path: '/readyz', port: 'rpc'},
+                                initialDelaySeconds: 2,
+                                periodSeconds: 5,
+                                failureThreshold: 3,
+                            },
                             // Sized for the process *and* the generation child it runs in itself, not
                             // like the suites it deploys: the two share this container's cgroup
                             // (@@D-749). Copied, because the constant is readonly and a manifest is a

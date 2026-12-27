@@ -33,6 +33,12 @@ applied without it fetches an artifact nobody has published and answers `404` on
 operator's `controller.watch` CR-follow loop, and a dev cluster uses it to test a fix applied
 straight into the node's suite directory without a release or an image build.
 
+## Health probes
+
+Every generated suite process Deployment and the operator Deployment probe `/healthz` and `/readyz`
+over HTTP on the `rpc` port; the asset server Deployment keeps its own probes. See the
+[probes pattern](./probes.md) for the route contract, readiness thresholds and generated timings.
+
 ## `.github/deployments.json`
 
 The deployment map is the only place a suite is named. A key is the alias a human dispatches, and

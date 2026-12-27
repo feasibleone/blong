@@ -225,6 +225,29 @@ test('label values containing quotes, backslashes and newlines are escaped', asy
     t.end();
 });
 
+test('metricKind names each family and the registry reads an aggregate or one tagged series', async t => {
+    const registry = createRegistry({prefix: 'blong'});
+    registry.counter('calls');
+    registry.gauge('in_flight');
+    registry.latency('latency');
+    t.equal(registry.metricKind('calls'), 'counter');
+    t.equal(registry.metricKind('in_flight'), 'gauge');
+    t.equal(registry.metricKind('latency'), 'latency');
+    t.equal(registry.metricKind('missing'), undefined, 'an unregistered name has no kind');
+
+    registry.gauge('in_flight').set(2, {m: 'a'});
+    registry.gauge('in_flight').set(5, {m: 'b'});
+    t.equal(registry.read('gauge', 'in_flight').value, 7, 'no tags reads the family aggregate');
+    t.equal(registry.read('gauge', 'in_flight', {m: 'b'}).value, 5, 'tags read one series');
+    t.equal(
+        registry.read('gauge', 'in_flight', {m: 'c'}).value,
+        0,
+        'an unknown tag reads zero without creating a series',
+    );
+    t.equal(registry.series().length, 2, 'reading does not create series');
+    t.end();
+});
+
 test('the series cap collapses overflow into m="other" and reports dropped', async t => {
     const registry = createRegistry({prefix: 'blong', maxSeries: 1});
     const calls = registry.counter('calls');

@@ -376,46 +376,6 @@ still lists whatever managed namespaces the developer's cluster holds, including
 blong-sport that CI does not have. Regenerate the baseline in CI or pin the cluster's CR set before
 relying on it as a CI comparison.
 
-### T-1628 — Generate HTTP health probes for process and operator Deployments
-
-> _2026-12-26 · realm/blong-kustomize · open · sha256:9584930e12c0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
-
-In `realm/blong-kustomize/generator.ts`, replace the `tcpSocket: {port: 'rpc'}` probe pair in
-`deploymentResource` (around the `blong` container) and in `operatorDeploymentResource` with
-`httpGet` probes on port `rpc`: liveness `/healthz` with `initialDelaySeconds: 3` and
-`periodSeconds: 10`, readiness `/readyz` with `initialDelaySeconds: 2`, `periodSeconds: 5` and
-`failureThreshold: 3`, matching `assetDeploymentResource`. Replace the comment that justifies the
-TCP probe. Leave the asset server Deployment probes unchanged. Update
-`server/test/test/testTreeGenerate.ts`: change the operator probe assertions to the new objects and
-add assertions that a suite process Deployment carries the two HTTP probes on `rpc`.
-
-- verify: `cd realm/blong-kustomize && blong-dev test`
-
-### T-1629 — Regenerate the operator tree, snapshots and committed suite trees
-
-> _2026-12-26 · realm/blong-kustomize · open · sha256:a379c48b7453_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
-
-From `realm/blong-kustomize`, run `npm run sync-install-tree && npm run sync-snapshots` to refresh
-`system/operator/base/deployments/blong-operator.yaml` and `tap-snapshots/index.test.ts.test.cjs`.
-Regenerate every committed suite/realm tree with the loop `.github/workflows/kustomize.yaml` uses:
-for each of `suite/blong-suite`, `realm/blong-sport`, `realm/blong-chat` and `realm/blong-agent`,
-from the package directory run:
-
-```text
-node --conditions=development ../../core/blong-gogo/bin/blong.ts index.ts k8s \
-  --kustomize.deploy.layout=base --kustomize.deploy.outputDir=system/kustomize
-```
-
-Confirm the diff is limited to the probe fields in the generated Deployments and the snapshot.
-
-- verify: run the same regeneration loop a second time and `npm run sync-snapshots`;
-  `git status --short` must show no further changes, and `blong-dev test` passes in
-  `realm/blong-kustomize`
-
 ## Done
 
 ### T-264 — The suite artifact is 682 MB and carries test output
@@ -1371,6 +1331,53 @@ triggers only. The status read never enters `serialisePass` and now has a test s
 release status group. The ten-minute status hang itself was not reproduced in process: the workflow
 poll is bounded at thirty seconds with a retry until its deadline, and the one-CPU burst it ran in
 is gone.
+
+### T-1628 — Generate HTTP health probes for process and operator Deployments
+
+> _2026-12-26 · realm/blong-kustomize · done · sha256:97da3956a5a5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+In `realm/blong-kustomize/generator.ts`, replace the `tcpSocket: {port: 'rpc'}` probe pair in
+`deploymentResource` (around the `blong` container) and in `operatorDeploymentResource` with
+`httpGet` probes on port `rpc`: liveness `/healthz` with `initialDelaySeconds: 3` and
+`periodSeconds: 10`, readiness `/readyz` with `initialDelaySeconds: 2`, `periodSeconds: 5` and
+`failureThreshold: 3`, matching `assetDeploymentResource`. Replace the comment that justifies the
+TCP probe. Leave the asset server Deployment probes unchanged. Update
+`server/test/test/testTreeGenerate.ts`: change the operator probe assertions to the new objects and
+add assertions that a suite process Deployment carries the two HTTP probes on `rpc`.
+
+- verify: `cd realm/blong-kustomize && blong-dev test`
+
+generator probes /healthz and /readyz over HTTP on rpc in deploymentResource and
+operatorDeploymentResource; testTreeGenerate pins operator and suite process probes; kustomize tests
+pass
+
+### T-1629 — Regenerate the operator tree, snapshots and committed suite trees
+
+> _2026-12-26 · realm/blong-kustomize · done · sha256:b02cc1fa4727_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
+
+From `realm/blong-kustomize`, run `npm run sync-install-tree && npm run sync-snapshots` to refresh
+`system/operator/base/deployments/blong-operator.yaml` and `tap-snapshots/index.test.ts.test.cjs`.
+Regenerate every committed suite/realm tree with the loop `.github/workflows/kustomize.yaml` uses:
+for each of `suite/blong-suite`, `realm/blong-sport`, `realm/blong-chat` and `realm/blong-agent`,
+from the package directory run:
+
+```text
+node --conditions=development ../../core/blong-gogo/bin/blong.ts index.ts k8s \
+  --kustomize.deploy.layout=base --kustomize.deploy.outputDir=system/kustomize
+```
+
+Confirm the diff is limited to the probe fields in the generated Deployments and the snapshot.
+
+- verify: run the same regeneration loop a second time and `npm run sync-snapshots`;
+  `git status --short` must show no further changes, and `blong-dev test` passes in
+  `realm/blong-kustomize`
+
+regenerated operator tree, snapshots and suite/realm trees; second loop and sync-snapshots produce
+no further diff; kustomize tests pass
 
 ## Retired
 

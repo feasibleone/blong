@@ -40,5 +40,9 @@ The generated Deployments carry the `prometheus.io/*` scrape annotations by defa
 [Prometheus scraping](../patterns/metrics.md#prometheus-scraping) for the annotation contract, the
 `spec.prometheus.scrape: false` opt-out and the dev-cluster Prometheus at `http://localhost:9090`.
 
+Liveness and readiness live beside `/metrics` on the same port and read this registry's family
+aggregates; see the [probes pattern](../patterns/probes.md) for the routes, thresholds and generated
+Deployment probes.
+
 See the [pattern guide](../patterns/metrics.md) for configuration, registering an adapter metric and
 a worked scrape and history response.

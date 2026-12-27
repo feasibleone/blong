@@ -195,7 +195,14 @@ rpcServer: # configuration for the internal RPC calls
     logLevel: info # log level
     host: 0.0.0.0 # listen address
     port: 8091 # listen port
+    probe: # liveness and readiness endpoints on the rpc port (see the probes pattern)
+        enabled: true # false registers neither /healthz nor /readyz
+        readiness:
+            metrics: # omit for {request_in_flight: {max: 100}}; {} disables checks
+                request_in_flight: {max: 100}
 ```
+
+See the [probes pattern](./probes.md) for the probe contract and defaults.
 
 ## Validation
 

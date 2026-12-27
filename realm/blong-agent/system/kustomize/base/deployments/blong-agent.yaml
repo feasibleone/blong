@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-agent
     app.kubernetes.io/part-of: blong-agent
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: f5d3d788c7c1178d
+    blong.feasible.one/spec-hash: adc49b1089bb223c
   name: blong-agent
 spec:
   replicas: 1
@@ -106,8 +106,11 @@ spec:
                   name: blong-master-key
           image: PLACEHOLDER
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /healthz
               port: rpc
+            initialDelaySeconds: 3
+            periodSeconds: 10
           name: blong
           ports:
             - containerPort: 8091
@@ -129,8 +132,12 @@ spec:
               name: chat-viber
               protocol: TCP
           readinessProbe:
-            tcpSocket:
+            failureThreshold: 3
+            httpGet:
+              path: /readyz
               port: rpc
+            initialDelaySeconds: 2
+            periodSeconds: 5
           resources:
             limits:
               cpu: "2"

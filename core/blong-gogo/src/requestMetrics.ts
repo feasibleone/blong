@@ -11,8 +11,10 @@ import type {IMetrics} from '@feasibleone/blong/types';
 export function registerRequestMetrics(
     server: FastifyInstance,
     metrics: IMetrics | undefined,
+    options?: {ignore?: Iterable<string>},
 ): void {
     if (!metrics?.enabled) return;
+    const ignore = new Set(options?.ignore ?? []);
     const requests = metrics.counter('requests');
     const latency = metrics.latency('request_latency');
     const inFlight = metrics.gauge('request_in_flight');
@@ -22,15 +24,16 @@ export function registerRequestMetrics(
 
     server.addHook('onRequest', async request => {
         const route = routeOf(request);
+        if (ignore.has(route)) return;
         started.set(request, {time: performance.now(), route});
         inFlight.inc(1, {m: route});
     });
 
     server.addHook('onResponse', async (request, reply) => {
-        const entry = started.get(request) ?? {
-            time: performance.now(),
-            route: routeOf(request),
-        };
+        const known = started.get(request);
+        const route = known?.route ?? routeOf(request);
+        if (ignore.has(route)) return;
+        const entry = known ?? {time: performance.now(), route};
         const elapsed = Math.max(0, performance.now() - entry.time);
         inFlight.dec(1, {m: entry.route});
         latency.observe(elapsed, {m: entry.route});

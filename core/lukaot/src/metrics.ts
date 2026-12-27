@@ -152,6 +152,8 @@ export interface IMetricsRegistry {
     counter(name: string): ICounter;
     gauge(name: string): IGauge;
     latency(name: string): ILatency;
+    metricKind(name: string): MetricKind | undefined;
+    read(kind: MetricKind, name: string, tags?: IMetricTags): IMetricReading;
     series(): ISeriesSnapshot[];
     resetWindow(): void;
     capture(): IMetricCapture;
@@ -524,6 +526,10 @@ class MetricRegistry implements IMetricsRegistry {
         const series = this.#seriesFor(name, 'gauge', tags);
         series.reader = read;
         this.#syncReader(series);
+    }
+
+    public metricKind(name: string): MetricKind | undefined {
+        return this.#families.get(name)?.kind;
     }
 
     public read(kind: MetricKind, name: string, tags?: IMetricTags): IMetricReading {

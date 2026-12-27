@@ -621,6 +621,7 @@ export default class Registry extends Internal implements IRegistry {
         await this.#remote?.start();
         await this.#gateway?.start();
         await this.#watch?.start(this, this.#remote, configOverride);
+        this.#rpcServer?.setReady?.(true);
         return this;
         // console.dir(this.ports.entries());
         // console.dir(this.#validations);
@@ -779,6 +780,7 @@ export default class Registry extends Internal implements IRegistry {
 
     public async stop(): Promise<IRegistry> {
         if (this.#stopped) return this;
+        this.#rpcServer?.setReady?.(false);
         await this.#watch?.stop();
         await this.#gateway?.stop();
         await this.#remote?.stop();

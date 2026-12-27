@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-operator
     app.kubernetes.io/part-of: blong-operator
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 089db4017eb50d85
+    blong.feasible.one/spec-hash: 8d270af0965e0386
   name: blong-operator
 spec:
   replicas: 1
@@ -57,8 +57,11 @@ spec:
                   optional: true
           image: PLACEHOLDER
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /healthz
               port: rpc
+            initialDelaySeconds: 3
+            periodSeconds: 10
           name: operator
           ports:
             - containerPort: 8091
@@ -68,8 +71,12 @@ spec:
               name: http
               protocol: TCP
           readinessProbe:
-            tcpSocket:
+            failureThreshold: 3
+            httpGet:
+              path: /readyz
               port: rpc
+            initialDelaySeconds: 2
+            periodSeconds: 5
           resources:
             limits:
               cpu: "1"

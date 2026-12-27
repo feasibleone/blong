@@ -639,6 +639,7 @@ export interface IRpcServer {
     start: () => Promise<IRpcServer>;
     stop: () => Promise<IRpcServer>;
     setAttachCheckpoint?: (fn: ((meta: IMeta) => void) | undefined) => void;
+    setReady?: (ready: boolean) => void;
 }
 
 export interface ILocal {

@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/name: blong-suite
     app.kubernetes.io/part-of: blong-suite
     app.kubernetes.io/version: PLACEHOLDER
-    blong.feasible.one/spec-hash: 3e96b5a9ace1dc16
+    blong.feasible.one/spec-hash: 23d1f343caec8a2e
   name: login
 spec:
   replicas: 1
@@ -71,8 +71,11 @@ spec:
                   name: blong-master-key
           image: PLACEHOLDER
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /healthz
               port: rpc
+            initialDelaySeconds: 3
+            periodSeconds: 10
           name: blong
           ports:
             - containerPort: 8091
@@ -82,8 +85,12 @@ spec:
               name: http
               protocol: TCP
           readinessProbe:
-            tcpSocket:
+            failureThreshold: 3
+            httpGet:
+              path: /readyz
               port: rpc
+            initialDelaySeconds: 2
+            periodSeconds: 5
           resources:
             limits:
               cpu: "1"

@@ -934,7 +934,7 @@ Object {
         app.kubernetes.io/name: blong-suite
         app.kubernetes.io/part-of: blong-suite
         app.kubernetes.io/version: 1.0.0
-        blong.feasible.one/spec-hash: 9d4f63c034c7fa12
+        blong.feasible.one/spec-hash: 11b32516a77ee209
       name: kustomize
       namespace: blong-suite
     spec:
@@ -991,8 +991,11 @@ Object {
                       name: blong-master-key
               image: ghcr.io/feasibleone/blong-gogo:latest
               livenessProbe:
-                tcpSocket:
+                httpGet:
+                  path: /healthz
                   port: rpc
+                initialDelaySeconds: 3
+                periodSeconds: 10
               name: blong
               ports:
                 - containerPort: 8091
@@ -1002,8 +1005,12 @@ Object {
                   name: http
                   protocol: TCP
               readinessProbe:
-                tcpSocket:
+                failureThreshold: 3
+                httpGet:
+                  path: /readyz
                   port: rpc
+                initialDelaySeconds: 2
+                periodSeconds: 5
               resources:
                 limits:
                   cpu: "1"

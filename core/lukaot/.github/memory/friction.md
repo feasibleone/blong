@@ -46,6 +46,16 @@ lukaot-level test that pinned the old contract ("a disabled declaration writes n
 scope allows it") asserted the bug, and now pins the new one instead: the declaration reaches the
 resolver, and a host that answers `undefined` builds nothing.
 
+### F-1070 — Stale lukaot dist declarations broke tsc in blong-gogo after an interface change
+
+> _2026-12-27 · core/lukaot · open · sha256:502698d1c918_
+
+Editing IMetricsRegistry in core/lukaot/src/metrics.ts left core/lukaot/dist declarations stale;
+blong-gogo resolves @feasibleone/lukaot types through the dist declaration, so blong-dev lint
+reported TS2339 for metricKind and read until npm run build regenerated them. A linked package's
+type consumers read dist while the bundler loads source, so an interface change needs a declaration
+rebuild before linting dependents.
+
 ## Resolved
 
 ### F-775 — A configured destination kept the process alive
