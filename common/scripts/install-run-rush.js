@@ -71,13 +71,9 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   createInstallRunRushBootstrap: () => (/* binding */ createInstallRunRushBootstrap)
 /* harmony export */ });
 /* harmony import */ var node_crypto__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! node:crypto */ 977598);
-/* harmony import */ var node_crypto__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(node_crypto__WEBPACK_IMPORTED_MODULE_0__);
 /* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! node:fs */ 973024);
-/* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(node_fs__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var node_os__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! node:os */ 848161);
-/* harmony import */ var node_os__WEBPACK_IMPORTED_MODULE_2___default = /*#__PURE__*/__webpack_require__.n(node_os__WEBPACK_IMPORTED_MODULE_2__);
 /* harmony import */ var node_path__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! node:path */ 176760);
-/* harmony import */ var node_path__WEBPACK_IMPORTED_MODULE_3___default = /*#__PURE__*/__webpack_require__.n(node_path__WEBPACK_IMPORTED_MODULE_3__);
 /* harmony import */ var _logic_RushCommandLineConstants__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ../logic/RushCommandLineConstants */ 27702);
 /* harmony import */ var _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./generated/BootstrapProtocol */ 207008);
 // Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
@@ -370,157 +366,157 @@ class InstallRunRushBootstrap {
     externalOutputLiveStreams;
     externalOutputOverflowHandler;
     prepareToRun;
-    _entries;
-    _env;
-    _stdout;
-    _stderr;
-    _handoffDirectory;
-    _maxBytes;
-    _now;
-    _randomUUID;
-    _sessionId;
-    _sourceVersion;
-    _entryLimit;
-    _fallbackStdoutStream;
-    _usedBytes;
-    _nextSequence;
-    _nextEventNumber;
-    _droppedReplaceable;
-    _droppedRequired;
-    _failureFlushed;
+    #entries;
+    #env;
+    #stdout;
+    #stderr;
+    #handoffDirectory;
+    #maxBytes;
+    #now;
+    #randomUUID;
+    #sessionId;
+    #sourceVersion;
+    #entryLimit;
+    #fallbackStdoutStream;
+    #usedBytes;
+    #nextSequence;
+    #nextEventNumber;
+    #droppedReplaceable;
+    #droppedRequired;
+    #failureFlushed;
     constructor(options, liveStdout) {
-        this._entries = [];
-        this._env = options.env;
-        this._stdout = options.stdout ?? ((text) => process.stdout.write(text));
-        this._stderr = options.stderr ?? ((text) => process.stderr.write(text));
-        this._handoffDirectory = options.handoffDirectory ?? node_os__WEBPACK_IMPORTED_MODULE_2__.tmpdir();
-        this._maxBytes = options.maxBytes ?? _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.BOOTSTRAP_BUFFER_MAX_BYTES;
-        this._now = options.now ?? (() => new Date().toISOString());
-        this._randomUUID = options.randomUUID ?? (() => node_crypto__WEBPACK_IMPORTED_MODULE_0__.randomUUID());
-        this._sessionId = `rush_bootstrap_${process.pid}_${this._randomUUID()}`;
-        this._sourceVersion = options.bootstrapVersion;
-        this._entryLimit = this._maxBytes - TRUNCATION_NOTICE_RESERVE_BYTES;
-        this._fallbackStdoutStream = liveStdout ? 'stdout' : 'stderr';
-        if (this._entryLimit <= 0) {
+        this.#entries = [];
+        this.#env = options.env;
+        this.#stdout = options.stdout ?? ((text) => process.stdout.write(text));
+        this.#stderr = options.stderr ?? ((text) => process.stderr.write(text));
+        this.#handoffDirectory = options.handoffDirectory ?? node_os__WEBPACK_IMPORTED_MODULE_2__.tmpdir();
+        this.#maxBytes = options.maxBytes ?? _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.BOOTSTRAP_BUFFER_MAX_BYTES;
+        this.#now = options.now ?? (() => new Date().toISOString());
+        this.#randomUUID = options.randomUUID ?? (() => node_crypto__WEBPACK_IMPORTED_MODULE_0__.randomUUID());
+        this.#sessionId = `rush_bootstrap_${process.pid}_${this.#randomUUID()}`;
+        this.#sourceVersion = options.bootstrapVersion;
+        this.#entryLimit = this.#maxBytes - TRUNCATION_NOTICE_RESERVE_BYTES;
+        this.#fallbackStdoutStream = liveStdout ? 'stdout' : 'stderr';
+        if (this.#entryLimit <= 0) {
             throw new RangeError(`maxBytes must be greater than ${TRUNCATION_NOTICE_RESERVE_BYTES}.`);
         }
-        this._usedBytes = 0;
-        this._nextSequence = 1;
-        this._nextEventNumber = 1;
-        this._droppedReplaceable = 0;
-        this._droppedRequired = 0;
-        this._failureFlushed = false;
-        this.externalOutputCaptureMaxBytes = this._maxBytes;
+        this.#usedBytes = 0;
+        this.#nextSequence = 1;
+        this.#nextEventNumber = 1;
+        this.#droppedReplaceable = 0;
+        this.#droppedRequired = 0;
+        this.#failureFlushed = false;
+        this.externalOutputCaptureMaxBytes = this.#maxBytes;
         this.externalOutputLiveStreams = { stdout: liveStdout, stderr: true };
-        this._addEvent({
+        this.#addEvent({
             type: 'sessionStarted',
             privacy: 'public',
             payload: { rushVersion: options.rushVersion }
         });
         this.logger = {
             info: (text, privacy = 'public') => {
-                this._addEvent({
+                this.#addEvent({
                     type: 'activityChanged',
                     privacy,
                     payload: { kind: 'bootstrap', text }
-                }, { stream: this._fallbackStdoutStream, text: `${text}\n` });
+                }, { stream: this.#fallbackStdoutStream, text: `${text}\n` });
             },
             error: (text) => {
-                const droppedRequiredBefore = this._droppedRequired;
-                this._addExternalOutput('stderr', `${text}\n`, false);
-                this._flushFailureOutput();
-                if (this._droppedRequired > droppedRequiredBefore) {
-                    this._stderr(`${text}\n`);
+                const droppedRequiredBefore = this.#droppedRequired;
+                this.#addExternalOutput('stderr', `${text}\n`, false);
+                this.#flushFailureOutput();
+                if (this.#droppedRequired > droppedRequiredBefore) {
+                    this.#stderr(`${text}\n`);
                 }
             },
             warning: (text) => {
-                this._stderr(`${text}\n`);
+                this.#stderr(`${text}\n`);
             }
         };
         this.externalOutputHandler = (stream, text, wasRendered) => {
-            this._addExternalOutput(stream, text, wasRendered);
+            this.#addExternalOutput(stream, text, wasRendered);
         };
         this.externalOutputOverflowHandler = () => {
-            this._droppedRequired++;
+            this.#droppedRequired++;
         };
         this.prepareToRun = () => {
-            this._writeHandoff();
+            this.#writeHandoff();
         };
     }
-    _addEvent(event, fallbackWrite) {
+    #addEvent(event, fallbackWrite) {
         const required = event.type !== 'activityChanged';
         const line = (0,_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.encodeBootstrapEnvelope)({
-            eventId: `boot_${this._nextEventNumber++}`,
-            sessionId: this._sessionId,
-            sequence: this._nextSequence++,
-            timestamp: this._now(),
-            source: { packageName: 'install-run-rush', packageVersion: this._sourceVersion },
+            eventId: `boot_${this.#nextEventNumber++}`,
+            sessionId: this.#sessionId,
+            sequence: this.#nextSequence++,
+            timestamp: this.#now(),
+            source: { packageName: 'install-run-rush', packageVersion: this.#sourceVersion },
             privacy: event.privacy,
             required,
             type: event.type,
             payload: event.payload
         });
         const bytes = Buffer.byteLength(line, 'utf8') + 1;
-        if (this._usedBytes + bytes <= this._entryLimit) {
-            this._entries.push({ line, bytes, required, fallbackWrite });
-            this._usedBytes += bytes;
+        if (this.#usedBytes + bytes <= this.#entryLimit) {
+            this.#entries.push({ line, bytes, required, fallbackWrite });
+            this.#usedBytes += bytes;
             return;
         }
         if (!required) {
-            this._droppedReplaceable++;
+            this.#droppedReplaceable++;
             return;
         }
-        for (let index = 0; this._usedBytes + bytes > this._entryLimit && index < this._entries.length;) {
-            const entry = this._entries[index];
+        for (let index = 0; this.#usedBytes + bytes > this.#entryLimit && index < this.#entries.length;) {
+            const entry = this.#entries[index];
             if (entry.required) {
                 index++;
             }
             else {
-                this._entries.splice(index, 1);
-                this._usedBytes -= entry.bytes;
-                this._droppedReplaceable++;
+                this.#entries.splice(index, 1);
+                this.#usedBytes -= entry.bytes;
+                this.#droppedReplaceable++;
             }
         }
-        if (this._usedBytes + bytes <= this._entryLimit) {
-            this._entries.push({ line, bytes, required, fallbackWrite });
-            this._usedBytes += bytes;
+        if (this.#usedBytes + bytes <= this.#entryLimit) {
+            this.#entries.push({ line, bytes, required, fallbackWrite });
+            this.#usedBytes += bytes;
         }
         else {
-            this._droppedRequired++;
+            this.#droppedRequired++;
         }
     }
-    _addExternalOutput(stream, text, wasRendered) {
+    #addExternalOutput(stream, text, wasRendered) {
         if (!text) {
             return;
         }
         for (const chunk of chunkUtf8Text(text, _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.BOOTSTRAP_EXTERNAL_CHUNK_MAX_BYTES)) {
-            this._addEvent({
+            this.#addEvent({
                 type: 'externalOutput',
                 privacy: 'local-sensitive',
                 payload: { stream, text: chunk, ...(wasRendered ? { wasRendered: true } : {}) }
             }, wasRendered
                 ? undefined
-                : { stream: stream === 'stdout' ? this._fallbackStdoutStream : stream, text: chunk });
+                : { stream: stream === 'stdout' ? this.#fallbackStdoutStream : stream, text: chunk });
         }
     }
-    _flushFailureOutput() {
-        if (this._failureFlushed) {
+    #flushFailureOutput() {
+        if (this.#failureFlushed) {
             return;
         }
-        this._failureFlushed = true;
-        for (const entry of this._entries) {
+        this.#failureFlushed = true;
+        for (const entry of this.#entries) {
             const write = entry.fallbackWrite;
             if (write) {
-                (write.stream === 'stdout' ? this._stdout : this._stderr)(write.text);
+                (write.stream === 'stdout' ? this.#stdout : this.#stderr)(write.text);
             }
         }
     }
-    _writeHandoff() {
-        const serialized = this._serializeEvents();
-        const nonce = this._randomUUID();
+    #writeHandoff() {
+        const serialized = this.#serializeEvents();
+        const nonce = this.#randomUUID();
         const fileName = `${BOOTSTRAP_HANDOFF_FILE_PREFIX}${process.pid}-${nonce}${BOOTSTRAP_HANDOFF_FILE_SUFFIX}`;
-        const handoffPath = node_path__WEBPACK_IMPORTED_MODULE_3__.join(this._handoffDirectory, fileName);
-        node_fs__WEBPACK_IMPORTED_MODULE_1__.mkdirSync(this._handoffDirectory, { recursive: true });
+        const handoffPath = node_path__WEBPACK_IMPORTED_MODULE_3__.join(this.#handoffDirectory, fileName);
+        node_fs__WEBPACK_IMPORTED_MODULE_1__.mkdirSync(this.#handoffDirectory, { recursive: true });
         node_fs__WEBPACK_IMPORTED_MODULE_1__.writeFileSync(handoffPath, `${JSON.stringify({ kind: 'bootstrapHandoff', nonce })}\n${serialized}`, {
             encoding: 'utf8',
             mode: 0o600,
@@ -529,44 +525,44 @@ class InstallRunRushBootstrap {
         if (process.platform !== 'win32') {
             node_fs__WEBPACK_IMPORTED_MODULE_1__.chmodSync(handoffPath, 0o600);
         }
-        this._env[_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.RUSH_REPORTER_BOOTSTRAP_HANDOFF_ENV_VAR] = handoffPath;
-        this._env[_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.RUSH_REPORTER_BOOTSTRAP_NONCE_ENV_VAR] = nonce;
+        this.#env[_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.RUSH_REPORTER_BOOTSTRAP_HANDOFF_ENV_VAR] = handoffPath;
+        this.#env[_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.RUSH_REPORTER_BOOTSTRAP_NONCE_ENV_VAR] = nonce;
     }
-    _serializeEvents() {
-        const truncated = this._droppedReplaceable + this._droppedRequired > 0;
+    #serializeEvents() {
+        const truncated = this.#droppedReplaceable + this.#droppedRequired > 0;
         if (truncated) {
             const notice = (0,_generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.encodeBootstrapEnvelope)({
                 eventId: 'boot_bufferTruncated',
-                sessionId: this._sessionId,
-                sequence: this._nextSequence++,
-                timestamp: this._now(),
-                source: { packageName: 'install-run-rush', packageVersion: this._sourceVersion },
+                sessionId: this.#sessionId,
+                sequence: this.#nextSequence++,
+                timestamp: this.#now(),
+                source: { packageName: 'install-run-rush', packageVersion: this.#sourceVersion },
                 privacy: 'public',
                 required: true,
                 type: 'extension',
                 payload: {
                     name: _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_5__.BOOTSTRAP_BUFFER_TRUNCATED_EXTENSION_NAME,
-                    droppedReplaceable: this._droppedReplaceable,
+                    droppedReplaceable: this.#droppedReplaceable,
                     droppedOther: 0,
-                    droppedRequired: this._droppedRequired,
-                    failed: this._droppedRequired > 0
+                    droppedRequired: this.#droppedRequired,
+                    failed: this.#droppedRequired > 0
                 }
             });
             if (Buffer.byteLength(notice, 'utf8') + 1 > TRUNCATION_NOTICE_RESERVE_BYTES) {
                 throw new Error('The bootstrap truncation notice exceeded its reserved capacity.');
             }
-            this._entries.push({
+            this.#entries.push({
                 line: notice,
                 bytes: Buffer.byteLength(notice, 'utf8') + 1,
                 required: true
             });
         }
-        if (this._droppedRequired > 0) {
-            throw new Error(`The Rush reporter bootstrap buffer exceeded ${this._maxBytes} bytes and could not preserve ` +
-                `${this._droppedRequired} required event(s).`);
+        if (this.#droppedRequired > 0) {
+            throw new Error(`The Rush reporter bootstrap buffer exceeded ${this.#maxBytes} bytes and could not preserve ` +
+                `${this.#droppedRequired} required event(s).`);
         }
-        return this._entries.length > 0
-            ? `${this._entries.map((entry) => entry.line).join('\n')}\n`
+        return this.#entries.length > 0
+            ? `${this.#entries.map((entry) => entry.line).join('\n')}\n`
             : '';
     }
 }
@@ -797,78 +793,57 @@ module.exports = require("node:path");
 /******/ 	});
 /************************************************************************/
 /******/ 	// The module cache
-/******/ 	var __webpack_module_cache__ = {};
-/******/
+/******/ 	const __webpack_module_cache__ = {};
+/******/ 	
 /******/ 	// The require function
 /******/ 	function __webpack_require__(moduleId) {
 /******/ 		// Check if module is in cache
-/******/ 		var cachedModule = __webpack_module_cache__[moduleId];
+/******/ 		const cachedModule = __webpack_module_cache__[moduleId];
 /******/ 		if (cachedModule !== undefined) {
 /******/ 			return cachedModule.exports;
 /******/ 		}
 /******/ 		// Create a new module (and put it into the cache)
-/******/ 		var module = __webpack_module_cache__[moduleId] = {
+/******/ 		const module = __webpack_module_cache__[moduleId] = {
 /******/ 			// no module.id needed
 /******/ 			// no module.loaded needed
 /******/ 			exports: {}
 /******/ 		};
-/******/
+/******/ 	
 /******/ 		// Execute the module function
 /******/ 		if (!(moduleId in __webpack_modules__)) {
 /******/ 			delete __webpack_module_cache__[moduleId];
-/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
+/******/ 			const e = new Error("Cannot find module '" + moduleId + "'");
 /******/ 			e.code = 'MODULE_NOT_FOUND';
 /******/ 			throw e;
 /******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
-/******/
+/******/ 	
 /******/ 		// Return the exports of the module
 /******/ 		return module.exports;
 /******/ 	}
-/******/
+/******/ 	
 /************************************************************************/
-/******/ 	/* webpack/runtime/compat get default export */
-/******/ 	(() => {
-/******/ 		// getDefaultExport function for compatibility with non-harmony modules
-/******/ 		__webpack_require__.n = (module) => {
-/******/ 			var getter = module && module.__esModule ?
-/******/ 				() => (module['default']) :
-/******/ 				() => (module);
-/******/ 			__webpack_require__.d(getter, { a: getter });
-/******/ 			return getter;
-/******/ 		};
-/******/ 	})();
-/******/
 /******/ 	/* webpack/runtime/define property getters */
-/******/ 	(() => {
-/******/ 		// define getter functions for harmony exports
-/******/ 		__webpack_require__.d = (exports, definition) => {
-/******/ 			for(var key in definition) {
-/******/ 				if(__webpack_require__.o(definition, key) && !__webpack_require__.o(exports, key)) {
-/******/ 					Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
-/******/ 				}
+/******/ 	// define getter/value functions for harmony exports
+/******/ 	__webpack_require__.d = (exports, definition) => {
+/******/ 		for(var key in definition) {
+/******/ 			if(__webpack_require__.o(definition, key) && !__webpack_require__.o(exports, key)) {
+/******/ 				Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
 /******/ 			}
-/******/ 		};
-/******/ 	})();
-/******/
+/******/ 		}
+/******/ 	};
+/******/ 	
 /******/ 	/* webpack/runtime/hasOwnProperty shorthand */
-/******/ 	(() => {
-/******/ 		__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
-/******/ 	})();
-/******/
+/******/ 	__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop));
+/******/ 	
 /******/ 	/* webpack/runtime/make namespace object */
-/******/ 	(() => {
-/******/ 		// define __esModule on exports
-/******/ 		__webpack_require__.r = (exports) => {
-/******/ 			if(typeof Symbol !== 'undefined' && Symbol.toStringTag) {
-/******/ 				Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
-/******/ 			}
-/******/ 			Object.defineProperty(exports, '__esModule', { value: true });
-/******/ 		};
-/******/ 	})();
-/******/
+/******/ 	// define __esModule on exports
+/******/ 	__webpack_require__.r = (exports) => {
+/******/ 		Object.defineProperties(exports, { [Symbol.toStringTag]: { value: 'Module' }, __esModule: { value: true } });
+/******/ 	};
+/******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
+let __webpack_exports__ = {};
 // This entry needs to be wrapped in an IIFE because it needs to be isolated against other modules in the chunk.
 (() => {
 /*!**********************************************************!*\
@@ -876,9 +851,7 @@ var __webpack_exports__ = {};
   \**********************************************************/
 __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var node_path__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! node:path */ 176760);
-/* harmony import */ var node_path__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(node_path__WEBPACK_IMPORTED_MODULE_0__);
 /* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! node:fs */ 973024);
-/* harmony import */ var node_fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(node_fs__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var _InstallRunRushBootstrap__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./InstallRunRushBootstrap */ 924320);
 /* harmony import */ var _generated_BootstrapProtocol__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./generated/BootstrapProtocol */ 207008);
 // Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT license.
@@ -986,7 +959,7 @@ function _run() {
             env: process.env,
             rushJsonFolder,
             rushVersion: rushVersion.version,
-            bootstrapVersion: "5.180.0",
+            bootstrapVersion: "5.182.2",
             commandName: bin,
             quiet
         });

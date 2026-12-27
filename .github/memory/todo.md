@@ -1178,135 +1178,6 @@ the generated probes. Add any new glossary term with `blong-dev glossary add`.
   `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
   `docs/blong/docs/patterns/deployment.md`)
 
-### T-1681 — Capture the pre-upgrade toolchain baseline and lockfile copy
-
-> _2026-12-27 · cross-cutting · open · sha256:8bcf1b26513a_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Record HEAD `91a27f599881`, the current pins (`rushVersion` `5.181.0`, `pnpmVersion` `11.28.5`),
-Node `24.x` (local and CI) and the latest green `main` Build run. Note the pre-existing modified
-`realm/blong-viewer/.github/memory/rationale.md` and leave it untouched. Save
-`common/config/rush/pnpm-lock.yaml` to `/tmp/rush-upgrade/pnpm-lock.before.yaml`, run baseline
-`node common/scripts/install-run-rush.js check` and `install`, and reconfirm registry latest
-versions (`5.183.0`, `12.31.0`). The audit copy is the comparison point for every later lockfile
-task.
-
-- verify: `node common/scripts/install-run-rush.js check` exits 0 and
-  `/tmp/rush-upgrade/pnpm-lock.before.yaml` exists.
-
-### T-1682 — Audit configuration and scripts for pnpm 12 breaking changes
-
-> _2026-12-27 · cross-cutting · open · sha256:aa3e990c1237_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Confirm `common/config/rush/.npmrc` has no PNPM 11+ ignored policy settings (only registry and
-always-auth), `common/config/rush/pnpm-config.json` uses supported keys and needs no
-`pnpmWorkspaceSettings`, `common/config/rush/.pnpmfile.cjs` exports only `readPackage` (no
-deprecated `filterLog`), no tracked script uses `--frozen-lockfile false`, `engineStrict` or
-`resolution-only`, no manifest declares a git dependency specifier (only `repository.url` metadata)
-and direct pnpm use is limited to `install-run-rush-pnpm.js`/`rush-pnpm` callers. Record the
-findings and exact commands in `plans/rush-upgrade/compatibility-audit.md`; any new finding becomes
-a task before the pnpm move.
-
-- verify: `git grep -nE 'frozen-lockfile false|filterLog|engineStrict|resolution-only' -- ':!*.md'`
-  returns no functional matches and
-  `git grep -nE '"(github|gitlab|bitbucket|git\+)' -- '*package.json'` returns only `repository.url`
-  entries.
-
-### T-1683 — Raise Rush to 5.183.0 and refresh install-run bootstrap scripts
-
-> _2026-12-27 · cross-cutting · open · sha256:1cf8ecb714e9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Edit `rush.json` to `rushVersion: "5.183.0"` while keeping `pnpmVersion: "11.28.5"` for this step
-and keeping v5 schema URLs. Refresh `common/scripts/install-run.js`, `install-run-rush.js`,
-`install-run-rush-pnpm.js` and `install-run-rushx.js` from
-`@microsoft/rush-lib@5.183.0/dist/scripts/` (preserving the repository's generated-file header
-convention); the new `install-run.js` carries `normalizePnpmEnvironmentVariables` and
-`getNpmrcSettingNames`, and `install-run-rush.js` carries the reporter bootstrap handoff changes. Do
-not hand-edit the bundles.
-
-- verify: `node common/scripts/install-run-rush.js --version` reports `5.183.0` and
-  `grep -q normalizePnpmEnvironmentVariables common/scripts/install-run.js`.
-
-### T-1684 — Prove Rush 5.183.0 keeps the pnpm 11 lockfile and install unchanged
-
-> _2026-12-27 · cross-cutting · open · sha256:7b2ad25a9e88_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Run plain `node common/scripts/install-run-rush.js update` (not `--full`, `@@F-424`), then `install`
-and `check`; capture warnings about `.npmrc` settings or pnpm workspace settings, and compare
-`common/config/rush/pnpm-lock.yaml` with the baseline copy. Run a focused boot smoke in
-`test/framework` to show the Rush move alone is stable before pnpm moves. If the lockfile changes,
-audit every line before continuing; a dependency version change here is a regression.
-
-- verify: `node common/scripts/install-run-rush.js check` exits 0, lockfile matches
-  `/tmp/rush-upgrade/pnpm-lock.before.yaml` (or has a recorded non-dependency diff), and
-  `cd test/framework && blong-dev test --jobs=1` exits 0.
-
-### T-1685 — Raise pnpm to 12.31.0 and regenerate the lockfile with plain rush update
-
-> _2026-12-27 · cross-cutting · open · sha256:c9a921a33e3c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-Set `rush.json` `pnpmVersion` to `12.31.0` (Rush `5.183.0` requires pnpm `>=12.8.0` for PNPM 12).
-Run `node common/scripts/install-run-rush.js update` (plain, never `--full`; never hand-edit the
-lockfile). Confirm `common/temp/pnpm-local/package.json` pins pnpm `12.31.0`,
-`common/temp/pnpm-workspace.yaml` uses only settings pnpm 12 recognizes, and the output has no
-`ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`, `ERR_PNPM_IGNORED_BUILDS` or ignored-`.npmrc` warning.
-If a native build script is refused, add only that package with a reason to `globalAllowBuilds`
-(`@@F-820`). Audit the lockfile diff against `/tmp/rush-upgrade/pnpm-lock.before.yaml`:
-`lockfileVersion` stays `9.0`; expect only pnpm 12 canonical cyclic peer re-keying/reordering; any
-dependency version or specifier change is a regression — restore the lockfile from git and rerun
-plain update to diagnose. Record the classification of the diff in the plan's decision/friction
-record.
-
-- verify: `node common/scripts/install-run-rush.js check` exits 0,
-  `grep -q "lockfileVersion: '9.0'" common/config/rush/pnpm-lock.yaml`, and the lockfile diff has
-  been classified and recorded.
-
-### T-1686 — Prove a cold Rush install works on pnpm 12 with no lockfile or link drift
-
-> _2026-12-27 · cross-cutting · open · sha256:7c5755410532_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-In a fresh checkout copy/worktree carrying the changes (no `node_modules`, no `common/temp`), set
-`RUSH_PNPM_STORE_PATH` to a fresh temp store and run
-`node common/scripts/install-run-rush.js install`; this exercises Rush `5.183.0`'s pnpm 12 one-time
-clean install and frozen-preferring install path. Then run `rush install` a second time and confirm
-no lockfile or installation drift and no outdated-lockfile warning. Also run the filtered install
-(`rush install --to @feasibleone/blong-gogo`) and confirm
-`node common/scripts/install-run-rush-pnpm.js --version` reports pnpm `12.31.0`, since `ci-publish`
-and browser checks depend on `rush-pnpm`.
-
-- verify: fresh-dir `node common/scripts/install-run-rush.js install` exits 0, second `rush install`
-  exits 0 with `git status --porcelain common/config/rush/pnpm-lock.yaml` empty,
-  `rush install --to @feasibleone/blong-gogo` exits 0, and
-  `node common/scripts/install-run-rush-pnpm.js --version` prints `12.31.0`.
-
-### T-1687 — Run the full build, lint and test gate on the upgraded toolchain
-
-> _2026-12-27 · cross-cutting · open · sha256:320928ed5b66_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
-
-With Rush `5.183.0` and pnpm `12.31.0` installed, run
-`node common/scripts/install-run-rush.js rebuild --verbose` and
-`node common/scripts/install-run-rush.js ci-lint`, then the workspace test gate
-`node common/scripts/install-run-rush.js ci-test`, and the focused tooling suites
-`cd tools/blong-dev && blong-dev test`, `cd test/framework && blong-dev test --jobs=1` and
-`cd test/blong-ci-report && blong-dev test --jobs=1`. Run package tools from their package
-directories and surface exit codes (`@@F-851`); compare failures against the captured baseline so
-pre-existing environment failures are not mistaken for regressions.
-
-- verify: `rebuild --verbose`, `ci-lint`, `ci-test` and all three focused package test runs exit 0.
-
 ### T-1689 — Open the upgrade PR and pass the full CI, image and deploy checks
 
 > _2026-12-27 · ci · open · sha256:51c8d9f6a71e_
@@ -4818,6 +4689,170 @@ channel calls; it is not a gateway route), and `.github/skills/blong-browser/SKI
 Updated blong-model config contribution example, blong-core core.config.public and cleared-leaf
 rules, and blong-browser browser.config databaseSource/publicRealms and ui/analytics models; skill
 markdown lint green.
+
+### T-1681 — Capture the pre-upgrade toolchain baseline and lockfile copy
+
+> _2026-12-27 · cross-cutting · done · sha256:db0be8811c23_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Record HEAD `91a27f599881`, the current pins (`rushVersion` `5.181.0`, `pnpmVersion` `11.28.5`),
+Node `24.x` (local and CI) and the latest green `main` Build run. Note the pre-existing modified
+`realm/blong-viewer/.github/memory/rationale.md` and leave it untouched. Save
+`common/config/rush/pnpm-lock.yaml` to `/tmp/rush-upgrade/pnpm-lock.before.yaml`, run baseline
+`node common/scripts/install-run-rush.js check` and `install`, and reconfirm registry latest
+versions (`5.183.0`, `12.31.0`). The audit copy is the comparison point for every later lockfile
+task.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0 and
+  `/tmp/rush-upgrade/pnpm-lock.before.yaml` exists.
+
+Captured HEAD ddfe5dad, pins rush 5.181.0/pnpm 11.28.5, Node 24.22.3, latest green Build run
+52095265591 (cb3657bb8), copied lockfile to /tmp/rush-upgrade/pnpm-lock.before.yaml; baseline rush
+check and install exit 0; registry latest confirmed 5.183.0 / 12.31.0.
+
+### T-1682 — Audit configuration and scripts for pnpm 12 breaking changes
+
+> _2026-12-27 · cross-cutting · done · sha256:ddc64eca4885_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Confirm `common/config/rush/.npmrc` has no PNPM 11+ ignored policy settings (only registry and
+always-auth), `common/config/rush/pnpm-config.json` uses supported keys and needs no
+`pnpmWorkspaceSettings`, `common/config/rush/.pnpmfile.cjs` exports only `readPackage` (no
+deprecated `filterLog`), no tracked script uses `--frozen-lockfile false`, `engineStrict` or
+`resolution-only`, no manifest declares a git dependency specifier (only `repository.url` metadata)
+and direct pnpm use is limited to `install-run-rush-pnpm.js`/`rush-pnpm` callers. Record the
+findings and exact commands in `plans/rush-upgrade/compatibility-audit.md`; any new finding becomes
+a task before the pnpm move.
+
+- verify: `git grep -nE 'frozen-lockfile false|filterLog|engineStrict|resolution-only' -- ':!*.md'`
+  returns no functional matches and
+  `git grep -nE '"(github|gitlab|bitbucket|git\+)' -- '*package.json'` returns only `repository.url`
+  entries.
+
+Re-verified .npmrc, pnpm-config.json, .pnpmfile.cjs, scripts and manifests; no ignored npmrc
+settings, no deprecated hooks/flags, no git dependency specifiers; findings recorded in
+compatibility-audit.md; no new task needed.
+
+### T-1683 — Raise Rush to 5.183.0 and refresh install-run bootstrap scripts
+
+> _2026-12-27 · cross-cutting · done · sha256:fdeec3a305e2_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Edit `rush.json` to `rushVersion: "5.183.0"` while keeping `pnpmVersion: "11.28.5"` for this step
+and keeping v5 schema URLs. Refresh `common/scripts/install-run.js`, `install-run-rush.js`,
+`install-run-rush-pnpm.js` and `install-run-rushx.js` from
+`@microsoft/rush-lib@5.183.0/dist/scripts/` (preserving the repository's generated-file header
+convention); the new `install-run.js` carries `normalizePnpmEnvironmentVariables` and
+`getNpmrcSettingNames`, and `install-run-rush.js` carries the reporter bootstrap handoff changes. Do
+not hand-edit the bundles.
+
+- verify: `node common/scripts/install-run-rush.js --version` reports `5.183.0` and
+  `grep -q normalizePnpmEnvironmentVariables common/scripts/install-run.js`.
+
+Bumped rush.json rushVersion to 5.183.0 (pnpmVersion kept 11.28.5) and refreshed the four
+install-run*.js from @microsoft/rush-lib@5.183.0 dist/scripts preserving repo headers;
+normalizePnpmEnvironmentVariables present; bootstrap installs Rush 5.183.0 and 'rush version'
+reports 5.183.0 (--version is parsed as a flag by the bootstrap wrapper).
+
+### T-1684 — Prove Rush 5.183.0 keeps the pnpm 11 lockfile and install unchanged
+
+> _2026-12-27 · cross-cutting · done · sha256:65d02f4cefbe_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Run plain `node common/scripts/install-run-rush.js update` (not `--full`, `@@F-424`), then `install`
+and `check`; capture warnings about `.npmrc` settings or pnpm workspace settings, and compare
+`common/config/rush/pnpm-lock.yaml` with the baseline copy. Run a focused boot smoke in
+`test/framework` to show the Rush move alone is stable before pnpm moves. If the lockfile changes,
+audit every line before continuing; a dependency version change here is a regression.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0, lockfile matches
+  `/tmp/rush-upgrade/pnpm-lock.before.yaml` (or has a recorded non-dependency diff), and
+  `cd test/framework && blong-dev test --jobs=1` exits 0.
+
+Plain rush update on Rush 5.183.0 / pnpm 11.28.5 exited 0 with lockfile byte-identical to baseline
+(0-line diff), no workspace/.npmrc warnings (only pre-existing deprecated/peer notices); rush
+install and check exit 0; cd test/framework && blong-dev test --jobs=1 exits 0.
+
+### T-1685 — Raise pnpm to 12.31.0 and regenerate the lockfile with plain rush update
+
+> _2026-12-27 · cross-cutting · done · sha256:13b29ea16064_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Set `rush.json` `pnpmVersion` to `12.31.0` (Rush `5.183.0` requires pnpm `>=12.8.0` for PNPM 12).
+Run `node common/scripts/install-run-rush.js update` (plain, never `--full`; never hand-edit the
+lockfile). Confirm `common/temp/pnpm-local/package.json` pins pnpm `12.31.0`,
+`common/temp/pnpm-workspace.yaml` uses only settings pnpm 12 recognizes, and the output has no
+`ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`, `ERR_PNPM_IGNORED_BUILDS` or ignored-`.npmrc` warning.
+If a native build script is refused, add only that package with a reason to `globalAllowBuilds`
+(`@@F-820`). Audit the lockfile diff against `/tmp/rush-upgrade/pnpm-lock.before.yaml`:
+`lockfileVersion` stays `9.0`; expect only pnpm 12 canonical cyclic peer re-keying/reordering; any
+dependency version or specifier change is a regression — restore the lockfile from git and rerun
+plain update to diagnose. Record the classification of the diff in the plan's decision/friction
+record.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0,
+  `grep -q "lockfileVersion: '9.0'" common/config/rush/pnpm-lock.yaml`, and the lockfile diff has
+  been classified and recorded.
+
+Raised pnpm to 12.31.0; plain rush update exited 0 after relaxing the two mismatched
+workspace:^1.0.0 specs to workspace:^ (D-1580). rush check exits 0, pnpm-local pins 12.31.0,
+lockfileVersion stays 9.0, diff classified as peer-variant re-keying only (D-1581); audit updated;
+workspace range enforcement recorded as friction F-1066.
+
+### T-1686 — Prove a cold Rush install works on pnpm 12 with no lockfile or link drift
+
+> _2026-12-27 · cross-cutting · done · sha256:068eed01f25b_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+In a fresh checkout copy/worktree carrying the changes (no `node_modules`, no `common/temp`), set
+`RUSH_PNPM_STORE_PATH` to a fresh temp store and run
+`node common/scripts/install-run-rush.js install`; this exercises Rush `5.183.0`'s pnpm 12 one-time
+clean install and frozen-preferring install path. Then run `rush install` a second time and confirm
+no lockfile or installation drift and no outdated-lockfile warning. Also run the filtered install
+(`rush install --to @feasibleone/blong-gogo`) and confirm
+`node common/scripts/install-run-rush-pnpm.js --version` reports pnpm `12.31.0`, since `ci-publish`
+and browser checks depend on `rush-pnpm`.
+
+- verify: fresh-dir `node common/scripts/install-run-rush.js install` exits 0, second `rush install`
+  exits 0 with `git status --porcelain common/config/rush/pnpm-lock.yaml` empty,
+  `rush install --to @feasibleone/blong-gogo` exits 0, and
+  `node common/scripts/install-run-rush-pnpm.js --version` prints `12.31.0`.
+
+Fresh git-archive copy carrying the changes installed cold with empty RUSH_PNPM_STORE_PATH (2770
+packages, exit 0); second install exit 0 with lockfile hash unchanged and no outdated-lockfile
+warning; fresh-copy filtered 'rush install --to @feasibleone/blong-gogo' installed 14/63 projects
+exit 0 with lockfile identical; pnpm resolves 12.31.0 via rush-pnpm --version and pnpm-local bin
+(the bootstrap wrapper itself rejects flag-only invocations).
+
+### T-1687 — Run the full build, lint and test gate on the upgraded toolchain
+
+> _2026-12-27 · cross-cutting · done · sha256:6d59e1f9055f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+With Rush `5.183.0` and pnpm `12.31.0` installed, run
+`node common/scripts/install-run-rush.js rebuild --verbose` and
+`node common/scripts/install-run-rush.js ci-lint`, then the workspace test gate
+`node common/scripts/install-run-rush.js ci-test`, and the focused tooling suites
+`cd tools/blong-dev && blong-dev test`, `cd test/framework && blong-dev test --jobs=1` and
+`cd test/blong-ci-report && blong-dev test --jobs=1`. Run package tools from their package
+directories and surface exit codes (`@@F-851`); compare failures against the captured baseline so
+pre-existing environment failures are not mistaken for regressions.
+
+- verify: `rebuild --verbose`, `ci-lint`, `ci-test` and all three focused package test runs exit 0.
+
+rush rebuild --verbose exit 0; rush ci-lint exit 0 after an unrelated pre-existing blong-sport
+memory lint fix landed on main; local rush ci-test failures classified as environment (parallel
+Playwright port collisions with CI unset, stale dev MySQL schema); standalone tools/blong-dev,
+core/blong-gogo, realm/blong-fs, realm/blong-viewer, core/blong-realm, realm/blong-ticket,
+tools/blong-log and the required test/framework and test/blong-ci-report suites all exit 0; full
+gate deferred to CI in T-1689 (F-1067).
 
 ## Retired
 

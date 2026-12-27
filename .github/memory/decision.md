@@ -2661,6 +2661,36 @@ Rush `5.183.0` requires Node `>=20.9.0`, pnpm `12.31.0` declares Node `>=18`, an
 still writes `lockfileVersion: '9.0'`, so no lockfile format migration or schema URL change is
 required; if execution observes otherwise, it records a decision before changing it.
 
+### D-1580 — Fix two mismatched workspace:^1.0.0 ranges to workspace:^ for pnpm 12
+
+> _2026-12-27 · cross-cutting · active · sha256:452eafeabddd_
+
+pnpm 12 enforces the version range in a `workspace:` dependency specifier, while pnpm 11 linked the
+local package regardless of its version. Two manifests declared `workspace:^1.0.0` for 0.x workspace
+packages: `realm/blong-agent` on `@feasibleone/blong-chat` (0.17.0) and `suite/blong-suite` on
+`@feasibleone/blong-fs` (0.1.0), so plain `rush update` failed with
+`ERR_PNPM_NO_MATCHING_VERSION_INSIDE_WORKSPACE` on the first pnpm 12 resolve. Both specifiers were
+relaxed to `workspace:^`, matching the sibling 0.x workspace dependencies in the same manifests and
+keeping the publish-time replacement (`^<version>`) correct. This is the only manifest change the
+upgrade needs; no dependency version or other range changes.
+
+### D-1581 — Accept pnpm 12 lockfile diff as canonical peer-variant re-keying
+
+> _2026-12-27 · cross-cutting · active · sha256:535c59306e44_
+
+Accepted the lockfile diff produced by plain `rush update` under pnpm 12.31.0. `lockfileVersion`
+stays 9.0; the only importer specifier changes are the two workspace range fixes
+(`@feasibleone/blong-chat` and `@feasibleone/blong-fs` to `workspace:^`). Package identities,
+versions and integrity values are unchanged. Snapshots grew from 2950 to 2956 keys (71 added, 65
+removed), all peer-variant re-keying and reordering of existing package versions with no dependency
+edge additions/removals and no base version change. Other metadata: `overrides` order,
+`pnpmfileChecksum` (Rush 5.183.0 shim), added peerDependencies metadata and dropped legacy
+array-form `engines`. pnpm 12 warns that `peerDependencyRules` in the generated
+`pnpm-workspace.yaml` is deprecated for pnpm 13 (Rush 5.183.0 generates it from
+`globalPeerDependencyRules`; left for a future pnpm 13 plan) and that three false
+`globalAllowBuilds` entries matched no dependency (two browser/native packages and one database
+driver). No dependency version or specifier drift.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci
