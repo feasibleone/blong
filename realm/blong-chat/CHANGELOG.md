@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.18.0...blong-chat-v0.19.0) (2026-12-27)
+
+
+### Features
+
+* add HTTP liveness and readiness probes with metric thresholds ([ef0cc67](https://github.com/feasibleone/blong/commit/ef0cc67d4a1d4648f69640b81ecd3464f9a9ebbc))
+
 ## [0.18.0](https://github.com/feasibleone/blong/compare/blong-chat-v0.17.0...blong-chat-v0.18.0) (2026-12-27)
 
 

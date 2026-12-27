@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.26.0...blong-sport-v0.27.0) (2026-12-27)
+
+
+### Features
+
+* add HTTP liveness and readiness probes with metric thresholds ([ef0cc67](https://github.com/feasibleone/blong/commit/ef0cc67d4a1d4648f69640b81ecd3464f9a9ebbc))
+
 ## [0.26.0](https://github.com/feasibleone/blong/compare/blong-sport-v0.25.1...blong-sport-v0.26.0) (2026-12-27)
 
 

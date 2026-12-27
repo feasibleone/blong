@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.24.0...blong-agent-v0.25.0) (2026-12-27)
+
+
+### Features
+
+* add HTTP liveness and readiness probes with metric thresholds ([ef0cc67](https://github.com/feasibleone/blong/commit/ef0cc67d4a1d4648f69640b81ecd3464f9a9ebbc))
+
 ## [0.24.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.23.0...blong-agent-v0.24.0) (2026-12-27)
 
 

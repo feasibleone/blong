@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.27.0...blong-suite-v1.28.0) (2026-12-27)
+
+
+### Features
+
+* add HTTP liveness and readiness probes with metric thresholds ([ef0cc67](https://github.com/feasibleone/blong/commit/ef0cc67d4a1d4648f69640b81ecd3464f9a9ebbc))
+
 ## [1.27.0](https://github.com/feasibleone/blong/compare/blong-suite-v1.26.0...blong-suite-v1.27.0) (2026-12-27)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.23.2...blong-kustomize-v0.24.0) (2026-12-27)
+
+
+### Features
+
+* add HTTP liveness and readiness probes with metric thresholds ([ef0cc67](https://github.com/feasibleone/blong/commit/ef0cc67d4a1d4648f69640b81ecd3464f9a9ebbc))
+
 ## [0.23.2](https://github.com/feasibleone/blong/compare/blong-kustomize-v0.23.1...blong-kustomize-v0.23.2) (2026-12-26)
 
 
