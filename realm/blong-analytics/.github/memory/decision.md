@@ -38,3 +38,15 @@ The analytics realm has no server half, so its playwright.config.ts overrides th
 list to start only the Vite dev server on the resolved frontend port, and the spec stubs /rpc/** in
 page.route for the MLE handshake and browser.config.get. A real gateway is unnecessary for the
 empty-portal baseline and the gtag stubs.
+
+### D-1566 — The analytics realm contributes a config model even though it has no server half
+
+> _2026-12-27 · realm/blong-analytics · active · sha256:55b7b5777df1_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Its one setting is a key of the public browser document, and the #505 revision left it without an
+editor description because the browser document had no stored half then. With the store wired, the
+model is the declaration (`@@D-1228`): the store key `analytics` equals the document slice key, the
+deployment names it public, and the model stays browser-only so the realm still ships no server
+code.

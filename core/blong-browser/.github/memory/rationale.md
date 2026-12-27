@@ -86,4 +86,25 @@ per realm, built from that realm's schema and cards. The editor is proved in the
 
 Planned in [#507](https://github.com/feasibleone/blong/issues/507).
 
+### R-045 — Configuration UI — expose the settings worth changing without a release
+
+> _2026-12-27 · core/blong-browser · planned · sha256:d4511620c6c7_
+
+**The problem.** The configuration UI and the public browser document are two halves that do not
+meet. `core.config.get` returns the realm-keyed stored document and `core.config.edit` writes it;
+the `core.config` editor model auto-discovers every loaded `object: 'config'`, `pages: 'none'` model
+and draws a left tab per realm (`@@D-1228`). But only `sportConfigModel` contributes fields, and its
+two fields are placeholders nobody reads, while the settings the portal genuinely reads from the
+browser document — portal title, brand, theme and `analytics.measurementId` — live in the bundle and
+the rc file only. `browser.config.get` merges build-time and rc, and its third layer is a method
+name the deployment never sets. So the UI writes values that change nothing, and the settings worth
+exposing cannot be edited there. #505 deferred the database half and the editor to #507; #507
+deferred the browser seam back to a todo (`@@T-1097@core/blong-browser`); neither plan closed the
+loop.
+
+**What we are building.** The missing half between the two plans, in `core/blong-browser`,
+`realm/blong-core`, `realm/blong-analytics` and the sport deployment:
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
 ## Implemented

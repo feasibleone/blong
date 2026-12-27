@@ -5,6 +5,25 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
+### T-1667 — Add a public realm-filtered read of the configuration store
+
+> _2026-12-27 · realm/blong-core · open · sha256:f775cf8b8660_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Add `realm/blong-core/adapter/db/coreConfigPublic.ts`, a private handler like `coreConfigRead.ts`
+with no gateway validation, so no route is published (`@@D-1227`). Its params are
+`{realms?: string[]}`; it reads through the injected core library (`readConfigDocument` /
+`assembleConfig`; extend `readConfigDocument` in `adapter/db/core.ts` with an optional realm list if
+one query is cheaper than per-realm reads) and returns only the realm slices named in `realms`. A
+missing, empty or non-string list answers `{}`; a realm absent from the store is omitted; a realm
+present in the store but not named is never returned. Extend
+`realm/blong-core/server/test/test/testConfigFlow.ts` with a group that writes `core`, `sport` and
+`login` slices and asserts the named realms come back, an unnamed realm never does, and `{}` params
+answer `{}`.
+
+- verify: `cd realm/blong-core && blong-dev test` (the `test.config.flow` group)
+
 ## Done
 
 ### T-416 — Add core.label table and extend core.translation

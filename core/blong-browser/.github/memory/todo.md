@@ -415,6 +415,80 @@ override; do not move to mermaid 13 in this plan.
 - verify: `cd core/blong-browser && node --run test -- src/browserBundle.test.ts`
 - verify: `cd core/blong-browser && node --run test -- src/components/Markdown/Markdown.test.tsx`
 
+### T-1668 — Serve the stored browser configuration only for realms the deployment names
+
+> _2026-12-27 · core/blong-browser · open · sha256:b4b15be19296_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+In `core/blong-browser/adapter/config.ts`, add `publicRealms?: string[]` to
+`IBrowserConfigAdapterConfig` and `publicRealms: []` to the adapter activation defaults, so the
+default serves nothing from the store. In `src/browserConfig.ts`, add `publicRealms` to the control
+keys `browserConfigDocument` strips (`@@D-1224` `@@D-1330`) so it never leaks into the public
+answer. In `adapter/config/browserConfigGet.ts`, when both `databaseSource` and a non-empty
+`publicRealms` are set, call the named method with `{realms: publicRealms}` and the caller's
+`$meta`, and merge its answer over the rc document (`@@D-1215`); call nothing when either is
+missing. Update `src/serverConfig.test.ts` to assert the call argument, the stripped control key,
+the no-call cases, and that a realm absent from the allowlist cannot appear in the answer.
+
+- verify: `cd core/blong-browser && npm test`
+
+### T-1671 — Give the browser realm a configuration model for portal identity and theme
+
+> _2026-12-27 · core/blong-browser · open · sha256:b343978e6062_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Add `core/blong-browser/meta/model/uiConfigModel.ts`: `subject: 'ui'`, `object: 'config'`,
+`pages: 'none'`, schema rooted at `ui.portal.portal` (the browser document slice, `@@D-1214`) with
+`title`, `menuTitle`,
+`brand.{logoUrl, markUrl, markHeight, logoHeight, logoIcon, orgTitle, orgLogoUrl, orgIcon}` and
+`theme` as a select whose options are `THEME_OPTIONS` ids and labels from
+`src/components/Theme/themeRegistry.ts`; cards group them as Identity, Branding and Appearance.
+Leave `languages` and `home` out (an array and an action; no form widget yet — the record below
+tracks them). Load it from `core/blong-browser/browser.ts` with the `./meta/model/**/*.ts` glob and
+`meta: true`, and add `meta/**/*.ts` to `core/blong-browser/tsconfig.json`'s `include`. A unit test
+asserts every field path is a `PORTAL_SETTING_KEYS` entry or a `brand` subfield read by `App.tsx`,
+so a rename cannot silently stop applying.
+
+- verify: `cd core/blong-browser && npm test`
+
+### T-1672 — Keep only configuration fields with a runtime reader in the editor
+
+> _2026-12-27 · core/blong-browser · open · sha256:11855fc45ca5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Apply the selection rule: search the tree for a reader of every field exposed by a config model. The
+`sport` model's `sport.competition.defaultRoundCount` and `sport.club.renewalNoticeDays` are read by
+nothing but the Playwright spec, so delete `realm/blong-sport/meta/model/sportConfigModel.ts`; if
+the audit finds a real sport setting with a consumer, declare that instead. Retarget
+`realm/blong-sport/test/config.play.ts` in the same change so no test references the removed fields.
+Record each deferred candidate as a memory todo naming what unblocks it: `login.expire.*` (the
+reader runs at layer assembly), `ui.portal.portal.feedback.*` (the browser document is not merged
+into `useFeedbackConfig`), `languages` and `home` (structured values without an editor widget). The
+deployment keys (`fs`, `blob`, `kustomize`, gateway, ports, targets, access password parameters)
+stay in the rc file; the Core tab stays as the editor's own slice, empty until core has a real
+setting.
+
+- verify: every field path in the remaining config models names its reader;
+  `grep -rn "sportConfigModel" --include='*.ts'` finds no code reference
+
+### T-1675 — Verify the exposed settings round-trip and lint cleanly in every touched package
+
+> _2026-12-27 · core/blong-browser · open · sha256:4cb456dfb7d0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Run the package suites and lint for the touched packages in one pass, confirming the store
+round-trip, the public filter, both models, the portal merge and the sport deployment together
+rather than one package at a time.
+
+- verify: `cd core/blong-browser && npm test && blong-dev lint`,
+  `cd realm/blong-core && blong-dev test && blong-dev lint`,
+  `cd realm/blong-analytics && blong-dev test && blong-dev lint`,
+  `cd realm/blong-sport && blong-dev test && blong-dev lint`
+
 ## Done
 
 ### T-367 — Test UI phases 2-4: runner, host, Playwright

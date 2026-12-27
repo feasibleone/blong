@@ -1178,6 +1178,38 @@ the generated probes. Add any new glossary term with `blong-dev glossary add`.
   `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
   `docs/blong/docs/patterns/deployment.md`)
 
+### T-1676 — Document the exposure rule, the public allowlist and the realm config models
+
+> _2026-12-27 · docs · open · sha256:d301df31e979_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Update `docs/blong/docs/patterns/configuration.md` ("Browser configuration" and "Stored realm
+configuration"): the merge is build-time < rc < store; the store layer is reached through
+`databaseSource: core.config.public` with `publicRealms` naming the realms it may answer (empty
+serves nothing); the deployment must name every realm whose stored settings the portal should read;
+a cleared field falls back; a change applies on the next portal load; which candidates are exposed
+and which are deferred; and replace the `sportConfigModel` worked example with
+`analyticsConfigModel` and `uiConfigModel`. Update `realm/blong-analytics/README.md` so the account
+can be set in the Configuration page as well as the rc file.
+
+- verify:
+  `blong-dev lint --files docs/blong/docs/patterns/configuration.md realm/blong-analytics/README.md`
+
+### T-1677 — Teach the model and core skills the config model contribution and its public allowlist
+
+> _2026-12-27 · skills · open · sha256:2f1b7fc0b35d_
+
+Update `.github/skills/blong-model/SKILL.md` (the config model contribution example), and
+`.github/skills/blong-core/SKILL.md` (`core.config.public` is the private filtered read the browser
+channel calls; it is not a gateway route), and `.github/skills/blong-browser/SKILL.md`
+(`browser.config.databaseSource` + `publicRealms`, the browser document's database layer and the
+`ui`/`analytics` models).
+
+- verify: `blong-dev lint --files .github/skills/blong-model/SKILL.md`
+- verify: `blong-dev lint --files .github/skills/blong-core/SKILL.md`
+- verify: `blong-dev lint --files .github/skills/blong-browser/SKILL.md`
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice

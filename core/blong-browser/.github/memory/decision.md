@@ -2015,6 +2015,63 @@ process.getBuiltinModule('node:events').setMaxListeners(Infinity, this). jsdom p
 EventTarget that Node rejects, while a browser has no process; setup.ts hides node:events from
 getBuiltinModule so tests take the browser branch and real browsers stay unaffected.
 
+### D-1564 — A stored realm slice is served publicly only when the deployment names it
+
+> _2026-12-27 · core/blong-browser · active · sha256:adb26e14a3bb_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+`browser.config.publicRealms` is the allowlist `core.config.public` serves; an absent or empty list
+serves nothing from the store. The deployment is the only party that can decide what is safe without
+a session, the browser route is public by construction (`@@D-1216`), and an opt-in on the config
+model would be invisible on the server for a browser-only realm such as `analytics` (`@@D-1219`).
+Auto-exposing every stored realm was rejected because the store also holds server configuration.
+
+### D-1565 — The portal's stored settings use the realm key `ui`, matching the browser document
+
+> _2026-12-27 · core/blong-browser · active · sha256:1ec3a94fd713_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+The browser document is realm-keyed by the browser suite's child names (`@@D-1214`), and the child
+for `blong-browser` is `ui` in every suite. Keeping the store key `ui` makes the database layer a
+plain overlay of the rc and bundle layers (`@@D-1215`), with no mapping table. The server child is
+named `browser`; the config model's subject names the document key, not the server child.
+
+### D-1567 — A setting is exposed when it is non-secret, read at runtime, and safe without a restart
+
+> _2026-12-27 · core/blong-browser · active · sha256:ea1edaf225c5_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+A field no code reads is decoration (the `sport` model's two fields); a secret or boot-time value
+belongs in the rc file or the vault (`@@D-1231`); and a value read once at layer assembly
+(`login.expire.*`) needs its reader changed before it can be exposed. The editor lists what passes
+all three; each deferred candidate is recorded as a todo naming what unblocks it.
+
+### D-1568 — A saved change applies on the next portal load and clearing it restores the rc value
+
+> _2026-12-27 · core/blong-browser · active · sha256:d182f05267bf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+The browser merges the served document once at startup (`@@D-1217`); the store's `configVersion`
+(`@@D-1232`) is the seam for a future update subscriber, not part of this plan. The database layer
+stays the strongest (`@@D-1215`): a stored value overrides rc and bundle, and an absent stored
+property leaves the lower layer in force, so an operator clears a field to fall back.
+
+### D-1569 — The model schema is the form rule and the realm's reader remains the runtime guard
+
+> _2026-12-27 · core/blong-browser · active · sha256:f6c148ff2b5a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+`core.config.edit` stays permissive (`additionalProperties: true`), because the document's shape is
+the realms' models. The form validates against the model schema (the GA4 pattern for
+`measurementId`, the theme option list), and each consumer keeps its own guard — `measurementIdOf`
+ignores a malformed value, so one reaching the store through another caller disables analytics
+rather than emitting a broken tag.
+
 ## Superseded
 
 ### D-076 — The first glass glare was one light sweep placed by projection
