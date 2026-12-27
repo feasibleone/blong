@@ -83,7 +83,7 @@ export default adapter<
                                     command: process.execPath,
                                     args: [
                                         '-e',
-                                        'process.stdout.write((process.env.BLONG_CHANNEL_NAME||"")+"|"+(process.env.BLONG_GITHUB_LOGIN||""))',
+                                        'process.stdout.write((process.env.BLONG_CHANNEL_NAME||"")+"|"+(process.env.BLONG_GITHUB_LOGIN||"")+"|"+(process.env.BLONG_CHANNEL_ID||""))',
                                     ],
                                 },
                             },

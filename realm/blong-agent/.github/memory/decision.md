@@ -1681,6 +1681,18 @@ on the event untouched, and `agentSessionWatch` builds ring frames from that off
 cursor contract across the Kafka and memory sources and makes the settled-to-active watch reopen
 answer only unseen events.
 
+### D-1579 — A resumed session run resolves its channel from the session row
+
+> _2026-12-27 · realm/blong-agent · active · sha256:9440fa2af0a0_
+
+agent.session.prompt, agent.session.retry and agent.session.revive call agent.session.run without a
+channel, and the row they continue already carries the conversation it last spoke in: channelKey,
+with a chat session's ticketId as the legacy fallback. agent.session.run now resolves the run
+channel from the row before building the instructions and the engine request, so the model keeps its
+Channel id instructions and a resumed native session starts its channel context server again.
+chat.channel.find is asked beside the stored address, best-effort, so the channel name and workflow
+binding survive the resume; a deployment without the chat realm still gets the stored address.
+
 ## Superseded
 
 ### D-699 — blong-agent: the engine port is one model turn, not one agent run

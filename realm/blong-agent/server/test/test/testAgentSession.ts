@@ -842,6 +842,43 @@ export default handler(context => {
                     );
                 },
 
+                async function aFollowUpPromptKeepsTheSessionsChannel(assert: IAssert) {
+                    await idle();
+                    await seedTickets(ticketTicketAdd, $meta, 1);
+                    const claimed = (await agentTicketClaim(
+                        {workerId: thisHost(), engineAccount: 'channelProof'},
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claimed.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'a session is open beside the claim');
+                    const conversationId = `C${randomUUID().slice(0, 8)}`;
+                    await agentSessionEdit(
+                        {
+                            sessionId,
+                            patch: {
+                                channelKey: `slack:demo:${conversationId}`,
+                                status: 'done',
+                                lastActivityAt: new Date().toISOString(),
+                            },
+                        },
+                        $meta,
+                    );
+                    const accepted = (await agentSessionPrompt(
+                        {sessionId, prompt: 'Report the channel you answer in.'},
+                        $meta,
+                    )) as {accepted?: boolean};
+                    assert.equal(accepted.accepted, true, 'the follow-up prompt is accepted');
+                    assert.equal(await settle(sessionId), 'done', 'and the run finishes');
+                    const trace = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events?: unknown[];
+                    };
+                    assert.match(
+                        JSON.stringify(trace.events ?? []),
+                        new RegExp(conversationId),
+                        'the follow-up run keeps the conversation the session last spoke in',
+                    );
+                },
+
                 async function aStopEndsARunningSessionAndKeepsTheTranscript(assert: IAssert) {
                     const started = (await agentSessionStart(
                         {prompt: 'A long step', engineAccount: 'sleepy'},

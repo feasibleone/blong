@@ -1,7 +1,7 @@
 import type {IMeta} from '@feasibleone/blong';
 import {chatChannelTitle} from '@feasibleone/blong/chat';
 
-import {isFallbackAddress} from './channelSender.ts';
+import {addressOfChannelKey, isFallbackAddress} from './channelSender.ts';
 import {agentSettings, type IAgentDispatchPort, type IAgentDispatchSettings} from './settings.ts';
 
 /**
@@ -20,25 +20,6 @@ export interface IChannelTitleUpdate {
     /** The session's stored channel key, when the caller did not carry an address. */
     channelKey?: string;
 }
-
-/** Parse a stored `platform:account:conversationId` channel key back into its address. */
-export const addressOfChannelKey = (
-    channelKey: string | undefined,
-): {platform: string; account?: string; conversationId: string} | undefined => {
-    const key = String(channelKey ?? '');
-    const first = key.indexOf(':');
-    const last = key.lastIndexOf(':');
-    if (first <= 0 || last <= first) return undefined;
-    const platform = key.slice(0, first);
-    const account = key.slice(first + 1, last);
-    const conversationId = key.slice(last + 1);
-    if (!platform || !conversationId) return undefined;
-    return {
-        platform,
-        ...(account !== '' && {account}),
-        conversationId,
-    };
-};
 
 /** Update a channel's title, skipping the question fallback and never throwing. */
 export async function updateChannelTitle(

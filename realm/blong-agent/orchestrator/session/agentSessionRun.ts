@@ -4,6 +4,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IAgentSessionResult, IAgentStepResult} from '@feasibleone/blong/types';
 
 import {agentSignalVocabulary} from '../../lukaot/signal.ts';
+import {resolveSessionChannel, type IRunChannel} from '../../source/channelSender.ts';
 import {
     AGENT_ASK_TAG,
     AGENT_PROMPT_TAG,
@@ -52,16 +53,7 @@ export interface IAgentSessionRunParams {
      * records as its `conversationId`, and the name (minus its `plan-` prefix) is what it uses as the
      * slug (`@@D-1159`). Absent for a ticket session, which has no channel.
      */
-    channel?: {
-        platform?: string;
-        account?: string;
-        conversationId?: string;
-        /** The channel's own name (`conversationTitle`), as the chat realm stored it. */
-        channelName?: string;
-        /** The channel's binding (`workflow`), when it carries one. */
-        bindingKind?: string;
-        bindingKey?: string;
-    };
+    channel?: IRunChannel;
     /**
      * The ticket's address on its mirror, when it has one.
      *
@@ -302,9 +294,17 @@ export default handler(
                     params.tools === undefined
                         ? offered
                         : offered.filter(tool => params.tools?.includes(tool.toolName));
+                /**
+                 * The conversation this run answers in, read from the row when the caller named none.
+                 *
+                 * A follow-up run — the page's prompt, a retry, a revive — keeps the stored
+                 * conversation so the model still has the instructions and a native session starts
+                 * its channel context server again (`@@D-1159` `@@D-1160` `@@D-1375` `@@D-1579`).
+                 */
+                const runChannel = await resolveSessionChannel(port, session, params.channel, $meta);
                 const instructions = withChannelContext(
                     params.instructions ?? DEFAULT_INSTRUCTIONS,
-                    params.channel,
+                    runChannel,
                 );
                 // The login travels with the channel, because that is the only place a command run for
                 // this session can read it: `blong-dev` exports `BLONG_CHANNEL_*` and now the account's
@@ -312,19 +312,19 @@ export default handler(
                 // plan published from this conversation is linked back to the transcript it came from.
                 // The worker travels too, as `BLONG_HOST`: a plan claimed from this conversation has to
                 // name the host that will take its ticket, and that host is the account (`@@D-1236`).
-                const githubLogin = params.channel
+                const githubLogin = runChannel
                     ? await loginOf(engineAccountCheck, account, $meta)
                     : undefined;
-                const channel = params.channel
+                const channel = runChannel
                     ? {
-                          ...params.channel,
+                          ...runChannel,
                           sessionId: params.sessionId,
                           ...(githubLogin && {githubLogin}),
                           // The row's worker, not the caller's: a resumed session is claimed under the
                           // account it belongs to, and `agentWorkerTick` passes no id of its own.
                           ...(workerId && {host: workerId}),
                       }
-                    : params.channel;
+                    : runChannel;
                 // A native engine can only answer for the tools its kind can bridge, and the account says
                 // which those are (`@@D-974`); a kind that names none is offered what the realm always
                 // offered, because a step engine runs them itself.
