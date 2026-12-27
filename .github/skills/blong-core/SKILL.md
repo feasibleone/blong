@@ -162,10 +162,14 @@ type:
 
 The configuration editor calls two public gateway methods: `core.config.get {}` returns the
 realm-keyed document and `core.config.edit {<realmName>: {...}}` writes it in one transaction
-(bumping each named realm's `configVersion`). Both are guarded by the `configManage` capability on
-`Admin`. A realm reads its own configuration in-process with the private
-`core.config.read {realmName, path?}` handler — it has no validation, so no route is published. The
-store holds non-secret configuration only.
+(bumping each named realm's `configVersion`); a `null` leaf is omitted so clearing a field removes
+its stored property. Both are guarded by the `configManage` capability on `Admin`. A realm reads
+its own configuration in-process with the private `core.config.read {realmName, path?}` handler.
+The browser configuration channel calls the private `core.config.public {realms}` handler, which
+returns only the named realm slices (a missing, empty or non-list `realms` answers `{}`, and an
+unnamed realm is never returned) — the deployment's `browser.config.publicRealms` is its allowlist.
+Neither private handler has validation, so no gateway route is published for them. The store holds
+non-secret configuration only.
 
 A realm adds itself to the editor by contributing a config **model** (`subject: <realm>`,
 `object: 'config'`, `pages: 'none'`, schema rooted at the realm name with card fields under it) —

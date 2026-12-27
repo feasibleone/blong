@@ -1,8 +1,9 @@
 # Analytics realm
 
 `realm/blong-analytics` is a browser-only realm: it installs the Google Analytics 4 tag from the
-browser configuration document and reports one `page_view` for each portal tab activation. It has
-no server half, no model, no pages and no fixture.
+browser configuration document and reports one `page_view` for each portal tab activation. It ships
+one configuration model (`meta/model/analyticsConfigModel.ts`) for the Configuration page, and no
+server half, no pages and no fixture.
 
 ## Include the realm
 
@@ -32,7 +33,8 @@ send_page_view: false })`. Without a valid account it is inert and the portal wo
 
 The account comes from the browser configuration channel, so the server entry must load
 `@feasibleone/blong-browser/server.ts` with a `browser: {}` block. Put the account in the
-deployment's rc file under `browser.config`:
+deployment's rc file under `browser.config`, or set it in the portal's Configuration page once the
+deployment points the store at `core.config.public` with `analytics` in `publicRealms`:
 
 ```yaml
 browser:
@@ -41,6 +43,9 @@ browser:
             measurementId: G-XXXXXXXXXX
 ```
 
+The Configuration page exposes the same key as a Measurement ID field backed by the realm's
+`analyticsConfigModel`; the form validates a GA4 id (`G-…`), and the realm's `measurementIdOf`
+remains the runtime guard. Clearing the field removes the stored value so the rc value returns.
 `browser.config` is served by the public `browser.config.get` method and is public by contract:
 never put a secret there.
 

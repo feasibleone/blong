@@ -35,12 +35,14 @@ export default realm(blong => ({
               // The configuration adapter belongs to the server half (`server.ts`).
               '!./adapter/config.ts',
               '!./adapter/config/**',
+              './meta/model/**/*.ts',
               './lukaot/**/*.ts',
               './orchestrator/**/*.ts',
           ])
-        : ['./adapter', './lukaot', './orchestrator'],
+        : ['./adapter', './meta/model', './lukaot', './orchestrator'],
     config: {
         default: {
+            meta: true,
             orchestrator: true,
             backend: true,
             adapter: true,

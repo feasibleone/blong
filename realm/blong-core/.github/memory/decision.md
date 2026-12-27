@@ -196,4 +196,14 @@ helpers the model's table shape needs (resource-backed, `resource.nameColumn`, d
 and plain detail tables stay free of core bookkeeping. The helpers are private (`_` prefix) and
 never bound as API handlers.
 
+### D-1571 — A cleared configuration leaf is omitted when the document is flattened
+
+> _2026-12-27 · realm/blong-core · active · sha256:5e98eed21e30_
+
+A configuration field the editor clears arrives at `core.config.edit` as `null` (the text widget
+writes `null` for an emptied input). `flattenConfig` now omits `null` leaves as it already omits
+`undefined`, so the property row is not written and the absent stored property leaves the rc and
+build-time layers in force (`@@D-1568`). Storing `null` would let the cleared value win the merge
+and hide the fallback; the browser merge still treats an explicit `null` in a document as a value.
+
 ## Superseded

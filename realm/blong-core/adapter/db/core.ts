@@ -293,7 +293,7 @@ function flattenConfig(
         const path = prefix ? `${prefix}.${key}` : key;
         if (child !== null && typeof child === 'object' && !Array.isArray(child)) {
             leaves.push(...flattenConfig(child as Record<string, unknown>, path));
-        } else if (child !== undefined) {
+        } else if (child !== undefined && child !== null) {
             leaves.push({propertyPath: path, propertyValue: JSON.stringify(child)});
         }
     }
@@ -334,13 +334,18 @@ function assembleConfig(
     return result;
 }
 
-/** Read every realm's configuration (or one realm's) as `{realmName: {...}}`. */
+/** Read every realm's configuration (or the named realms) as `{realmName: {...}}`. */
 async function readConfigDocument(
     qb: KnexQb,
-    realmName?: string,
+    realmNames?: string | string[],
 ): Promise<Record<string, Record<string, unknown>>> {
     const realmQuery = qb('core_config').select('configId', 'realmName');
-    if (realmName !== undefined) realmQuery.where({realmName});
+    if (typeof realmNames === 'string') {
+        realmQuery.where({realmName: realmNames});
+    } else if (Array.isArray(realmNames)) {
+        if (!realmNames.length) return {};
+        realmQuery.whereIn('realmName', realmNames);
+    }
     const realms = (await realmQuery) as Array<{configId: number; realmName: string}>;
     if (!realms.length) return {};
     const properties = (await qb('core_configProperty')

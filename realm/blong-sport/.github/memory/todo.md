@@ -193,54 +193,6 @@ outside the procedure.
 
 - verify: athlete tap and Playwright multi-crud tests pass.
 
-### T-1669 — Point the sport portal at the public configuration read
-
-> _2026-12-27 · realm/blong-sport · open · sha256:1f8731148c7d_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Set `config.default.browser.config` in `realm/blong-sport/index.ts` to
-`{databaseSource: 'core.config.public', publicRealms: ['ui', 'analytics']}`; the `default` block
-merges into `release`, `k8s` and `upgrade`, so their `browser: {}` stays and inherits it. The suite
-already carries `core`; the browser server half reaches the method by name through the handler proxy
-(`@@D-1215`) and does not import `blong-core`. Assert in the sport tests that `browser.config.get`
-answers a stored `analytics` or `ui` value over the rc/built value and never answers `core`, `sport`
-or `login`; leave `core/blong-browser`'s own default empty so a suite that does not carry the store
-makes no call.
-
-- verify: `cd realm/blong-sport && blong-dev test` (a server test or an assertion in
-  `test/config.play.ts`)
-
-### T-1673 — Prove a UI edit of the analytics account reaches the portal
-
-> _2026-12-27 · realm/blong-sport · open · sha256:12caa3240486_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Extend `realm/blong-sport/test/config.play.ts`: open Configuration, assert the Portal and Analytics
-tabs are present, enter a valid `analytics.measurementId` (for example `G-PLAY123`) in the Analytics
-tab, save through the editor, reload, and assert that `browser.config.get` answers the stored value,
-the portal has the tag script (`script[data-blong-analytics="G-PLAY123"]`), and a realm not in
-`publicRealms` (`core`, `sport`, `login`) is absent from the answer. Then clear the stored value,
-save, reload and assert no tag is installed when no account is configured and that an rc value
-returns as the fallback. Restore the store and the page state before the spec ends.
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`
-
-### T-1674 — Prove a UI edit of the portal identity reaches the rendered shell
-
-> _2026-12-27 · realm/blong-sport · open · sha256:5a99f6b17381_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-In the same spec (or a sibling `test/configUi.play.ts`), edit `ui.portal.portal.title` in the Portal
-tab, save, reload and assert the portal renders the stored title (the welcome/menubar text read from
-`portalSettings.title`) and `browser.config.get` answers it; change `theme` to another option and
-assert the theme changes; clear the stored title and assert the rc or build-time title returns.
-Restore both fields at the end.
-
-- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`
-
 ## Done
 
 ### T-374 — Scaffold realm/blong-sport and boot it
@@ -1350,3 +1302,62 @@ in `sportView`, `sportMaintain` and `sportManage` in
 - verify: `cd realm/blong-sport && node --run ci-test`
 
 Added report actions for all 22 public sport models to sportView, sportMaintain and sportManage.
+
+### T-1669 — Point the sport portal at the public configuration read
+
+> _2026-12-27 · realm/blong-sport · done · sha256:dbb917d312fe_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Set `config.default.browser.config` in `realm/blong-sport/index.ts` to
+`{databaseSource: 'core.config.public', publicRealms: ['ui', 'analytics']}`; the `default` block
+merges into `release`, `k8s` and `upgrade`, so their `browser: {}` stays and inherits it. The suite
+already carries `core`; the browser server half reaches the method by name through the handler proxy
+(`@@D-1215`) and does not import `blong-core`. Assert in the sport tests that `browser.config.get`
+answers a stored `analytics` or `ui` value over the rc/built value and never answers `core`, `sport`
+or `login`; leave `core/blong-browser`'s own default empty so a suite that does not carry the store
+makes no call.
+
+- verify: `cd realm/blong-sport && blong-dev test` (a server test or an assertion in
+  `test/config.play.ts`)
+
+Sport config.default.browser.config points at core.config.public with publicRealms [ui, analytics];
+config.play proves stored analytics/ui override the served document and core/sport/login stay
+absent.
+
+### T-1673 — Prove a UI edit of the analytics account reaches the portal
+
+> _2026-12-27 · realm/blong-sport · done · sha256:f7249afe3c8e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Extend `realm/blong-sport/test/config.play.ts`: open Configuration, assert the Portal and Analytics
+tabs are present, enter a valid `analytics.measurementId` (for example `G-PLAY123`) in the Analytics
+tab, save through the editor, reload, and assert that `browser.config.get` answers the stored value,
+the portal has the tag script (`script[data-blong-analytics="G-PLAY123"]`), and a realm not in
+`publicRealms` (`core`, `sport`, `login`) is absent from the answer. Then clear the stored value,
+save, reload and assert no tag is installed when no account is configured and that an rc value
+returns as the fallback. Restore the store and the page state before the spec ends.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`
+
+config.play.ts proves Analytics tab edit persists via core.config.edit, survives reload, installs
+script[data-blong-analytics], browser.config.get includes stored analytics and excludes
+core/sport/login, clearing removes the tag, and store is restored.
+
+### T-1674 — Prove a UI edit of the portal identity reaches the rendered shell
+
+> _2026-12-27 · realm/blong-sport · done · sha256:a29122ee625e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+In the same spec (or a sibling `test/configUi.play.ts`), edit `ui.portal.portal.title` in the Portal
+tab, save, reload and assert the portal renders the stored title (the welcome/menubar text read from
+`portalSettings.title`) and `browser.config.get` answers it; change `theme` to another option and
+assert the theme changes; clear the stored title and assert the rc or build-time title returns.
+Restore both fields at the end.
+
+- verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`
+
+config.play.ts proves Portal title and theme edits render after reload, browser.config.get answers
+them, clearing returns the build-time title and default theme, and original store is restored.

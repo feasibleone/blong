@@ -250,8 +250,8 @@ the command-line keys it read — names only, never values.
 A browser portal reads a realm-keyed configuration document from the server through the public
 `browser.config.get` method. The same shape is used at build time, in the suite's
 `index.browser.ts`, and in a deployment's rc file; the browser merges the served document over the
-build-time one once at startup, so a changed title, brand, theme, language list or home page takes
-effect without rebuilding the bundle.
+build-time one once at startup (`@@D-1217`), so a changed title, brand, theme, language list or
+home page takes effect without rebuilding the bundle.
 
 Write the deployment's block under `browser.config`, keyed by the realm names the browser suite
 uses (`ui` for `blong-browser`, `analytics` for `blong-analytics`):
@@ -270,17 +270,37 @@ browser:
             measurementId: G-XXXXXXXXXX
 ```
 
-The method is public and therefore carries no secret: the block it answers is world-readable by
-construction. The three layers merge build-time configuration < rc file < database; the database
-half is reached by the method name in `browser.config.databaseSource`, which is empty today and
-will be supplied by the `core.config` store described under
-[Stored realm configuration](#stored-realm-configuration). The portal settings read from the merged
-document are `title`, `menuTitle`, `brand`, `theme`, `languages` and `home`; the menu itself stays
-composed from the realms' `portalConfigGet` answers.
+The method is public and therefore carries no secret (`@@D-1216`): the block it answers is
+world-readable by construction. The three layers merge build-time configuration < rc file < database
+(`@@D-1215`). The database half is reached by the method name in `browser.config.databaseSource`;
+the realm-filtered read `core.config.public` serves it and `browser.config.publicRealms` is the
+allowlist of store realms it may answer (`@@D-1564`). Both keys must be set for the store layer to
+be consulted; leaving either empty (the default) serves the rc and build-time layers only, and a
+realm absent from the allowlist is never returned even when the store holds it.
 
-The worked example is
-[`realm/blong-analytics`](https://github.com/feasibleone/blong/blob/main/realm/blong-analytics/README.md),
-which reads `analytics.measurementId` from this document.
+```ts
+// realm/blong-sport/index.ts — config.default
+browser: {
+    config: {
+        databaseSource: 'core.config.public',
+        publicRealms: ['ui', 'analytics'],
+    },
+},
+```
+
+A stored value overrides the rc and build-time layers; clearing the field removes the stored
+property, so the rc value (then the build-time value) returns (`@@D-1568`). A saved change applies
+when the portal next loads — the browser merges the served document once at startup. The portal
+settings read from the merged document are `title`, `menuTitle`, `brand`, `theme`, `languages` and
+`home`; the menu itself stays composed from the realms' `portalConfigGet` answers.
+
+The worked examples are
+[`uiConfigModel.ts`](https://github.com/feasibleone/blong/blob/main/core/blong-browser/meta/model/uiConfigModel.ts)
+for the portal slice and
+[`analyticsConfigModel.ts`](https://github.com/feasibleone/blong/blob/main/realm/blong-analytics/meta/model/analyticsConfigModel.ts)
+for the analytics account; see
+[`realm/blong-analytics`](https://github.com/feasibleone/blong/blob/main/realm/blong-analytics/README.md)
+for the tag itself.
 
 ## Stored realm configuration
 
@@ -303,27 +323,52 @@ SELECT p.propertyValue
 
 The public API is two gateway methods guarded by the `configManage` capability: `core.config.get {}`
 returns the realm-keyed document and `core.config.edit` persists it (one transaction per write,
-bumping each named realm's version). `core.config.read {realmName, path?}` is the private in-process
-handler: it has no validation, so no gateway route is published for a realm to call without a
-session. `coreConfigModel` assembles the realms' config models into one left-tabbed page
+bumping each named realm's version). A property cleared in the editor (a `null` leaf) is omitted
+from the stored document, so the lower browser layer wins. `core.config.read {realmName, path?}` is
+the private in-process read of one realm; `core.config.public {realms}` is the private
+realm-filtered read the browser configuration channel calls — neither has validation, so no gateway
+route is published (`@@D-1227`). `core.config.public` answers only the named realm slices; a
+missing, empty or non-list `realms` answers `{}` and a realm not named is never returned
+(`@@D-1564`). `coreConfigModel` assembles the realms' config models into one left-tabbed page
 (`core.config.open`).
 
 Only non-secret configuration belongs in the store: a credential, private key or token stays in the
 rc file or the vault.
 
+### What belongs in the editor
+
+A candidate is exposed in the editor when three things hold (`@@D-1567`): it is **non-secret**
+(`@@D-1231`), a runtime consumer **reads it** — not only a test or a docs sample — and changing it is
+**safe without a restart** (nothing captured it at layer assembly). The current inventory:
+
+| Candidate | Consumer today | Decision |
+| --- | --- | --- |
+| `analytics.measurementId` | `measurementIdOf` / `AnalyticsMount` | expose now |
+| `ui.portal.portal.title`, `menuTitle`, `brand.*`, `theme` | `App.tsx` settings read | expose now |
+| `ui.portal.portal.languages`, `home` | `App.tsx`, structured; no widget | defer (`T-1680@core/blong-browser`) |
+| `ui.portal.portal.feedback.*` | `useFeedbackConfig`, not merged from the browser document | defer (`T-1679@core/blong-browser`) |
+| `login.expire.*` | `blong-login` library, read once at layer assembly | defer (`T-1678@realm/blong-login`) |
+| `access.db.password.*`, `fs.*`, `blob.*`, `kustomize.*`, gateway, ports | credentials or deployment/infrastructure | stay in rc |
+
 ### Adding a realm's configuration to the editor
 
 A realm contributes a model, not a table: add `meta/model/<realm>ConfigModel.ts` with
 `subject: '<realm>'`, `object: 'config'` and `pages: 'none'`. Its schema is rooted at the realm name
-(`sport`) and its card fields use that root (`sport.competition.defaultRoundCount`), because the
-document stores a realm's settings under its `realmName`. The configuration editor (`core.config`)
-auto-discovers every loaded `object: 'config'`, `pages: 'none'` model, merges its schema and cards
-under that realm key, and appends a left tab per realm to its own tab layout — so `core.config`
-names no realm and two realms can both declare a field with the same name. A model can also reuse
-another loaded model's card directly in a layout entry by writing the qualified name
+and its card fields use that root, because the document stores a realm's settings under its
+`realmName` (`@@D-1228`). The configuration editor (`core.config`) auto-discovers every loaded
+`object: 'config'`, `pages: 'none'` model, merges its schema and cards under that realm key, and
+appends a left tab per realm to its own tab layout — so `core.config` names no realm and two realms
+can both declare a field with the same name (`@@D-1273`). A model can also reuse another loaded
+model's card directly in a layout entry by writing the qualified name
 `<subject>.<object>.<card>` (for example in `editThumbIndex.items.widgets`); the aggregator imports
-the card and merges its schema. The worked example is
-[`sportConfigModel.ts`](../../../../realm/blong-sport/meta/model/sportConfigModel.ts); the editor
-model is [`coreConfigModel.ts`](../../../../realm/blong-core/meta/model/coreConfigModel.ts). The
-browser configuration channel's database seam (`browser.config.databaseSource`, deferred to the
-follow-up todo) will feed from this store later.
+the card and merges its schema.
+
+The worked examples are
+[`analyticsConfigModel.ts`](../../../../realm/blong-analytics/meta/model/analyticsConfigModel.ts)
+(one field with the GA4 pattern shared with its runtime reader) and
+[`uiConfigModel.ts`](../../../../core/blong-browser/meta/model/uiConfigModel.ts) (portal identity,
+branding and theme under the `ui.portal.portal` paths the shell reads); the editor model is
+[`coreConfigModel.ts`](../../../../realm/blong-core/meta/model/coreConfigModel.ts). A realm whose
+stored slice the portal should read also has to be named in the deployment's
+`browser.config.publicRealms`; a browser-only realm such as `analytics` contributes the model
+without a server half (`@@D-1566`).

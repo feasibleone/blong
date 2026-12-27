@@ -5,25 +5,6 @@ Work that is deferred, unfinished, or spotted and not done yet. Entries here con
 
 ## Open
 
-### T-1670 — Give the analytics realm a configuration model for its measurement account
-
-> _2026-12-27 · realm/blong-analytics · open · sha256:f6fb0d582795_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Add `realm/blong-analytics/meta/model/analyticsConfigModel.ts`: `subject: 'analytics'`,
-`object: 'config'`, `pages: 'none'`, schema rooted at `analytics` with a string `measurementId`
-titled "Measurement ID" whose `pattern` comes from the same constant `measurementIdOf` uses (export
-the pattern from `src/analytics.ts` instead of duplicating it), and one card whose widget is
-`analytics.measurementId`. Load the model in the browser-only realm:
-`realm/blong-analytics/browser.ts` globs `./meta/model/**/*.ts` and sets `meta: true` beside its
-existing `orchestrator` and `component` flags. The realm keeps no server half; the deployment's
-`publicRealms` entry is what carries the stored `analytics` slice to the portal. Add a unit test
-that the schema root and card path match the browser document key and that the pattern rejects
-`UA-…` and accepts `G-…`.
-
-- verify: `cd realm/blong-analytics && blong-dev test`
-
 ## Done
 
 ### T-1083 — Scaffold the browser-only analytics realm
@@ -110,6 +91,28 @@ existing in the tree
 Wrote realm/blong-analytics/README.md covering include, mount,
 browser.config.analytics.measurementId, CSP directives, verification, privacy and consent; blong-dev
 lint --files passes.
+
+### T-1670 — Give the analytics realm a configuration model for its measurement account
+
+> _2026-12-27 · realm/blong-analytics · done · sha256:e0c6b5f761ff_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Add `realm/blong-analytics/meta/model/analyticsConfigModel.ts`: `subject: 'analytics'`,
+`object: 'config'`, `pages: 'none'`, schema rooted at `analytics` with a string `measurementId`
+titled "Measurement ID" whose `pattern` comes from the same constant `measurementIdOf` uses (export
+the pattern from `src/analytics.ts` instead of duplicating it), and one card whose widget is
+`analytics.measurementId`. Load the model in the browser-only realm:
+`realm/blong-analytics/browser.ts` globs `./meta/model/**/*.ts` and sets `meta: true` beside its
+existing `orchestrator` and `component` flags. The realm keeps no server half; the deployment's
+`publicRealms` entry is what carries the stored `analytics` slice to the portal. Add a unit test
+that the schema root and card path match the browser document key and that the pattern rejects
+`UA-…` and accepts `G-…`.
+
+- verify: `cd realm/blong-analytics && blong-dev test`
+
+Added analyticsConfigModel with shared MEASUREMENT_ID_PATTERN exported from src/analytics.ts,
+browser.ts globs meta/model with meta: true, and a tap test passes.
 
 ## Retired
 

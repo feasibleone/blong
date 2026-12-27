@@ -126,6 +126,17 @@ Default the label to a readable name when `name` is absent.
 
 - verify: `cd realm/blong-login && blong-dev lint`
 
+### T-1678 — Expose login.expire in the configuration editor
+
+> _2026-12-27 · realm/blong-login · open · sha256:103783bb3098_
+
+The login realm's session expiry (`login.expire.*`) is a configuration candidate deferred from the
+configuration editor: its reader runs once at layer assembly (`realm/blong-login`'s token
+orchestrator), so changing the value in the editor would not apply until a restart. Unblocked by
+moving the expiry read into the token handlers so it is read per call, then adding a
+`loginConfigModel` part model and naming `login` in the deployment's `browser.config.publicRealms`
+if the portal needs it.
+
 ## Done
 
 ### T-1481 — Use injected secret and blong apiDocs helpers in login, kustomize, and doc realm

@@ -32,12 +32,20 @@ describe('blong-browser server half', () => {
 
     it('claims the browser namespace with the browser.config group', () => {
         const definition = (adapterDefinition as unknown as (api: unknown) => {
-            activation?: {default?: {namespace?: string; imports?: unknown; databaseSource?: string}};
+            activation?: {
+                default?: {
+                    namespace?: string;
+                    imports?: unknown;
+                    databaseSource?: string;
+                    publicRealms?: unknown;
+                };
+            };
             start?: unknown;
         })({});
         expect(definition.activation?.default?.namespace).toBe('browser');
         expect(definition.activation?.default?.imports).toEqual(['browser.config']);
         expect(definition.activation?.default?.databaseSource).toBe('');
+        expect(definition.activation?.default?.publicRealms).toEqual([]);
         expect(typeof definition.start).toBe('function');
     });
 
@@ -71,6 +79,7 @@ describe('blong-browser server half', () => {
                     namespace: 'browser',
                     imports: ['browser.config'],
                     databaseSource: '',
+                    publicRealms: ['ui'],
                     id: 'browser.config',
                     pkg: {name: '@feasibleone/blong-browser', version: '1.0.0'},
                     ui: {portal: {portal: {title: 'Title'}}},
@@ -88,6 +97,7 @@ describe('blong-browser server half', () => {
         const databaseSource = vi.fn(async () => ({
             ui: {portal: {portal: {title: 'Database'}}},
             analytics: {measurementId: 'G-DB'},
+            login: {expire: {access: 600}},
         }));
         const call = factory({handler: {'core.config.public': databaseSource}});
         const meta = {language: {languageId: 'bg'}};
@@ -97,6 +107,7 @@ describe('blong-browser server half', () => {
                     namespace: 'browser',
                     imports: ['browser.config'],
                     databaseSource: 'core.config.public',
+                    publicRealms: ['ui', 'analytics'],
                     ui: {portal: {portal: {title: 'Static'}}},
                 },
             },
@@ -104,29 +115,61 @@ describe('blong-browser server half', () => {
             meta,
         );
         expect(databaseSource).toHaveBeenCalledTimes(1);
-        expect(databaseSource).toHaveBeenCalledWith({}, meta);
+        expect(databaseSource).toHaveBeenCalledWith({realms: ['ui', 'analytics']}, meta);
         expect(answer).toEqual({
             ui: {portal: {portal: {title: 'Database'}}},
             analytics: {measurementId: 'G-DB'},
         });
+        expect(answer).not.toHaveProperty('login');
     });
 
-    it('makes no database call when the seam is absent', async () => {
+    it('keeps the rc value when the database answers an empty realm slice', async () => {
         const factory = handlerDefinition as unknown as HandlerFactory;
-        const databaseSource = vi.fn(async () => ({}));
+        const databaseSource = vi.fn(async () => ({analytics: {}}));
         const call = factory({handler: {'core.config.public': databaseSource}});
         const answer = await call.call(
             {
                 config: {
                     namespace: 'browser',
                     imports: ['browser.config'],
-                    ui: {portal: {portal: {title: 'Static'}}},
+                    databaseSource: 'core.config.public',
+                    publicRealms: ['analytics'],
+                    analytics: {measurementId: 'G-RCFALL'},
                 },
             },
             {},
             {},
         );
-        expect(databaseSource).not.toHaveBeenCalled();
-        expect(answer).toEqual({ui: {portal: {portal: {title: 'Static'}}}});
+        expect(databaseSource).toHaveBeenCalledWith({realms: ['analytics']}, {});
+        expect(answer).toEqual({analytics: {measurementId: 'G-RCFALL'}});
+    });
+
+    it('makes no database call when the seam or its allowlist is absent', async () => {
+        const factory = handlerDefinition as unknown as HandlerFactory;
+        const cases = [
+            {},
+            {databaseSource: 'core.config.public'},
+            {databaseSource: 'core.config.public', publicRealms: []},
+            {databaseSource: 'core.config.public', publicRealms: 'ui'},
+            {publicRealms: ['ui', 'analytics']},
+        ];
+        for (const seam of cases) {
+            const databaseSource = vi.fn(async () => ({}));
+            const call = factory({handler: {'core.config.public': databaseSource}});
+            const answer = await call.call(
+                {
+                    config: {
+                        namespace: 'browser',
+                        imports: ['browser.config'],
+                        ui: {portal: {portal: {title: 'Static'}}},
+                        ...seam,
+                    },
+                },
+                {},
+                {},
+            );
+            expect(databaseSource).not.toHaveBeenCalled();
+            expect(answer).toEqual({ui: {portal: {portal: {title: 'Static'}}}});
+        }
     });
 });

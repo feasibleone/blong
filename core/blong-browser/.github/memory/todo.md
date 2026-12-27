@@ -346,19 +346,6 @@ on CI, where the boot is worth about a second a test rather than a warm laptop's
 instrument is `demo/blong-marine/test/latency.play.ts`, which prints dev against build per boot and
 runs there unconditionally.
 
-### T-1097 — Point the browser configuration seam at the core.config store
-
-> _2026-12-13 · core/blong-browser · open · sha256:2615b52c51af_
-
-The drafted core-config plan builds the store and leaves the browser channel's seam empty, because
-which realms a public browser document may expose is its own decision. The follow-up is a
-`core.config.public` read that answers only the realms that decision names, and a deployment's
-`browser.config.databaseSource` set to it; nothing else changes, because the merge already treats
-the database layer as last. Until then `browser.config` is the rc file alone.
-
-- verify: a suite that names the method answers the served document's database half in
-  `browser.config.get`, and one that does not names nothing and makes no call
-
 ### T-1606 — Add WebAuthn browser helpers and passkey auth orchestrators
 
 > _2026-12-26 · core/blong-browser · open · sha256:ba0300a749eb_
@@ -415,79 +402,25 @@ override; do not move to mermaid 13 in this plan.
 - verify: `cd core/blong-browser && node --run test -- src/browserBundle.test.ts`
 - verify: `cd core/blong-browser && node --run test -- src/components/Markdown/Markdown.test.tsx`
 
-### T-1668 — Serve the stored browser configuration only for realms the deployment names
+### T-1679 — Expose the portal feedback settings in the configuration editor
 
-> _2026-12-27 · core/blong-browser · open · sha256:b4b15be19296_
+> _2026-12-27 · core/blong-browser · open · sha256:28fc1a92ff54_
 
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+The browser portal's feedback settings (`ui.portal.portal.feedback.*`) are a configuration candidate
+deferred from the configuration editor: `useFeedbackConfig` reads the static portal config and the
+composed feedback config, but the served browser document is not merged into it. Unblocked by
+merging the browser document's `ui.portal.portal.feedback` slice into `useFeedbackConfig`, then
+adding those paths to `uiConfigModel`.
 
-In `core/blong-browser/adapter/config.ts`, add `publicRealms?: string[]` to
-`IBrowserConfigAdapterConfig` and `publicRealms: []` to the adapter activation defaults, so the
-default serves nothing from the store. In `src/browserConfig.ts`, add `publicRealms` to the control
-keys `browserConfigDocument` strips (`@@D-1224` `@@D-1330`) so it never leaks into the public
-answer. In `adapter/config/browserConfigGet.ts`, when both `databaseSource` and a non-empty
-`publicRealms` are set, call the named method with `{realms: publicRealms}` and the caller's
-`$meta`, and merge its answer over the rc document (`@@D-1215`); call nothing when either is
-missing. Update `src/serverConfig.test.ts` to assert the call argument, the stripped control key,
-the no-call cases, and that a realm absent from the allowlist cannot appear in the answer.
+### T-1680 — Expose structured portal languages and home settings in the editor
 
-- verify: `cd core/blong-browser && npm test`
+> _2026-12-27 · core/blong-browser · open · sha256:5801a5bfa9fc_
 
-### T-1671 — Give the browser realm a configuration model for portal identity and theme
-
-> _2026-12-27 · core/blong-browser · open · sha256:b343978e6062_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Add `core/blong-browser/meta/model/uiConfigModel.ts`: `subject: 'ui'`, `object: 'config'`,
-`pages: 'none'`, schema rooted at `ui.portal.portal` (the browser document slice, `@@D-1214`) with
-`title`, `menuTitle`,
-`brand.{logoUrl, markUrl, markHeight, logoHeight, logoIcon, orgTitle, orgLogoUrl, orgIcon}` and
-`theme` as a select whose options are `THEME_OPTIONS` ids and labels from
-`src/components/Theme/themeRegistry.ts`; cards group them as Identity, Branding and Appearance.
-Leave `languages` and `home` out (an array and an action; no form widget yet — the record below
-tracks them). Load it from `core/blong-browser/browser.ts` with the `./meta/model/**/*.ts` glob and
-`meta: true`, and add `meta/**/*.ts` to `core/blong-browser/tsconfig.json`'s `include`. A unit test
-asserts every field path is a `PORTAL_SETTING_KEYS` entry or a `brand` subfield read by `App.tsx`,
-so a rename cannot silently stop applying.
-
-- verify: `cd core/blong-browser && npm test`
-
-### T-1672 — Keep only configuration fields with a runtime reader in the editor
-
-> _2026-12-27 · core/blong-browser · open · sha256:11855fc45ca5_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Apply the selection rule: search the tree for a reader of every field exposed by a config model. The
-`sport` model's `sport.competition.defaultRoundCount` and `sport.club.renewalNoticeDays` are read by
-nothing but the Playwright spec, so delete `realm/blong-sport/meta/model/sportConfigModel.ts`; if
-the audit finds a real sport setting with a consumer, declare that instead. Retarget
-`realm/blong-sport/test/config.play.ts` in the same change so no test references the removed fields.
-Record each deferred candidate as a memory todo naming what unblocks it: `login.expire.*` (the
-reader runs at layer assembly), `ui.portal.portal.feedback.*` (the browser document is not merged
-into `useFeedbackConfig`), `languages` and `home` (structured values without an editor widget). The
-deployment keys (`fs`, `blob`, `kustomize`, gateway, ports, targets, access password parameters)
-stay in the rc file; the Core tab stays as the editor's own slice, empty until core has a real
-setting.
-
-- verify: every field path in the remaining config models names its reader;
-  `grep -rn "sportConfigModel" --include='*.ts'` finds no code reference
-
-### T-1675 — Verify the exposed settings round-trip and lint cleanly in every touched package
-
-> _2026-12-27 · core/blong-browser · open · sha256:4cb456dfb7d0_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-Run the package suites and lint for the touched packages in one pass, confirming the store
-round-trip, the public filter, both models, the portal merge and the sport deployment together
-rather than one package at a time.
-
-- verify: `cd core/blong-browser && npm test && blong-dev lint`,
-  `cd realm/blong-core && blong-dev test && blong-dev lint`,
-  `cd realm/blong-analytics && blong-dev test && blong-dev lint`,
-  `cd realm/blong-sport && blong-dev test && blong-dev lint`
+The browser portal's `ui.portal.portal.languages` (an array of language entries) and
+`ui.portal.portal.home` (an action object) are configuration candidates deferred from the
+configuration editor: both are structured values the current editor has no widget for. Unblocked by
+a form widget that edits an array of language entries and an action object, then adding those paths
+to `uiConfigModel`.
 
 ## Done
 
@@ -1878,6 +1811,112 @@ while keeping the current tab.
 
 Added sessionExpiry.test.tsx covering menu-click expiry, refreshTokenExpired/rpc.refreshFailed popup
 routing, non-auth error dialog, and successful re-login keeping the tab; full browser suite passes.
+
+### T-1668 — Serve the stored browser configuration only for realms the deployment names
+
+> _2026-12-27 · core/blong-browser · done · sha256:514f9797a305_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+In `core/blong-browser/adapter/config.ts`, add `publicRealms?: string[]` to
+`IBrowserConfigAdapterConfig` and `publicRealms: []` to the adapter activation defaults, so the
+default serves nothing from the store. In `src/browserConfig.ts`, add `publicRealms` to the control
+keys `browserConfigDocument` strips (`@@D-1224` `@@D-1330`) so it never leaks into the public
+answer. In `adapter/config/browserConfigGet.ts`, when both `databaseSource` and a non-empty
+`publicRealms` are set, call the named method with `{realms: publicRealms}` and the caller's
+`$meta`, and merge its answer over the rc document (`@@D-1215`); call nothing when either is
+missing. Update `src/serverConfig.test.ts` to assert the call argument, the stripped control key,
+the no-call cases, and that a realm absent from the allowlist cannot appear in the answer.
+
+- verify: `cd core/blong-browser && npm test`
+
+browser.config adapter gains publicRealms default [], browserConfigDocument strips it,
+browser.config.get calls databaseSource only when both keys are set with {realms} + $meta and
+filters answer to allowlist; serverConfig/browserConfig tests updated and pass.
+
+### T-1671 — Give the browser realm a configuration model for portal identity and theme
+
+> _2026-12-27 · core/blong-browser · done · sha256:0c30de9925de_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Add `core/blong-browser/meta/model/uiConfigModel.ts`: `subject: 'ui'`, `object: 'config'`,
+`pages: 'none'`, schema rooted at `ui.portal.portal` (the browser document slice, `@@D-1214`) with
+`title`, `menuTitle`,
+`brand.{logoUrl, markUrl, markHeight, logoHeight, logoIcon, orgTitle, orgLogoUrl, orgIcon}` and
+`theme` as a select whose options are `THEME_OPTIONS` ids and labels from
+`src/components/Theme/themeRegistry.ts`; cards group them as Identity, Branding and Appearance.
+Leave `languages` and `home` out (an array and an action; no form widget yet — the record below
+tracks them). Load it from `core/blong-browser/browser.ts` with the `./meta/model/**/*.ts` glob and
+`meta: true`, and add `meta/**/*.ts` to `core/blong-browser/tsconfig.json`'s `include`. A unit test
+asserts every field path is a `PORTAL_SETTING_KEYS` entry or a `brand` subfield read by `App.tsx`,
+so a rename cannot silently stop applying.
+
+- verify: `cd core/blong-browser && npm test`
+
+Added uiConfigModel rooted at ui.portal.portal with Identity/Branding/Appearance cards and theme
+options from THEME_OPTIONS; browser.ts globs meta/model and meta: true, tsconfig includes meta, unit
+test guards paths; browser suite green.
+
+### T-1672 — Keep only configuration fields with a runtime reader in the editor
+
+> _2026-12-27 · core/blong-browser · done · sha256:6086abb46f56_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Apply the selection rule: search the tree for a reader of every field exposed by a config model. The
+`sport` model's `sport.competition.defaultRoundCount` and `sport.club.renewalNoticeDays` are read by
+nothing but the Playwright spec, so delete `realm/blong-sport/meta/model/sportConfigModel.ts`; if
+the audit finds a real sport setting with a consumer, declare that instead. Retarget
+`realm/blong-sport/test/config.play.ts` in the same change so no test references the removed fields.
+Record each deferred candidate as a memory todo naming what unblocks it: `login.expire.*` (the
+reader runs at layer assembly), `ui.portal.portal.feedback.*` (the browser document is not merged
+into `useFeedbackConfig`), `languages` and `home` (structured values without an editor widget). The
+deployment keys (`fs`, `blob`, `kustomize`, gateway, ports, targets, access password parameters)
+stay in the rc file; the Core tab stays as the editor's own slice, empty until core has a real
+setting.
+
+- verify: every field path in the remaining config models names its reader;
+  `grep -rn "sportConfigModel" --include='*.ts'` finds no code reference
+
+Deleted sportConfigModel.ts, rewrote config.play without its fields; recorded deferred todos T-1678
+(login.expire), T-1679 (feedback), T-1680 (languages/home); no sportConfigModel code references
+remain.
+
+### T-1675 — Verify the exposed settings round-trip and lint cleanly in every touched package
+
+> _2026-12-27 · core/blong-browser · done · sha256:dd1e87dd4982_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
+
+Run the package suites and lint for the touched packages in one pass, confirming the store
+round-trip, the public filter, both models, the portal merge and the sport deployment together
+rather than one package at a time.
+
+- verify: `cd core/blong-browser && npm test && blong-dev lint`,
+  `cd realm/blong-core && blong-dev test && blong-dev lint`,
+  `cd realm/blong-analytics && blong-dev test && blong-dev lint`,
+  `cd realm/blong-sport && blong-dev test && blong-dev lint`
+
+Verified: blong-browser npm test (1006) and lint green; blong-analytics blong-dev test (36) and lint
+green; blong-sport blong-dev test (26) and lint green; blong-core direct node index.test.ts (20) and
+lint green (blong-dev test hits known tap loader friction F-971).
+
+### T-1097 — Point the browser configuration seam at the core.config store
+
+> _2026-12-13 · core/blong-browser · done · sha256:7c9e23150279_
+
+The drafted core-config plan builds the store and leaves the browser channel's seam empty, because
+which realms a public browser document may expose is its own decision. The follow-up is a
+`core.config.public` read that answers only the realms that decision names, and a deployment's
+`browser.config.databaseSource` set to it; nothing else changes, because the merge already treats
+the database layer as last. Until then `browser.config` is the rc file alone.
+
+- verify: a suite that names the method answers the served document's database half in
+  `browser.config.get`, and one that does not names nothing and makes no call
+
+Absorbed by the config-ui plan's public browser configuration seam (core.config.public +
+browser.config.publicRealms), landed in Group 1.
 
 ## Retired
 

@@ -227,9 +227,13 @@ server schema read), `'none'` = a part only: no page, no menu entry.
 A loaded model with `subject: '<realm>'`, `object: 'config'` and `pages: 'none'` is a
 **configuration contribution**: the configuration editor (`core.config`, `object: 'config'` with a
 page) auto-discovers every such model, merges its schema and cards under its realm key, and appends
-one left tab per realm to its declared tab layout. The editor names no realm. The worked example is
-`sportConfigModel.ts`; see the
+one left tab per realm to its declared tab layout. The editor names no realm. The worked examples
+are `realm/blong-analytics/meta/model/analyticsConfigModel.ts` (one field, its JSON Schema `pattern`
+shared with the runtime reader) and `core/blong-browser/meta/model/uiConfigModel.ts` (portal
+identity, branding and a theme select over `THEME_OPTIONS`); see the
 [configuration pattern](../../../docs/blong/docs/patterns/configuration.md#adding-a-realms-configuration-to-the-editor).
+Only settings that pass the exposure rule — non-secret, read at runtime, safe without a restart —
+belong in an editor model.
 
 ---
 

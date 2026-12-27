@@ -53,6 +53,7 @@ describe('browserConfigDocument', () => {
             namespace: 'browser',
             imports: ['browser.config'],
             databaseSource: '',
+            publicRealms: ['ui'],
             id: 'browser.config',
             pkg: {name: '@feasibleone/blong-browser', version: '1.0.0'},
             ui: {portal: {portal: {title: 'Served'}}},

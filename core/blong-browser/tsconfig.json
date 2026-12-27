@@ -30,6 +30,7 @@
         "server.ts",
         "adapter/config.ts",
         "adapter/config/**/*.ts",
+        "meta/**/*.ts",
         "gateway/**/*.ts",
         "orchestrator/portal/ready.ts",
         "orchestrator/subject/init.ts",

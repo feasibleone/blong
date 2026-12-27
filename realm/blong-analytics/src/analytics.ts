@@ -23,14 +23,16 @@ export interface IAnalyticsPageView {
 }
 
 const GA_LOADER_ORIGIN = 'https://www.googletagmanager.com';
-const MEASUREMENT_ID = /^G-[A-Z0-9]+$/;
+
+/** The GA4 measurement id pattern — the form rule and the runtime guard share it (`@@D-1569`). */
+export const MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]+$/;
 
 /** The GA4 measurement id a document enables, or `undefined` when absent or malformed. */
 export function measurementIdOf(config: IAnalyticsDocument | null | undefined): string | undefined {
     const raw = config?.analytics?.measurementId;
     if (typeof raw !== 'string') return undefined;
     const id = raw.trim();
-    return MEASUREMENT_ID.test(id) ? id : undefined;
+    return MEASUREMENT_ID_PATTERN.test(id) ? id : undefined;
 }
 
 /** The loader URL for one measurement account. */

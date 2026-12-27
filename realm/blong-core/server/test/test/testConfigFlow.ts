@@ -8,13 +8,14 @@ type ConfigHandler = (params: Record<string, unknown>, $meta: IMeta) => Promise<
  *
  * Proves the whole document round-trips nested objects and arrays, a property is read by realm
  * and path through the join, an edit bumps the version once per write, a removed property is gone,
- * and the rows this run wrote are removed so a re-run starts clean.
+ * the public read answers only the named realms, and the rows this run wrote are removed so a
+ * re-run starts clean.
  */
 export default handler(({lib: {group}, handler}) => ({
     testConfigFlow: ({name = 'config flow'}: {name?: string} = {}) =>
         group(name)([
             async function resetRows(assert: IAssert, {$meta}: {$meta: IMeta}) {
-                const realms = ['core', 'sport'];
+                const realms = ['core', 'sport', 'login'];
                 for (const realmName of realms) {
                     const rows = (await (handler.coreConfigFind as ConfigHandler)(
                         {
@@ -157,8 +158,71 @@ export default handler(({lib: {group}, handler}) => ({
                 return {versions: {sport: 2, core: 1}};
             },
 
+            async function publicReadFiltersRealms(assert: IAssert, {$meta}: {$meta: IMeta}) {
+                await (handler.coreConfigEdit as ConfigHandler)(
+                    {
+                        core: {general: {enabled: true, label: 'Core'}},
+                        sport: {competition: {defaultRoundCount: 5}},
+                        login: {expire: {access: 600}},
+                    },
+                    $meta,
+                );
+                const named = (await (handler.coreConfigPublic as ConfigHandler)(
+                    {realms: ['core', 'login', 'absent']},
+                    $meta,
+                )) as ConfigDocument;
+                assert.deepStrictEqual(
+                    named,
+                    {
+                        core: {general: {enabled: true, label: 'Core'}},
+                        login: {expire: {access: 600}},
+                    },
+                    'only the named realms present in the store come back',
+                );
+                assert.strictEqual(
+                    Object.prototype.hasOwnProperty.call(named, 'sport'),
+                    false,
+                    'a realm in the store but not named is never returned',
+                );
+                const onlyCore = (await (handler.coreConfigPublic as ConfigHandler)(
+                    {realms: ['core']},
+                    $meta,
+                )) as ConfigDocument;
+                assert.deepStrictEqual(
+                    onlyCore,
+                    {core: {general: {enabled: true, label: 'Core'}}},
+                    'the unnamed login realm is not returned',
+                );
+                const missing = (await (handler.coreConfigPublic as ConfigHandler)(
+                    {},
+                    $meta,
+                )) as ConfigDocument;
+                assert.deepStrictEqual(missing, {}, 'no list answers an empty document');
+                const emptyList = (await (handler.coreConfigPublic as ConfigHandler)(
+                    {realms: []},
+                    $meta,
+                )) as ConfigDocument;
+                assert.deepStrictEqual(emptyList, {}, 'an empty list answers an empty document');
+                const notList = (await (handler.coreConfigPublic as ConfigHandler)(
+                    {realms: 'core'},
+                    $meta,
+                )) as ConfigDocument;
+                assert.deepStrictEqual(notList, {}, 'a non-list answers an empty document');
+
+                await (handler.coreConfigEdit as ConfigHandler)(
+                    {login: {expire: {access: null}}},
+                    $meta,
+                );
+                const cleared = (await (handler.coreConfigRead as ConfigHandler)(
+                    {realmName: 'login', path: 'expire.access'},
+                    $meta,
+                )) as unknown;
+                assert.equal(cleared, null, 'a cleared (null) property is absent from the store');
+                return named;
+            },
+
             async function cleanup(assert: IAssert, {$meta}: {$meta: IMeta}) {
-                for (const realmName of ['core', 'sport']) {
+                for (const realmName of ['core', 'sport', 'login']) {
                     const rows = (await (handler.coreConfigFind as ConfigHandler)(
                         {
                             filterBy: {realmName},
@@ -180,7 +244,7 @@ export default handler(({lib: {group}, handler}) => ({
                     $meta,
                 )) as Array<unknown>;
                 assert.equal(left.length, 0, 'the rows written by this run are removed');
-                return {removed: 2};
+                return {removed: 3};
             },
         ]),
 }));

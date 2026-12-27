@@ -45,7 +45,14 @@ import {LanguageDataRefresh} from './LanguageDataRefresh.js';
 import {PortalMounts} from './PortalMounts.js';
 
 /** The portal settings a served document is allowed to override; the menu is not one of them. */
-const PORTAL_SETTING_KEYS = ['title', 'menuTitle', 'brand', 'theme', 'home', 'languages'] as const;
+export const PORTAL_SETTING_KEYS = [
+    'title',
+    'menuTitle',
+    'brand',
+    'theme',
+    'home',
+    'languages',
+] as const;
 
 function portalDocumentSlice(config: IBrowserConfig | undefined): Partial<IPortalConfig> | undefined {
     const ui = config?.ui as {portal?: {portal?: unknown}} | undefined;

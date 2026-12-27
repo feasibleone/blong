@@ -556,7 +556,17 @@ registers no page or menu entry (it is a part); `pages: 'single'` registers only
 directly instead of calling `subjectObjectSchema` and passes no `loadParams`, so its `get` receives
 `{}`. A model with `object: 'config'` that has a page is the configuration editor: it auto-discovers
 every loaded `object: 'config'`, `pages: 'none'` model, merges its schema and cards under its realm
-key, and appends one left tab per realm to its declared tab layout.
+key, and appends one left tab per realm to its declared tab layout. `blong-browser` contributes
+`meta/model/uiConfigModel.ts` (portal identity, branding and theme at the `ui.portal.portal.*`
+paths the shell reads); `realm/blong-analytics` contributes `analyticsConfigModel.ts`.
+
+The public browser configuration channel has three merge layers — build-time < rc `browser.config`
+< database: `browser.config.databaseSource` names the method (`core.config.public`) and
+`browser.config.publicRealms` is the deployment's allowlist of store realms it may answer (empty
+serves nothing and makes no call). Control keys (`namespace`, `imports`, `databaseSource`,
+`publicRealms`, `id`, `pkg`) are stripped from the public `browser.config.get` answer, and a realm
+outside the allowlist never appears in it. A cleared stored field falls back to the rc value and
+then the build-time bundle; a saved change applies on the next portal load.
 
 ---
 

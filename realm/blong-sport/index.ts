@@ -91,7 +91,14 @@ export default server(() => ({
             blob: {
                 store: {namespaces: {sport: {}, party: {}}},
             },
-            browser: {},
+            browser: {
+                config: {
+                    // The database half of the public browser document (`@@D-1215` `@@D-1564`):
+                    // the core store's realm-filtered read, limited to the slices the portal reads.
+                    databaseSource: 'core.config.public',
+                    publicRealms: ['ui', 'analytics'],
+                },
+            },
             // The suite definition read by the `k8s` generator and the operator. The framework
             // image and version are overridden by the CR, which names the release image.
             kustomize: {

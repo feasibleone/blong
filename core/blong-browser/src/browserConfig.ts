@@ -15,7 +15,14 @@ export interface IBrowserConfig extends Record<string, unknown> {
 }
 
 /** Keys the loader puts on the port's config slice; they configure the port, not the deployment. */
-const LOADER_KEYS = ['namespace', 'imports', 'databaseSource', 'id', 'pkg'] as const;
+const LOADER_KEYS = [
+    'namespace',
+    'imports',
+    'databaseSource',
+    'publicRealms',
+    'id',
+    'pkg',
+] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
