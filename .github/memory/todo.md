@@ -1178,6 +1178,155 @@ the generated probes. Add any new glossary term with `blong-dev glossary add`.
   `docs/blong/docs/concepts/metrics.md`, `docs/blong/docs/patterns/configuration.md`,
   `docs/blong/docs/patterns/deployment.md`)
 
+### T-1681 — Capture the pre-upgrade toolchain baseline and lockfile copy
+
+> _2026-12-27 · cross-cutting · open · sha256:8bcf1b26513a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Record HEAD `91a27f599881`, the current pins (`rushVersion` `5.181.0`, `pnpmVersion` `11.28.5`),
+Node `24.x` (local and CI) and the latest green `main` Build run. Note the pre-existing modified
+`realm/blong-viewer/.github/memory/rationale.md` and leave it untouched. Save
+`common/config/rush/pnpm-lock.yaml` to `/tmp/rush-upgrade/pnpm-lock.before.yaml`, run baseline
+`node common/scripts/install-run-rush.js check` and `install`, and reconfirm registry latest
+versions (`5.183.0`, `12.31.0`). The audit copy is the comparison point for every later lockfile
+task.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0 and
+  `/tmp/rush-upgrade/pnpm-lock.before.yaml` exists.
+
+### T-1682 — Audit configuration and scripts for pnpm 12 breaking changes
+
+> _2026-12-27 · cross-cutting · open · sha256:aa3e990c1237_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Confirm `common/config/rush/.npmrc` has no PNPM 11+ ignored policy settings (only registry and
+always-auth), `common/config/rush/pnpm-config.json` uses supported keys and needs no
+`pnpmWorkspaceSettings`, `common/config/rush/.pnpmfile.cjs` exports only `readPackage` (no
+deprecated `filterLog`), no tracked script uses `--frozen-lockfile false`, `engineStrict` or
+`resolution-only`, no manifest declares a git dependency specifier (only `repository.url` metadata)
+and direct pnpm use is limited to `install-run-rush-pnpm.js`/`rush-pnpm` callers. Record the
+findings and exact commands in `plans/rush-upgrade/compatibility-audit.md`; any new finding becomes
+a task before the pnpm move.
+
+- verify: `git grep -nE 'frozen-lockfile false|filterLog|engineStrict|resolution-only' -- ':!*.md'`
+  returns no functional matches and
+  `git grep -nE '"(github|gitlab|bitbucket|git\+)' -- '*package.json'` returns only `repository.url`
+  entries.
+
+### T-1683 — Raise Rush to 5.183.0 and refresh install-run bootstrap scripts
+
+> _2026-12-27 · cross-cutting · open · sha256:1cf8ecb714e9_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Edit `rush.json` to `rushVersion: "5.183.0"` while keeping `pnpmVersion: "11.28.5"` for this step
+and keeping v5 schema URLs. Refresh `common/scripts/install-run.js`, `install-run-rush.js`,
+`install-run-rush-pnpm.js` and `install-run-rushx.js` from
+`@microsoft/rush-lib@5.183.0/dist/scripts/` (preserving the repository's generated-file header
+convention); the new `install-run.js` carries `normalizePnpmEnvironmentVariables` and
+`getNpmrcSettingNames`, and `install-run-rush.js` carries the reporter bootstrap handoff changes. Do
+not hand-edit the bundles.
+
+- verify: `node common/scripts/install-run-rush.js --version` reports `5.183.0` and
+  `grep -q normalizePnpmEnvironmentVariables common/scripts/install-run.js`.
+
+### T-1684 — Prove Rush 5.183.0 keeps the pnpm 11 lockfile and install unchanged
+
+> _2026-12-27 · cross-cutting · open · sha256:7b2ad25a9e88_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Run plain `node common/scripts/install-run-rush.js update` (not `--full`, `@@F-424`), then `install`
+and `check`; capture warnings about `.npmrc` settings or pnpm workspace settings, and compare
+`common/config/rush/pnpm-lock.yaml` with the baseline copy. Run a focused boot smoke in
+`test/framework` to show the Rush move alone is stable before pnpm moves. If the lockfile changes,
+audit every line before continuing; a dependency version change here is a regression.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0, lockfile matches
+  `/tmp/rush-upgrade/pnpm-lock.before.yaml` (or has a recorded non-dependency diff), and
+  `cd test/framework && blong-dev test --jobs=1` exits 0.
+
+### T-1685 — Raise pnpm to 12.31.0 and regenerate the lockfile with plain rush update
+
+> _2026-12-27 · cross-cutting · open · sha256:c9a921a33e3c_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Set `rush.json` `pnpmVersion` to `12.31.0` (Rush `5.183.0` requires pnpm `>=12.8.0` for PNPM 12).
+Run `node common/scripts/install-run-rush.js update` (plain, never `--full`; never hand-edit the
+lockfile). Confirm `common/temp/pnpm-local/package.json` pins pnpm `12.31.0`,
+`common/temp/pnpm-workspace.yaml` uses only settings pnpm 12 recognizes, and the output has no
+`ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`, `ERR_PNPM_IGNORED_BUILDS` or ignored-`.npmrc` warning.
+If a native build script is refused, add only that package with a reason to `globalAllowBuilds`
+(`@@F-820`). Audit the lockfile diff against `/tmp/rush-upgrade/pnpm-lock.before.yaml`:
+`lockfileVersion` stays `9.0`; expect only pnpm 12 canonical cyclic peer re-keying/reordering; any
+dependency version or specifier change is a regression — restore the lockfile from git and rerun
+plain update to diagnose. Record the classification of the diff in the plan's decision/friction
+record.
+
+- verify: `node common/scripts/install-run-rush.js check` exits 0,
+  `grep -q "lockfileVersion: '9.0'" common/config/rush/pnpm-lock.yaml`, and the lockfile diff has
+  been classified and recorded.
+
+### T-1686 — Prove a cold Rush install works on pnpm 12 with no lockfile or link drift
+
+> _2026-12-27 · cross-cutting · open · sha256:7c5755410532_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+In a fresh checkout copy/worktree carrying the changes (no `node_modules`, no `common/temp`), set
+`RUSH_PNPM_STORE_PATH` to a fresh temp store and run
+`node common/scripts/install-run-rush.js install`; this exercises Rush `5.183.0`'s pnpm 12 one-time
+clean install and frozen-preferring install path. Then run `rush install` a second time and confirm
+no lockfile or installation drift and no outdated-lockfile warning. Also run the filtered install
+(`rush install --to @feasibleone/blong-gogo`) and confirm
+`node common/scripts/install-run-rush-pnpm.js --version` reports pnpm `12.31.0`, since `ci-publish`
+and browser checks depend on `rush-pnpm`.
+
+- verify: fresh-dir `node common/scripts/install-run-rush.js install` exits 0, second `rush install`
+  exits 0 with `git status --porcelain common/config/rush/pnpm-lock.yaml` empty,
+  `rush install --to @feasibleone/blong-gogo` exits 0, and
+  `node common/scripts/install-run-rush-pnpm.js --version` prints `12.31.0`.
+
+### T-1687 — Run the full build, lint and test gate on the upgraded toolchain
+
+> _2026-12-27 · cross-cutting · open · sha256:320928ed5b66_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+With Rush `5.183.0` and pnpm `12.31.0` installed, run
+`node common/scripts/install-run-rush.js rebuild --verbose` and
+`node common/scripts/install-run-rush.js ci-lint`, then the workspace test gate
+`node common/scripts/install-run-rush.js ci-test`, and the focused tooling suites
+`cd tools/blong-dev && blong-dev test`, `cd test/framework && blong-dev test --jobs=1` and
+`cd test/blong-ci-report && blong-dev test --jobs=1`. Run package tools from their package
+directories and surface exit codes (`@@F-851`); compare failures against the captured baseline so
+pre-existing environment failures are not mistaken for regressions.
+
+- verify: `rebuild --verbose`, `ci-lint`, `ci-test` and all three focused package test runs exit 0.
+
+### T-1689 — Open the upgrade PR and pass the full CI, image and deploy checks
+
+> _2026-12-27 · ci · open · sha256:51c8d9f6a71e_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Commit the upgrade on a branch and open a PR. Because `rush.json` and `common/config/rush/**` match
+the framework image path filter in `tools/blong-dev/src/ci/releaseTargets.ts`, the Build workflow
+runs the full `rush.yaml` gate (setup build, tests, reports, lint, Chromatic, audit, deprecation),
+the memory check and the framework image build/scan. Confirm every check is green and compare any
+failure with the baseline run; `kustomize.yaml` does not trigger on these paths, so its deploy
+checks are covered by the local deploy task above (dispatch the workflow on the branch if a cluster
+run is needed). Confirm `git diff --stat` contains only `rush.json`, the four
+`common/scripts/install-run*.js` files, `common/config/rush/pnpm-lock.yaml` and any documented
+config exception, and that the pre-existing dirty `realm/blong-viewer/.github/memory/rationale.md`
+is unchanged and unstaged.
+
+- verify: `gh pr checks <pr>` shows all checks green, the Build framework image job succeeds, and
+  `git diff --stat` matches the expected file set.
+
 ## Done
 
 ### T-188 — The Storybook leg produces no .ci-report slice
@@ -4525,27 +4674,6 @@ Follow the docs tier split and keep the rationale out of the pattern page.
 Documented literal-safe formatting, normalizeSQL stability and compile-only pretty compiler in
 multi-crud pattern page and adapter/schema skills.
 
-### T-1659 — Document the live session row and the transcript scroll-follow rule
-
-> _2026-12-26 · docs · done · sha256:30efe6d8e8ed_
-
-In `docs/blong/docs/patterns/agent-session.md` add a short "While the page stays open" section: the
-row is read every 10 seconds while visible, paused when hidden and refreshed on visibility/focus;
-the fresh row is the authority on active versus settled and supplies the linked ticket/plan, host,
-model, metrics and activity; feed status events are the authority on transitions within a run; a
-settled page reopens the watch from its cursor when the row turns active and merges the tail by
-event identity. Add the follow rule: stick follows user gestures, content-size observation re-pins
-while stuck, layout collapse/expansion and anchoring never change stick, and nested code and diff
-boxes contain their own scroll. Cite the new decision ids once the plan creates them. Adjust the
-"never reconstructs a session from the database" sentence in
-`docs/blong/docs/concepts/agent-session.md` only if it now overstates the row's role for status.
-
-- verify: `blong-dev lint --files docs/blong/docs/patterns/agent-session.md`
-- verify: `blong-dev lint --files docs/blong/docs/concepts/agent-session.md`
-
-Documented the live row, derived status, watch reopen, gesture-driven stick, size observation and
-nested scroller containment in the agent-session docs.
-
 ### T-1631 — Route plan questions through the ask tool
 
 > _2026-12-26 · skills · done · sha256:f4722f2d4151_
@@ -4629,6 +4757,27 @@ failure and read the log rather than re-running blindly.
 Aggregate gate passed: tools/blong-dev (2756 pass/5 skip), core/blong (70 pass), core/blong-gogo
 (3084 pass/6 skip), realm/blong-chat index suite (51 pass), realm/blong-agent index suite (73 pass)
 and BYOK lifecycle (2 pass); skills and planning page lint clean.
+
+### T-1659 — Document the live session row and the transcript scroll-follow rule
+
+> _2026-12-26 · docs · done · sha256:30efe6d8e8ed_
+
+In `docs/blong/docs/patterns/agent-session.md` add a short "While the page stays open" section: the
+row is read every 10 seconds while visible, paused when hidden and refreshed on visibility/focus;
+the fresh row is the authority on active versus settled and supplies the linked ticket/plan, host,
+model, metrics and activity; feed status events are the authority on transitions within a run; a
+settled page reopens the watch from its cursor when the row turns active and merges the tail by
+event identity. Add the follow rule: stick follows user gestures, content-size observation re-pins
+while stuck, layout collapse/expansion and anchoring never change stick, and nested code and diff
+boxes contain their own scroll. Cite the new decision ids once the plan creates them. Adjust the
+"never reconstructs a session from the database" sentence in
+`docs/blong/docs/concepts/agent-session.md` only if it now overstates the row's role for status.
+
+- verify: `blong-dev lint --files docs/blong/docs/patterns/agent-session.md`
+- verify: `blong-dev lint --files docs/blong/docs/concepts/agent-session.md`
+
+Documented the live row, derived status, watch reopen, gesture-driven stick, size observation and
+nested scroller containment in the agent-session docs.
 
 ### T-1676 — Document the exposure rule, the public allowlist and the realm config models
 

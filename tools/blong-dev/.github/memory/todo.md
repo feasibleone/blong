@@ -343,6 +343,22 @@ for each edited entry or recompute the digest as part of the rewrite so a freshl
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
 
+### T-1688 — Verify deploy artifacts and runtime boot on pnpm 12
+
+> _2026-12-27 · tools/blong-dev · open · sha256:f274ec724188_
+
+Run `cd tools/blong-dev && blong-dev test -- src/artifact/deploy.test.ts` (it invokes
+`rush deploy --scenario sport` and `--scenario agent` and validates the trees, including pnpm
+virtual-store package-name parsing). Also deploy the suite and operator scenarios with `rush deploy`
+to `/tmp/rush-upgrade/deploy-suite` and `/tmp/rush-upgrade/deploy-operator`, then check each tree
+with `blong-dev artifact check --tree <dir>`. Verify the framework image install/build/deploy
+commands still resolve: run `cd core/blong-gogo && blong-dev test` plus `node --run browser-check`
+(or record if the browser executable is unavailable in the environment) and the deploy/boot smoke in
+`test/framework`. These exercise the pnpm-store and deploy consumers most exposed by pnpm 12.
+
+- verify: `deploy.test.ts` exits 0, both `blong-dev artifact check --tree` calls exit 0, and
+  `cd core/blong-gogo && blong-dev test` exits 0.
+
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report

@@ -125,6 +125,28 @@ half, not the first.
 
 Planned in [#497](https://github.com/feasibleone/blong/issues/497).
 
+### R-046 — Upgrade Rush and pnpm to their latest major versions — implementation plan
+
+> _2026-12-27 · tools/blong-dev · planned · sha256:f0780aac174a_
+
+**The problem.** `rush.json` pins Rush `5.181.0` and pnpm `11.28.5`, while the registry's latest
+releases are Rush `5.183.0` and pnpm `12.31.0`. Rush `5.183.0` is the release that adds PNPM 12
+support (requiring pnpm `12.8.0` or newer) and the install/update/`rush-pnpm` fixes pnpm 12 needs;
+pnpm 12 has breaking changes around workspace settings, canonical cyclic peer resolution, git
+dependency identity, optional-dependency engine checks and flag parsing. The repository is a
+64-project Rush workspace using pnpm workspaces, global overrides and build allow-lists, with CI,
+deploy and artifact flows keyed to the lockfile and install layout, so an unverified bump can break
+installs, deploy trees or tests even when application source is untouched.
+
+**What we are building.** A toolchain-only upgrade: update `rush.json` to `rushVersion` `5.183.0`
+and `pnpmVersion` `12.31.0`, refresh the four generated bootstrap scripts from
+`@microsoft/rush-lib@5.183.0`, regenerate `common/config/rush/pnpm-lock.yaml` with a plain
+`rush update`, audit the lockfile for pnpm 12 resolution changes, and verify cold install, build,
+lint, tests, deploy artifacts, framework boot, the framework image and the full CI gate. No
+application source or dependency ranges change.
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
 ## Implemented
 
 ### R-042 — Plan agent workflow — question-driven turns, reliable claims and failure diagnostics

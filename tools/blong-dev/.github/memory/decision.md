@@ -1679,6 +1679,18 @@ in the dependabot and f-1032 planning sessions). For `status: draft`, uncreated 
 become notes; approved plans keep requiring ids and links, and missing areas, tracker errors and
 drifted or unlinked entries remain problems in both states.
 
+### D-1577 — Treat deploy artifacts, the framework image and the full CI gate as part of the upgrade
+
+> _2026-12-27 · tools/blong-dev · active · sha256:f29034b732bf_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+pnpm 12 and Rush `5.183.0` change install layout, filtered install, peer resolution and deploy
+injection; the repository's deploy protocol is enforced by `tools/blong-dev`'s artifact policy tests
+and `blong-dev artifact check`, while the framework Dockerfile runs filtered install, build and
+deploy. The upgrade is not done until the deploy test, suite/operator deploy trees, runtime boot,
+Build workflow and framework image job pass, not merely `rush install`.
+
 ## Superseded
 
 ### D-270 — A watched test run echoes tap, a captured one does not

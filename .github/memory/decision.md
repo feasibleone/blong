@@ -2588,6 +2588,79 @@ visible where the person already is. The commit prefix is `feat:` or `fix:` chos
 the PR path switches the checkout back to `main` so the next plan starts from the guardrail's
 branch. Direct review text supersedes the card and proceeds as the review.
 
+### D-1572 — Move Rush to `5.183.0` first on pnpm `11.28.5`, then move pnpm to `12.31.0`
+
+> _2026-12-27 · cross-cutting · active · sha256:3f2a9fcb6b63_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Rush `5.183.0` is the latest Rush release (no 6.x exists) and the release that adds PNPM 11/12
+support, requiring pnpm `12.8.0` or newer for PNPM 12. Landing Rush alone first proves the
+bootstrap, lockfile validation and workspace generation under the known pnpm 11 line before pnpm 12
+changes resolution; a failure then has one suspect instead of two.
+
+### D-1573 — Refresh `common/scripts/install-run*.js` from the Rush `5.183.0` package assets
+
+> _2026-12-27 · cross-cutting · active · sha256:8610d96e049a_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+The scripts are generated Rush assets, and the `5.183.0` `install-run.js` adds
+`normalizePnpmEnvironmentVariables` and `getNpmrcSettingNames` for PNPM 11/12 environment and
+`rush-pnpm` store handling, while `install-run-rush.js` carries bootstrap handoff changes. Leaving
+the `5.181.0` copies would silently bypass the fixes that `ci-publish` and
+`browser-compat-check.mjs` rely on.
+
+### D-1574 — Keep Rush's generated pnpm workspace settings; do not migrate to `.npmrc`
+
+> _2026-12-27 · cross-cutting · active · sha256:3dcffd5e5c27_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+pnpm 12 validates `pnpm-workspace.yaml` settings and pnpm 11+ ignores settings such as
+`hoistPattern`, `publicHoistPattern` and `nodeLinker` in `.npmrc`; Rush `5.183.0` writes those
+through `pnpmWorkspaceSettings` and warns about ignored `.npmrc` keys. This repository uses none of
+them: `.npmrc` holds only registry/auth, and `pnpm-config.json` holds `useWorkspaces`,
+`globalOverrides`, `globalPeerDependencyRules`, `globalAllowBuilds` and `minimumReleaseAgeExclude`.
+The generated keys were accepted by a pnpm `12.31.0` scratch install; change no config unless the
+actual install reports a warning, and if it does, migrate the named setting rather than work around
+it.
+
+### D-1575 — Change the lockfile only through plain `rush update`, never `--full` or hand edits
+
+> _2026-12-27 · cross-cutting · active · sha256:76b8a9ebfac7_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+`@@F-424` records the lockfile drift and broken suite caused by `rush update --full`. pnpm 12's
+canonical cyclic peer resolution can legitimately re-key peer variants on the first resolving
+install, so the task audits the diff against a saved baseline and treats any dependency version or
+specifier change as a regression to diagnose, not churn to accept. `@@F-820` keeps build allowances
+specific: if pnpm refuses a new native postinstall, add only that package to `globalAllowBuilds`
+with a reason.
+
+### D-1576 — Verify from a cold install as well as the warm workspace
+
+> _2026-12-27 · cross-cutting · active · sha256:8cfa0cc436ff_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Rush `5.183.0` performs a one-time clean install when pnpm 12 takes over a workspace marked current
+by an older Rush, and pnpm 12 changes workspace link handling. A warm `node_modules` or cached store
+can hide stale links or lockfile drift, so one task installs in a fresh checkout copy with an empty
+store and repeats `rush install` to prove the frozen-preferring path and idempotence.
+
+### D-1578 — Leave Node support and lockfile format unchanged
+
+> _2026-12-27 · cross-cutting · active · sha256:f4e426b5fdc6_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/643).
+
+Rush `5.183.0` requires Node `>=20.9.0`, pnpm `12.31.0` declares Node `>=18`, and CI/local use Node
+24, so `nodeSupportedVersionRange: ">=20.10.0"` remains valid. A pnpm `12.31.0` scratch install
+still writes `lockfileVersion: '9.0'`, so no lockfile format migration or schema URL change is
+required; if execution observes otherwise, it records a decision before changing it.
+
 ## Superseded
 
 ### D-171 — The metrics commit carries skip ci
