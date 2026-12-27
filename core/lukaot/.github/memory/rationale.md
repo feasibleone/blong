@@ -28,9 +28,13 @@ serving `/metrics` and `/metrics/history`.
 
 Planned in [#503](https://github.com/feasibleone/blong/issues/503).
 
+## Implemented
+
 ### R-041 — Liveness and readiness probes — HTTP health endpoints with metric thresholds
 
-> _2026-12-26 · core/lukaot · planned · sha256:9337db78e6b1_
+> _2026-12-26 · core/lukaot · implemented · sha256:85ae2601418f_
+
+Implemented: 2026-12-27
 
 **The problem.** A `tcpSocket` probe answers whether the port accepts a connection, which proves
 almost nothing: it passes before the process has finished starting, while the gateway is not yet
@@ -51,5 +55,3 @@ Deployments with `httpGet` calls to `/healthz` and `/readyz` on port `rpc`, matc
 server's existing probe timings, and the committed trees and snapshots are regenerated.
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/627).
-
-## Implemented
