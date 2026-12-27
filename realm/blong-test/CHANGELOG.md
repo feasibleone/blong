@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.1](https://github.com/feasibleone/blong/compare/blong-test-v1.15.0...blong-test-v1.15.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* publish ([033ba98](https://github.com/feasibleone/blong/commit/033ba982d4d9351e9183a43d89886f410174ecd8))
+
 ## [1.15.0](https://github.com/feasibleone/blong/compare/blong-test-v1.14.0...blong-test-v1.15.0) (2026-12-23)
 
 
