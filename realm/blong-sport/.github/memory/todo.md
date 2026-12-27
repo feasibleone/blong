@@ -1305,7 +1305,7 @@ Added report actions for all 22 public sport models to sportView, sportMaintain 
 
 ### T-1669 — Point the sport portal at the public configuration read
 
-> _2026-12-27 · realm/blong-sport · done · sha256:dbb917d312fe_
+> _2026-12-27 · realm/blong-sport · done · sha256:d8c331b9d01b_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
 
@@ -1321,13 +1321,13 @@ makes no call.
 - verify: `cd realm/blong-sport && blong-dev test` (a server test or an assertion in
   `test/config.play.ts`)
 
-Sport config.default.browser.config points at core.config.public with publicRealms [ui, analytics];
-config.play proves stored analytics/ui override the served document and core/sport/login stay
-absent.
+Sport config.default.browser.config points at core.config.public with publicRealms
+`[ui, analytics]`; config.play proves stored analytics/ui override the served document and
+core/sport/login stay absent.
 
 ### T-1673 — Prove a UI edit of the analytics account reaches the portal
 
-> _2026-12-27 · realm/blong-sport · done · sha256:f7249afe3c8e_
+> _2026-12-27 · realm/blong-sport · done · sha256:c8a008601c96_
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
 
@@ -1342,7 +1342,7 @@ returns as the fallback. Restore the store and the page state before the spec en
 - verify: `cd realm/blong-sport && blong-dev playwright test/config.play.ts`
 
 config.play.ts proves Analytics tab edit persists via core.config.edit, survives reload, installs
-script[data-blong-analytics], browser.config.get includes stored analytics and excludes
+`script[data-blong-analytics]`, browser.config.get includes stored analytics and excludes
 core/sport/login, clearing removes the tag, and store is restored.
 
 ### T-1674 — Prove a UI edit of the portal identity reaches the rendered shell
