@@ -86,9 +86,13 @@ per realm, built from that realm's schema and cards. The editor is proved in the
 
 Planned in [#507](https://github.com/feasibleone/blong/issues/507).
 
+## Implemented
+
 ### R-045 — Configuration UI — expose the settings worth changing without a release
 
-> _2026-12-27 · core/blong-browser · planned · sha256:d4511620c6c7_
+> _2026-12-27 · core/blong-browser · implemented · sha256:52bf70c1f226_
+
+Implemented: 2026-12-27
 
 **The problem.** The configuration UI and the public browser document are two halves that do not
 meet. `core.config.get` returns the realm-keyed stored document and `core.config.edit` writes it;
@@ -106,5 +110,3 @@ loop.
 `realm/blong-core`, `realm/blong-analytics` and the sport deployment:
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/641).
-
-## Implemented
