@@ -134,6 +134,31 @@ test('CircularBuffer', async t => {
         t.equal(entry.levelName, 'info');
     });
 
+    t.test('oldest id follows wraparound', async t => {
+        const buffer = new CircularBuffer(3);
+        t.equal(buffer.oldest(), undefined, 'empty buffer has no oldest id');
+        const a = buffer.add({msg: 'a'});
+        buffer.add({msg: 'b'});
+        buffer.add({msg: 'c'});
+        t.equal(buffer.oldest(), a.id);
+        const d = buffer.add({msg: 'd'});
+        t.equal(buffer.oldest(), buffer.getRecent()[0].id, 'the oldest retained id moves on wrap');
+        buffer.clear();
+        t.equal(buffer.oldest(), undefined, 'clear empties the oldest id');
+        t.ok(d.id);
+    });
+
+    t.test('after returns every entry after an id without a window', async t => {
+        const buffer = new CircularBuffer(500);
+        for (let i = 0; i < 250; i++) buffer.add({msg: `entry-${i}`});
+        const all = buffer.getRecent({limit: 500});
+        const result = buffer.after(all[0].id);
+        t.equal(result.length, 249, 'all retained entries after the cursor are returned');
+        t.equal(result[0].id, all[1].id);
+        t.equal(result[result.length - 1].id, all[all.length - 1].id);
+        t.equal(buffer.after().length, 250, 'no cursor returns the whole buffer');
+    });
+
     t.test('clear buffer', async t => {
         const buffer = new CircularBuffer(100);
 

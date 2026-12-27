@@ -13,7 +13,14 @@
  */
 import {expect, test} from '@feasibleone/blong-browser/playwright';
 
-test.use({blongPermissions: true});
+test.use({
+    blongPermissions: true,
+    blongExpectedBrowserErrors: [
+        'Failed to load resource: the server responded with a status of 400',
+        '[blong] viewerEntryFind failed',
+        '[blong] error dialog gateway.validationFailed',
+    ],
+});
 
 test('the logs page opens from the menu', async ({portal}) => {
     await portal.menuClick('viewer.log');
@@ -30,6 +37,41 @@ test('the page shows the records the process wrote', async ({portal}) => {
     await expect
         .poll(async () => grid.getByRole('row').count(), {timeout: 15_000})
         .toBeGreaterThan(1);
+});
+
+test('a record delivered over watch renders without another find', async ({portal}) => {
+    await portal.menuClick('viewer.log');
+    const root = portal.page.locator('[data-stream]');
+    const grid = portal.page.getByRole('grid');
+    await expect(root).toHaveAttribute('data-stream', 'open', {timeout: 15_000});
+    await expect(grid).toBeVisible();
+    // Wait for the opening find to settle before recording its counter: a record
+    // written during page startup would otherwise be counted in the initial find.
+    await expect.poll(async () => grid.getByRole('row').count(), {timeout: 15_000}).toBeGreaterThan(1);
+    await expect.poll(async () => Number(await root.getAttribute('data-finds'))).toBe(1);
+    const rowsBefore = await grid.getByRole('row').count();
+    const wakesBefore = Number(await root.getAttribute('data-wakes'));
+    const findsBefore = Number(await root.getAttribute('data-finds'));
+
+    // Make the served process log a real record: this authorized gateway call
+    // fails validation, and the gateway error is written to log.destination.
+    await portal.page.evaluate(async () => {
+        const handler = (
+            window as unknown as {
+                __blongHandler?: Record<string, (params: object, meta: object) => Promise<unknown>>;
+            }
+        ).__blongHandler;
+        if (!handler) throw new Error('the page exposed no __blongHandler');
+        await handler.viewerEntryFind?.({limit: 'not-a-number'}, {}).catch(() => undefined);
+    });
+
+    await expect
+        .poll(async () => grid.getByRole('row').count(), {timeout: 15_000})
+        .toBeGreaterThan(rowsBefore);
+    await expect
+        .poll(async () => Number(await root.getAttribute('data-wakes')), {timeout: 15_000})
+        .toBeGreaterThan(wakesBefore);
+    expect(Number(await root.getAttribute('data-finds'))).toBe(findsBefore);
 });
 
 /**
@@ -52,10 +94,10 @@ test('the page shows the records the process wrote', async ({portal}) => {
  * it and reopened it every five seconds, and the closed interval between two
  * subscribes is what this catches.
  *
- * That a *record* wakes the page is the tap group's claim (`test.viewer.flow`: "wakes
- * when a record arrives carrying only a cursor"), because a browser cannot make the
- * process write one — so `data-wakes` stays what the page reports about itself
- * rather than something this spec waits for.
+ * That a *record* wakes the page is proven by the spec above: the page's own
+ * authorized gateway call makes the served process log a record, and the row appears
+ * while `data-finds` stays at one. This spec only proves the stream stays open past
+ * the polling interval.
  */
 test('the page stays subscribed over a stream', async ({portal}) => {
     await portal.menuClick('viewer.log');

@@ -6,6 +6,17 @@ memory.
 
 ## Open
 
+### F-1063 — CI=1 blong ./index.ts integration alone loads no viewer adapter
+
+> _2026-12-27 · realm/blong-viewer · open · sha256:6291a37744b7_
+
+The task's verify line named `CI=1 blong ./index.ts integration`, but passing any positional intent
+drops the `dev` and `microservice` defaults, so the viewer adapter and its `viewer.log` group never
+load and `testViewerFlow` resolves every method remotely to `rpc-viewer`, failing with `EAI_AGAIN`.
+`blong-dev test` runs `index.test.ts` with `microservice`, `integration` and `dev` and passes,
+including the extended watch group. An integration-only CLI line needs the other intents beside it;
+the defaults apply only when no positional argument is given.
+
 ## Resolved
 
 ### F-790 — A test group's import crashed the deployed viewer pod

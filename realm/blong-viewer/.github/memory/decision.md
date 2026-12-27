@@ -93,4 +93,14 @@ Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
 record bytes. Removing it is not needed to fix the page, so it stays, documented as the exception
 and exercised by a test.
 
+### D-1570 — The watch frame carries records; D-948's cursor-only rule is inverted by D-986
+
+> _2026-12-27 · realm/blong-viewer · active · sha256:d3dd73cca024_
+
+The watch frame contract is now the record transport (`@@D-986` `@@D-1557`). `@@D-948`'s rule that a
+frame carries a cursor and never a record is inverted for frame content by `@@D-986`; `@@D-948`
+remains cited for the separate mechanics of a stream being a realm method with a sealed route.
+Viewer comments and tests now cite `@@D-986`, `@@D-1560` and `@@D-1561` for what a frame carries,
+while `@@D-948` stays for stream route mechanics.
+
 ## Superseded

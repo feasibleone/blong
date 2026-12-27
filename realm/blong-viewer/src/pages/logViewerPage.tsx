@@ -1,19 +1,21 @@
 /**
- * logViewerPage.tsx — the portal's log page (`@@D-946` `@@D-949`).
+ * logViewerPage.tsx — the portal's log page (`@@D-946` `@@D-986` `@@D-1557`).
  *
  * The page is nearly nothing on purpose: the viewer is `@feasibleone/blong-log`'s
  * own component, and everything this file adds is what a portal has that the
  * standalone app does not — a transport, in two halves.
  *
- * `load` is the ordinary call it always was: the records, from the last id the
- * reader has. `subscribe` is `viewer.entry.watch` over a **streamed** route, and
- * all it says is "something arrived" — every wake is answered by one `load`, so a
- * frame never has to carry a record and a batched frame is not mistaken for one.
+ * `load` is the initial window (and a gap recovery): the records, from the last id
+ * the reader has. `subscribe` is `viewer.entry.watch` over a **streamed** route, and
+ * its frames carry the records by default (`@@D-986`) — the page yields them on to
+ * the shared component, which merges them without another find (`@@D-1558`). Only a
+ * reset frame or a page open costs a find (`@@D-1557`).
  *
  * The `data-*` attributes are the page's own diagnostics: whether the stream is
- * open and how many wakes it has delivered. A test asserts on them because that is
- * the only way to tell a subscription from a timer in a browser, and the alternative
- * would be a test that passes whether or not the stream works.
+ * open, how many wakes it has delivered and how many find calls it has made. A test
+ * asserts on them because that is the only way to tell a subscription from a timer
+ * in a browser, and the alternative would be a test that passes whether or not the
+ * stream works.
  */
 import {useBlong, useThemePalette} from '@feasibleone/blong-browser';
 import type {LogViewerSource} from '@feasibleone/blong-log/client';
@@ -30,9 +32,10 @@ export function LogViewerPage(): React.ReactElement {
     // `open` is the stream as it *is*, and `end` says why it stopped being that: a page that only
     // ever sets `open: true` claims a subscription it may no longer have, and the fallback that
     // takes over is invisible — which is how a reconnect cycle read as a healthy stream (`@@F-798`).
-    const [live, setLive] = useState<{open: boolean; wakes: number; end?: string}>({
+    const [live, setLive] = useState<{open: boolean; wakes: number; finds: number; end?: string}>({
         open: false,
         wakes: 0,
+        finds: 0,
     });
     // Where this reader got to. Handed to the wake stream so a reconnect does not spend a find on a
     // cursor it already has: the handler yields its first frame only when the `after` it is given
@@ -53,6 +56,7 @@ export function LogViewerPage(): React.ReactElement {
             // open the timer is not used at all.
             intervalMs: 5000,
             load: async ({after, limit}) => {
+                setLive(state => ({...state, finds: state.finds + 1}));
                 const answer = (await call['viewer.entry.find']?.(
                     {
                         ...(after === undefined ? {} : {after}),
@@ -65,15 +69,13 @@ export function LogViewerPage(): React.ReactElement {
             },
             subscribe: async ({signal}) => {
                 // The machine envelope: this reader is a program, and the route seals
-                // its frames. `after` is where this reader already is, so a stream that
-                // is opened again says nothing it has already said. `details: false` is
-                // this page's own choice: it reads the records through
-                // `viewer.entry.find`, so a frame that carried them would be a second
-                // read of the same bytes, and a log line is not worth a frame.
+                // its frames (`@@D-949`). `after` is where this reader already is, so a
+                // stream that is opened again says nothing it has already said. Frames
+                // carry the records by default (`@@D-986`); the component merges them
+                // directly.
                 const frames = (await call['viewer.entry.watch']?.(
                     {
                         ...(cursorRef.current ? {after: cursorRef.current} : {}),
-                        details: false,
                     },
                     {stream: 'binary'},
                 )) as AsyncIterable<unknown> | undefined;
@@ -81,10 +83,17 @@ export function LogViewerPage(): React.ReactElement {
                 setLive(state => ({...state, open: true, end: undefined}));
                 return (async function* () {
                     try {
-                        for await (const wake of frames) {
+                        for await (const frame of frames) {
                             if (signal.aborted) return;
+                            const watch = frame as
+                                | {last?: unknown; reset?: unknown}
+                                | null
+                                | undefined;
+                            if (watch && typeof watch.last === 'string')
+                                cursorRef.current = watch.last;
+                            else if (watch?.reset === true) cursorRef.current = undefined;
                             setLive(state => ({...state, wakes: state.wakes + 1}));
-                            yield wake;
+                            yield frame;
                         }
                         setLive(state => ({...state, open: false, end: 'ended'}));
                     } catch (error) {
@@ -105,6 +114,7 @@ export function LogViewerPage(): React.ReactElement {
         <div
             data-stream={live.open ? 'open' : 'closed'}
             data-wakes={live.wakes}
+            data-finds={live.finds}
             data-stream-end={live.end}
         >
             <LogViewer

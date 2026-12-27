@@ -39,20 +39,26 @@ export interface IViewerStore {
     recent(filters?: FilterOptions): LogEntry[];
     /** Everything the buffer holds that matches, not just the recent window. */
     query(filters?: FilterOptions): LogEntry[];
+    /** The id of the oldest retained record, or `undefined` while the buffer is empty. */
+    oldest(): string | undefined;
+    /** Every retained record after `after` (all of them when absent), newest last. */
+    entriesAfter(after?: string): LogEntry[];
     /** The id of the newest record, or `undefined` while the buffer is empty. */
     last(): string | undefined;
     /**
      * Be told about each record as it arrives, and answer the function that stops
-     * being told (`@@D-948`).
+     * being told (`@@D-986` `@@D-1561`).
      *
      * This is what a subscription stands on: the wake a reader waits for is one of
-     * these, so the listener says *that* something arrived and the reader asks for
-     * it through `recent` — the frame carries a cursor, never a record.
+     * these, and the frame it sends carries the records by default (`@@D-986`);
+     * `details: false` is the opt-in cursor-only mode (`@@D-1561`). The listener
+     * says *that* something arrived, and the watch handler answers with the records
+     * after each reader's cursor.
      */
     onRecord(listener: (entry: LogEntry) => void): () => void;
 }
 
-class ViewerStore implements IViewerStore {
+export class ViewerStore implements IViewerStore {
     readonly #buffer: CircularBuffer;
     readonly #capacity: number;
     readonly #listeners = new Set<(entry: LogEntry) => void>();
@@ -89,6 +95,14 @@ class ViewerStore implements IViewerStore {
 
     query(filters: FilterOptions = {}): LogEntry[] {
         return this.#buffer.query(filters);
+    }
+
+    oldest(): string | undefined {
+        return this.#buffer.oldest();
+    }
+
+    entriesAfter(after?: string): LogEntry[] {
+        return this.#buffer.after(after);
     }
 
     last(): string | undefined {

@@ -4,36 +4,40 @@ import {handler} from './handlerGroup.ts';
 import type {LogEntry} from './store.ts';
 
 /**
- * `viewer.entry.watch` — what arrived, and where a reader now is (`@@D-948`).
+ * `viewer.entry.watch` — the records that arrived, and the cursor after them (`@@D-986`).
  *
- * The default frame carries the records: `{entries, last, size}`, where `entries` is what the buffer
- * received after the id the reader was last told (`@@D-986`). A reader that can afford a second call
- * says `details: false` and is sent `{last, size}` alone — the mode this realm's own page uses,
- * because a log line is not worth a frame of its own and the records it wants come from
- * `viewer.entry.find`.
+ * A frame carries the records by default: `{entries, last, size}` (`@@D-986`, `@@D-1557`).
+ * `details: false` stays an opt-in cursor-only mode that answers `{last, size}` and no
+ * `entries` (`@@D-1561`). A reader whose cursor left the buffer is told with `reset: true`
+ * and the current recent window, so it replaces its page rather than merging a hole (`@@D-1560`).
  *
- * Both modes live in one handler because they are one stream with one cursor: what the flag changes
- * is what a frame carries, never when a frame is sent.
- *
- * The same shape as `realm/blong-agent/adapter/notify.ts`: a wake is a nudge, not
- * a transport, and the store is the truth (`@@D-709`).
- *
- * Several records arriving before the page has asked for any of them produce one
- * wake, because the answer to "is there anything new?" is a single cursor. The
- * listener is registered before the first frame for exactly that reason: a record
- * that lands while the loop is yielding is not a wake nobody saw, it is the next
- * turn of the loop.
+ * A frame never advances its cursor past a record it did not carry (`@@D-1559`). The handler
+ * chunks by a conservative count and serialized byte budget below the stream cap, emits the
+ * chunks back-to-back while a backlog remains, and sets `last` to the last id it actually sent.
  */
+const MAX_FRAME_ENTRIES = 200;
+const MAX_FRAME_BYTES = 64 * 1024;
+/** Margin below the 1 MiB stream frame cap for the sealed envelope's own bytes. */
+const FRAME_HARD_LIMIT = (1 << 20) - 1024;
+const INITIAL_WINDOW = 200;
+
+interface IWatchFrame {
+    entries?: LogEntry[];
+    last?: string;
+    size: number;
+    reset?: boolean;
+}
+
+const encoder = new TextEncoder();
+const bytesOf = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
+
 export default handler(({lib: {store}}) => ({
     async *viewerEntryWatch(
         params: {after?: string; details?: boolean},
         $meta: IMeta,
-    ): AsyncIterable<{last?: string; size: number; entries?: LogEntry[]}> {
+    ): AsyncIterable<IWatchFrame> {
         const window = store();
         const signal = $meta?.abort;
-        // A frame carries what arrived, and a reader that can afford the second call asks for the
-        // cursor alone with `details: false` (`@@D-986`). This page does: a log line is not worth a
-        // frame of its own, and the records it wants are the ones `viewer.entry.find` already pages.
         const details = params?.details !== false;
         // Where this reader already is, so a frame says only what it has not been told.
         let seen = params?.after;
@@ -45,37 +49,136 @@ export default handler(({lib: {store}}) => ({
             wake?.();
         });
         // One listener for the whole stream, and one that also releases the wake
-        // already waiting. Registered here rather than inside the loop, where it
-        // was added once per wake and never removed: a page left open for an hour
-        // accumulated a listener per record and a warning to go with them, and the
-        // array it grew was only ever traversed once, on abort (`@@F-798`).
+        // already waiting (`@@F-798`).
         const leave = (): void => {
             wake?.();
         };
         signal?.addEventListener('abort', leave, {once: true});
 
-        /**
-         * What this reader has not been told yet, or `undefined` when it is current.
-         *
-         * The cursor moves with the frame, so two records arriving inside one wake are one frame
-         * only if nothing asked in between — which is the point of carrying them: the reader gets
-         * what arrived, once.
-         */
-        const frame = (): {last: string; size: number; entries?: LogEntry[]} | undefined => {
+        const frameOf = (
+            entries: LogEntry[] | undefined,
+            last: string | undefined,
+            reset: boolean,
+        ): IWatchFrame => ({
+            ...(details && entries !== undefined ? {entries} : {}),
+            ...(last !== undefined ? {last} : {}),
+            size: window.size,
+            ...(reset ? {reset: true} : {}),
+        });
+
+        const cursorFrame = (last: string | undefined, reset: boolean): IWatchFrame => ({
+            ...(last !== undefined ? {last} : {}),
+            size: window.size,
+            ...(reset ? {reset: true} : {}),
+        });
+
+        /** Whether `after` no longer names a point the buffer can continue from. */
+        const behind = (after: string | undefined): boolean => {
+            if (after === undefined) return false;
+            const oldest = window.oldest();
             const last = window.last();
-            if (last === undefined || last === seen) return undefined;
-            const entries = details ? window.recent({after: seen}) : undefined;
-            seen = last;
-            return {...(entries === undefined ? {} : {entries}), last, size: window.size};
+            if (last === undefined || oldest === undefined) return true;
+            return after < oldest || after > last;
         };
 
+        /** Emit one snapshot as chunks, advancing `seen` only over what each frame carries. */
+        function* emitEntries(entries: LogEntry[], resetFirst: boolean): Generator<IWatchFrame, void> {
+            if (!details) return;
+            if (entries.length === 0) {
+                if (resetFirst) {
+                    seen = undefined;
+                    yield frameOf([], undefined, true);
+                }
+                return;
+            }
+            let index = 0;
+            let first = resetFirst;
+            while (index < entries.length) {
+                const chunk: LogEntry[] = [];
+                // Includes room for `reset: true` even on later chunks, so the budget is conservative.
+                let chunkBytes = bytesOf({
+                    entries: [],
+                    last: 'x'.repeat(26),
+                    size: window.size,
+                    reset: true,
+                });
+                let resetNext = first;
+                first = false;
+                while (index < entries.length && chunk.length < MAX_FRAME_ENTRIES) {
+                    const entry = entries[index];
+                    const entryBytes = bytesOf(entry) + (chunk.length === 0 ? 0 : 1);
+                    const projected = chunkBytes + entryBytes;
+                    if (chunk.length === 0 && projected > FRAME_HARD_LIMIT) {
+                        // A single record above the stream cap cannot be sent in one frame:
+                        // report a reset after it and continue rather than killing the stream.
+                        index += 1;
+                        seen = entry.id;
+                        yield frameOf([], entry.id, true);
+                        resetNext = false;
+                        break;
+                    }
+                    if (chunk.length > 0 && projected > MAX_FRAME_BYTES) break;
+                    chunk.push(entry);
+                    chunkBytes = projected;
+                    index += 1;
+                }
+                if (chunk.length === 0) continue;
+                const last = chunk[chunk.length - 1].id;
+                seen = last;
+                yield frameOf(chunk, last, resetNext);
+            }
+        }
+
+        function* resetWindow(): Generator<IWatchFrame, void> {
+            if (!details) {
+                const last = window.last();
+                seen = last;
+                yield cursorFrame(last, true);
+                return;
+            }
+            yield* emitEntries(window.recent({limit: INITIAL_WINDOW}), true);
+        }
+
+        /** Emit every entry after `seen`, chunked, until none remains. */
+        function* drainFrames(): Generator<IWatchFrame, boolean> {
+            let emitted = false;
+            for (;;) {
+                if (seen !== undefined && behind(seen)) {
+                    yield* resetWindow();
+                    emitted = true;
+                    continue;
+                }
+                const pending = window.entriesAfter(seen);
+                if (pending.length === 0) return emitted;
+                yield* emitEntries(pending, false);
+                emitted = true;
+            }
+        }
+
         try {
-            // A reader that has just opened the page is told where the buffer
-            // stands, so it does not need a first call to learn whether it is
-            // already behind. A reader that says where it got to is not told
-            // again: that is what makes a reconnect free of a needless find.
-            const opening = frame();
-            if (opening) yield opening;
+            if (params?.after === undefined) {
+                if (!details) {
+                    const last = window.last();
+                    if (last !== undefined) {
+                        seen = last;
+                        yield cursorFrame(last, false);
+                    }
+                } else {
+                    const recent = window.recent({limit: INITIAL_WINDOW});
+                    if (recent.length > 0) yield* emitEntries(recent, false);
+                }
+            } else if (behind(seen)) {
+                yield* resetWindow();
+            } else if (!details) {
+                const last = window.last();
+                if (last !== undefined && last !== seen) {
+                    seen = last;
+                    yield cursorFrame(last, false);
+                }
+            } else {
+                yield* drainFrames();
+            }
+
             while (!signal?.aborted) {
                 if (!woken) {
                     await new Promise<void>(resolve => {
@@ -85,8 +188,19 @@ export default handler(({lib: {store}}) => ({
                 }
                 if (signal?.aborted) break;
                 woken = false;
-                const next = frame();
-                if (next) yield next;
+                if (!details) {
+                    if (behind(seen)) yield* resetWindow();
+                    else {
+                        const last = window.last();
+                        if (last !== undefined && last !== seen) {
+                            seen = last;
+                            yield cursorFrame(last, false);
+                        }
+                    }
+                    continue;
+                }
+                if (seen !== undefined && behind(seen)) yield* resetWindow();
+                else yield* drainFrames();
             }
         } finally {
             signal?.removeEventListener('abort', leave);

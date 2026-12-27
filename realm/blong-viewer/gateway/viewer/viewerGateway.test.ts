@@ -60,5 +60,10 @@ t.test('viewer entry routes accept a lukaot record with an added field', async t
         check(watch.result, {entries: [{...entry, extra: 1}], last: entry.id, size: 1}),
         'detailed frame passes',
     );
+    t.ok(
+        check(watch.result, {entries: [{...entry, extra: 1}], last: entry.id, size: 1, reset: true}),
+        'reset frame passes',
+    );
+    t.notOk(check(watch.result, {last: entry.id, size: 1, reset: 'yes'}), 'bad reset refused');
     t.end();
 });

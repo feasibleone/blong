@@ -56,6 +56,22 @@ export class CircularBuffer {
     }
 
     /**
+     * The id of the oldest retained entry, or undefined when the buffer is empty.
+     */
+    oldest(): string | undefined {
+        if (this.#count === 0) return undefined;
+        return this.#orderedEntries()[0]?.id;
+    }
+
+    /**
+     * Every retained entry after an id, oldest first, with no default window.
+     */
+    after(id?: string): LogEntry[] {
+        const entries = this.#orderedEntries();
+        return id === undefined ? entries : entries.filter(entry => entry.id > id);
+    }
+
+    /**
      * Current number of entries in buffer.
      */
     get size(): number {

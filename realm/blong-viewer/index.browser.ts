@@ -41,5 +41,18 @@ export default browser(blong => ({
             login: {},
             viewer: {},
         },
+        // TEST-ONLY: the Playwright run activates `integration`, which exposes the wrapped handler
+        // as `window.__blongHandler` (gated in BlongContext by `portal.testHook`) so the spec can
+        // make the served process log a record and prove it arrives over watch. Production never
+        // activates `integration`.
+        integration: {
+            ui: {
+                portal: {
+                    portal: {
+                        testHook: true,
+                    },
+                },
+            },
+        } as never,
     },
 }));

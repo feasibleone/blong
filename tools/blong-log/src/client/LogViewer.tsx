@@ -56,6 +56,9 @@ import {LEVEL_NAME} from '../types.ts';
 import {CapturePanel} from './CapturePanel.tsx';
 import {highlightSearch, SyntaxHighlight} from './Highlight.tsx';
 import {DecisionPanel, ExchangePanel, RecordContextStrip} from './RecordPanels.tsx';
+import {applySourceFrame, mergeEntries, type LogViewerFrame} from './sourceFrame.ts';
+
+export type {LogViewerFrame} from './sourceFrame.ts';
 
 // ── Viewer Context ────────────────────────────────────────────────────────────
 
@@ -1408,13 +1411,11 @@ export interface LogViewerSource {
     /**
      * Be told when there is something new, instead of asking on a timer.
      *
-     * The host decides how — a streamed route, a socket, a shared worker — and
-     * what it yields is only a nudge: the records still arrive through `load`,
-     * because a frame may carry a cursor rather than a record and a writer may
-     * batch several values into one frame (`@@D-949`). So the component never
-     * counts frames as records; it fetches from the last id it has.
+     * A yielded frame may carry the records that arrived (`@@D-1558`) — merged directly,
+     * without a `load` — or a cursor-only nudge, which still costs one `load`. A frame with
+     * `reset: true` replaces the page from the frame rather than merging a hole (`@@D-1560`).
      */
-    subscribe?(parameters: {signal: AbortSignal}): Promise<AsyncIterable<unknown> | undefined>;
+    subscribe?(parameters: {signal: AbortSignal}): Promise<AsyncIterable<LogViewerFrame | unknown> | undefined>;
     /** How often to ask, in milliseconds, when there is nothing to subscribe to. */
     intervalMs?: number;
     /** The chrome the host can supply: a trace link, extra columns, a theme. */
@@ -1556,15 +1557,12 @@ export function LogViewer({
                 setConnected(true);
                 if (answer.entries.length > 0) {
                     setEntries(prev => {
-                        const seen = new Set(prev.map(entry => entry.id));
-                        const added = answer.entries.filter(entry => !seen.has(entry.id));
-                        if (added.length === 0) return prev;
-                        const next = [...prev, ...added];
-                        next.sort((a, b) => a.id.localeCompare(b.id));
-                        lastIdRef.current = next[next.length - 1].id;
-                        // A rolling host buffer drops the oldest: keep the page
-                        // inside what the host itself is willing to hold.
-                        return next.length > 10000 ? next.slice(-5000) : next;
+                        const next = mergeEntries(prev, answer.entries);
+                        if (next !== prev) {
+                            lastIdRef.current = next[next.length - 1].id;
+                            entriesRef.current = next;
+                        }
+                        return next;
                     });
                 }
             } catch (err) {
@@ -1575,15 +1573,31 @@ export function LogViewer({
         };
 
         // A host that can say "there is something new" is asked once and then
-        // only when it says so; one that cannot is asked on a timer. A frame is a
-        // nudge and never a record, so every wake is one fetch from the cursor.
+        // only when it says so; one that cannot is asked on a timer. A frame with
+        // entries is the records and is merged without a `load` (`@@D-1558`); a
+        // frame without entries stays a nudge that costs one `load`.
         const watch = async (): Promise<void> => {
             const frames = await source.subscribe?.({signal: abort.signal});
             if (!frames || cancelled) return;
             try {
-                for await (const _wake of frames) {
+                for await (const value of frames) {
                     if (cancelled) break;
-                    await loadOnce();
+                    const outcome = applySourceFrame(entriesRef.current, value);
+                    if (outcome.kind === 'load') {
+                        await loadOnce();
+                        continue;
+                    }
+                    if (outcome.kind === 'reload') {
+                        lastIdRef.current = '';
+                        entriesRef.current = [];
+                        setEntries([]);
+                        await loadOnce();
+                        continue;
+                    }
+                    if (outcome.kind === 'replace') lastIdRef.current = outcome.cursor ?? '';
+                    else if (outcome.cursor !== undefined) lastIdRef.current = outcome.cursor;
+                    entriesRef.current = outcome.entries;
+                    setEntries(outcome.entries);
                 }
                 // The subscription ended on its own: fall back to asking, so a
                 // page left open overnight does not quietly stop updating.

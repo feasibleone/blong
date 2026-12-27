@@ -21,7 +21,8 @@ import type {LogRecord} from '@feasibleone/lukaot/node';
  * 3. `viewer.entry.search` reads the whole buffer, and a search that matches
  *    nothing answers nothing.
  * 4. `viewer.entry.watch` starts at the buffer's position, wakes when a record
- *    arrives carrying only a cursor, and ends when the reader leaves (`@@D-948`).
+ *    arrives carrying the records by default, keeps a cursor-only mode for
+ *    `details: false`, and ends when the reader leaves (`@@D-986` `@@D-1561`).
  *
  * Registered as the `test.viewer.flow` group (`integration.watch.test` in
  * index.ts).
