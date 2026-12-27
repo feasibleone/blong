@@ -6,9 +6,13 @@ memory.
 
 ## Planned
 
+## Implemented
+
 ### R-044 — viewer.entry.watch carries the records — implementation plan
 
-> _2026-12-26 · realm/blong-viewer · planned · sha256:77ad2957bf80_
+> _2026-12-26 · realm/blong-viewer · implemented · sha256:e2046b438432_
+
+Implemented: 2026-12-27
 
 **The problem.** The watch route does not fulfil its role in production. `LogViewerPage`
 (`realm/blong-viewer/src/pages/logViewerPage.tsx`) passes `details: false` to `viewer.entry.watch`
@@ -33,5 +37,3 @@ falls back to `load()`. The viewer page subscribes in the default record-carryin
 stays at one while records arrive over watch.
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/636).
-
-## Implemented
