@@ -15,6 +15,8 @@ export interface IAgentDispatchSettings {
     questionMethod?: string;
     /** The method a chat turn's answer is sent through. */
     replyMethod?: string;
+    /** The method a channel's readable title (Slack purpose) is updated through (`@@D-1545`). */
+    channelTitleMethod?: string;
     /** The engine adapter instance and the default account a non-ticket session opens with. */
     engineAdapter?: string;
     /**
@@ -218,6 +220,7 @@ export interface IAgentDispatchPort {
 export const agentSettings = (config: IAgentDispatchSettings | undefined) => ({
     questionMethod: config?.questionMethod ?? 'chat.prompt.ask',
     replyMethod: config?.replyMethod ?? 'chat.out.message.send',
+    channelTitleMethod: config?.channelTitleMethod ?? 'chat.channel.purpose',
     engineAdapter: config?.engineAdapter ?? 'engine',
     engineAccount: config?.engineAccount ?? '',
     tickMs: config?.tickMs ?? 5_000,

@@ -17,22 +17,6 @@ contract.
 
 - verify: model defaults and kukum/kopi template tests cover both forms.
 
-### T-1639 — Compose channel titles with ticket and session state indicators
-
-> _2026-12-26 · core/blong · open · sha256:4dbb7953de1f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-Add a pure exported `chatChannelTitle` to `core/blong/chat.ts`: input
-`{title, ticketState?, sessionStatus?}`, result `<indicator> <title>` truncated to 250 characters.
-Indicators: `draft` `📝`, `backlog` `🗂️`, `todo` `⏳`, `inProgress`/`running` `⚙️`,
-`awaiting`/`suspended` `⏸️`, `review` `👀`, `done` `✅`, `failed` `❌`, `stopped` `⏹️`; an
-active/failed session state wins over a ticket state, an unknown state returns the title unchanged.
-Export it from the `./chat` subpath and cover the mapping, precedence and truncation in a new unit
-test beside `core/blong/chatLink.test.ts`.
-
-- verify: `cd core/blong && blong-dev test`
-
 ## Done
 
 ### T-460 — Define the feedback payload types
@@ -293,3 +277,21 @@ coverage once moved.
 
 Moved apiDocs/copilotSession implementations and tests into core/blong under ./apiDocs and
 ./copilotSession; blong-lib keeps package re-exports; core/blong tests and publish guard pass.
+
+### T-1639 — Compose channel titles with ticket and session state indicators
+
+> _2026-12-26 · core/blong · done · sha256:a95505625ecc_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add a pure exported `chatChannelTitle` to `core/blong/chat.ts`: input
+`{title, ticketState?, sessionStatus?}`, result `<indicator> <title>` truncated to 250 characters.
+Indicators: `draft` `📝`, `backlog` `🗂️`, `todo` `⏳`, `inProgress`/`running` `⚙️`,
+`awaiting`/`suspended` `⏸️`, `review` `👀`, `done` `✅`, `failed` `❌`, `stopped` `⏹️`; an
+active/failed session state wins over a ticket state, an unknown state returns the title unchanged.
+Export it from the `./chat` subpath and cover the mapping, precedence and truncation in a new unit
+test beside `core/blong/chatLink.test.ts`.
+
+- verify: `cd core/blong && blong-dev test`
+
+Implemented and verified during plan execution.

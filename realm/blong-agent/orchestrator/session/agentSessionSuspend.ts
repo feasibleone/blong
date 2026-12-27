@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
-import {AGENT_ASK_TAG, AGENT_WAIT_TAGS} from '../../source/settings.ts';
+import {updateChannelTitle} from '../../source/channelTitle.ts';
+import {AGENT_ASK_TAG, AGENT_WAIT_TAGS, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.session.suspend` — the session stops waiting and says why.
@@ -87,6 +88,17 @@ export default handler(
                         {ticketId, tag: [...kept, tag].map(tagName => ({tagName}))},
                         $meta,
                     );
+                const port = this as unknown as IAgentDispatchPort;
+                await updateChannelTitle(port, port.config, $meta, {
+                    title: found.session.ticketTitle
+                        ? String(found.session.ticketTitle)
+                        : ticketId,
+                    ticketState: 'inProgress',
+                    sessionStatus: 'suspended',
+                    channelKey: found.session.channelKey
+                        ? String(found.session.channelKey)
+                        : undefined,
+                });
             }
             return {sessionId: params.sessionId, status: 'suspended', promptId: params.promptId};
         },

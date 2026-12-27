@@ -107,6 +107,7 @@ decided or hit on the way, read afterwards.
 | ------------------------------- | ----------------------------------------------------------------------------- |
 | `plan check <plan>`             | Parses the plan; reports a task with no area, a drift, a missing or bare link |
 | `plan tasks <plan> [--apply]`   | Creates a todo per task and a `D-` per decision, writes the links, trims      |
+| `plan approve <plan>`           | Confirms a draft: init, publishes, releases the draft and commits memory      |
 | `plan init <plan>`              | Approves: tasks, decisions, GitHub issue, Slack channel, front matter         |
 | `plan sync <plan>`              | Re-reads memory, ticks, aligns titles and links, republishes the issue        |
 | `plan sync --topic`             | Also re-applies the channel's topic, which leads with the issue link          |
@@ -192,11 +193,21 @@ The `plan-from-memory` skill carries the full flow.
    `@@D-xxx` in the plan and in the code that embodies it. The ones the plan itself takes are listed
    above the work breakdown and created by `plan init`; the ones taken while it runs are added with
    `memory add decision --plan`, which puts them on the board.
-3. **Approve.** `blong-dev plan init <slug> --repo feasibleone/blong --invite <slackUserId>`. It
-   creates the tasks, trims the plan, creates or reuses the issue (label `plan`) and opens the
-   private channel `plan-<slug>` whose purpose is the plan title and whose topic leads with the
-   issue link — a topic Slack cuts off, and a link written after the title is a link nobody sees.
-   The front matter records the issue, the conversation id and where the channel opens:
+3. **Approve.** In a plan channel the draft ends its turn with one card — "Confirm the draft or
+   leave it for review?", with `confirm` and `review` options and a placeholder for typed review
+   comments. A typed reply in the channel supersedes the card and continues as the review. Clicking
+   `confirm` runs `blong-dev plan approve`, which creates the tasks, decisions and rationale,
+   publishes the ticket/issue, releases the draft and commits only the memory files the plan wrote
+   with `plan: <slug> #<ticket or issue>`.
+   `plan init <slug> --repo feasibleone/blong --invite <slackUserId>` is the underlying publish
+   command for a plan that has no channel yet; it opens the private channel `plan-<slug>` whose
+   topic leads with the issue link — a topic Slack cuts off, and a link written after the title is a
+   link nobody sees. The channel's readable title (purpose) carries a state indicator — `📝` draft,
+   `⏳` todo, `⚙️` in progress, `⏸️` awaiting an answer, `👀` review, `✅` done, `❌` failed —
+   composed by `chatChannelTitle` and updated through `chat.channel.purpose`. `plan check` treats an
+   uncreated task or decision in a `status: draft` plan as a note because approval creates it; an
+   approved plan still fails on an uncreated or drifted entry. The front matter records the issue,
+   the conversation id and where the channel opens:
 
     ```yaml
     ---
@@ -221,11 +232,14 @@ The `plan-from-memory` skill carries the full flow.
     key existed.
 
 4. **Execute.** `memory show @@T-531`, do the work, `memory close @@T-531 --note "…"`. The close
-   ticks the plan; the entry keeps the detail under `## Done`.
+   ticks the plan; the entry keeps the detail under `## Done`. A follow-up on a ticket-backed
+   session (channel message, page prompt or queued turn) re-activates the ticket — lease,
+   `inProgress`, the account's GitHub login as assignee and `plan-host:<worker>` — and on a plan
+   released after work the skill re-runs `blong-dev plan claim <slug>` before changing anything.
 5. **Report.** `plan sync <slug>` after a batch republishes the issue body from the plan and the
-   memory; `--comment` adds a progress comment instead of rewriting it, and `--channel` re-applies
-   the channel's topic — the repair for a channel opened before its issue existed, or for a plan
-   that was retitled.
+   memory; `--comment` adds a progress comment instead of rewriting it, and `--topic` re-applies the
+   channel's topic — the repair for a channel opened before its issue existed, or for a plan that
+   was retitled. The title follows the ticket state when `sync` sees it change.
 
 ## Decisions and frictions on the board
 
@@ -259,11 +273,13 @@ belongs in the work breakdown, and `memory add todo --plan` refuses.
 
 ## Asking a question while the plan runs
 
-The channel exists so a decision does not wait for the owner to be at a keyboard. `chat.prompt.ask`
-posts the question and waits: the call resolves with the answer, or fails with `chat.promptTimeout`
-when nobody answers (five minutes unless `timeoutMs` says otherwise). Every answer carries the
-`sender`, and the field its control produced — `value` for one choice, `values` for several, `text`
-for something typed.
+Questions go through the question tool first — `askHuman` in a native agent session, the editor's
+question tool in an editor session — and only `blong-dev call chat.prompt.ask` when no tool is
+available (`@@D-1542`). The channel exists so a decision does not wait for the owner to be at a
+keyboard. `chat.prompt.ask` posts the question and waits: the call resolves with the answer, or
+fails with `chat.promptTimeout` when nobody answers (five minutes unless `timeoutMs` says
+otherwise). Every answer carries the `sender`, and the field its control produced — `value` for one
+choice, `values` for several, `text` for something typed.
 
 The channel is shared by the planning chat session and the execution session the plan runs in. A
 message is routed to the open session that most recently **spoke** in the channel: every session
@@ -271,7 +287,10 @@ that posts a start, finish or failure announcement, a question or a chat reply r
 `channelKey` and a fresh `channelSentAt`, and inbound messages continue the newest open session by
 that stamp inside the persona's continuation window (`@@D-1375` `@@D-1376` `@@D-1377`). Once a
 ticket or plan execution session announces in the channel, the next reply reaches that session
-rather than the earlier planning one; a closed session is never revived.
+rather than the earlier planning one; a closed session is never revived. The exception is the
+fallback channel `#blong-ask` (`questionFallback`): it is never stamped as a session's `channelKey`,
+and an inbound message there continues only an ad-hoc chat session, never a ticket or plan session
+(`@@D-1546`).
 
 A question may wait for days. `timeoutMs` goes up to `2147483647` ms — the `setTimeout` ceiling of
 about twenty-five days, above which the value is refused as `chat.promptTimeoutTooLong` rather than
@@ -351,9 +370,13 @@ asked without a transcript.
 
 ### Closing a plan
 
-The last thing a plan asks is what happens after it. Send the summary as a message — it is a record,
-not a question — then ask the next step as a single choice with an escape hatch, and finish with a
-confirmation, which is what separates "I read it" from "close it":
+After all tasks are closed, `plan sync` and the verification commands pass, post the summary as a
+message — it is a record, not a question — then ask through the question tool (or `chat.prompt.ask`
+when no tool is available) how the finished work should be delivered:
+
+- text: "How should the finished work be delivered?"
+- options: `commit` ("Commit to main"), `pr` ("Create a pull request") and `review` ("Leave the repo
+  for review"), with a placeholder for anything typed.
 
 ```bash
 blong-dev call chat.out.messageSend '{
@@ -362,22 +385,29 @@ blong-dev call chat.out.messageSend '{
 }'
 blong-dev call chat.prompt.ask '{
   conversationId: C0ABCDEF, kind: choice,
-  text: "What happens next?",
+  text: "How should the finished work be delivered?",
   placeholder: "Something else",
   options: [
-    {value: review, label: "Review the diff before anything else"},
-    {value: follow-up, label: "Open a follow-up plan for the deferred items"},
-    {value: stop, label: "Stop here — nothing else for now"}
+    {value: commit, label: "Commit to main"},
+    {value: pr, label: "Create a pull request"},
+    {value: review, label: "Leave the repo for review"}
   ]
 }'
-blong-dev call chat.prompt.ask '{conversationId: C0ABCDEF, kind: confirm, text: "Close the plan and tick its remaining tasks?"}'
 ```
 
-`value` is the option's identity — a caller switches on it, so name it once and treat the label as
-text that may be reworded. Keep labels short: a button truncates at 75 characters and a placeholder
-at 150. One decision per question, because two questions in one message come back as one answer.
-`echoAnswer` is on by default, so the answered message says who answered and what; turn it off for a
-question whose answer nobody needs to reread.
+- **`commit`** stages the work, commits with a `feat:` or `fix:` prefix chosen from the change,
+  pushes `main`, then runs `blong-dev plan release <slug>`.
+- **`pr`** creates a branch, commits with the same prefix, pushes it, runs `gh pr create`, switches
+  the checkout back to `main`, then runs `blong-dev plan release <slug>`.
+- **`review` or typed text** stops and acts on the review; never switch branches or commit before
+  the answer arrives. A typed channel message supersedes the card and continues as the review.
+
+`plan release` moves a ticket-backed plan to `review`; the commit or PR only happens after the
+answer (`@@D-1141`, `@@D-1544`). `value` is the option's identity — a caller switches on it, so name
+it once and treat the label as text that may be reworded. Keep labels short: a button truncates at
+75 characters and a placeholder at 150. One decision per question, because two questions in one
+message come back as one answer. `echoAnswer` is on by default, so the answered message says who
+answered and what; turn it off for a question whose answer nobody needs to reread.
 
 ## Adopting work that exists
 

@@ -804,42 +804,6 @@ after the gateway and watcher have started, and `this.#rpcServer?.setReady?.(fal
 
 - verify: `cd core/blong-gogo && blong-dev test && cd ../blong && blong-dev test`
 
-### T-1643 — Capture the runtime turn behind a reasoning-lost provider failure
-
-> _2026-12-26 · core/blong-gogo · open · sha256:e3665f326f9b_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-In `core/blong-gogo/src/agent/agentCopilot.ts` track every `assistant.message` event's shape
-(whether `model` is present, `reasoningText` length, tool names, messageId) even when its content is
-empty. When `REASONING_LOST` matches — from the thrown error, the recorded `session.error` or an
-idle run with no content — capture the runtime event tail (prefer `current.getEvents()`, fall back
-to the tracker) before attempting the one continuation. Append a `diagnostic` event whose payload
-carries the reason `reasoning_content_lost`, the provider's status code, message, originating
-message id and turn id, the last assistant message's model flag, reasoning length, tool names and
-synthetic marker, the preceding events with any shell id and description, and the recovery state,
-and report the same as a feed note; on continuation success/failure record `recovered` or `failed`.
-A `synthetic` marker is true when the last assistant message carries tool calls but no
-`model`/`reasoningText`, which is the `read_bash` shape seen in the upgrade session. Keep D-1234's
-one-continuation rule. Add tests in `agentCopilot.test.ts` replaying
-`system.notification (shell_completed)` → synthetic `assistant.message (read_bash)` →
-`session.error 400` and asserting the diagnostic event/note names the synthetic turn, shell id and
-recovery outcome.
-
-- verify: `cd core/blong-gogo && blong-dev test "src/agent/agentCopilot.test.ts"`
-
-### T-1645 — Verify channel titles and failure diagnostics across packages
-
-> _2026-12-26 · core/blong-gogo · open · sha256:5ba35304a34c_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-Run the touched packages' tests and lint the changed TypeScript; assert the chat purpose route is in
-the capability seed and the agent title updates stay best-effort.
-
-- verify: `blong-dev test` passes in `core/blong`, `realm/blong-chat`, `realm/blong-agent` and
-  `core/blong-gogo`
-
 ## Done
 
 ### T-195 — Five helper modules still log a load error in their group folders
@@ -3879,6 +3843,46 @@ two generations are byte-identical and every fixture satisfies the normalized-eq
 
 Regenerated all eight procedure/multiCrud fixtures through the generator and updated multiline regex
 assertions.
+
+### T-1643 — Capture the runtime turn behind a reasoning-lost provider failure
+
+> _2026-12-26 · core/blong-gogo · done · sha256:dd63b5866529_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+In `core/blong-gogo/src/agent/agentCopilot.ts` track every `assistant.message` event's shape
+(whether `model` is present, `reasoningText` length, tool names, messageId) even when its content is
+empty. When `REASONING_LOST` matches — from the thrown error, the recorded `session.error` or an
+idle run with no content — capture the runtime event tail (prefer `current.getEvents()`, fall back
+to the tracker) before attempting the one continuation. Append a `diagnostic` event whose payload
+carries the reason `reasoning_content_lost`, the provider's status code, message, originating
+message id and turn id, the last assistant message's model flag, reasoning length, tool names and
+synthetic marker, the preceding events with any shell id and description, and the recovery state,
+and report the same as a feed note; on continuation success/failure record `recovered` or `failed`.
+A `synthetic` marker is true when the last assistant message carries tool calls but no
+`model`/`reasoningText`, which is the `read_bash` shape seen in the upgrade session. Keep D-1234's
+one-continuation rule. Add tests in `agentCopilot.test.ts` replaying
+`system.notification (shell_completed)` → synthetic `assistant.message (read_bash)` →
+`session.error 400` and asserting the diagnostic event/note names the synthetic turn, shell id and
+recovery outcome.
+
+- verify: `cd core/blong-gogo && blong-dev test "src/agent/agentCopilot.test.ts"`
+
+Implemented and verified during plan execution.
+
+### T-1645 — Verify channel titles and failure diagnostics across packages
+
+> _2026-12-26 · core/blong-gogo · done · sha256:c314331c0cd0_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Run the touched packages' tests and lint the changed TypeScript; assert the chat purpose route is in
+the capability seed and the agent title updates stay best-effort.
+
+- verify: `blong-dev test` passes in `core/blong`, `realm/blong-chat`, `realm/blong-agent` and
+  `core/blong-gogo`
+
+Implemented and verified during plan execution.
 
 ## Retired
 

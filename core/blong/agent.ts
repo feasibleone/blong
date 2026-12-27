@@ -162,7 +162,12 @@ export type IAgentScriptEntry =
      * rather than leave a `running` row behind (`@@D-1133`). A scripted account had no way to say
      * so, which is why the path went unproven until a deployment hit it.
      */
-    | {error: string};
+    | {error: string}
+    /**
+     * A line the native run reports as an engine event (`@@D-1548`), for a test to prove an event
+     * kind the realm records reaches its own trace and feed.
+     */
+    | {event: {kind: string; payload?: unknown}};
 
 /** A tool the model is allowed to call, in the neutral (TypeBox-derived) schema. */
 export interface IAgentToolDefinition {

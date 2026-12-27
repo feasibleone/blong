@@ -11,6 +11,8 @@
  * read back in.
  */
 
+import {chatChannelTitle} from '@feasibleone/blong/chat';
+
 import {executeCall} from '../commands/call.ts';
 import {askChannelContext} from '../mcp/channelContext.ts';
 
@@ -354,4 +356,67 @@ export async function updatePlanChannelTopic(input: IPlanTopicInput): Promise<{
     if (input.plain) args.push('--plain=true');
     await topicRunner(args);
     return {conversationId: input.conversationId, topic};
+}
+
+
+/** What a caller asks a channel to say as its readable title (`@@D-1545`). */
+export interface IPlanTitleInput {
+    platform?: string;
+    account?: string;
+    conversationId: string;
+    title: string;
+    /** The ticket's state, when the ticket names one (draft, backlog, todo, inProgress, review…). */
+    ticketState?: string;
+    /** The session's state, when a session currently owns the work. */
+    sessionStatus?: string;
+    server?: string;
+    target?: string;
+    plain?: boolean;
+    dryRun?: boolean;
+}
+
+/**
+ * The runner the title call goes through, replaceable so a test can read the call it makes.
+ *
+ * The purpose is the readable title Slack shows above the messages, so the payload — the channel and
+ * the composed `<indicator> <title>` — is the part worth pinning (`@@D-1545`).
+ */
+let titleRunner: (args: string[]) => Promise<unknown> = executeCall;
+
+/** Replace the runner, or restore the real one with no argument. */
+export const setTitleCallRunner = (runner?: (args: string[]) => Promise<unknown>): void => {
+    titleRunner = runner ?? executeCall;
+};
+
+/**
+ * Update a plan channel's readable title as the plan's state changes.
+ *
+ * Best-effort: a channel that refuses the purpose never blocks the plan or the command that was
+ * updating it, so a failure is warned about and answered `undefined`.
+ */
+export async function updatePlanChannelTitle(input: IPlanTitleInput): Promise<
+    {conversationId: string; purpose: string} | undefined
+> {
+    const platform = input.platform ?? 'slack';
+    const account = input.account ?? 'blong-bot';
+    const purpose = chatChannelTitle({
+        title: input.title,
+        ...(input.ticketState && {ticketState: input.ticketState}),
+        ...(input.sessionStatus && {sessionStatus: input.sessionStatus}),
+    });
+    if (input.dryRun) return {conversationId: input.conversationId, purpose};
+    const payload = {platform, account, conversationId: input.conversationId, purpose};
+    const args = ['chat.channel.purpose', JSON.stringify(payload)];
+    if (input.server) args.push('--server', input.server);
+    if (input.target) args.push('--target', input.target);
+    if (input.plain) args.push('--plain=true');
+    try {
+        await titleRunner(args);
+        return {conversationId: input.conversationId, purpose};
+    } catch (error) {
+        process.stderr.write(
+            `blong-dev: the channel title was not updated: ${(error as Error).message}\n`,
+        );
+        return undefined;
+    }
 }

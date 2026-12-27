@@ -24,6 +24,7 @@
  * a side effect, so `sync` is the repair and the publish, not the usual path.
  */
 
+import {execFileSync} from 'node:child_process';
 import {
     existsSync,
     mkdirSync,
@@ -37,7 +38,7 @@ import {join, relative, resolve} from 'node:path';
 
 import {loadCallRc} from '../callRc.ts';
 import {rewriteEntryBodies} from '../memory/memoryEdit.ts';
-import {isKnownArea, isReservedArea} from '../memory/memoryPaths.ts';
+import {isKnownArea, isReservedArea, listMemoryFiles} from '../memory/memoryPaths.ts';
 import {listEntries, type IMemoryEntryView} from '../memory/memoryView.ts';
 import {
     draftBody,
@@ -119,6 +120,7 @@ import {
     planChannelUrl,
     planSlugOfChannel,
     resolveAmbientChannel,
+    updatePlanChannelTitle,
     updatePlanChannelTopic,
 } from '../plan/planSlack.ts';
 import type {IPlanIssueRef} from '../plan/planTasks.ts';
@@ -140,6 +142,7 @@ import {parseArgs} from './log.ts';
 const PLAN_VERBS = new Set([
     'check',
     'tasks',
+    'approve',
     'init',
     'sync',
     'status',
@@ -165,6 +168,7 @@ const BOOLEAN_FLAGS = new Set([
     'no-tasks',
     'no-decisions',
     'no-claim',
+    'no-commit',
     'force',
     'remove',
     'plain',
@@ -618,6 +622,8 @@ function check(
 ): void {
     const entries = listEntries(root);
     const problems: string[] = [...plan.problems];
+    const notes: string[] = [];
+    const draft = plan.meta.status === 'draft';
     // The tracker decides where the plan is published, so a value nobody implements is refused here
     // rather than discovered by `init` later (`@@doc:patterns/planning#where-a-plan-is-published`).
     const tracker = planTracker(plan);
@@ -634,6 +640,11 @@ function check(
     }
     const tasks = plan.tasks.map(task => {
         if (!task.id) {
+            if (draft) {
+                notes.push(
+                    `line ${task.line + 1}: "${task.title}" will be created by plan init`,
+                );
+            }
             return {id: null, title: task.title, area: task.area ?? null, state: 'uncreated'};
         }
         const found = entryFor(entries, task.id);
@@ -667,10 +678,17 @@ function check(
     // because `sync` repairs both (@@D-861).
     const decisions = plan.decisions.map(decision => {
         if (!decision.id) {
-            problems.push(
-                `line ${decision.line + 1}: decision "${decision.title}" has no @@D- id — ` +
-                    'run `plan init`',
-            );
+            if (draft) {
+                notes.push(
+                    `line ${decision.line + 1}: decision "${decision.title}" will be created ` +
+                        'by plan init',
+                );
+            } else {
+                problems.push(
+                    `line ${decision.line + 1}: decision "${decision.title}" has no @@D- id — ` +
+                        'run `plan init`',
+                );
+            }
             return {id: null, title: decision.title, state: 'uncreated'};
         }
         const found = entryFor(entries, decision.id);
@@ -758,7 +776,6 @@ function check(
     // positional one says nothing two plans apart, and one that repeats an existing entry's title
     // leaves two entries nobody can tell apart. Both are reported rather than refused — the plan is
     // still executable, and an old plan is not worth rewriting for a name (@@D-863).
-    const notes: string[] = [];
     const held = claimOf(plan.meta);
     if (held && !isMine(held, hostOf(options))) {
         notes.push(
@@ -908,6 +925,37 @@ export function issueNumberOf(value: string | undefined): number | undefined {
     let start = end;
     while (start > 0 && trimmed[start - 1]! >= '0' && trimmed[start - 1]! <= '9') start -= 1;
     return start === end ? undefined : Number(trimmed.slice(start, end));
+}
+
+/** Re-apply a plan channel's readable title for the state the work is in. */
+async function refreshPlanTitle(
+    input: {
+        platform?: string;
+        account?: string;
+        conversationId?: string;
+        title: string;
+        ticketState?: string;
+        sessionStatus?: string;
+        server?: string;
+        target?: string;
+        plain?: boolean;
+        dryRun?: boolean;
+    },
+): Promise<void> {
+    if (!input.conversationId) return;
+    const answer = await updatePlanChannelTitle({
+        platform: input.platform,
+        account: input.account,
+        conversationId: input.conversationId,
+        title: input.title,
+        ...(input.ticketState && {ticketState: input.ticketState}),
+        ...(input.sessionStatus && {sessionStatus: input.sessionStatus}),
+        ...(input.server && {server: input.server}),
+        ...(input.target && {target: input.target}),
+        ...(input.plain !== undefined && {plain: input.plain}),
+        ...(input.dryRun !== undefined && {dryRun: input.dryRun}),
+    });
+    if (answer) process.stdout.write(`# channel title \`${answer.purpose}\`\n`);
 }
 
 /** Publish the plan to its issue, creating it when there is none. */
@@ -1316,6 +1364,16 @@ async function draft(
                 `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
             );
         }
+        await refreshPlanTitle({
+            platform: plan.meta.platform,
+            account: plan.meta.account,
+            conversationId: channelId,
+            title,
+            ticketState: 'draft',
+            server: options.get('server'),
+            target: options.get('target'),
+            plain: on(flags, options, 'plain'),
+        });
     }
 }
 
@@ -1449,7 +1507,118 @@ async function draftTicket(
                 `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
             );
         }
+        await refreshPlanTitle({
+            platform: platform ?? plan.meta.platform,
+            account: account ?? plan.meta.account,
+            conversationId,
+            title,
+            ticketState: 'draft',
+            server: options.get('server'),
+            target: options.get('target'),
+            plain: on(flags, options, 'plain'),
+        });
     }
+}
+
+/** What `plan approve` commits: the memory files the plan wrote and dictionary changes. */
+const APPROVAL_TRAILER =
+    'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>';
+
+/** Snapshot the memory files and the dictionary before the init writes. */
+function approvalSnapshot(root: string): Map<string, string> {
+    const files = new Map<string, string>();
+    for (const file of listMemoryFiles(root)) {
+        files.set(file.path, readFileSync(file.path, 'utf8'));
+    }
+    const cspell = join(root, 'cspell.config.yaml');
+    if (existsSync(cspell)) files.set(cspell, readFileSync(cspell, 'utf8'));
+    return files;
+}
+
+/** The paths this approval changed, relative to the repository root. */
+function approvalChanges(
+    root: string,
+    before: Map<string, string>,
+    after: Map<string, string>,
+): string[] {
+    const changed: string[] = [];
+    for (const [path, content] of after) {
+        if (before.get(path) !== content) changed.push(relative(root, path));
+    }
+    for (const path of before.keys()) {
+        if (!after.has(path)) changed.push(relative(root, path));
+    }
+    return changed.sort();
+}
+
+/** The commit subject an approval writes: `plan: <slug> #<issue-or-ticket>`. */
+function approvalSubject(slug: string, plan: IPlanDocument): string {
+    const issue =
+        plan.meta.issue ??
+        issueNumberOf(plan.meta.issueUrl) ??
+        issueNumberOf(plan.meta.ticketUrl);
+    const identifier = issue ?? plan.meta.ticketId;
+    return identifier ? `plan: ${slug} #${identifier}` : `plan: ${slug}`;
+}
+
+/** Run git in the repository root and answer its trimmed output. */
+function gitIn(root: string, args: string[]): string {
+    try {
+        return execFileSync('git', args, {
+            cwd: root,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+        }).trim();
+    } catch (error) {
+        const stderr = (error as {stderr?: string}).stderr?.trim();
+        throw new Error(stderr || (error as Error).message);
+    }
+}
+
+/**
+ * Confirm a draft: run the init flow and commit only what the plan wrote.
+ *
+ * The plan's memory entries are the detail a reviewer approved, so they are committed with the
+ * plan; a dirty tree outside them is never swept in (`@@D-1543`).
+ */
+async function approve(
+    root: string,
+    plan: IPlanDocument,
+    options: Map<string, string>,
+    flags: Set<string>,
+    ambient?: IAmbientChannel,
+): Promise<void> {
+    const dryRun = on(flags, options, 'dry-run');
+    if (dryRun) {
+        process.stdout.write(
+            `# dry run — would commit "${approvalSubject(planSlug(plan.path), plan)}"\n`,
+        );
+        process.stdout.write('# dry run — nothing was written\n');
+        return;
+    }
+    const noCommit = on(flags, options, 'no-commit');
+    const before = noCommit ? undefined : approvalSnapshot(root);
+    const initFlags = new Set(flags);
+    const initOptions = new Map(options);
+    if (ambient?.conversationId) {
+        initFlags.add('no-claim');
+        initOptions.set('no-claim', 'true');
+    }
+    await init(root, plan, initOptions, initFlags, ambient);
+    if (noCommit) return;
+    const after = approvalSnapshot(root);
+    const changed = approvalChanges(root, before!, after);
+    if (changed.length === 0) {
+        process.stdout.write('# nothing changed — nothing to commit\n');
+        return;
+    }
+    const updated = readPlan(plan.path);
+    const slug = updated.meta.slug ?? planSlug(updated.path);
+    const subject = approvalSubject(slug, updated);
+    gitIn(root, ['add', '--', ...changed]);
+    gitIn(root, ['commit', '-m', subject, '-m', APPROVAL_TRAILER, '--', ...changed]);
+    const hash = gitIn(root, ['rev-parse', '--short', 'HEAD']);
+    process.stdout.write(`# committed ${hash} ${subject} (${changed.length} file(s))\n`);
 }
 
 /** Approve the plan: tasks, issue and channel, recorded in the front matter. */
@@ -1681,6 +1850,13 @@ async function init(
     }
 
     const approved = !on(flags, options, 'draft');
+    const titleTicketState =
+        tracker === 'blong-ticket'
+            ? ((published && 'stateId' in published ? (published as {stateId?: string}).stateId : undefined) ??
+              (claim ? 'todo' : 'backlog'))
+            : approved
+              ? 'todo'
+              : 'draft';
     // The workspace is asked for only when this run writes a link: a plan with no channel is not
     // paying for a call to learn one (`@@D-1252`).
     const channelId = channel?.conversationId ?? current.meta.conversationId;
@@ -1724,6 +1900,7 @@ async function init(
               : {}),
         created: current.meta.created ?? new Date().toISOString().slice(0, 10),
         ...(approved ? {approved: new Date().toISOString().slice(0, 10)} : {}),
+        ...(tracker === 'blong-ticket' ? {ticketState: titleTicketState} : {}),
     });
     writeFileSync(patched.path, renderPlan(patched), 'utf8');
     // The plan being executed is a fact on disk from here on: a decision or a friction the work
@@ -1767,6 +1944,16 @@ async function init(
                 `blong-dev: the channel topic was not updated: ${(error as Error).message}\n`,
             );
         }
+        await refreshPlanTitle({
+            platform: channel?.platform ?? patched.meta.platform,
+            account: channel?.account ?? patched.meta.account,
+            conversationId: topicConversation,
+            title,
+            ticketState: titleTicketState,
+            server: options.get('server'),
+            target: options.get('target'),
+            plain: on(flags, options, 'plain'),
+        });
     }
 }
 
@@ -1989,7 +2176,7 @@ async function sync(
     for (const id of section.missing) {
         process.stderr.write(`blong-dev: ${id} is listed in the plan but has no memory entry\n`);
     }
-    const current = section.doc;
+    let current = section.doc;
     const changed = current.lines.some((line, index) => line !== plan.lines[index]);
     process.stdout.write(
         `# ${ticked} ticked, ${unticked} unticked, ${retitled} title(s) aligned` +
@@ -2021,6 +2208,24 @@ async function sync(
             const ticket = await publishTicket(root, current, options, flags);
             if (ticket)
                 process.stdout.write(`# ticket updated ${ticket.url || ticket.ticketId}\n`);
+            const nextState = ticket?.stateId;
+            if (nextState && nextState !== current.meta.ticketState) {
+                current = writeMeta(current, {ticketState: nextState});
+                writeFileSync(current.path, renderPlan(current), 'utf8');
+                if (current.meta.conversationId && !on(flags, options, 'no-slack')) {
+                    await refreshPlanTitle({
+                        platform: current.meta.platform,
+                        account: current.meta.account,
+                        conversationId: current.meta.conversationId,
+                        title: planTitle(current),
+                        ticketState: nextState,
+                        server: options.get('server'),
+                        target: options.get('target'),
+                        plain: on(flags, options, 'plain'),
+                        dryRun: on(flags, options, 'dry-run'),
+                    });
+                }
+            }
         } else {
             process.stderr.write(
                 'blong-dev: this plan names blong-ticket but has no ticket — run `plan init`\n',
@@ -2515,6 +2720,20 @@ async function claim(
         process.stdout.write(
             `# ticket ${claimedTicketId} is in progress with plan-host:${host}${login ? `, assigned to ${login}` : ''}\n`,
         );
+        const stateUpdated = writeMeta(patched, {ticketState: 'inProgress'});
+        writeFileSync(stateUpdated.path, renderPlan(stateUpdated), 'utf8');
+    }
+    if (patched.meta.conversationId && !on(flags, options, 'no-slack')) {
+        await refreshPlanTitle({
+            platform: patched.meta.platform,
+            account: patched.meta.account,
+            conversationId: patched.meta.conversationId,
+            title: planTitle(patched),
+            ticketState: 'inProgress',
+            server: options.get('server'),
+            target: options.get('target'),
+            plain: on(flags, options, 'plain'),
+        });
     }
 
     const repo = patched.meta.repo ?? originRepo(root);
@@ -2597,7 +2816,12 @@ async function release(
 
     const slug = plan.meta.slug ?? planSlug(plan.path);
     const active = readActivePlan(root);
-    const released = writeMeta(plan, {}, CLAIM_FIELDS);
+    const releaseState = force ? 'inProgress' : 'review';
+    const released = writeMeta(
+        plan,
+        ticketId && !on(flags, options, 'no-issue') ? {ticketState: releaseState} : {},
+        CLAIM_FIELDS,
+    );
     let published = released;
     if (remove) {
         const rewritten = await rewriteProvenance(root, slug, planIssue(plan));
@@ -2629,6 +2853,18 @@ async function release(
             });
             publishIssue(root, published, options, flags);
         }
+    }
+    if (released.meta.conversationId && !on(flags, options, 'no-slack')) {
+        await refreshPlanTitle({
+            platform: released.meta.platform,
+            account: released.meta.account,
+            conversationId: released.meta.conversationId,
+            title: planTitle(released),
+            ticketState: releaseState,
+            server: options.get('server'),
+            target: options.get('target'),
+            plain: on(flags, options, 'plain'),
+        });
     }
     // A plan released before its approval hands the review back too, so the draft is not held by a plan
     // nobody is writing (`@@D-1163`).
@@ -2723,6 +2959,24 @@ export async function plan(args: string[]): Promise<void> {
             case 'tasks': {
                 const doc = load(root, rest[0]);
                 await tasks(root, doc, options, flags);
+                return;
+            }
+            case 'approve': {
+                const ambient = await resolveAmbientChannel();
+                const {named, derived, only} = namedPlan(root, rest[0], ambient);
+                if (rest[0] === undefined && derived !== undefined) {
+                    process.stdout.write(
+                        `# plan: ${derived} — named by the channel ${ambient?.channelName}\n`,
+                    );
+                }
+                if (rest[0] === undefined && derived === undefined && only !== undefined) {
+                    process.stdout.write(
+                        `# plan: ${planSlug(only)} — the only plan under plans/, ` +
+                            'no channel named it\n',
+                    );
+                }
+                const doc = load(root, named);
+                await approve(root, doc, options, flags, ambient);
                 return;
             }
             case 'init': {

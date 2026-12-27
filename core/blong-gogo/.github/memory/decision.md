@@ -3946,6 +3946,15 @@ assistant-message metadata otherwise) and emits a `diagnostic` event and a feed 
 synthetic turn, the shell notification, the provider request and whether the continuation recovered
 the run. A test replays that shape so the next occurrence is evidence, not a guess.
 
+### D-1563 — Failed engine errors carry their diagnostic events for the session trace
+
+> _2026-12-27 · core/blong-gogo · active · sha256:ca0ba2ae6d62_
+
+A native engine throws before returning its result events, so diagnostics reported before the
+refusal would never reach agent_event. Both copilotSession and simSession attach the events gathered
+before a failure to the thrown error, and agentSessionRun logs them before writing its own failed
+event, keeping the diagnostic beside the failure in the trace.
+
 ## Superseded
 
 ### D-179 — Creator access to a guarded record - decided (b), adapt the specs

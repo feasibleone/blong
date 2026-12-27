@@ -61,6 +61,7 @@ export default handler(
             'db/agentCheckpointLastGet': agentCheckpointLastGet,
             agentSessionRun,
             agentQuestionSupersede,
+            agentTicketActivate,
             workspaceRepoPrepare,
             engineAccountCheck,
         },
@@ -170,11 +171,15 @@ export default handler(
             }
             let sessionId = '';
             let created = false;
+            let existingSession: Record<string, unknown> | undefined;
             if (turn.sessionId) {
                 const found = (await agentSessionGet({sessionId: turn.sessionId}, $meta)) as {
                     session?: Record<string, unknown>;
                 };
-                if (found?.session?.sessionId) sessionId = String(found.session.sessionId);
+                if (found?.session?.sessionId) {
+                    sessionId = String(found.session.sessionId);
+                    existingSession = found.session;
+                }
             }
             if (!sessionId) {
                 const opened = await openOrCreateSession(
@@ -229,6 +234,30 @@ export default handler(
                     await settle('failed', error);
                     return {claimed: true, ticketId, sessionId, status: 'failed', error};
                 }
+            }
+            if (
+                existingSession &&
+                String(existingSession.source ?? '') === 'ticket' &&
+                existingSession.ticketId
+            ) {
+                await Promise.resolve(
+                    agentTicketActivate(
+                        {
+                            ticketId: String(existingSession.ticketId),
+                            sessionId,
+                            workerId,
+                            leaseMs,
+                        },
+                        $meta,
+                    ),
+                ).catch((error: unknown) => {
+                    port.log?.warn?.({
+                        agentChatQueuedRun: String(existingSession?.ticketId ?? ''),
+                        sessionId,
+                        message: 'the ticket could not be activated for the queued turn',
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                });
             }
             const last = (await agentCheckpointLastGet({sessionId}, $meta)) as {
                 checkpoint?: Record<string, unknown>;

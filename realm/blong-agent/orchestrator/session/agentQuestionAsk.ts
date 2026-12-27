@@ -253,6 +253,7 @@ export default handler(
                 {platform, ...(account && {account}), conversationId},
                 $meta,
                 entry => port.log?.warn?.(entry),
+                fallback,
             );
             if (asked === 'timeout') {
                 /**

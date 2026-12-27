@@ -35,6 +35,7 @@ export default handler(context => {
         agentSessionFind,
         agentCheckpointLastGet,
         agentEventFind,
+        agentSessionWatch,
     } = context.handler;
     const $meta = {} as IMeta;
     // This group's own worker id: the groups run in parallel, and a shared host would let another
@@ -134,6 +135,122 @@ export default handler(context => {
                         last.checkpoint?.pendingQuestionText,
                         'Which fix do you want?',
                         'and carries its text, because a native engine has no transcript to replay',
+                    );
+                },
+
+                async function theReasoningDiagnosticReachesTheEventLogAndFeed(assert: IAssert) {
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: 'Diagnostic ticket',
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'todo',
+                                mirrorId: null,
+                            },
+                            tag: [{tagName: 'agent-test'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const claimed = (await agentTicketClaim(
+                        {
+                            ticketId: String(created.ticket.ticketId),
+                            workerId,
+                            engineAccount: 'diagnostic',
+                        },
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claimed.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'the native diagnostic session is open');
+                    const ran = (await agentSessionRun(
+                        {sessionId, workerId, prompt: 'Work the diagnostic ticket.'},
+                        $meta,
+                    )) as IAgentSessionRunResult;
+                    assert.equal(ran.status, 'done', 'the run finished after the diagnostic');
+                    const events = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    const diagnostic = events.events.find(
+                        event => String(event.kind) === 'diagnostic',
+                    );
+                    assert.ok(diagnostic, 'the diagnostic event reaches agent_event');
+                    const diagnosticPayload = JSON.stringify(diagnostic?.payloadJSON ?? '');
+                    assert.match(diagnosticPayload, /reasoning_content_lost/, 'with the reason recorded');
+                    assert.match(
+                        diagnosticPayload,
+                        /"recovery":"recovered"/,
+                        'and the recovery outcome',
+                    );
+
+                    // The live session feed carries the same diagnostic as a note.
+                    const frames = (await agentSessionWatch({sessionId, tail: 50}, $meta)) as AsyncIterable<{
+                        events?: unknown[];
+                    }>;
+                    const iterator = frames[Symbol.asyncIterator]();
+                    let found = false;
+                    for (let index = 0; index < 30 && !found; index += 1) {
+                        const next = await Promise.race([
+                            iterator.next(),
+                            new Promise<undefined>(resolve =>
+                                setTimeout(() => resolve(undefined), 300),
+                            ),
+                        ]);
+                        if (!next || next.done) break;
+                        const payload = JSON.stringify(next.value?.events ?? []);
+                        if (payload.includes('reasoning_content_lost')) found = true;
+                    }
+                    await iterator.return?.();
+                    assert.ok(found, 'the session feed carries the diagnostic note');
+                },
+
+                async function aFailedRunKeepsItsDiagnosticAndFailedEvent(assert: IAssert) {
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: 'Failing diagnostic ticket',
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'todo',
+                                mirrorId: null,
+                            },
+                            tag: [{tagName: 'agent-test'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const claimed = (await agentTicketClaim(
+                        {
+                            ticketId: String(created.ticket.ticketId),
+                            workerId,
+                            engineAccount: 'diagnosticFailed',
+                        },
+                        $meta,
+                    )) as IClaimResult;
+                    const sessionId = String(claimed.session?.sessionId ?? '');
+                    assert.ok(sessionId, 'the failing diagnostic session is open');
+                    let failed = false;
+                    try {
+                        await agentSessionRun(
+                            {sessionId, workerId, prompt: 'Work the failing ticket.'},
+                            $meta,
+                        );
+                    } catch {
+                        failed = true;
+                    }
+                    assert.equal(failed, true, 'the run failed as scripted');
+                    const events = (await agentEventFind({sessionId, limit: 100}, $meta)) as {
+                        events: Array<Record<string, unknown>>;
+                    };
+                    const kindsOfEvents = events.events.map(event => String(event.kind));
+                    assert.ok(kindsOfEvents.includes('diagnostic'), 'the diagnostic is retained');
+                    assert.ok(kindsOfEvents.includes('failed'), 'beside the failed event');
+                    const failedDiagnostic = JSON.stringify(
+                        events.events.find(event => String(event.kind) === 'diagnostic')
+                            ?.payloadJSON ?? '',
+                    );
+                    assert.match(
+                        failedDiagnostic,
+                        /"recovery":"failed"/,
+                        'with the failed recovery outcome',
                     );
                 },
 

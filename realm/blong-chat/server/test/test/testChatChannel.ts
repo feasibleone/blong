@@ -231,6 +231,55 @@ export default handler(({lib: {group}, handler}) => {
                     );
                 },
 
+                async function thePurposeCanBeSetAgainOnAChannelThatExists(
+                    assert: IAssert,
+                    {$meta}: {$meta: IMeta},
+                ) {
+                    simReset();
+                    const purpose = '⚙️ Plan workflow';
+                    const answer = (await call(
+                        'chatChannelPurpose',
+                        {platform: 'slack', account: 'demo', conversationId: 'C-plan', purpose},
+                        $meta,
+                    )) as {conversationId?: string; purpose?: string};
+                    assert.equal(answer.conversationId, 'C-plan', 'the channel it was given');
+                    assert.equal(answer.purpose, purpose, 'and the purpose it set');
+
+                    const requests = simRequests('slack');
+                    const setPurpose = requests.find(entry =>
+                        entry.path.endsWith('conversations.setPurpose'),
+                    );
+                    assert.equal(
+                        (setPurpose?.body as IBody | undefined)?.purpose,
+                        purpose,
+                        'the platform was asked for that title',
+                    );
+                    assert.equal(
+                        (setPurpose?.body as {channel?: string} | undefined)?.channel,
+                        'C-plan',
+                        'on the conversation the caller stored',
+                    );
+
+                    let refused: unknown;
+                    try {
+                        await call(
+                            'chatChannelPurpose',
+                            {platform: 'viber', account: 'demo', conversationId: 'C-plan', purpose},
+                            $meta,
+                        );
+                    } catch (error) {
+                        refused = error;
+                    }
+                    const first = (Array.isArray(refused) ? refused[0] : refused) as
+                        | {name?: string}
+                        | undefined;
+                    assert.equal(
+                        first?.name,
+                        'chat.platformUnsupported',
+                        'Viber has no channel purpose and is refused',
+                    );
+                },
+
                 /**
                  * The name a message cannot carry.
                  *

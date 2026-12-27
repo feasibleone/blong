@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {hostname} from 'node:os';
 
 import type {IAssert, IMeta} from '@feasibleone/blong';
@@ -34,9 +35,14 @@ export default handler(context => {
     const {
         agentTicketClaim,
         agentSessionRun,
+        agentSessionGet,
+        agentSessionAdd,
+        agentPersonaAdd,
+        agentChatReceive,
         agentCheckpointLastGet,
         chatInAnswerReceive,
         ticketTicketAdd,
+        ticketTicketGet,
     } = context.handler;
     const $meta = {} as IMeta;
     const pendingPrompt = async (sessionId: string): Promise<string | undefined> => {
@@ -122,6 +128,108 @@ export default handler(context => {
                         ran.status,
                         'done',
                         `and the session carried on to its end (${String(ran.summary ?? '').slice(0, 80)})`,
+                    );
+                },
+
+                /**
+                 * A message in the fallback channel must not continue a ticket session, even a legacy
+                 * row whose channel key names it: only an ad-hoc chat session continues there
+                 * (`@@D-1546`).
+                 */
+                async function theFallbackChannelNeverContinuesATicketSession(assert: IAssert) {
+                    const personaKey = `fallback${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Fallback persona',
+                            enabled: true,
+                            engineAccount: 'chat',
+                            workspaceMode: 'none',
+                            tools: '[]',
+                        },
+                        $meta,
+                    );
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Fallback ${Date.now()}`,
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'review',
+                                mirrorId: null,
+                            },
+                            tag: [],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const legacyId = randomUUID();
+                    const channelKey = 'slack::C-blong-ask';
+                    const now = Date.now();
+                    await agentSessionAdd(
+                        {
+                            sessionId: legacyId,
+                            ticketId,
+                            ticketTitle: 'Legacy ticket session',
+                            source: 'ticket',
+                            channelKey,
+                            channelSentAt: new Date(now - 10_000).toISOString(),
+                            lastActivityAt: new Date(now - 60_000).toISOString(),
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: 'chat',
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    const answered = (await agentChatReceive(
+                        {
+                            kind: 'message',
+                            platform: 'slack',
+                            conversationId: 'C-blong-ask',
+                            text: 'ad-hoc question in the fallback',
+                            channel: {
+                                channelId: '',
+                                platform: 'slack',
+                                conversationId: 'C-blong-ask',
+                                conversationTitle: 'blong-ask',
+                                bindingKind: 'persona',
+                                bindingKey: personaKey,
+                            },
+                        },
+                        $meta,
+                    )) as {status?: string; sessionId?: string};
+                    assert.equal(answered.status, 'answered', 'the fallback message is answered');
+                    assert.notEqual(
+                        answered.sessionId,
+                        legacyId,
+                        'the ticket session is not captured by the fallback channel',
+                    );
+                    const fresh = (await agentSessionGet(
+                        {sessionId: String(answered.sessionId)},
+                        $meta,
+                    )) as {session?: Record<string, unknown>};
+                    assert.equal(
+                        String(fresh.session?.source ?? ''),
+                        'chat',
+                        'the fallback message opened an ad-hoc chat session',
+                    );
+                    const unchanged = (await ticketTicketGet({ticketId}, $meta)) as {
+                        ticket?: {stateId?: string; workerId?: string};
+                        assignee?: Array<Record<string, unknown>>;
+                    };
+                    assert.equal(
+                        String(unchanged.ticket?.stateId ?? ''),
+                        'review',
+                        'the ticket is left in review',
+                    );
+                    assert.equal(unchanged.ticket?.workerId ?? '', '', 'with no lease on it');
+                    assert.equal(
+                        (unchanged.assignee ?? []).length,
+                        0,
+                        'and no assignee put back on it',
                     );
                 },
             ]),

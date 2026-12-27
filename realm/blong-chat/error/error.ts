@@ -62,4 +62,9 @@ export default {
             'Setting the topic of {platformName} conversation {conversationId} failed: {reason}',
         statusCode: 502,
     },
+    'chat.channelPurposeFailed': {
+        message:
+            'Setting the purpose of {platformName} conversation {conversationId} failed: {reason}',
+        statusCode: 502,
+    },
 };

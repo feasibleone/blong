@@ -982,6 +982,30 @@ export const COMMANDS: readonly IHelpCommand[] = [
                     '`### Decisions this plan takes` list as prose.',
             },
             {
+                name: 'approve',
+                summary: 'Confirm a draft: publish the plan and commit only the memory it wrote',
+                usage:
+                    'blong-dev plan approve [<plan>] [--repo <owner/name>] [--label plan] ' +
+                    '[--tracker <github|blong-ticket>] [--invite <userId,...>] ' +
+                    '[--channel <conversationId>] [--channel-name <name>] [--no-slack] ' +
+                    '[--no-claim] [--no-rationale] [--rationale-area <package>] ' +
+                    '[--no-commit] [--dry-run]',
+                description:
+                    'Runs the init flow — creating the tasks, decisions and rationale, publishing ' +
+                    'the ticket or issue, releasing the review draft and writing `status: approved` ' +
+                    '— then stages only the memory files the plan wrote (and `cspell.config.yaml` ' +
+                    'when it changed) and commits them with `plan: <slug> #<issue-or-ticket>` and ' +
+                    'the Co-authored-by trailer. With an ambient chat channel it publishes with ' +
+                    '`--no-claim`, otherwise it claims the plan. `--no-commit` stops after init; ' +
+                    '`--dry-run` prints the commit subject without running init. A second run with ' +
+                    'nothing changed reports that and succeeds.',
+                examples: [
+                    'blong-dev plan approve',
+                    'blong-dev plan approve seed-audit --no-commit',
+                    'blong-dev plan approve seed-audit --dry-run',
+                ],
+            },
+            {
                 name: 'init',
                 summary: 'Approve the plan: tasks, decisions, issue, channel and claim',
                 usage:

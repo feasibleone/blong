@@ -104,6 +104,62 @@ export default adapter<
                         {text: 'Applied the answer.'},
                     ],
                 },
+                // Native scripts carrying a diagnostic event and a failed run, so the realm's trace
+                // and feed can be asserted for the reasoning-lost diagnostic (`@@D-1548`).
+                diagnostic: {
+                    kind: 'sim',
+                    mode: 'native',
+                    script: [
+                        {
+                            event: {
+                                kind: 'diagnostic',
+                                payload: {
+                                    reason: 'reasoning_content_lost',
+                                    recovery: 'recovered',
+                                    assistant: {synthetic: true, toolNames: ['read_bash']},
+                                },
+                            },
+                        },
+                        {text: 'Recovered after diagnosis.'},
+                    ],
+                },
+                diagnosticFailed: {
+                    kind: 'sim',
+                    mode: 'native',
+                    script: [
+                        {
+                            event: {
+                                kind: 'diagnostic',
+                                payload: {
+                                    reason: 'reasoning_content_lost',
+                                    recovery: 'failed',
+                                    assistant: {synthetic: true, toolNames: ['read_bash']},
+                                },
+                            },
+                        },
+                        {error: 'the provider refused the continuation too'},
+                    ],
+                },
+                // A follow-up turn with a login: it pauses so the activation a continued ticket
+                // performs — lease, state, host tag and assignee — is observable before the run
+                // releases the ticket to review again.
+                followUp: {
+                    kind: 'sim',
+                    mode: 'step',
+                    githubLogin: 'blong-efate',
+                    script: [
+                        {
+                            toolCall: {
+                                toolName: 'runCommand',
+                                args: {
+                                    command: process.execPath,
+                                    args: ['-e', 'setTimeout(() => {}, 1500)'],
+                                },
+                            },
+                        },
+                        {text: 'Followed up on the ticket.'},
+                    ],
+                },
                 // One tool call that pauses, so a stop or a steering prompt can arrive while the
                 // run is working rather than after it finished.
                 sleepy: {

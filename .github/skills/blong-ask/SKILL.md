@@ -18,15 +18,15 @@ to**, and **ask in a shape a message can hold** (@@D-823).
 
 ## When to ask in the channel
 
-The editor's question tool is the first choice — it is faster and needs no connection. Ask in the
-channel when:
+The question tool is the first choice for every decision — `askHuman` in a native agent session,
+the editor's question tool in an editor session — and it surfaces the card in the conversation the
+work belongs to (`@@D-1542`). Use `blong-dev call chat.prompt.ask` only when no question tool is
+available, or when the user, a plan or a task explicitly asks for the chat call.
 
-- `vscode_askQuestions` reports that the user is away or cannot answer (a free-text answer saying so
-  is a real condition, not a refusal: the person is telling you to use another channel);
-- the user, a plan or a task explicitly says to ask in chat.
-
-Never treat "the user is away" as permission to decide alone on something the ask was for. The
-answer arrives in the channel, and the work resumes when it does (@@D-820).
+A question left as prose in the reply ends the turn and asks for a new message; a card keeps the
+answer's value and the supersede path that turns a typed reply into the continuation
+(`@@T-1095`). Never treat "the user is away" as permission to decide alone on something the ask
+was for. The answer arrives in the channel, and the work resumes when it does (@@D-820).
 
 ## Which channel
 
@@ -37,7 +37,9 @@ The conversation follows the work:
   is active; the newest one is the one being executed.
 - **No plan is active** — ask in **`#blong-ask`**, the channel kept for ad-hoc work. Its id lives in
   `.blong_callrc` as the default conversation (`payload.chat.conversationId`); where that key is
-  missing, create the channel once and record the id it answers:
+  missing, create the channel once and record the id it answers. This fallback is never stamped as a
+  session's `channelKey`, so an inbound message there continues only the ad-hoc chat session and
+  never a ticket or plan session (`@@D-1546`):
 
     ```bash
     blong-dev call chat.channel.create '{

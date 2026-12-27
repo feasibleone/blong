@@ -757,6 +757,90 @@ test('copilot.session continues a turn the provider refused for a lost reasoning
     t.end();
 });
 
+test('copilot.session records the runtime turn behind a reasoning-lost refusal', async t => {
+    // The upgrade session's failure shape (`@@D-1548`): a shell completion notification, a
+    // runtime-synthesised assistant message carrying `read_bash` with no model and no reasoning,
+    // then the provider's 400. The diagnostic must name the synthetic turn, the shell and the
+    // recovery outcome so the next occurrence is evidence rather than a guess.
+    const reported: Array<{kind: string; payload?: unknown}> = [];
+    let attempts = 0;
+    const refusal = {
+        errorType: 'query',
+        message:
+            '400 The `reasoning_content` in the thinking mode must be passed back to the API.',
+        providerCallId: 'req-upgrade-1',
+        statusCode: 400,
+    };
+    const session = stubSession('', async () => {
+        attempts += 1;
+        if (attempts === 1) {
+            session.emitted('system.notification', {
+                data: {
+                    kind: 'shell_completed',
+                    shellId: 'shell-upgrade-7',
+                    description: 'read_bash completed',
+                },
+            });
+            session.emitted('assistant.message', {
+                data: {
+                    content: '',
+                    messageId: 'msg-synthetic-1',
+                    turnId: 'turn-9',
+                    toolRequests: [{name: 'read_bash', arguments: {shellId: 'shell-upgrade-7'}}],
+                },
+            });
+            session.emitted('session.error', {data: refusal});
+            throw new Error(refusal.message);
+        }
+        session.emitted('assistant.message', {data: {content: 'Recovered after diagnosis.'}});
+    });
+    const client = {
+        createSession: async () => session,
+        resumeSession: async () => session,
+    } as unknown as CopilotClient;
+    const result = await copilotSession(account, request(), async () => ({result: {}}), {
+        sdk: stubSdk(),
+        client,
+        report: (kind, payload) => reported.push({kind, payload}),
+    });
+    const diagnostics = (result.events ?? []).filter(event => event.kind === 'diagnostic');
+    const recovered = diagnostics.find(
+        event =>
+            (event.payload as {recovery?: string} | undefined)?.recovery === 'recovered',
+    );
+    t.ok(recovered, 'a diagnostic event records the recovered outcome');
+    const payload = recovered?.payload as {
+        reason?: string;
+        provider?: {statusCode?: number; message?: string; messageId?: string};
+        assistant?: {synthetic?: boolean; model?: boolean; reasoningLength?: number; toolNames?: string[]};
+        shell?: {shellId?: string; description?: string};
+        preceding?: Array<{type?: string; shellId?: string; description?: string}>;
+    };
+    t.equal(payload.reason, 'reasoning_content_lost', 'the reason names the failure class');
+    t.equal(payload.provider?.statusCode, 400, 'the provider status is recorded');
+    t.equal(payload.provider?.messageId, 'req-upgrade-1', 'and the provider call id');
+    t.match(String(payload.provider?.message), /reasoning_content/, 'with the provider message');
+    t.equal(payload.assistant?.synthetic, true, 'the synthetic assistant message is flagged');
+    t.equal(payload.assistant?.model, false, 'with no model recorded');
+    t.equal(payload.assistant?.reasoningLength, 0, 'and no reasoning text');
+    t.ok(payload.assistant?.toolNames?.includes('read_bash'), 'and its read_bash tool call named');
+    t.equal(payload.shell?.shellId, 'shell-upgrade-7', 'the shell notification is carried');
+    t.ok(
+        (payload.preceding ?? []).some(
+            entry => entry.type === 'system.notification' && entry.shellId === 'shell-upgrade-7',
+        ),
+        'the preceding events include the shell completion',
+    );
+    const note = reported.find(
+        entry =>
+            entry.kind === 'note' &&
+            JSON.stringify(entry.payload).includes('"recovery":"recovered"'),
+    );
+    t.ok(note, 'the live feed carries the same diagnostic note');
+    t.equal(result.text, 'Recovered after diagnosis.', 'and the continuation is the answer');
+    t.end();
+});
+
 test('copilot.session ends the run when the continuation is refused too', async t => {
     // A rewind would discard the turn and repeat whatever tools the model already ran, including
     // non-idempotent ones, so a second refusal is the run's outcome: a person continues from there.
@@ -774,14 +858,16 @@ test('copilot.session ends the run when the continuation is refused too', async 
         createSession: async () => session,
         resumeSession: async () => session,
     } as unknown as CopilotClient;
-    await t.rejects(
-        copilotSession(account, request(), async () => ({result: {}}), {
+    let rejected: {events?: Array<{kind: string; payload?: unknown}>} | undefined;
+    try {
+        await copilotSession(account, request(), async () => ({result: {}}), {
             sdk: stubSdk(),
             client,
-        }),
-        /reasoning_content/,
-        'the provider’s refusal is the run’s failure',
-    );
+        });
+    } catch (error) {
+        rejected = error as {events?: Array<{kind: string; payload?: unknown}>};
+    }
+    t.ok(rejected, 'the provider’s refusal is the run’s failure');
     const waits = (session as unknown as {waits?: unknown[][]}).waits ?? [];
     t.equal(attempts, 2, 'the original prompt and one continuation');
     t.equal(waits.length, 2, 'the turn is not repeated a third time');

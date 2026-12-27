@@ -19,7 +19,9 @@ import {
     planChannelTopic,
     planChannelUrl,
     resolveAmbientChannel,
+    setTitleCallRunner,
     setTopicCallRunner,
+    updatePlanChannelTitle,
     updatePlanChannelTopic,
 } from './planSlack.ts';
 
@@ -230,5 +232,81 @@ test('a topic repair names the channel and leads with the issue', async t => {
         'with the link first and the plan named after it',
     );
     t.equal(answer.conversationId, 'C0CGV5Y70LS');
+    t.end();
+});
+
+
+test('a title update composes the state indicator and sends the purpose payload', async t => {
+    const sent: string[][] = [];
+    setTitleCallRunner(async args => {
+        sent.push(args);
+        return {conversationId: 'C0CGV5Y70LS', purpose: 'ok'};
+    });
+    t.teardown(() => setTitleCallRunner());
+    const answer = await updatePlanChannelTitle({
+        platform: 'slack',
+        account: 'blong-bot',
+        conversationId: 'C0CGV5Y70LS',
+        title: 'Schema table order',
+        ticketState: 'inProgress',
+    });
+    t.equal(sent.length, 1, 'one call');
+    t.equal(sent[0]?.[0], 'chat.channel.purpose', 'to the purpose route');
+    t.same(
+        JSON.parse(String(sent[0]?.[1])),
+        {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C0CGV5Y70LS',
+            purpose: '⚙️ Schema table order',
+        },
+        'with the state indicator in front of the title',
+    );
+    t.same(
+        answer,
+        {conversationId: 'C0CGV5Y70LS', purpose: '⚙️ Schema table order'},
+        'and the answer echoes what was set',
+    );
+    t.end();
+});
+
+test('a title dry run composes without calling, and a failure warns', async t => {
+    let calls = 0;
+    setTitleCallRunner(async () => {
+        calls += 1;
+        throw new Error('slack refused');
+    });
+    t.teardown(() => setTitleCallRunner());
+    const dry = await updatePlanChannelTitle({
+        conversationId: 'C-dry',
+        title: 'Draft plan',
+        ticketState: 'draft',
+        dryRun: true,
+    });
+    t.same(
+        dry,
+        {conversationId: 'C-dry', purpose: '📝 Draft plan'},
+        'a dry run composes the title it would set',
+    );
+    t.equal(calls, 0, 'without calling the platform');
+
+    const written: string[] = [];
+    const write = process.stderr.write;
+    process.stderr.write = ((chunk: unknown): boolean => {
+        written.push(String(chunk));
+        return true;
+    }) as typeof process.stderr.write;
+    try {
+        const failed = await updatePlanChannelTitle({
+            conversationId: 'C-dry',
+            title: 'Draft plan',
+            ticketState: 'draft',
+        });
+        t.equal(failed, undefined, 'a refusal is best-effort and answers nothing');
+    } finally {
+        process.stderr.write = write;
+    }
+    t.equal(calls, 1, 'the platform was tried once');
+    t.match(written.join(''), /the channel title was not updated: slack refused/);
     t.end();
 });

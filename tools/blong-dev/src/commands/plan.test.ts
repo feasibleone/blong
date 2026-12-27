@@ -10,6 +10,7 @@
  * nothing here touches a network.
  */
 
+import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -21,10 +22,14 @@ import {entryDigestMatches} from '../memory/memoryDigest.ts';
 import {parseDoc, readDoc, splitLines} from '../memory/memoryParse.ts';
 import {listMemoryFiles} from '../memory/memoryPaths.ts';
 import {issueBody, setGhRunner, setIssueReader, type IGhResult} from '../plan/planGithub.ts';
-import {setChannelCallRunner, setTopicCallRunner} from '../plan/planSlack.ts';
+import {setChannelCallRunner, setTitleCallRunner, setTopicCallRunner} from '../plan/planSlack.ts';
 import {setTicketCall} from '../plan/planTicket.ts';
 import {memory} from './memory.ts';
 import {issueNumberOf, plan, setLinkCallRunner, setWorkspaceCallRunner, slugFromTitle} from './plan.ts';
+
+/** A no-op title runner so commands that update the channel never reach a gateway in tests. */
+const noopTitleRunner = async (): Promise<unknown> => ({conversationId: '', purpose: 'ok'});
+setTitleCallRunner(noopTitleRunner);
 
 const PLAN = `# Demo plan
 
@@ -1204,6 +1209,12 @@ test('plan init puts the issue link in the channel topic', async t => {
         return {conversationId: 'C-demo', topic: 'set'};
     });
     t.teardown(() => setTopicCallRunner());
+    const titles: unknown[] = [];
+    setTitleCallRunner(async args => {
+        titles.push(JSON.parse(String(args[1])));
+        return {conversationId: 'C-demo', purpose: 'ok'};
+    });
+    t.teardown(() => setTitleCallRunner(noopTitleRunner));
 
     const result = await capture(() =>
         plan([
@@ -1230,6 +1241,18 @@ test('plan init puts the issue link in the channel topic', async t => {
         'with the issue first and the plan named after it',
     );
     t.match(result.out, /# channel topic `/, 'and the run says so');
+    t.equal(titles.length, 1, 'the channel title was set once');
+    t.same(
+        titles[0],
+        {
+            platform: 'slack',
+            account: 'blong-bot',
+            conversationId: 'C-demo',
+            purpose: '⏳ Demo plan',
+        },
+        'with the approved plan indicator in front of the title',
+    );
+    t.match(result.out, /# channel title `⏳ Demo plan`/, 'and the run says so');
     t.end();
 });
 
@@ -2264,5 +2287,232 @@ Done.
         'only the claiming login is removed from the assignees',
     );
     t.equal(gh.length, 0, 'release calls no gh either');
+    t.end();
+});
+
+test('plan check notes uncreated draft tasks and decisions instead of failing', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const body = `---
+slug: demo
+title: Demo plan
+status: draft
+---
+
+# Demo plan
+
+## Work breakdown
+
+- [ ] One task · area: docs
+
+### Decisions this plan takes
+
+- One decision · area: docs
+`;
+    const repo = tempRepo(body);
+    t.teardown(repo.restore);
+
+    const draft = await capture(() => plan(['check', 'demo']));
+    t.equal(draft.code, undefined, `a draft checks clean: ${draft.err}`);
+    t.match(draft.out, /# note: .*"One task" will be created by plan init/);
+    t.match(draft.out, /# note: .*decision "One decision" will be created by plan init/);
+    t.notMatch(draft.err, /has no @@D- id/);
+
+    writeFileSync(repo.file, body.replace('status: draft', 'status: approved'));
+    const approved = await capture(() => plan(['check', 'demo']));
+    t.equal(approved.code, 1, 'an approved plan still fails on an uncreated decision');
+    t.match(approved.err, /decision "One decision" has no @@D- id — run `plan init`/);
+    t.end();
+});
+
+
+/** Initialize a throwaway repository so `plan approve` can commit into it. */
+function initGit(dir: string): void {
+    const git = (...args: string[]) =>
+        execFileSync('git', args, {cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+    git('init');
+    git('config', 'user.email', 'plan-test@example.com');
+    git('config', 'user.name', 'Plan Test');
+    git('config', 'commit.gpgsign', 'false');
+    git('add', 'rush.json');
+    git('commit', '-m', 'seed');
+}
+
+const APPROVE_PLAN = `---
+slug: demo
+title: Demo plan
+status: draft
+issue: 42
+issueUrl: https://github.com/feasibleone/blong/issues/42
+---
+
+# Demo plan
+
+## Work breakdown
+
+- [ ] Scaffold the realm · area: realm/blong-agent
+      Created with \`kukum realm add\`.
+
+- [ ] Write the page · area: docs
+      One page.
+`;
+
+test('plan approve publishes and commits only the memory files it wrote', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo(APPROVE_PLAN);
+    t.teardown(repo.restore);
+    initGit(repo.dir);
+    writeFileSync(join(repo.dir, 'unrelated.txt'), 'keep me out of the commit\n');
+
+    const result = await capture(() =>
+        plan(['approve', 'demo', '--no-issue', '--no-slack', '--no-rationale']),
+    );
+    t.equal(result.code, undefined, `approve succeeded: ${result.err}`);
+    t.match(result.out, /# committed [0-9a-f]+ plan: demo #42 \(2 file\(s\)\)/);
+    const metadata = execFileSync('git', ['log', '-1', '--format=%s%n%b'], {
+        cwd: repo.dir,
+        encoding: 'utf8',
+    });
+    t.match(metadata, /^plan: demo #42/m, 'the approval subject names the plan and issue');
+    t.match(
+        metadata,
+        /Co-authored-by: Copilot <223556219\+Copilot@users\.noreply\.github\.com>/,
+        'with the co-author trailer',
+    );
+    const files = execFileSync('git', ['show', '--name-only', '--format=', 'HEAD'], {
+        cwd: repo.dir,
+        encoding: 'utf8',
+    })
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .sort();
+    t.same(
+        files,
+        ['.github/memory/todo.md', 'realm/blong-agent/.github/memory/todo.md'],
+        'only the memory files the plan wrote were committed',
+    );
+    t.match(read(repo.file), /^status: approved$/m, 'and the plan is approved');
+
+    const second = await capture(() =>
+        plan(['approve', 'demo', '--no-issue', '--no-slack', '--no-rationale']),
+    );
+    t.equal(second.code, undefined, `second approve succeeded: ${second.err}`);
+    t.match(second.out, /# nothing changed — nothing to commit/);
+    const commits = execFileSync('git', ['rev-list', '--count', 'HEAD'], {
+        cwd: repo.dir,
+        encoding: 'utf8',
+    }).trim();
+    t.equal(commits, '2', 'nothing new is committed on the second run');
+    t.end();
+});
+
+test('plan approve --no-commit publishes without committing and --dry-run writes nothing', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const repo = tempRepo(APPROVE_PLAN);
+    t.teardown(repo.restore);
+    initGit(repo.dir);
+
+    const dry = await capture(() =>
+        plan(['approve', 'demo', '--no-issue', '--no-slack', '--no-rationale', '--dry-run']),
+    );
+    t.equal(dry.code, undefined, `dry run succeeded: ${dry.err}`);
+    t.match(dry.out, /would commit "plan: demo #42"/);
+    t.match(read(repo.file), /^status: draft$/m, 'dry run leaves the draft untouched');
+    t.notOk(existsSync(join(repo.dir, '.github/memory/todo.md')), 'and creates no memory');
+
+    const noCommit = await capture(() =>
+        plan(['approve', 'demo', '--no-issue', '--no-slack', '--no-rationale', '--no-commit']),
+    );
+    t.equal(noCommit.code, undefined, `no-commit succeeded: ${noCommit.err}`);
+    t.match(read(repo.file), /^status: approved$/m, 'init ran');
+    t.ok(existsSync(join(repo.dir, '.github/memory/todo.md')), 'memory entries exist');
+    const commits = execFileSync('git', ['rev-list', '--count', 'HEAD'], {
+        cwd: repo.dir,
+        encoding: 'utf8',
+    }).trim();
+    t.equal(commits, '1', 'but nothing was committed');
+    t.end();
+});
+
+
+test('plan claim, release and sync update the channel title as the state changes', async t => {
+    setHindsightStoreFactory(() => null);
+    t.teardown(() => setHindsightStoreFactory(null));
+    const planText = `---
+slug: demo
+title: Demo plan
+tracker: blong-ticket
+ticketId: 01ARZ3NDEKTSV4RRFFQ69G5FAV
+platform: slack
+account: blong-bot
+conversationId: C-title
+ticketState: backlog
+---
+
+# Demo plan
+
+## Work breakdown
+
+- [ ] One · area: docs
+`;
+    const repo = tempRepo(planText);
+    t.teardown(repo.restore);
+    let ticketState = 'backlog';
+    const ticketCalls: Array<{method: string; payload: Record<string, unknown>}> = [];
+    setTicketCall(async args => {
+        const method = args[0]!;
+        const payload = JSON.parse(args[1]!) as Record<string, unknown>;
+        ticketCalls.push({method, payload});
+        if (method === 'ticket.ticket.get')
+            return {
+                ticket: {
+                    ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                    stateId: ticketState,
+                    externalUrl: 'https://github.com/feasibleone/blong/issues/42',
+                },
+                tag: [],
+                assignee: [],
+            };
+        if (method === 'ticket.ticket.edit' && payload.patch) {
+            const patch = payload.patch as Record<string, unknown>;
+            if (patch.stateId) ticketState = String(patch.stateId);
+        }
+        return {
+            ticket: {
+                ticketId: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+                stateId: ticketState,
+                externalUrl: 'https://github.com/feasibleone/blong/issues/42',
+            },
+        };
+    });
+    const titles: Array<Record<string, unknown>> = [];
+    setTitleCallRunner(async args => {
+        titles.push(JSON.parse(String(args[1])) as Record<string, unknown>);
+        return {conversationId: 'C-title', purpose: 'ok'};
+    });
+    t.teardown(() => {
+        setTicketCall(undefined);
+        setTitleCallRunner(noopTitleRunner);
+    });
+
+    const claimed = await capture(() => plan(['claim', 'demo']));
+    t.equal(claimed.code, undefined, `claim succeeded: ${claimed.err}`);
+    t.equal(titles.at(-1)?.purpose, '⚙️ Demo plan', 'claim shows the work in progress');
+    t.match(read(repo.file), /^ticketState: inProgress$/m, 'and records the state it set');
+
+    const released = await capture(() => plan(['release', 'demo', '--force']));
+    t.equal(released.code, undefined, `release succeeded: ${released.err}`);
+    t.equal(titles.at(-1)?.purpose, '⚙️ Demo plan', 'a forced release keeps the work in progress');
+
+    // A sync that finds the ticket moved elsewhere rewrites the title for the new state.
+    writeFileSync(repo.file, read(repo.file).replace('ticketState: inProgress', 'ticketState: todo'));
+    ticketState = 'review';
+    const synced = await capture(() => plan(['sync', 'demo']));
+    t.equal(synced.code, undefined, `sync succeeded: ${synced.err}`);
+    t.equal(titles.at(-1)?.purpose, '👀 Demo plan', 'sync follows a changed ticket state');
+    t.match(read(repo.file), /^ticketState: review$/m, 'and records the observed state');
     t.end();
 });

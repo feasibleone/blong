@@ -289,3 +289,92 @@ test('a local persona prepares its workspace under the new session id', async t 
     t.equal(added[0]?.['engineMode'], 'step', 'and the fetched mode');
     t.end();
 });
+
+test('the question fallback channel is never stamped as a session channel', async t => {
+    const meta = {} as IMeta;
+    const calls: unknown[] = [];
+    const edit = async (params: unknown) => {
+        calls.push(params);
+    };
+    const fallback = {platform: 'slack', account: 'demo', conversationId: 'C-ask'};
+    await recordChannelSender(
+        edit,
+        'session-1',
+        {platform: 'slack', account: 'demo', conversationId: 'C-ask'},
+        meta,
+        undefined,
+        fallback,
+    );
+    t.equal(calls.length, 0, 'an address matching the fallback is skipped');
+    await recordChannelSender(
+        edit,
+        'session-1',
+        {platform: 'slack', account: 'other', conversationId: 'C-ask'},
+        meta,
+        undefined,
+        fallback,
+    );
+    t.equal(calls.length, 1, 'a fallback naming an account only skips that account');
+    await recordChannelSender(
+        edit,
+        'session-1',
+        {platform: 'viber', account: 'demo', conversationId: 'C-ask'},
+        meta,
+        undefined,
+        fallback,
+    );
+    t.equal(calls.length, 2, 'and only the fallback platform');
+    t.end();
+});
+
+test('an inbound message in the fallback channel continues only an ad-hoc chat session', async t => {
+    const meta = {} as IMeta;
+    const now = Date.now();
+    const sessions = [
+        {
+            sessionId: 'ticket-session',
+            source: 'ticket',
+            status: 'done',
+            lastActivityAt: new Date(now - 30_000).toISOString(),
+            channelSentAt: new Date(now - 5_000).toISOString(),
+        },
+        {
+            sessionId: 'chat-session',
+            source: 'chat',
+            status: 'done',
+            lastActivityAt: new Date(now - 60_000).toISOString(),
+            channelSentAt: new Date(now - 60_000).toISOString(),
+        },
+    ];
+    const ports = {
+        settings: {
+            continuationMinutes: 1440,
+            questionFallback: {platform: 'slack', conversationId: 'C-ask'},
+        },
+        agentSessionFind: async () => ({sessions}),
+    };
+    const fallback = await findOpenChatSession(
+        ports,
+        channelKeyOf({platform: 'slack', conversationId: 'C-ask'}),
+        {personaKey: 'planner'},
+        meta,
+    );
+    t.equal(fallback?.sessionId, 'chat-session', 'the legacy ticket row cannot capture the fallback');
+
+    const ticketOnly = await findOpenChatSession(
+        {...ports, agentSessionFind: async () => ({sessions: [sessions[0]!]})},
+        channelKeyOf({platform: 'slack', conversationId: 'C-ask'}),
+        {personaKey: 'planner'},
+        meta,
+    );
+    t.equal(ticketOnly, undefined, 'with only a ticket row the fallback opens a chat session');
+
+    const workChannel = await findOpenChatSession(
+        ports,
+        channelKeyOf({platform: 'slack', account: 'demo', conversationId: 'C-work'}),
+        {personaKey: 'planner'},
+        meta,
+    );
+    t.equal(workChannel?.sessionId, 'ticket-session', 'a work channel still routes to its ticket');
+    t.end();
+});

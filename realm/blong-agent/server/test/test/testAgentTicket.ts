@@ -4,6 +4,7 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {fake} from '@feasibleone/blong-ticket/testPorts.ts';
+import {channelTitleCalls, channelTitleStubReset} from '../../../source/channelTitleStub.ts';
 import {promptOf} from '../../../orchestrator/worker/agentWorkerTick.ts';
 import {seedTicket} from '../../../source/ticketSeed.ts';
 
@@ -799,6 +800,71 @@ export default handler(context => {
                         promptOf(byType, {...ticket, ticketTypeId: 'plan'}),
                         'Read https://example.com/issues/447',
                         'a type nobody wrote one for gets the default',
+                    );
+                },
+
+                async function aClaimAndFallbackUpdateTheChannelTitle(assert: IAssert) {
+                    channelTitleStubReset();
+                    const created = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Titled ${Date.now()}`,
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'todo',
+                                mirrorId: null,
+                                platformName: 'slack',
+                                accountAlias: 'demo',
+                                conversationId: 'C-title-work',
+                            },
+                            tag: [{tagName: 'agent-test'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const ticketId = String(created.ticket.ticketId);
+                    const title = String(created.ticket.ticketTitle ?? '');
+                    const claimed = (await agentTicketClaim(
+                        {ticketId, workerId: 'host-title', engineAccount: 'local'},
+                        $meta,
+                    )) as IClaimResult;
+                    assert.ok(claimed.session?.sessionId, 'the ticket is claimed');
+                    const work = channelTitleCalls.find(
+                        call => call.conversationId === 'C-title-work',
+                    );
+                    assert.ok(work, 'the claim updates the ticket channel title');
+                    assert.equal(work?.purpose, `⚙️ ${title}`, 'with the in-progress indicator');
+
+                    // A ticket that names the question fallback must not stamp it as the work's title.
+                    channelTitleStubReset();
+                    const fallback = (await ticketTicketAdd(
+                        {
+                            ticket: {
+                                ticketTitle: `Fallback ${Date.now()}`,
+                                ticketTypeId: 'plan',
+                                workflowId: 'plan',
+                                stateId: 'todo',
+                                mirrorId: null,
+                                platformName: 'slack',
+                                accountAlias: 'demo',
+                                conversationId: 'C-blong-ask',
+                            },
+                            tag: [{tagName: 'agent-test'}],
+                        },
+                        $meta,
+                    )) as {ticket: Record<string, unknown>};
+                    const fallbackClaim = (await agentTicketClaim(
+                        {
+                            ticketId: String(fallback.ticket.ticketId),
+                            workerId: 'host-title',
+                            engineAccount: 'local',
+                        },
+                        $meta,
+                    )) as IClaimResult;
+                    assert.ok(fallbackClaim.session?.sessionId, 'the fallback ticket is claimed');
+                    assert.equal(
+                        channelTitleCalls.some(call => call.conversationId === 'C-blong-ask'),
+                        false,
+                        'but the fallback channel title is never updated',
                     );
                 },
             ]),

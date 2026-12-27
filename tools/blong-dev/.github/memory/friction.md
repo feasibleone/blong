@@ -1214,6 +1214,17 @@ Moved realm/blong-fs/testConfig.ts and testSupport.ts into realm/blong-fs/server
 the importers; the guard exempts /test/ and the artifact glob excludes it, so no guard change was
 needed.
 
+### F-1062 — plan claim rebuilt a duplicate folder for an existing plan
+
+> _2026-12-27 · tools/blong-dev · resolved · sha256:e6de48b41270_
+
+Claiming ticket 01MAS5V3ZC58GZ74TR7MR210HE rebuilt plans/plan-agent-workflow/plan.md beside the
+existing plans/agent-workflow/plan.md, so plan check and the board pointed at the rebuilt copy and
+the first memory close ticked the wrong file. Releasing the duplicate with --remove and claiming the
+existing folder restored the single board.
+
+Removed the duplicate rebuilt folder and reclaimed the existing plans/agent-workflow/plan.md.
+
 ## Retired
 
 - F-886 — retired 2026-12-03 — renumbered to F-889 — the id was also held by

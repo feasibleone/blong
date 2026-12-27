@@ -5,6 +5,7 @@ import type {IAssert, IMeta} from '@feasibleone/blong';
 import {handler} from '@feasibleone/blong';
 
 import {chatQueueTurnOf} from '../../../orchestrator/chat/chatQueue.ts';
+import {channelTitleCalls, channelTitleStubReset} from '../../../source/channelTitleStub.ts';
 import {gateStage, seedTicket, seedTickets} from '../../../source/ticketSeed.ts';
 
 /**
@@ -60,6 +61,7 @@ export default handler(context => {
         agentAnswerAdd,
         agentSessionGate,
         agentTicketClaim,
+        agentTicketRelease,
         ticketTicketGet,
         agentCheckpointLastGet,
         agentEventFind,
@@ -149,6 +151,106 @@ export default handler(context => {
             if (last.checkpoint) return sessionId;
         }
         return undefined;
+    };
+    /** The ticket as the follow-up assertions read it. */
+    type FollowTicket = {
+        ticket?: Record<string, unknown>;
+        tag?: Array<{tagName?: string}>;
+        assignee?: Array<Record<string, unknown>>;
+    };
+    const tagNames = (read: FollowTicket): string[] =>
+        (read.tag ?? []).map(row => String(row.tagName ?? '')).sort();
+    const hasAssignee = (read: FollowTicket, login: string): boolean =>
+        (read.assignee ?? []).some(
+            row => String(row.externalAssigneeId ?? '').toLowerCase() === login.toLowerCase(),
+        );
+    /**
+     * A ticket claimed by the `followUp` account and released to review, with its session parked on a
+     * work channel — the state a follow-up starts from.
+     */
+    const releasedTicket = async (
+        label: string,
+    ): Promise<{ticketId: string; sessionId: string; conversationId: string; channelKey: string}> => {
+        const conversationId = `F${randomUUID().slice(0, 8)}`;
+        const created = (await ticketTicketAdd(
+            {
+                ticket: {
+                    ticketTitle: `Follow-up ${label}`,
+                    ticketTypeId: 'plan',
+                    workflowId: 'plan',
+                    stateId: 'todo',
+                    mirrorId: null,
+                    platformName: 'slack',
+                    accountAlias: 'demo',
+                    conversationId,
+                },
+                tag: [{tagName: 'agent-test'}],
+            },
+            $meta,
+        )) as {ticket: Record<string, unknown>};
+        const ticketId = String(created.ticket.ticketId);
+        const claimed = (await agentTicketClaim(
+            {ticketId, engineAccount: 'followUp'},
+            $meta,
+        )) as IClaimResult;
+        const sessionId = String(claimed.session?.sessionId ?? '');
+        if (!sessionId) throw new Error(`releasedTicket(${label}): no session was opened`);
+        await agentTicketRelease(
+            {ticketId, workerId: 'followUp', ticketStatus: 'review'},
+            $meta,
+        );
+        const channelKey = `slack:demo:${conversationId}`;
+        await agentSessionEdit(
+            {
+                sessionId,
+                patch: {channelKey, channelSentAt: new Date().toISOString()},
+            },
+            $meta,
+        );
+        return {ticketId, sessionId, conversationId, channelKey};
+    };
+    /** Wait until the follow-up's activation wrote the ticket, or answer the last read. */
+    const activated = (read: FollowTicket): boolean =>
+        String(read.ticket?.stateId ?? '') === 'inProgress' &&
+        String(read.ticket?.workerId ?? '') === 'followUp' &&
+        tagNames(read).includes('plan-host:followUp') &&
+        hasAssignee(read, 'blong-efate');
+    const waitTicket = async (
+        ticketId: string,
+        wanted: (read: FollowTicket) => boolean,
+    ): Promise<FollowTicket> => {
+        let read: FollowTicket = {};
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+            read = (await ticketTicketGet({ticketId}, $meta)) as FollowTicket;
+            if (wanted(read)) return read;
+            await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        return read;
+    };
+    const assertActivated = (assert: IAssert, read: FollowTicket, what: string): void => {
+        assert.equal(
+            String(read.ticket?.stateId ?? ''),
+            'inProgress',
+            `${what}: the ticket is in progress`,
+        );
+        assert.equal(
+            String(read.ticket?.workerId ?? ''),
+            'followUp',
+            `${what}: under the worker lease`,
+        );
+        const lease = Date.parse(String(read.ticket?.leaseExpiresAt ?? ''));
+        assert.ok(
+            Number.isFinite(lease) && lease > Date.now(),
+            `${what}: with a live lease`,
+        );
+        assert.ok(
+            tagNames(read).includes('plan-host:followUp'),
+            `${what}: and the worker's plan-host tag`,
+        );
+        assert.ok(
+            hasAssignee(read, 'blong-efate'),
+            `${what}: and the account login assigned`,
+        );
     };
     return {
         testAgentSession: ({name = 'agent session'}: {name?: string} = {}) =>
@@ -1264,6 +1366,159 @@ export default handler(context => {
                     assert.equal(tick.claimed, true, 'the tick claims the queued turn');
                     assert.equal(tick.sessionId, executionId, 'and continues the execution session');
                     assert.equal(await settle(executionId), 'done', 'the queued turn finishes');
+                },
+
+                [],
+
+                async function aFollowUpOnAReviewedTicketReactivatesItForEachPath(assert: IAssert) {
+                    await idle();
+                    const personaKey = `followUp${Date.now()}`;
+                    await agentPersonaAdd(
+                        {
+                            personaKey,
+                            title: 'Follow-up persona',
+                            enabled: true,
+                            engineAccount: 'followUp',
+                            workspaceMode: 'none',
+                        },
+                        $meta,
+                    );
+
+                    // 1. A channel message continues the ticket session and re-activates the ticket.
+                    const channel = await releasedTicket('channel');
+                    const channelPending = agentChatReceive(
+                        {
+                            kind: 'message',
+                            platform: 'slack',
+                            account: 'demo',
+                            conversationId: channel.conversationId,
+                            text: 'carry on the ticket',
+                            channel: {
+                                channelId: '',
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId: channel.conversationId,
+                                conversationTitle: 'follow-up-channel',
+                                bindingKind: 'persona',
+                                bindingKey: personaKey,
+                            },
+                        },
+                        $meta,
+                    ) as Promise<{status?: string; sessionId?: string}>;
+                    const channelRead = await waitTicket(channel.ticketId, activated);
+                    assertActivated(assert, channelRead, 'channel message');
+                    const channelAnswer = await channelPending;
+                    assert.equal(channelAnswer.status, 'answered', 'the message was answered');
+                    assert.equal(channelAnswer.sessionId, channel.sessionId, 'on the ticket session');
+
+                    // 2. A page prompt on the reviewed ticket re-activates it before the detached run.
+                    const page = await releasedTicket('page');
+                    channelTitleStubReset();
+                    const accepted = (await agentSessionPrompt(
+                        {sessionId: page.sessionId, prompt: 'One more follow-up.'},
+                        $meta,
+                    )) as {accepted?: boolean};
+                    assert.equal(accepted.accepted, true, 'the page prompt is accepted');
+                    const pageRead = await waitTicket(page.ticketId, activated);
+                    assertActivated(assert, pageRead, 'page prompt');
+                    const titled = channelTitleCalls.find(
+                        call => call.conversationId === page.conversationId,
+                    );
+                    assert.ok(titled, 'the prompt updates the channel title');
+                    assert.match(
+                        String(titled?.purpose ?? ''),
+                        /^⚙️ Follow-up page$/,
+                        'with the in-progress indicator in front of the ticket title',
+                    );
+                    await settle(page.sessionId);
+
+                    // 3. A queued turn continuing the ticket session re-activates it the same way.
+                    const queued = await releasedTicket('queued');
+                    const enqueued = (await agentChatEnqueue(
+                        {
+                            prompt: 'Continue the ticket from the queue.',
+                            personaKey,
+                            sessionId: queued.sessionId,
+                            account: 'followUp',
+                            channel: {
+                                platform: 'slack',
+                                account: 'demo',
+                                conversationId: queued.conversationId,
+                                channelName: 'follow-up-queued',
+                                bindingKind: 'persona',
+                                bindingKey: personaKey,
+                            },
+                        },
+                        $meta,
+                    )) as {queued?: boolean; ticketId?: string};
+                    assert.equal(enqueued.queued, true, 'the chat turn is queued');
+                    const ticking = agentWorkerTick(
+                        {workerId: 'followUp', engineAccount: 'followUp'},
+                        $meta,
+                    ) as Promise<ITickResult>;
+                    const queuedRead = await waitTicket(queued.ticketId, activated);
+                    assertActivated(assert, queuedRead, 'queued turn');
+                    const tick = await ticking;
+                    assert.equal(tick.sessionId, queued.sessionId, 'the tick continued the ticket');
+                    await settle(queued.sessionId);
+                },
+
+                [],
+
+                async function theFallbackChannelIsNotStampedAsATicketSessionsChannel(assert: IAssert) {
+                    await idle();
+                    const sessionId = randomUUID();
+                    const workChannelKey = 'slack:demo:C-work-fallback-proof';
+                    await agentSessionAdd(
+                        {
+                            sessionId,
+                            ticketId: null,
+                            ticketTitle: 'Fallback sender proof',
+                            source: 'ticket',
+                            channelKey: workChannelKey,
+                            status: 'done',
+                            engineAdapter: 'engine',
+                            engineAccount: 'chat',
+                            engineMode: 'step',
+                            workerId: thisHost(),
+                            workspacePath: '',
+                        },
+                        $meta,
+                    );
+                    channelTitleStubReset();
+                    const announced = (await agentSessionAnnounce(
+                        {
+                            sessionId,
+                            ticketId: 'T-fallback-proof',
+                            ticketTitle: 'Fallback sender proof',
+                            channel: {platform: 'slack', conversationId: 'C-blong-ask'},
+                        },
+                        $meta,
+                    )) as {announced?: boolean};
+                    assert.equal(announced.announced, true, 'the fallback message is delivered');
+                    assert.equal(
+                        channelTitleCalls.some(call => call.conversationId === 'C-blong-ask'),
+                        false,
+                        'the fallback channel title is left alone',
+                    );
+                    const asked = (await agentQuestionAsk(
+                        {
+                            sessionId,
+                            ticketId: 'T-fallback-proof',
+                            question: 'Asked in the fallback?',
+                            options: ['yes'],
+                        },
+                        $meta,
+                    )) as {promptId?: string};
+                    assert.ok(asked.promptId, 'the fallback question is asked');
+                    const row = (await agentSessionGet({sessionId}, $meta)) as {
+                        session?: Record<string, unknown>;
+                    };
+                    assert.equal(
+                        String(row.session?.channelKey ?? ''),
+                        workChannelKey,
+                        'the fallback does not take over the ticket session channel',
+                    );
                 },
 
                 async function theEngineControlHandlersAnswerForAStepAccount(assert: IAssert) {

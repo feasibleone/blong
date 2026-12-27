@@ -1,6 +1,7 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
 import {recordChannelSender} from '../../source/channelSender.ts';
+import {updateChannelTitle} from '../../source/channelTitle.ts';
 import {agentSettings, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
@@ -97,7 +98,16 @@ export default handler(({handler: {'db/agentSessionEdit': agentSessionEdit}}) =>
                 {platform, ...(account && {account}), conversationId},
                 $meta,
                 entry => port.log?.warn?.(entry),
+                fallback,
             );
+            if (kind !== 'started') {
+                await updateChannelTitle(port, port.config, $meta, {
+                    title: params.ticketTitle?.trim() || params.ticketId || 'the ticket',
+                    ...(kind === 'finished' && {ticketState: 'review'}),
+                    sessionStatus: kind === 'failed' ? 'failed' : 'done',
+                    channel: {platform, ...(account && {account}), conversationId},
+                });
+            }
             return {announced: true};
         } catch (error) {
             // A channel that refuses the line must not stop the work it was announcing: the

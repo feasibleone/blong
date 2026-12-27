@@ -147,9 +147,33 @@ export const createByokStage = async (): Promise<IByokStage> => {
     );
     writeFileSync(
         join(repo, '.gitignore'),
-        'plans/\n.blong_*\nnode_modules/\n.ci-report/\n.tap/\n',
+        'plans/\n.blong_*\nnode_modules/\n.ci-report/\n.tap/\n.pr-created\n',
         'utf8',
     );
+    // A local bare remote and a `gh` shim in the workspace: the PR delivery path pushes a branch
+    // and opens a pull request without touching GitHub (`@@D-1544`).
+    const remote = join(root, 'remote.git');
+    execFileSync('git', ['init', '--bare', remote], {stdio: 'ignore'});
+    const ghShim = join(repo, 'gh');
+    writeFileSync(
+        ghShim,
+        [
+            '#!/bin/sh',
+            'if [ "$1" = "pr" ] && [ "$2" = "create" ]; then',
+            '  printf "%s\\n" "$*" > .pr-created',
+            '  echo "https://example.test/feasibleone/blong/pull/1"',
+            '  exit 0',
+            'fi',
+            'if [ "$1" = "--version" ]; then',
+            '  echo "gh version 2.0.0"',
+            '  exit 0',
+            'fi',
+            'exit 1',
+            '',
+        ].join('\n'),
+        'utf8',
+    );
+    execFileSync('chmod', ['+x', ghShim], {stdio: 'ignore'});
     seedMemoryHeaders(repo);
     // The runtime discovers the repository's skills from its working directory.
     mkdirSync(join(repo, '.github'), {recursive: true});
@@ -161,6 +185,8 @@ export const createByokStage = async (): Promise<IByokStage> => {
     git(repo, ['config', 'user.name', 'byok e2e']);
     git(repo, ['add', '-A']);
     git(repo, ['commit', '-m', 'chore: initial test repository']);
+    git(repo, ['remote', 'add', 'origin', remote]);
+    git(repo, ['push', '-u', 'origin', 'main']);
 
     const database = `blong_agent_byok_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const env: Record<string, string> = {

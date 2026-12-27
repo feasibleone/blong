@@ -527,6 +527,77 @@ export const copilotSession = async (
 
     const events: Array<{kind: string; payload?: unknown}> = [];
     /**
+     * The runtime event tail kept for a failure diagnosis (`@@D-1548`).
+     *
+     * The runtime's own `getEvents()` is preferred when the session exposes it; this tracker is the
+     * fallback for a runtime that does not, and it records every `assistant.message` shape even when
+     * the content is empty — the synthetic `read_bash` turn carries tools and no `model` or
+     * `reasoningText`.
+     */
+    const observed: Array<{type: string; data?: Record<string, unknown>}> = [];
+    let lastAssistantShape: {
+        messageId?: string;
+        model: boolean;
+        reasoningLength: number;
+        toolNames: string[];
+        contentLength: number;
+        synthetic: boolean;
+    } | undefined;
+    let lastShellNotification: {shellId?: string; description?: string} | undefined;
+    let lastRefusal: Record<string, unknown> | undefined;
+    const toolNamesOf = (data: Record<string, unknown>): string[] => {
+        const raw = data.toolRequests ?? data.toolCalls ?? data.tool_calls;
+        if (!Array.isArray(raw)) return [];
+        return raw
+            .map(entry => {
+                if (!entry || typeof entry !== 'object') return '';
+                const item = entry as Record<string, unknown>;
+                const name = item.name ?? item.toolName ?? (item.function as Record<string, unknown> | undefined)?.name;
+                return typeof name === 'string' ? name : '';
+            })
+            .filter(name => name !== '');
+    };
+    const rememberAssistant = (data: Record<string, unknown>): void => {
+        const model = typeof data.model === 'string' && data.model.trim() !== '';
+        const reasoningText = typeof data.reasoningText === 'string' ? data.reasoningText : '';
+        const toolNames = toolNamesOf(data);
+        const content = typeof data.content === 'string' ? data.content : '';
+        lastAssistantShape = {
+            ...(typeof data.messageId === 'string' && {messageId: data.messageId}),
+            model,
+            reasoningLength: reasoningText.length,
+            toolNames,
+            contentLength: content.length,
+            synthetic: toolNames.length > 0 && !model && reasoningText.length === 0,
+        };
+    };
+    const offNotification = current.on('system.notification', event => {
+        const data = (event.data ?? {}) as unknown as Record<string, unknown>;
+        const kind = String(data.kind ?? data.type ?? '');
+        const shellId =
+            typeof data.shellId === 'string'
+                ? data.shellId
+                : typeof data.id === 'string'
+                  ? data.id
+                  : undefined;
+        const description =
+            typeof data.description === 'string'
+                ? data.description
+                : typeof data.command === 'string'
+                  ? data.command
+                  : typeof data.title === 'string'
+                    ? data.title
+                    : undefined;
+        if (kind === 'shell_completed' || shellId || description) {
+            lastShellNotification = {
+                ...(shellId && {shellId}),
+                ...(description && {description}),
+            };
+        }
+        observed.push({type: 'system.notification', data});
+        if (observed.length > 40) observed.shift();
+    });
+    /**
      * The calls that have started and not answered, so a result can name its tool and say how long
      * it took.
      *
@@ -562,6 +633,10 @@ export const copilotSession = async (
      */
     let lastMessageText = '';
     const offMessage = current.on('assistant.message', event => {
+        const data = (event.data ?? {}) as unknown as Record<string, unknown>;
+        rememberAssistant(data);
+        observed.push({type: 'assistant.message', data});
+        if (observed.length > 40) observed.shift();
         const text = event.data.content;
         if (typeof text !== 'string' || text === '') return;
         events.push({kind: 'text', payload: {text}});
@@ -610,6 +685,9 @@ export const copilotSession = async (
      */
     const offError = current.on('session.error', event => {
         const data = event.data as unknown as Record<string, unknown>;
+        lastRefusal = data;
+        observed.push({type: 'session.error', data});
+        if (observed.length > 40) observed.shift();
         events.push({kind: 'error', payload: data});
         report('note', {error: data});
     });
@@ -748,11 +826,116 @@ export const copilotSession = async (
      * Done once: if the continuation is refused too, the run ends so a person can decide how to go
      * on, rather than repeating tools that a rewind cannot undo.
      */
+    /** The runtime event tail: the session's own log when it exposes one, the tracker otherwise. */
+    const diagnosticTail = async (): Promise<Array<Record<string, unknown>>> => {
+        let raw: unknown[] | undefined;
+        const session = current as unknown as {
+            getEvents?: () => Promise<unknown[]>;
+        };
+        if (typeof session.getEvents === 'function') {
+            try {
+                raw = await session.getEvents();
+            } catch {
+                raw = undefined;
+            }
+        }
+        const source = Array.isArray(raw)
+            ? raw.map(entry => {
+                  const item = entry as Record<string, unknown>;
+                  return {
+                      type: String(item.type ?? ''),
+                      data:
+                          item.data && typeof item.data === 'object'
+                              ? (item.data as Record<string, unknown>)
+                              : undefined,
+                  };
+              })
+            : observed;
+        return source.slice(-12).map(entry => {
+            const data = entry.data ?? {};
+            const shellId =
+                typeof data.shellId === 'string'
+                    ? data.shellId
+                    : typeof data.id === 'string' && entry.type === 'system.notification'
+                      ? data.id
+                      : undefined;
+            const description =
+                typeof data.description === 'string'
+                    ? data.description
+                    : typeof data.command === 'string'
+                      ? data.command
+                      : undefined;
+            return {
+                type: entry.type,
+                ...(shellId && {shellId}),
+                ...(description && {description}),
+                ...(entry.type === 'system.notification' &&
+                    typeof data.kind === 'string' && {kind: data.kind}),
+                ...(entry.type === 'assistant.message' && {
+                    toolNames: toolNamesOf(data),
+                    model: typeof data.model === 'string' && data.model.trim() !== '',
+                    reasoningLength:
+                        typeof data.reasoningText === 'string' ? data.reasoningText.length : 0,
+                }),
+            };
+        });
+    };
+    /** The diagnostic payload a reasoning-lost refusal records (`@@D-1548`). */
+    const reasoningDiagnostic = async (
+        recovery: 'attempting' | 'recovered' | 'failed',
+        error?: unknown,
+    ): Promise<Record<string, unknown>> => {
+        const refusal = lastRefusal ?? {};
+        const thrown = String((error as {message?: unknown} | undefined)?.message ?? '');
+        const message =
+            typeof refusal.message === 'string'
+                ? refusal.message
+                : thrown ||
+                  String(refusal.error ?? refusal.reason ?? 'the provider refused the request');
+        const statusCode =
+            typeof refusal.statusCode === 'number'
+                ? refusal.statusCode
+                : typeof refusal.status === 'number'
+                  ? refusal.status
+                  : undefined;
+        const providerMessageId =
+            refusal.providerCallId ?? refusal.messageId ?? refusal.requestId ?? undefined;
+        const turnId = refusal.turnId ?? refusal.requestId ?? undefined;
+        const tail = await diagnosticTail();
+        return {
+            reason: 'reasoning_content_lost',
+            provider: {
+                ...(statusCode !== undefined && {statusCode}),
+                message,
+                ...(providerMessageId !== undefined && {messageId: String(providerMessageId)}),
+                ...(turnId !== undefined && {turnId: String(turnId)}),
+            },
+            assistant: lastAssistantShape ?? {
+                model: false,
+                reasoningLength: 0,
+                toolNames: [],
+                contentLength: 0,
+                synthetic: false,
+            },
+            ...(lastShellNotification && {shell: lastShellNotification}),
+            preceding: tail,
+            recovery,
+        };
+    };
+    const pushDiagnostic = (payload: Record<string, unknown>): void => {
+        events.push({kind: 'diagnostic', payload});
+        report('note', {diagnostic: payload});
+    };
     let recovered = false;
-    const recoverTurn = async (): Promise<{data?: {content?: string}} | undefined> => {
+    const recoverTurn = async (error?: unknown): Promise<{data?: {content?: string}} | undefined> => {
         if (recovered || parked.promptId) return undefined;
         recovered = true;
+        // Snapshot the turn before the continuation writes a message of its own: the diagnostic is
+        // about the refused turn, not about the one that repaired it (`@@D-1548`).
+        const base = await reasoningDiagnostic('attempting', error);
+        pushDiagnostic(base);
         const continued = await sendTurn(COPILOT_CONTINUE_PROMPT, 'system').catch(() => undefined);
+        pushDiagnostic({...base, recovery: continued === undefined ? 'failed' : 'recovered'});
         if (continued === undefined) return undefined;
         report('note', {
             text: 'the provider lost the reasoning for a tool turn; the turn was continued instead of repeated',
@@ -774,8 +957,18 @@ export const copilotSession = async (
             // the outcome rather than a failure (`@@D-976`).
             if (run.aborted || stoppedSessions.has(current)) final = undefined;
             else if (reasoningLost(error)) {
-                final = await recoverTurn();
-                if (final === undefined) throw error;
+                final = await recoverTurn(error);
+                if (final === undefined) {
+                    // Keep the diagnostics with the failure so the realm can record them before its
+                    // own `failed` event (`@@D-1548`).
+                    const failed = error as Error & {
+                        events?: Array<{kind: string; payload?: unknown}>;
+                    };
+                    failed.events = events.filter(
+                        event => event.kind === 'diagnostic' || event.kind === 'error',
+                    );
+                    throw failed;
+                }
             } else throw error;
         }
         // A runtime that went idle on the refusal instead of rejecting the wait leaves no answer to
@@ -787,7 +980,7 @@ export const copilotSession = async (
             !stoppedSessions.has(current) &&
             reasoningLost()
         )
-            final = await recoverTurn();
+            final = await recoverTurn(refusal());
     } finally {
         offMessage?.();
         offDelta?.();
@@ -795,6 +988,7 @@ export const copilotSession = async (
         offReasoningDelta?.();
         offUsage?.();
         offError?.();
+        offNotification?.();
         offSkills?.();
         offTool?.();
         offToolDone?.();

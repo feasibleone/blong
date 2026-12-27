@@ -343,72 +343,6 @@ for each edited entry or recompute the digest as part of the rewrite so a freshl
 passes memory check without manual re-signing. Reproduced while approving the byok-sim plan on
 2026-12-19.
 
-### T-1633 — Treat uncreated draft entries as notes in plan check
-
-> _2026-12-26 · tools/blong-dev · open · sha256:2264d37fd158_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-In `tools/blong-dev/src/commands/plan.ts` `check`, read `plan.meta.status`. For `status: draft`, an
-uncreated task or decision (no id) becomes a note such as
-`line N: "Title" will be created by plan init` instead of a problem. Keep every other check
-unchanged: missing/invalid area, bad tracker, missing rationale link, drift, missing entry, unlinked
-task/decision, duplicate title and positional title. For approved plans, preserve today's problems.
-Add tests covering both statuses in `src/commands/plan.test.ts`.
-
-- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
-
-### T-1641 — Update plan channels' title as the plan state changes
-
-> _2026-12-26 · tools/blong-dev · open · sha256:7822c6349bea_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-In `tools/blong-dev/src/plan/planSlack.ts`, compose the title with `chatChannelTitle` and add
-`updatePlanChannelTitle` (a topic-style runner seam for tests, best-effort warning on failure,
-`--dry-run` support). Call it after the existing topic update in `draft` (draft → 📝), `init`
-(backlog/todo), `claim` (inProgress → ⚙️), `release` (review → 👀, `--force` → ⚙️) and when `sync`
-observes a changed ticket state. Add payload/runner tests in `src/plan/planSlack.test.ts` and a
-command assertion in `src/commands/plan.test.ts`. Keep the topic untouched (it still leads with the
-issue link, `@@D-812`).
-
-- verify:
-  `cd tools/blong-dev && blong-dev test "src/plan/planSlack.test.ts" "src/commands/plan.test.ts"`
-
-### T-1632 — Add a plan approve verb that publishes and commits memory
-
-> _2026-12-26 · tools/blong-dev · open · sha256:875f7f647f4f_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-Add `approve` to `tools/blong-dev/src/commands/plan.ts` and its usage list. It runs the existing
-init flow (with `--no-claim` when the run has an ambient channel, otherwise claiming; forward
-`--server`, `--target`, `--plain`, `--no-issue`, `--no-slack`, `--tracker` and the other options the
-init path already accepts), releases the draft, publishes the ticket/issue and writes
-`status: approved`. Snapshot the memory files (`**/.github/memory/*.md`) before and after the init
-writes (`createPlanTasks`, `createPlanDecisions`, `createPlanRationale`, `rewriteProvenance`) and
-select the files whose content changed, plus `cspell.config.yaml` when changed. Stage only those
-paths with `git`, commit with subject `plan: <slug> #<issue-or-ticket>` plus the repository's
-Co-authored-by trailer, and print the commit hash and file count. `--dry-run` prints the would-be
-commit without running the init; `--no-commit` runs init without committing. A second run with
-nothing changed reports that and exits successfully. Use the `executeCall`/dispatch seams already
-present rather than shelling out for the gateway calls; only git itself runs as a command.
-
-- verify: `blong-dev test src/commands/plan.test.ts src/plan/planRationaleFlow.test.ts`
-
-### T-1634 — Verify plan creation questions, approval and draft checks
-
-> _2026-12-26 · tools/blong-dev · open · sha256:4d7b3e3706fd_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-Run the touched package's full suite and lint the skill files; the tests assert the approval commit
-message, staged path set, idempotent second run, `--no-commit`/`--dry-run`, and the
-draft-vs-approved check behaviour. Check that `blong-dev plan --help` lists `approve`.
-
-- verify: `blong-dev test && blong-dev plan --help | grep -q approve`
-- verify: `cd ../.. && blong-dev lint --files .github/skills/blong-{plan,planner,ask}/SKILL.md`
-
 ## Done
 
 ### T-346 — Name the projects that ran no tests in the CI report
@@ -1948,6 +1882,84 @@ Include a test fixture that proves the check reports an unannotated occurrence a
 Added blong-dev lint schemaUnknownGuard scanning gateway validations and ~.schema.ts for
 Type.Unknown()/unknown with @@D- annotation or reasoned allowlist, plus generated-schema drift
 checks; 4 fixture tests pass and tools/blong-dev lint passes.
+
+### T-1633 — Treat uncreated draft entries as notes in plan check
+
+> _2026-12-26 · tools/blong-dev · done · sha256:95ebeb995c71_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+In `tools/blong-dev/src/commands/plan.ts` `check`, read `plan.meta.status`. For `status: draft`, an
+uncreated task or decision (no id) becomes a note such as
+`line N: "Title" will be created by plan init` instead of a problem. Keep every other check
+unchanged: missing/invalid area, bad tracker, missing rationale link, drift, missing entry, unlinked
+task/decision, duplicate title and positional title. For approved plans, preserve today's problems.
+Add tests covering both statuses in `src/commands/plan.test.ts`.
+
+- verify: `cd tools/blong-dev && blong-dev test "src/commands/plan.test.ts"`
+
+plan check treats uncreated draft tasks and decisions as notes; approved plans keep the
+uncreated-decision problem. Added draft-vs-approved test.
+
+### T-1634 — Verify plan creation questions, approval and draft checks
+
+> _2026-12-26 · tools/blong-dev · done · sha256:2b9be29c1f52_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Run the touched package's full suite and lint the skill files; the tests assert the approval commit
+message, staged path set, idempotent second run, `--no-commit`/`--dry-run`, and the
+draft-vs-approved check behaviour. Check that `blong-dev plan --help` lists `approve`.
+
+- verify: `blong-dev test && blong-dev plan --help | grep -q approve`
+- verify: `cd ../.. && blong-dev lint --files .github/skills/blong-{plan,planner,ask}/SKILL.md`
+
+Verified tools/blong-dev full suite (2736 pass/5 skip), plan --help lists approve, and the three
+skill files lint clean.
+
+### T-1641 — Update plan channels' title as the plan state changes
+
+> _2026-12-26 · tools/blong-dev · done · sha256:47fb22edc638_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+In `tools/blong-dev/src/plan/planSlack.ts`, compose the title with `chatChannelTitle` and add
+`updatePlanChannelTitle` (a topic-style runner seam for tests, best-effort warning on failure,
+`--dry-run` support). Call it after the existing topic update in `draft` (draft → 📝), `init`
+(backlog/todo), `claim` (inProgress → ⚙️), `release` (review → 👀, `--force` → ⚙️) and when `sync`
+observes a changed ticket state. Add payload/runner tests in `src/plan/planSlack.test.ts` and a
+command assertion in `src/commands/plan.test.ts`. Keep the topic untouched (it still leads with the
+issue link, `@@D-812`).
+
+- verify:
+  `cd tools/blong-dev && blong-dev test "src/plan/planSlack.test.ts" "src/commands/plan.test.ts"`
+
+Implemented and verified during plan execution.
+
+### T-1632 — Add a plan approve verb that publishes and commits memory
+
+> _2026-12-26 · tools/blong-dev · done · sha256:aa744ba1622f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Add `approve` to `tools/blong-dev/src/commands/plan.ts` and its usage list. It runs the existing
+init flow (with `--no-claim` when the run has an ambient channel, otherwise claiming; forward
+`--server`, `--target`, `--plain`, `--no-issue`, `--no-slack`, `--tracker` and the other options the
+init path already accepts), releases the draft, publishes the ticket/issue and writes
+`status: approved`. Snapshot the memory files (`**/.github/memory/*.md`) before and after the init
+writes (`createPlanTasks`, `createPlanDecisions`, `createPlanRationale`, `rewriteProvenance`) and
+select the files whose content changed, plus `cspell.config.yaml` when changed. Stage only those
+paths with `git`, commit with subject `plan: <slug> #<issue-or-ticket>` plus the repository's
+Co-authored-by trailer, and print the commit hash and file count. `--dry-run` prints the would-be
+commit without running the init; `--no-commit` runs init without committing. A second run with
+nothing changed reports that and exits successfully. Use the `executeCall`/dispatch seams already
+present rather than shelling out for the gateway calls; only git itself runs as a command.
+
+- verify: `blong-dev test src/commands/plan.test.ts src/plan/planRationaleFlow.test.ts`
+
+Added plan approve verb: snapshots memory + cspell, runs init (`--no-claim` with ambient channel),
+stages only changed memory/dictionary files, commits `plan: <slug> #<issue-or-ticket>` with trailer;
+supports `--dry-run`/`--no-commit` and is idempotent.
 
 ## Retired
 

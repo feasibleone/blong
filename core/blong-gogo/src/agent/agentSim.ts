@@ -58,6 +58,7 @@ export const simStep = (
     // A scripted failure is how a run that never answers is exercised: the caller sees the same
     // rejection a runtime that went away produces.
     if ('error' in entry) throw new Error(entry.error);
+    if ('event' in entry) return {toolCalls: [], finishReason: 'stop'};
     if ('toolCall' in entry)
         return {
             ...(entry.text !== undefined && {text: entry.text}),
@@ -94,8 +95,15 @@ export const simSession = (
     let suspended: {promptId?: string; question?: string} | undefined;
     for (; index < script.length; index += 1) {
         const entry = script[index];
-        // A run that fails says so where the runtime would have rejected.
-        if ('error' in entry) throw new Error(entry.error);
+        // A run that fails says so where the runtime would have rejected, keeping the events it
+        // reported before the failure so the realm can record them (`@@D-1548`).
+        if ('error' in entry) {
+            const failure = new Error(entry.error) as Error & {
+                events?: Array<{kind: string; payload?: unknown}>;
+            };
+            failure.events = events;
+            throw failure;
+        }
         if ('suspend' in entry) {
             // The run parked on a question: the rest of the script is what the resume would say.
             suspended = entry.suspend;
@@ -103,6 +111,12 @@ export const simSession = (
             report('status', {state: 'awaiting-human', question: entry.suspend.question});
             cursors.set(key, index + 1);
             break;
+        }
+        if ('event' in entry) {
+            events.push(entry.event);
+            if (entry.event.kind === 'diagnostic')
+                report('note', {diagnostic: entry.event.payload});
+            continue;
         }
         if ('toolCall' in entry) {
             events.push({kind: 'tool', payload: entry.toolCall});

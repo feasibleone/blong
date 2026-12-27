@@ -4,7 +4,8 @@ import {handler, type IMeta} from '@feasibleone/blong';
 
 import type {IAgentSessionRunResult} from './agentSessionRun.ts';
 
-import {AGENT_WAIT_TAGS} from '../../source/settings.ts';
+import {updateChannelTitle} from '../../source/channelTitle.ts';
+import {AGENT_WAIT_TAGS, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
  * `agent.session.resume` — continue a suspended session with the answer it was waiting for.
@@ -123,6 +124,13 @@ export default handler(
                         {ticketId, tag: tagNames.map(tagName => ({tagName}))},
                         $meta,
                     );
+                const port = this as unknown as IAgentDispatchPort;
+                await updateChannelTitle(port, port.config, $meta, {
+                    title: session.ticketTitle ? String(session.ticketTitle) : ticketId,
+                    ticketState: 'inProgress',
+                    sessionStatus: 'running',
+                    channelKey: session.channelKey ? String(session.channelKey) : undefined,
+                });
             }
             return agentSessionRun(
                 {

@@ -80,24 +80,6 @@ seven persona channels at the time of writing, all with `bindingKind: persona`. 
 a conversation then patches the title and renames its session; `blong-dev log` shows nothing under
 `chatChannelNameUnavailable` once the scope is right.
 
-### T-1640 — Add chat.channel.purpose to set a channel's Slack title
-
-> _2026-12-26 · realm/blong-chat · open · sha256:448f8babc9e9_
-
-Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-Mirror `chat.channel.topic`: add `realm/blong-chat/orchestrator/channel/chatChannelPurpose.ts`
-calling the existing `slackChannelPurpose` port method, refusing non-Slack with
-`chat.platformUnsupported` and `ok: false` with a new `chat.channelPurposeFailed` error in
-`realm/blong-chat/error/error.ts`; add the validated authenticated gateway file
-`gateway/chat/chat.channel.purpose.ts` (params `platform`, optional `account`, `conversationId`,
-`purpose` at most 250 chars; result echoes `conversationId` and `purpose`); add
-`chat.channel.purpose` to `chatManage` in `realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`.
-Extend `server/test/test/testChatChannel.ts` to assert the simulator records
-`conversations.setPurpose` with the title and that Viber is refused.
-
-- verify: `cd realm/blong-chat && blong-dev test "server/test/test/testChatChannel.ts"`
-
 ## Done
 
 ### T-494 — Register the blong-chat package in rush.json
@@ -555,6 +537,26 @@ entry. Keep the result open where platform responses add keys, and test the rout
 
 Typed chat.out.messageSend and chat.prompt.find from the chat prompt/attachment contract with open
 results where platforms add fields; 9 tap tests and lint pass.
+
+### T-1640 — Add chat.channel.purpose to set a channel's Slack title
+
+> _2026-12-26 · realm/blong-chat · done · sha256:f9fffb789a1f_
+
+Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
+
+Mirror `chat.channel.topic`: add `realm/blong-chat/orchestrator/channel/chatChannelPurpose.ts`
+calling the existing `slackChannelPurpose` port method, refusing non-Slack with
+`chat.platformUnsupported` and `ok: false` with a new `chat.channelPurposeFailed` error in
+`realm/blong-chat/error/error.ts`; add the validated authenticated gateway file
+`gateway/chat/chat.channel.purpose.ts` (params `platform`, optional `account`, `conversationId`,
+`purpose` at most 250 chars; result echoes `conversationId` and `purpose`); add
+`chat.channel.purpose` to `chatManage` in `realm/blong-chat/meta/db/accessAuthorizationMerge.yaml`.
+Extend `server/test/test/testChatChannel.ts` to assert the simulator records
+`conversations.setPurpose` with the title and that Viber is refused.
+
+- verify: `cd realm/blong-chat && blong-dev test "server/test/test/testChatChannel.ts"`
+
+Implemented and verified during plan execution.
 
 ## Retired
 

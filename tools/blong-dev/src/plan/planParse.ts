@@ -149,6 +149,8 @@ export interface IPlanMeta {
     /** The ticket a `blong-ticket` plan was published as, and its address. */
     ticketId?: string;
     ticketUrl?: string;
+    /** The ticket state last written into the channel title, so `sync` notices a change (`@@D-1545`). */
+    ticketState?: string;
     /** The platform account the channel was created with. */
     platform?: string;
     account?: string;

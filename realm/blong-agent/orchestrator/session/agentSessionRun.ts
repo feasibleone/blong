@@ -1172,8 +1172,17 @@ export default handler(
                      * an event the page reads, the row is terminal, and the ticket leaves the pool as
                      * not-planned rather than waiting to be taken again.
                      */
-                    const failure = error as {type?: string; message?: string};
+                    const failure = error as {
+                        type?: string;
+                        message?: string;
+                        events?: Array<{kind: string; payload?: unknown}>;
+                    };
                     if (failure.type !== 'agentStepLimitReached') {
+                        // Diagnostics an engine reported before it rejected are part of the failed
+                        // trace too (`@@D-1548`).
+                        for (const reported of failure.events ?? []) {
+                            await logEvent(reported.kind, reported.payload).catch(() => undefined);
+                        }
                         await logEvent('failed', {error: failure.message ?? String(error)}).catch(
                             () => undefined,
                         );

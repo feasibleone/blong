@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 import type {IAssert, IMeta} from '@feasibleone/blong';
@@ -8,16 +8,20 @@ import {handler} from '@feasibleone/blong';
 import {byokRun, readByokCounters, verifyStageIsolation} from '../../../source/byok/byokStage.ts';
 import {
     BYOK_APPROVAL_ANNOUNCEMENT,
-    BYOK_APPROVAL_CARD_PREFIX,
     BYOK_APPROVAL_OPTIONS,
     BYOK_APPROVAL_ANSWER,
+    BYOK_APPROVAL_QUESTION,
     BYOK_CHECKPOINT_ANSWER,
     BYOK_CHECKPOINT_QUESTION,
     BYOK_CHANNEL_NAME,
+    BYOK_DELIVERY_ANSWER,
+    BYOK_DELIVERY_OPTIONS,
+    BYOK_DELIVERY_QUESTION,
     BYOK_EXECUTE_PROMPT,
     BYOK_FINAL_ANNOUNCEMENT,
     BYOK_GREETING_FILE,
     BYOK_PERSON_PROMPT,
+    BYOK_REVIEW_COMMENT,
     BYOK_SCOPE_ANSWER,
     BYOK_SCOPE_QUESTION,
 } from '../../../source/byok/byokScenario.ts';
@@ -157,7 +161,10 @@ export default handler(context => {
                         });
                         assert.equal(result.status, 200, `clicking ${value} is acknowledged`);
                     };
-                    const waitCard = async (value: string): Promise<ISlackPromptCard> => {
+                    const waitCard = async (
+                        value: string,
+                        options: {exceptPromptId?: string} = {},
+                    ): Promise<ISlackPromptCard> => {
                         const deadline = Date.now() + 120_000;
                         for (;;) {
                             const cards = slackPromptCards({channel: channelId});
@@ -167,8 +174,15 @@ export default handler(context => {
                                     /start working on the workspace/i.test(card.text ?? ''),
                             );
                             if (gate) await click(gate, 'continue');
-                            const found = cards.find(card =>
-                                card.actions.some(action => action.value === value),
+                            const found = cards.find(
+                                card =>
+                                    card.actions.some(action => action.value === value) &&
+                                    !(
+                                        options.exceptPromptId &&
+                                        card.actions.some(
+                                            action => action.promptId === options.exceptPromptId,
+                                        )
+                                    ),
                             );
                             if (found) return found;
                             if (Date.now() > deadline)
@@ -227,11 +241,16 @@ export default handler(context => {
 
                     await click(scopeCard, BYOK_SCOPE_ANSWER);
                     const approvalCard = await waitCard(BYOK_APPROVAL_ANSWER);
+                    assert.equal(
+                        String(approvalCard.text ?? ''),
+                        BYOK_APPROVAL_QUESTION,
+                        'the draft-review card asks for confirmation in the agreed words',
+                    );
                     assert.ok(
                         BYOK_APPROVAL_OPTIONS.every(option =>
                             approvalCard.actions.some(action => action.value === option),
                         ),
-                        'the approval card offers Approve and Revise',
+                        'the confirmation card offers confirm and review',
                     );
 
                     const planPath = join(stage.repo, 'plans/greeting/plan.md');
@@ -240,19 +259,6 @@ export default handler(context => {
                         const text = readFileSync(planPath, 'utf8');
                         return /^ticketId:\s*([0-9A-Za-z]{26})$/m.exec(text)?.[1];
                     }, 30_000, 'the plan front matter ticketId');
-                    assert.match(
-                        String(approvalCard.text ?? ''),
-                        new RegExp(`${BYOK_APPROVAL_CARD_PREFIX}${ticketId}`),
-                        'the draft announcement names the ticket',
-                    );
-                    assert.ok(
-                        slackMessages(channelId).some(message =>
-                            String(message.text ?? '').includes(
-                                `${BYOK_APPROVAL_CARD_PREFIX}${ticketId}`,
-                            ),
-                        ),
-                        'Slack recorded the draft announcement',
-                    );
 
                     const planText = readFileSync(planPath, 'utf8');
                     assert.match(planText, /^tracker: blong-ticket$/m, 'the draft uses the ticket tracker');
@@ -290,8 +296,37 @@ export default handler(context => {
                     );
                     assert.ok(draftTopic, 'the channel topic names the draft and the ticket');
 
-                    // Phase 2 — the person approves; init finalizes the ticket and commits memory.
-                    await click(approvalCard, BYOK_APPROVAL_ANSWER);
+                    // Phase 2 — a typed review supersedes the first card and continues the review.
+                    const firstPromptId = approvalCard.actions[0]?.promptId ?? '';
+                    const reviewed = await slackPersonMessage({
+                        conversationId: channelId,
+                        text: BYOK_REVIEW_COMMENT,
+                        user: 'U-person',
+                    });
+                    assert.equal(reviewed.status, 200, 'the typed review is acknowledged');
+                    const dismissed = await waitUntil(
+                        () =>
+                            slackMessages(channelId).find(
+                                message =>
+                                    message.path.endsWith('chat.update') &&
+                                    String(message.text ?? '').includes('Answered below'),
+                            ),
+                        30_000,
+                        'the superseded approval card update',
+                    );
+                    assert.ok(dismissed, 'the superseded card is dismissed in place');
+                    const confirmCard = await waitCard(BYOK_APPROVAL_ANSWER, {
+                        exceptPromptId: firstPromptId,
+                    });
+                    assert.equal(
+                        String(confirmCard.text ?? ''),
+                        BYOK_APPROVAL_QUESTION,
+                        'a fresh confirmation card follows the review',
+                    );
+
+                    // Clicking confirm runs `plan approve`, publishing and committing memory.
+                    writeFileSync(join(stage.repo, 'unrelated.txt'), 'not part of the approval\n');
+                    await click(confirmCard, BYOK_APPROVAL_ANSWER);
                     await waitUntil(
                         () =>
                             slackMessages(channelId).find(message =>
@@ -332,15 +367,31 @@ export default handler(context => {
                     assert.equal(finalized.ticket?.mirrorId ?? null, null, 'still unmirrored');
 
                     const subject = git(stage.repo, ['log', '-1', '--format=%s']);
-                    assert.equal(subject, `plan: greeting #${ticketId}`, 'the memory commit names the plan');
-                    const changed = git(stage.repo, ['show', '--name-only', '--format=']);
-                    assert.match(changed, /\.github\/memory\/todo\.md/, 'the commit includes the task file');
-                    assert.match(
-                        changed,
-                        /\.github\/memory\/decision\.md/,
-                        'and the decision file',
+                    assert.equal(
+                        subject,
+                        `plan: greeting #${ticketId}`,
+                        'plan approve commits with the plan subject naming the ticket',
                     );
-                    assert.equal(git(stage.repo, ['remote']), '', 'the temporary repo has no remote');
+                    const changed = git(stage.repo, ['show', '--name-only', '--format='])
+                        .trim()
+                        .split('\n')
+                        .filter(Boolean)
+                        .sort();
+                    assert.deepEqual(
+                        changed,
+                        ['.github/memory/decision.md', '.github/memory/todo.md'],
+                        'the approval commit holds only the memory files the plan wrote',
+                    );
+                    assert.equal(
+                        git(stage.repo, ['status', '--porcelain', '--', 'unrelated.txt']).trim(),
+                        '?? unrelated.txt',
+                        'a dirty file outside the plan is not swept into the approval commit',
+                    );
+                    assert.match(
+                        git(stage.repo, ['remote', 'get-url', 'origin']),
+                        /remote\.git$/,
+                        'the temporary repo pushes to a local bare remote',
+                    );
                     assert.equal(
                         'GH_TOKEN' in runtime.env || 'GITHUB_TOKEN' in runtime.env,
                         false,
@@ -442,6 +493,19 @@ export default handler(context => {
                     assert.match(claimedText, /^claimedBy: blong-e2e$/m, 'and its login');
 
                     await click(checkpointCard, BYOK_CHECKPOINT_ANSWER);
+                    const deliveryCard = await waitCard(BYOK_DELIVERY_ANSWER);
+                    assert.equal(
+                        String(deliveryCard.text ?? ''),
+                        BYOK_DELIVERY_QUESTION,
+                        'the completion card asks how the work should be delivered',
+                    );
+                    assert.ok(
+                        BYOK_DELIVERY_OPTIONS.every(option =>
+                            deliveryCard.actions.some(action => action.value === option),
+                        ),
+                        'offering commit, pr and review',
+                    );
+                    await click(deliveryCard, BYOK_DELIVERY_ANSWER);
                     await waitUntil(
                         () =>
                             slackMessages(channelId).find(message =>
@@ -476,11 +540,30 @@ export default handler(context => {
                     );
                     assert.equal(reviewed.ticket?.mirrorId ?? null, null, 'the ticket stayed unmirrored');
 
-                    const closedTodo = readFileSync(join(stage.repo, '.github/memory/todo.md'), 'utf8');
+                    assert.equal(
+                        git(stage.repo, ['rev-parse', '--abbrev-ref', 'HEAD']),
+                        'main',
+                        'the PR delivery switches the checkout back to main',
+                    );
+                    const branchSubject = git(stage.repo, [
+                        'log',
+                        '-1',
+                        '--format=%s',
+                        'feat/greeting',
+                    ]);
+                    assert.equal(
+                        branchSubject,
+                        'feat: greeting feature',
+                        'the feature commit on the PR branch uses the feat prefix',
+                    );
+                    const closedTodo = git(stage.repo, [
+                        'show',
+                        'feat/greeting:.github/memory/todo.md',
+                    ]);
                     assert.match(
                         closedTodo,
                         new RegExp(`### ${taskId} — Add the greeting feature[\\s\\S]{0,400}· done`),
-                        'the memory task is closed',
+                        'the branch carries the closed memory task',
                     );
                     const tickedPlan = readFileSync(planPath, 'utf8');
                     assert.match(
@@ -488,22 +571,24 @@ export default handler(context => {
                         new RegExp(`- \\[x\\] \\[@@${taskId} Add the greeting feature\\]\\(`),
                         'the plan task is ticked',
                     );
-                    const featurePath = join(stage.repo, BYOK_GREETING_FILE);
-                    assert.ok(existsSync(featurePath), 'the feature file was written');
+                    const featureSource = git(stage.repo, [
+                        'show',
+                        `feat/greeting:${BYOK_GREETING_FILE}`,
+                    ]);
                     assert.match(
-                        readFileSync(featurePath, 'utf8'),
+                        featureSource,
                         /export const greeting/,
-                        'and holds the greeting function',
+                        'the branch carries the greeting function',
                     );
+                    const prBranch = git(stage.repo, ['branch', '-r', '--list', 'origin/feat/greeting']);
+                    assert.match(prBranch, /origin\/feat\/greeting/, 'the PR branch was pushed');
+                    const prCreated = readFileSync(join(stage.repo, '.pr-created'), 'utf8');
+                    assert.match(prCreated, /pr create/, 'gh pr create opened the pull request');
                     assert.equal(
-                        git(stage.repo, ['log', '-1', '--format=%s']),
-                        'feat: greeting feature',
-                        'the feature is committed',
+                        existsSync(join(stage.repo, BYOK_GREETING_FILE)),
+                        false,
+                        'the checkout back on main does not carry the feature uncommitted',
                     );
-                    const changed = git(stage.repo, ['show', '--name-only', '--format=']);
-                    assert.match(changed, /src\/greeting\.ts/, 'the commit holds the feature');
-                    assert.match(changed, /\.github\/memory\/todo\.md/, 'and the closed task entry');
-                    assert.equal(git(stage.repo, ['remote']), '', 'no remote was added');
 
                     // The same session continued, finished, and the runtime recorded real tools.
                     const found = (await agentSessionFind(

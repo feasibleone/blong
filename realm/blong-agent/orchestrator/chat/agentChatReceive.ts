@@ -5,6 +5,7 @@ import {handler, type IMeta} from '@feasibleone/blong';
 import type {IChatChannel, IChatInbound} from '@feasibleone/blong/types';
 
 import {
+    channelKeyIsFallback,
     channelKeyOf,
     recordChannelSender,
     type AgentSessionEdit,
@@ -151,6 +152,7 @@ export default handler(
             agentSessionSteer,
             agentSessionStop,
             agentQuestionSupersede,
+            agentTicketActivate,
             workspaceRepoPrepare,
             engineAccountCheck,
         },
@@ -248,6 +250,12 @@ export default handler(
                 $meta,
             );
             const existingId = existing?.sessionId ? String(existing.sessionId) : undefined;
+            const existingTicketId =
+                existing &&
+                String(existing.source ?? '') === 'ticket' &&
+                existing.ticketId
+                    ? String(existing.ticketId)
+                    : '';
             const beforeExisting = existingId
                 ? ((await agentCheckpointLastGet({sessionId: existingId}, $meta)) as {
                       checkpoint?: Record<string, unknown>;
@@ -390,6 +398,25 @@ export default handler(
                     },
                 );
                 const sessionId = opened.sessionId;
+                if (existingTicketId !== '') {
+                    await Promise.resolve(
+                        agentTicketActivate(
+                            {
+                                ticketId: existingTicketId,
+                                sessionId,
+                                workerId: account,
+                            },
+                            $meta,
+                        ),
+                    ).catch((error: unknown) => {
+                        port.log?.warn?.({
+                            agentChatReceive: existingTicketId,
+                            sessionId,
+                            message: 'the ticket could not be activated for the message',
+                            error: error instanceof Error ? error.message : String(error),
+                        });
+                    });
+                }
                 const beforeTurn = (await agentCheckpointLastGet({sessionId}, $meta)) as {
                     checkpoint?: Record<string, unknown>;
                 };
@@ -783,6 +810,7 @@ export const findOpenChatSession = async (
         {channelKey, limit: 100, orderBy: [{field: 'channelSentAt', dir: 'DESC'}]},
         $meta,
     )) as {sessions?: Array<Record<string, unknown>>};
+    const fallback = channelKeyIsFallback(channelKey, ports.settings.questionFallback);
     const senderTime = (session: Record<string, unknown>): number => {
         const sentAt = Date.parse(String(session.channelSentAt ?? ''));
         if (Number.isFinite(sentAt)) return sentAt;
@@ -791,6 +819,7 @@ export const findOpenChatSession = async (
     };
     return [...(found.sessions ?? [])]
         .filter(candidate => sessionIsOpen(String(candidate.status ?? '')))
+        .filter(candidate => !fallback || String(candidate.source ?? '') === 'chat')
         .filter(candidate => {
             const at = Date.parse(String(candidate.lastActivityAt ?? candidate.createdAt ?? ''));
             return Number.isFinite(at) && Date.now() - at < windowMinutes * 60_000;
@@ -1214,6 +1243,7 @@ export const reply = async (
             },
             $meta,
             sender.warn,
+            settings.questionFallback,
         );
     }
 };

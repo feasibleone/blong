@@ -3,6 +3,7 @@ import {hostname} from 'node:os';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {updateChannelTitle} from '../../source/channelTitle.ts';
 import {agentSettings, sessionIsStale, type IAgentDispatchPort} from '../../source/settings.ts';
 import {sessionRunDetached, type ISessionRunPorts} from './sessionRunDetached.ts';
 
@@ -33,9 +34,7 @@ export default handler(
             'db/agentEventFind': agentEventFind,
             agentSessionRun,
             agentQuestionSupersede,
-            taskTicketClaim,
-            taskTicketEdit,
-            ticketTicketGet,
+            agentTicketActivate,
         },
         errors: {errorAgentSessionNotFound, errorAgentSessionRunning, errorAgentSessionSuspended},
     }) => ({
@@ -100,32 +99,29 @@ export default handler(
              */
             const ticketId = session.ticketId ? String(session.ticketId) : '';
             if (ticketId !== '' && String(session.source ?? 'ticket') === 'ticket') {
-                const read = (await Promise.resolve(ticketTicketGet({ticketId}, $meta)).catch(
-                    () => undefined,
-                )) as {ticket?: {stateId?: unknown}} | undefined;
                 await Promise.resolve(
-                    taskTicketClaim({ticketId, workerId, leaseMs: settings.leaseMs}, $meta),
+                    agentTicketActivate(
+                        {
+                            ticketId,
+                            sessionId: params.sessionId,
+                            workerId,
+                            leaseMs: settings.leaseMs,
+                        },
+                        $meta,
+                    ),
                 ).catch((error: unknown) => {
                     port.log?.warn?.({
                         agentSessionPrompt: params.sessionId,
                         ticketId,
-                        message: 'the ticket could not be leased for the prompt',
+                        message: 'the ticket could not be activated for the prompt',
                         error: error instanceof Error ? error.message : String(error),
                     });
                 });
-                if (String(read?.ticket?.stateId ?? '') !== 'inProgress')
-                    await Promise.resolve(
-                        taskTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta),
-                    ).catch((error: unknown) => {
-                        // A workflow that lists no such move is the deployment's row, not a reason
-                        // to refuse work a person asked for.
-                        port.log?.warn?.({
-                            agentSessionPrompt: params.sessionId,
-                            ticketId,
-                            message: 'the ticket could not be moved to in progress',
-                            error: error instanceof Error ? error.message : String(error),
-                        });
-                    });
+                await updateChannelTitle(port, port.config, $meta, {
+                    title: session.ticketTitle ? String(session.ticketTitle) : ticketId,
+                    ticketState: 'inProgress',
+                    channelKey: session.channelKey ? String(session.channelKey) : undefined,
+                });
             }
             await agentSessionEdit(
                 {

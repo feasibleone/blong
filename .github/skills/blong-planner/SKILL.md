@@ -25,7 +25,9 @@ Before planning, always honour the framework conventions and route to the right 
   `[SKILLS_DELEGATOR]` table is the index.
 
 The requirements are often draft, generic or incomplete and may not be aligned with Blong. Analyze
-them, find gaps and contradictions, ask through chat.prompt.ask, and record every widely impactful,
+them, find gaps and contradictions, ask through the question tool (`askHuman` in a native agent
+session, the editor's question tool in an editor session, `chat.prompt.ask` only when no tool is
+available), and record every widely impactful,
 non-obvious or cross-cutting choice as a `decision` entry (`blong-dev memory add decision`) before
 the plan is approved. Cite the decision as `@@D-xxx` where the plan depends on it.
 
@@ -54,21 +56,29 @@ nothing, and it reads as done when it is not.
 2. **Draft with detail.** Write `plan.md` with short task titles and the full reasoning below each —
    the detail is required now and moved on approval, so write it where it is useful. Run
    `blong-dev plan check <slug>` until it reports zero problems.
-3. **Ask, then decide.** Put genuinely open choices to the user. Record each answer as a decision,
-   and keep the plan's own wording aligned with it.
-4. **Hand it over.** When the user approves, publish it with the one command the skill names. From
-   then on the plan is the board, the memory is the detail, and the executing session follows the
-   same skill.
+3. **Ask, then decide.** Put genuinely open choices to the user through the question tool as
+   cards. Record each answer as a decision, and keep the plan's own wording aligned with it.
+4. **Hand it over.** After `blong-dev plan draft`, end the turn with one card asking to confirm the
+   draft or leave it for review: text "Confirm the draft or leave it for review?", options
+   `{value: confirm, label: "Confirm and publish"}` and
+   `{value: review, label: "Leave it for review"}`, placeholder "Type your review comments". A
+   typed reply in the channel supersedes the card and is handled as the review (`@@T-1095`); a
+   confirm answer proceeds to approval. When the user approves, publish it with the one command
+   the skill names. From then on the plan is the board, the memory is the detail, and the
+   executing session follows the same skill.
 
-## Asking in the channel
+## Asking questions
 
-A decision that needs the owner is asked **in the plan's channel** when the editor's question tool
-cannot reach them: `vscode/askQuestions` reporting that the user is away, or the user saying so.
-Never read "away" as permission to decide alone — the question goes to the channel and the work
-resumes on the answer.
+Ask every open decision — scope, wording, options — through the question tool as a card:
+`askHuman` in a native agent session, the editor's question tool in an editor session. Use
+`blong-dev call chat.prompt.ask` only when no question tool is available (`@@D-1542`). Never leave
+a question as prose for the person to answer in a reply.
 
-The channel is the plan's own: `conversationId` in the front matter. When this session is not
-executing a plan, the fallback conversation is `#blong-ask`.
+The question tool surfaces the card in the plan's own channel: `conversationId` in the front
+matter. When this session is not executing a plan, the fallback conversation is `#blong-ask`. A
+typed message in the channel supersedes the card and continues as the answer or review
+(`@@T-1095`). Never read "away" as permission to decide alone — the question goes to the channel
+and the work resumes on the answer.
 
 Everything else about the call — the shapes a question can take and the field each answers with, the
 timeout and its ceiling, what a restart costs, and the two settings a private channel needs before a

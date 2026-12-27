@@ -125,9 +125,13 @@ half, not the first.
 
 Planned in [#497](https://github.com/feasibleone/blong/issues/497).
 
+## Implemented
+
 ### R-042 — Plan agent workflow — question-driven turns, reliable claims and failure diagnostics
 
-> _2026-12-26 · tools/blong-dev · planned · sha256:c001918c3c58_
+> _2026-12-26 · tools/blong-dev · implemented · sha256:7b6f3dd63eed_
+
+Implemented: 2026-12-27
 
 **The problem.** Every item below is a hand-off between a person and an agent, and each currently
 loses either the person's answer or the record of what the work was: plan questions never reach the
@@ -148,5 +152,3 @@ runtime's own event tail. An end-to-end BYOK scenario and the planning pattern p
 behaviour.
 
 Planned in [the plan](https://github.com/feasibleone/blong/issues/630).
-
-## Implemented

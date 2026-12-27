@@ -353,6 +353,8 @@ export default server(() => ({
                 agentDispatch: {
                     questionMethod: 'chat.prompt.ask',
                     questionTimeoutMs: 15_000,
+                    // The fallback channel is never a ticket session's channel target (`@@D-1546`).
+                    questionFallback: {platform: 'slack', conversationId: 'C-blong-ask'},
                     // The account the personas inherit. The simulator's is `chat`; a deployment points
                     // this at its own account in its rc file, because a persona names an account and a
                     // machine is what has one (`@@D-724`).
@@ -517,10 +519,14 @@ export default server(() => ({
                     questionMethod: 'test.agent.question.echo',
                     // The chat realm is not a child in this run, so replies use the same test stub.
                     replyMethod: 'test.agent.question.echo',
+                    // Channel title updates are recorded by a stub so tests can assert them.
+                    channelTitleMethod: 'test.agent.channel.title',
                     questionTimeoutMs: 5_000,
                     // The tag a test's tickets carry: an integration run must never claim a real plan
                     // ticket, and a ticket left by an earlier run is not this run's to take.
                     ticket: {tagName: 'agent-test'},
+                    // The room a question with no plan channel falls back to (`@@D-1546`).
+                    questionFallback: {platform: 'slack', conversationId: 'C-blong-ask'},
                 },
             },
             ticket: {},

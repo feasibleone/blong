@@ -348,6 +348,13 @@ blong-dev plan draft
 - **Put the link in the message that asks for the review**, and in every message that asks for the
   next round or the approval. The command prints exactly one line for that —
   `# draft https://github.com/…` — after any note saying which issue it used.
+- **End the turn with the confirmation card.** Ask through the question tool (`askHuman` in a native
+  session, the editor's question tool in an editor session, `blong-dev call chat.prompt.ask` only
+  when no tool is available): text "Confirm the draft or leave it for review?", options
+  `{value: confirm, label: "Confirm and publish"}` and
+  `{value: review, label: "Leave it for review"}`, placeholder "Type your review comments". A typed
+  channel reply supersedes the card and continues as the review (`@@T-1095`); a confirm answer
+  proceeds to `plan approve`.
 - **It publishes the whole plan**, every section and the detail under each task, because `plan init`
   is what later moves that detail into memory entries and leaves titles behind: a reviewer shown the
   trimmed form would be approving a list of headings (`@@D-1163`).
@@ -629,16 +636,25 @@ tick two memory trees that never meet.
 5. **Sync** after a batch and before handing over: `blong-dev plan sync <slug>`, and
    `blong-dev plan status <slug>` for the one-screen progress the owner reads.
 
-A question asked while executing goes to the plan's channel, whose id is the front matter's
-`conversationId` — the [blong-ask skill](../blong-ask/SKILL.md) carries the call, the surfaces and
-the timeout.
+A follow-up on a released plan re-runs `blong-dev plan claim <slug>` before changing anything, so
+the local front matter, the active pointer, the ticket's `plan-host:<worker>` tag and its assignee
+agree with the ticket again. The agent realm re-leases a ticket-backed session's ticket on every
+channel message, page prompt and queued turn, but the claim is what restores the local plan's
+record.
+
+A question asked while executing uses the question tool (`askHuman` in a native session, the
+editor's question tool in an editor session, `blong-dev call chat.prompt.ask` only when no tool is
+available) and surfaces in the plan's channel, whose id is the front matter's `conversationId` — the
+[blong-ask skill](../blong-ask/SKILL.md) carries the call, the surfaces and the timeout. Never leave
+a question in prose for the next reply.
 
 ### Continuity
 
-When executing a plan, at the end of the turn, you need to ask the user how to continue via the
-question asking tool and provide a list of options (check boxes or buttons), or just continue / stop
-for review buttons. The continue will mean continue as per the plan. If you get answer that the user
-is away, repeat the question in chat with blong-ask.
+When executing a plan, at the end of the turn, ask the user how to continue through the question
+tool (`askHuman` in a native session, the editor's question tool in an editor session) and provide a
+list of options (check boxes or buttons), or just continue / stop for review buttons. The continue
+option means continue as per the plan. If the answer says the user is away, repeat the question in
+chat with blong-ask. Never leave the continuation question in prose.
 
 The conversation element is part of the continuity: a message in the channel continues the session
 the channel is having, whatever the last turn's status was — a run that ended `failed` keeps its
@@ -685,36 +701,45 @@ id.
 
 ### Closing it out
 
-The last thing a plan asks is what happens after it. Post the summary as a message — it is a record,
-not a question — then ask the next step as a single choice with an escape hatch, and finish with a
-confirmation, which is what separates "I read it" from "close it":
+After all tasks are closed, `blong-dev plan sync <slug>` and the verification commands pass, post
+the summary as a message — it is a record, not a question — and then ask how the finished work
+should be delivered through the question tool (`askHuman` in a native session, the editor's question
+tool in an editor session; `blong-dev call chat.out.messageSend` and `chat.prompt.ask` only when no
+tool is available). Send the summary with `chat.out.messageSend` in the plan's channel, or reply in
+the session's own channel when the session is not in a plan channel:
 
 ```bash
 blong-dev call chat.out.messageSend '{
   conversationId: C0ABCDEF,
   text: "*Done — plan agent* 6/6 tasks, 0 problems, issue #247 is green.\n• The rule landed in `configValidation.ts`\n• Two frictions, both resolved\n• The deployed realm runs the same artifact"
 }'
-blong-dev call chat.prompt.ask '{
-  conversationId: C0ABCDEF, kind: choice,
-  text: "What happens next?",
-  placeholder: "Something else",
-  options: [
-    {value: review, label: "Review the diff before anything else"},
-    {value: follow-up, label: "Open a follow-up plan for the deferred items"},
-    {value: stop, label: "Stop here — nothing else for now"}
-  ]
-}'
-blong-dev call chat.prompt.ask '{conversationId: C0ABCDEF, kind: confirm, text: "Close the plan and tick its remaining tasks?"}'
 ```
+
+Ask one card with an escape hatch:
+
+- text: "How should the finished work be delivered?"
+- options: `{value: commit, label: "Commit to main"}`,
+  `{value: pr, label: "Create a pull request"}`,
+  `{value: review, label: "Leave the repo for review"}`
+- placeholder: "Something else"
 
 The answer's `value` is what code switches on, so the plan names it once and never rewords it; the
 shapes and the rest of the rules are in the [blong-ask skill](../blong-ask/SKILL.md).
 
-Closing the plan also releases it, because a finished plan is nobody's and another host may need the
-board: `blong-dev plan release <slug>` clears the claim and the header stops naming a host. Once the
-issue carries everything a reader needs, `blong-dev plan release <slug> --remove` deletes the local
-`plan.md` (the folder and its support files stay) and points every entry that said it was planned
-there at the issue.
+- **`commit`** — stage the work, commit with a subject prefixed `feat:` or `fix:` chosen from the
+  change, push `main`, then `blong-dev plan release <slug>`.
+- **`pr`** — create a branch, commit with the same `feat:` or `fix:` prefix, push the branch, run
+  `gh pr create`, switch the checkout back to `main` (`git switch main`), then
+  `blong-dev plan release <slug>`.
+- **`review` or typed text** — stop and act on the review. Never switch branches or commit before
+  the answer has arrived; a typed channel message supersedes the card and continues as the review.
+
+`plan release` moves a ticket-backed plan to `review` once its tasks are closed; the commit or PR
+happens only after the answer (`@@D-1141`, `@@D-1544`). Closing the plan also releases it, because a
+finished plan is nobody's and another host may need the board: `blong-dev plan release <slug>`
+clears the claim and the header stops naming a host. Once the issue carries everything a reader
+needs, `blong-dev plan release <slug> --remove` deletes the local `plan.md` (the folder and its
+support files stay) and points every entry that said it was planned there at the issue.
 
 ### Adopting work that exists
 

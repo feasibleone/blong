@@ -417,3 +417,60 @@ export const chatChannelUrl = (input: {
     if (workspace !== '') return `https://${workspace}.slack.com/app_redirect?${channel}`;
     return `https://slack.com/app_redirect?${channel}`;
 };
+
+
+/**
+ * A channel's readable title, with the state of the work it carries as a leading indicator
+ * (`@@D-1545`).
+ *
+ * A ticket and a session can disagree — the ticket is in `review` while a session is still
+ * `running` — so a read session state that is active or failed wins over the ticket's state, and the
+ * ticket describes the rest. Slack limits a purpose to 250 characters, so the composed title is cut
+ * to fit rather than refused.
+ */
+const CHAT_TITLE_TICKET_INDICATORS: Record<string, string> = {
+    draft: '📝',
+    backlog: '🗂️',
+    todo: '⏳',
+    inProgress: '⚙️',
+    review: '👀',
+    done: '✅',
+    failed: '❌',
+    stopped: '⏹️',
+};
+
+const CHAT_TITLE_SESSION_INDICATORS: Record<string, string> = {
+    running: '⚙️',
+    awaiting: '⏸️',
+    suspended: '⏸️',
+    failed: '❌',
+    stopped: '⏹️',
+    done: '✅',
+};
+
+/** Session states that describe what the work is doing right now rather than the ticket's stage. */
+const CHAT_TITLE_LIVE_SESSION = new Set([
+    'running',
+    'awaiting',
+    'suspended',
+    'failed',
+    'stopped',
+]);
+
+export const chatChannelTitle = (input: {
+    title: string;
+    ticketState?: string;
+    sessionStatus?: string;
+}): string => {
+    const title = String(input.title ?? '');
+    const session = String(input.sessionStatus ?? '').trim();
+    const ticket = String(input.ticketState ?? '').trim();
+    const liveSession = CHAT_TITLE_LIVE_SESSION.has(session)
+        ? CHAT_TITLE_SESSION_INDICATORS[session]
+        : undefined;
+    const sessionIndicator = liveSession ?? CHAT_TITLE_SESSION_INDICATORS[session];
+    const ticketIndicator = CHAT_TITLE_TICKET_INDICATORS[ticket];
+    const indicator = liveSession ?? ticketIndicator ?? sessionIndicator;
+    const composed = indicator ? `${indicator} ${title}` : title;
+    return composed.slice(0, 250);
+};

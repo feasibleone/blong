@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {updateChannelTitle} from '../../source/channelTitle.ts';
 import {
     AGENT_ASK_TAG,
     AGENT_PROMPT_TAG,
@@ -360,6 +361,11 @@ export default handler(
                     });
                 });
             const startedFrom = String(ticket.stateId ?? '');
+            await updateChannelTitle(port, port.config, $meta, {
+                title: ticket.ticketTitle ? String(ticket.ticketTitle) : ticketId,
+                ticketState: 'inProgress',
+                ...(channel.conversationId && {channel}),
+            });
             if (startedFrom === 'todo' || startedFrom === 'backlog') {
                 await Promise.resolve(
                     taskTicketEdit({ticketId, patch: {stateId: 'inProgress'}}, $meta),

@@ -1,5 +1,6 @@
 import {handler, type IMeta} from '@feasibleone/blong';
 
+import {updateChannelTitle} from '../../source/channelTitle.ts';
 import {AGENT_ERROR_TAG, type IAgentDispatchPort} from '../../source/settings.ts';
 
 /**
@@ -143,6 +144,14 @@ export default handler(
             // (`@@D-1067`).
             const moved = Boolean(released?.ticket);
             const sessionId = String(session.sessionId);
+            if (String(session.source ?? 'ticket') === 'ticket') {
+                await updateChannelTitle(port, port.config, $meta, {
+                    title: session.ticketTitle ? String(session.ticketTitle) : params.ticketId,
+                    ticketState: status,
+                    sessionStatus: asked === 'failed' ? 'failed' : 'done',
+                    channelKey: session.channelKey ? String(session.channelKey) : undefined,
+                });
+            }
             await agentSessionEdit(
                 {
                     sessionId,

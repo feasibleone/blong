@@ -15,10 +15,17 @@ export const BYOK_EXECUTE_PROMPT = 'Execute the greeting plan now.';
 export const BYOK_SCOPE_QUESTION = 'What should the greeting say, and who is it for?';
 export const BYOK_SCOPE_ANSWER = 'Say hello to a new user';
 export const BYOK_SCOPE_OPTIONS = [BYOK_SCOPE_ANSWER, 'Say goodbye'];
-export const BYOK_APPROVAL_OPTIONS = ['Approve', 'Revise'];
-export const BYOK_APPROVAL_ANSWER = 'Approve';
+export const BYOK_APPROVAL_QUESTION = 'Confirm the draft or leave it for review?';
+export const BYOK_APPROVAL_OPTIONS = ['confirm', 'review'];
+export const BYOK_APPROVAL_ANSWER = 'confirm';
 export const BYOK_APPROVAL_CARD_PREFIX = 'Draft ready on ticket ';
 export const BYOK_APPROVAL_ANNOUNCEMENT = 'Plan greeting approved';
+export const BYOK_REVIEW_COMMENT = 'Mention the greeting file in the plan.';
+export const BYOK_DELIVERY_QUESTION = 'How should the finished work be delivered?';
+export const BYOK_DELIVERY_OPTIONS = ['commit', 'pr', 'review'];
+export const BYOK_DELIVERY_ANSWER = 'pr';
+export const BYOK_DELIVERY_SUMMARY =
+    'Greeting plan complete: the greeting file is written and the task is closed.';
 export const BYOK_CHECKPOINT_QUESTION = 'Checkpoint: apply the greeting change now?';
 export const BYOK_CHECKPOINT_OPTIONS = ['Continue', 'Stop'];
 export const BYOK_CHECKPOINT_ANSWER = 'Continue';
@@ -174,41 +181,65 @@ export const createByokScenario = (): {turns: IByokTurnSpec[]; state: IByokState
             state['ticketId'] = ticketId;
             state['phase'] = 'approval';
             return {
+                text:
+                    `${BYOK_APPROVAL_CARD_PREFIX}${ticketId} ` +
+                    '(plans/greeting/plan.md).',
                 toolCalls: [
                     {
                         name: 'askHuman',
                         arguments: {
-                            question:
-                                `${BYOK_APPROVAL_CARD_PREFIX}${ticketId} ` +
-                                '(plans/greeting/plan.md). Approve the plan?',
+                            question: BYOK_APPROVAL_QUESTION,
                             options: BYOK_APPROVAL_OPTIONS,
                         },
                     },
                 ],
             };
         },
-        // Phase 2a — the person approves; finalize the plan and commit its memory entries.
+        // Phase 1d — the person typed review comments into the channel, superseding the first card;
+        // the draft is still waiting for a confirmation card.
+        (request: IByokRequest): IByokReply => {
+            const sawReview = request.messages.some(entry =>
+                JSON.stringify(entry.content ?? '').includes(BYOK_REVIEW_COMMENT),
+            );
+            if (!sawReview)
+                throw new Error(
+                    `byokScenario: request #${request.index} arrived without the typed review — ` +
+                        JSON.stringify(request.messages.at(-1) ?? null).slice(0, 300),
+                );
+            state['phase'] = 'review';
+            state['reviewComment'] = BYOK_REVIEW_COMMENT;
+            return {
+                text: 'Review noted — the draft is ready for confirmation.',
+                toolCalls: [
+                    {
+                        name: 'askHuman',
+                        arguments: {
+                            question: BYOK_APPROVAL_QUESTION,
+                            options: BYOK_APPROVAL_OPTIONS,
+                        },
+                    },
+                ],
+            };
+        },
+        // Phase 2a — the person confirms; `plan approve` publishes the plan and commits memory.
         (request: IByokRequest): IByokReply => {
             requireResult(
                 request,
                 'askHuman',
                 new RegExp(BYOK_APPROVAL_ANSWER),
-                'the approval answer',
+                'the confirmation answer',
             );
-            const ticketId = requireTicket();
-            state['phase'] = 'init';
+            state['phase'] = 'approve';
             const command = [
                 'while [ ! -S .blong_channel.sock ]; do sleep 0.1; done',
                 'set -e',
-                'blong-dev plan init --no-claim',
-                'git add .github/memory',
-                `git commit -m "plan: greeting #${ticketId}"`,
+                'blong-dev plan approve greeting',
             ].join('\n');
             return {toolCalls: [{name: 'bash', arguments: {command}}]};
         },
         // Phase 2b — the plan is approved; report it in the channel.
         (request: IByokRequest): IByokReply => {
-            requireResult(request, 'bash', /approved/, 'the plan init output');
+            requireResult(request, 'bash', /approved/, 'the plan approve output');
             const ticketId = requireTicket();
             state['phase'] = 'approved';
             return {
@@ -259,7 +290,7 @@ export const createByokScenario = (): {turns: IByokTurnSpec[]; state: IByokState
             ].join('\n');
             return {toolCalls: [{name: 'bash', arguments: {command}}]};
         },
-        // Phase 3d — write the feature, close the task, sync, commit and release the plan.
+        // Phase 3d — write the feature, close the task and sync the plan.
         (request: IByokRequest): IByokReply => {
             const taskId = requireTask(request);
             state['phase'] = 'execute';
@@ -271,8 +302,43 @@ export const createByokScenario = (): {turns: IByokTurnSpec[]; state: IByokState
                 'GREETING_EOF',
                 `blong-dev memory close ${taskId} --note "Added ${BYOK_GREETING_FILE} with the greeting function."`,
                 'blong-dev plan sync greeting',
+            ].join('\n');
+            return {toolCalls: [{name: 'bash', arguments: {command}}]};
+        },
+        // Phase 3e — the work is done: ask how it should be delivered.
+        (request: IByokRequest): IByokReply => {
+            requireResult(request, 'bash', /tick|task|done|0 missing/i, 'the plan sync output');
+            state['phase'] = 'delivery';
+            return {
+                text: BYOK_DELIVERY_SUMMARY,
+                toolCalls: [
+                    {
+                        name: 'askHuman',
+                        arguments: {
+                            question: BYOK_DELIVERY_QUESTION,
+                            options: BYOK_DELIVERY_OPTIONS,
+                        },
+                    },
+                ],
+            };
+        },
+        // Phase 3f — create a PR branch, commit, push, open the PR, switch back to main and release.
+        (request: IByokRequest): IByokReply => {
+            requireResult(
+                request,
+                'askHuman',
+                new RegExp(`\\b${BYOK_DELIVERY_ANSWER}\\b`),
+                'the delivery answer',
+            );
+            state['phase'] = 'deliver';
+            const command = [
+                'set -e',
+                'git switch -c feat/greeting',
                 `git add ${BYOK_GREETING_FILE} .github/memory`,
                 'git commit -m "feat: greeting feature"',
+                'git push -u origin feat/greeting',
+                './gh pr create --title "Greeting feature" --body "Adds the greeting feature."',
+                'git switch main',
                 'blong-dev plan release greeting',
             ].join('\n');
             return {toolCalls: [{name: 'bash', arguments: {command}}]};
