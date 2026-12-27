@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/feasibleone/blong/compare/blong-agent-v0.21.2...blong-agent-v0.22.0) (2026-12-27)
+
+
+### Features
+
+* live session row and gesture-driven transcript scroll follow ([9432f63](https://github.com/feasibleone/blong/commit/9432f6316c027f1fd0ee8babb56874a515eca497))
+
 ## [0.21.2](https://github.com/feasibleone/blong/compare/blong-agent-v0.21.1...blong-agent-v0.21.2) (2026-12-26)
 
 
