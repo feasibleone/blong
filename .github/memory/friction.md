@@ -1340,6 +1340,18 @@ string. jsonSafeSchema now deletes default markers and maps *JSON columns to Typ
 also generates omitted marker keys, dropdown values keep numeric IDs, and new tap tests/rootDir were
 needed.
 
+### F-1064 — The memory files CI job needs the blong-dev export condition
+
+> _2026-12-27 · ci · open · sha256:febdef446a34_
+
+Build run 52104687339 failed the `Memory files` job before any build with `ERR_MODULE_NOT_FOUND` for
+`core/blong/dist/chat.js`, imported from `tools/blong-dev/src/plan/planSlack.ts`. The command
+`node tools/blong-dev/bin/blong-dev.ts memory check --refs` runs after Rush Install only, so the
+default export condition of `@feasibleone/blong/chat` points at the absent build output; the local
+dev shell hides this because it sets `NODE_OPTIONS=--conditions=blong-dev`. The workflow now passes
+`--conditions=blong-dev` on that step, and the check passes without `core/blong/dist`. Verified by
+moving `core/blong/dist` aside and running the CI command with `NODE_OPTIONS` unset.
+
 ## Resolved
 
 ### F-083 — The workspace markdown validator mis-resolves two link forms

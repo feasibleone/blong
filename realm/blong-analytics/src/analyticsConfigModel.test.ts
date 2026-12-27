@@ -2,8 +2,8 @@ import {test} from 'tap';
 
 import type {IModelSpec} from '@feasibleone/blong';
 
-import {MEASUREMENT_ID_PATTERN} from '../../src/analytics.ts';
-import definition from './analyticsConfigModel.ts';
+import {MEASUREMENT_ID_PATTERN} from './analytics.ts';
+import definition from '../meta/model/analyticsConfigModel.ts';
 
 test('the analytics config model exposes the browser document path', async t => {
     const factory = definition as unknown as () => () => Promise<IModelSpec>;
